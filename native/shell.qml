@@ -44,8 +44,9 @@ ShellRoot {
             Region { item: clock; radius: clock.radius }
             Region {
                 x: tray.x; y: tray.y
-                width: row.width > 0 ? tray.width : 0
+                width: tray.painted && !tray.transparent ? tray.width : 0
                 height: tray.height; radius: tray.radius
+                regions: tray.transparent ? row.visibleChildren.map(child => child.hitRegion) : []
             }
             Region {
                 x: popup.x; y: popup.y
@@ -84,6 +85,7 @@ ShellRoot {
         Surface {
             id: tray
             skin: Style.island
+            readonly property bool transparent: color.a === 0 && bottomColor.a === 0
             // The panel unfolds behind its trigger, which stays clickable.
             z: 1
             anchors.right: parent.right
