@@ -110,6 +110,11 @@ Add `popup: {}` to a toggle definition to get a panel with a switch.
 The panel shares Audio's motion, placement and close behaviour. Override
 individual fields in your layout without copying the rest of the definition.
 
+Switching between open panels keeps the surface in place and blends the
+controls over 200 ms. Click again to change direction or press Escape to
+dismiss. Reduced motion keeps both views still during the fade. Set the
+destination widget’s `popup.duration` to `0` for an instant switch.
+
 | Setting | Values |
 | --- | --- |
 | `interactions.left`, `.right`, `.middle` | `action`, `popup` or `none` |

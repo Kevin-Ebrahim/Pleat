@@ -15,7 +15,7 @@ ShellRoot {
         color: "transparent"
         exclusiveZone: Style.top + Style.diameter + 8
         // Leave room for the standard panels without resizing the surface mid-animation.
-        implicitHeight: Style.top + Style.diameter + 10 + Math.max(274, popup.fullHeight) + 28
+        implicitHeight: Style.top + Style.diameter + 10 + Math.max(274, popup.surfaceHeight) + 28
 
         function findWidget(id) {
             for (let i = 0; i < buttons.count; i++) {
@@ -98,7 +98,16 @@ ShellRoot {
                         required property string definition
                         spec: JSON.parse(definition)
                         detached: popup.owner === slot && !Style.reduced
-                        split: detached && popup.opened
+                        gap: popup.gap
+                        replacement: !Style.reduced && !detached && page.blend > 0 ? popup.widget : null
+                        page: PopupPage {
+                            parent: popup.viewport
+                            widget: slot.provider
+                            selected: popup.owner === slot
+                            transfer: popup.transfer
+                            width: Math.min(options.width ?? 322, popup.maxWidth) - 42
+                            height: Math.min(options.height ?? implicitHeight, popup.maxHeight)
+                        }
                         onPopupRequested: popup.toggle(slot)
                         onVisibleChanged: if (!visible && popup.owner === slot) popup.dismiss()
                     }

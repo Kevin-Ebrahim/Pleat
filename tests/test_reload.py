@@ -182,3 +182,39 @@ Item {
         self.assertEqual(self.status()["popup"], "reading")
         self.ipc("togglePopup", "reading").check_returncode()
         self.wait_for(lambda: self.status()["popup"] is None)
+
+    def test_switch_keeps_both_pages_for_the_fade_and_dismisses_the_new_one(self):
+        directory = self.home / "widgets"
+        directory.mkdir()
+        for name in ("reading", "writing"):
+            (directory / f"{name}.yaml").write_text("icon: R\npopup: {qml: Probe.qml}")
+        (directory / "Probe.qml").write_text("""
+import QtQuick
+Item {
+    required property var widget
+    property string name
+    implicitHeight: widget.spec.id === "reading" ? 100 : 160
+    Component.onCompleted: {
+        name = widget.spec.id
+        console.log("opened-" + name)
+    }
+    Component.onDestruction: console.log("released-" + name)
+}
+""")
+        log = self.home / "test.log"
+        for revision, reduced in enumerate(("false", "true"), 2):
+            with self.subTest(reduced=reduced):
+                self.layout.write_text(f"islands: [{{widgets: [reading, writing]}}]\nreduced_motion: {reduced}")
+                self.expect(revision, ["reading", "writing"], False)
+                offset = len(log.read_text())
+                self.ipc("togglePopup", "reading").check_returncode()
+                self.wait_for(lambda: "opened-reading" in log.read_text()[offset:])
+                self.ipc("togglePopup", "writing").check_returncode()
+                self.assertEqual(self.status()["popup"], "writing")
+                self.ipc("togglePopup", "writing").check_returncode()
+                self.assertIsNone(self.status()["popup"])
+                for name in ("reading", "writing"):
+                    self.wait_for(lambda: f"released-{name}" in log.read_text()[offset:])
+                events = log.read_text()[offset:]
+                self.assertLess(events.index("opened-writing"), events.index("released-reading"))
+                self.assertIsNone(self.status()["popup"])

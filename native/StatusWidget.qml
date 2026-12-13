@@ -5,7 +5,9 @@ Item {
     id: root
     required property var spec
     required property bool detached
-    required property bool split
+    required property real gap
+    required property PopupPage page
+    required property WidgetState replacement
     signal popupRequested()
 
     readonly property WidgetState provider: backend.item as WidgetState
@@ -16,15 +18,8 @@ Item {
     readonly property bool interactive: Object.values(spec.interactions).some(value => value !== "none")
     visible: provider?.available ?? false
     height: Style.diameter
-    width: split ? 0 : naturalWidth
+    width: naturalWidth * (detached ? 1 - gap : 1)
     opacity: spec.opacity ?? 1
-    Behavior on width {
-        enabled: root.detached && !Style.reduced
-        NumberAnimation {
-            duration: Math.round(205 * (root.spec.popup?.duration ?? 285) / 285)
-            easing.type: Easing.InOutCubic
-        }
-    }
 
     Loader {
         id: backend
@@ -63,7 +58,17 @@ Item {
         size: root.spec.size ?? 18
         tint: pointer.containsMouse && root.spec.popup
               ? root.spec.active_color ?? Style.accent : root.provider?.tint ?? Style.ink
-        opacity: root.failed ? 0.4 : pointer.pressed ? 0.7 : 1
+        opacity: (root.failed ? 0.4 : pointer.pressed ? 0.7 : 1) * (root.replacement ? 1 - root.page.blend : 1)
+    }
+    Glyph {
+        visible: !!root.replacement
+        x: root.iconCenter - width / 2
+        anchors.verticalCenter: parent.verticalCenter
+        icon: root.replacement?.icon ?? ""
+        fallback: root.replacement?.fallback ?? ""
+        size: root.replacement?.spec.size ?? 18
+        tint: root.replacement?.tint ?? Style.ink
+        opacity: root.page.blend
     }
     Text {
         id: label

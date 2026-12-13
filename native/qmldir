@@ -16,3 +16,4 @@ NetworkState 1.0 NetworkState.qml
 PopupHost 1.0 PopupHost.qml
 ControlPanel 1.0 ControlPanel.qml
 SliderControl 1.0 SliderControl.qml
+PopupPage 1.0 PopupPage.qml
