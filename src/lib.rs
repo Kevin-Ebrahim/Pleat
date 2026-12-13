@@ -6,9 +6,13 @@ use std::{
     path::{Path, PathBuf},
 };
 
-pub mod layout;
-pub mod styles;
+mod controls;
+mod icons;
+mod layout;
+mod styles;
 mod theme;
+mod widgets;
+pub use widgets::{Catalog, snapshot};
 
 pub type Object = Map<String, Value>;
 pub type Files = BTreeSet<PathBuf>;
