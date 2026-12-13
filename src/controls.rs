@@ -33,6 +33,10 @@ fn value_control(v: &Value, key: &str, allowed: &[&str]) -> Result<()> {
         v["field"].as_str().is_some_and(|s| !s.trim().is_empty()),
         "{key} needs a field from the status response"
     );
+    ensure!(
+        v["field"] != "enabled",
+        "{key}.field needs a distinct status field, enabled is reserved for the toggle"
+    );
     let args = command(&v["set"], &format!("{key}.set"))?;
     ensure!(
         args[1..].iter().any(|s| s == "{value}"),
@@ -148,9 +152,8 @@ pub fn resolve(name: &str, w: &mut Object) -> Result<()> {
             "{key}.options must map text values to labels"
         );
         ensure!(
-            s["field"] != "enabled"
-                && w.get("slider")
-                    .is_none_or(|slider| slider["field"] != s["field"]),
+            w.get("slider")
+                .is_none_or(|slider| slider["field"] != s["field"]),
             "{key}.field needs a distinct status field"
         );
     }

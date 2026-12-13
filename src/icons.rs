@@ -1,81 +1,12 @@
-use crate::{Files, Object, xdg};
+use crate::{Files, Object, assets, xdg};
 use anyhow::{Context, Result, ensure};
 use std::{
-    env,
-    fmt::Write,
-    fs,
-    os::unix::{ffi::OsStrExt, fs::MetadataExt},
+    env, fs,
     path::{Path, PathBuf},
 };
 
-pub fn file_url(path: &Path) -> String {
-    let mut url = String::from("file://");
-    for &b in path.as_os_str().as_bytes() {
-        if b.is_ascii_alphanumeric() || b"/-_.~".contains(&b) {
-            url.push(b as char);
-        } else {
-            write!(url, "%{b:02X}").unwrap();
-        }
-    }
-    url
-}
-
-// File watches follow symlinks. Watch the parent of each link as well so
-// swapping a link (including a directory link) invalidates the image.
-fn watch_image(path: &Path, files: &mut Files) {
-    files.insert(path.to_owned());
-    let mut current = PathBuf::new();
-    let mut pending = path
-        .components()
-        .rev()
-        .map(|c| PathBuf::from(c.as_os_str()))
-        .collect::<Vec<_>>();
-    let mut links = 0;
-    while let Some(part) = pending.pop() {
-        if part == Path::new("..") {
-            current.pop();
-            continue;
-        }
-        let candidate = current.join(&part);
-        if let Ok(target) = candidate.read_link() {
-            files.insert(current.clone());
-            links += 1;
-            if links > 40 {
-                return;
-            }
-            pending.extend(
-                target
-                    .components()
-                    .rev()
-                    .map(|c| PathBuf::from(c.as_os_str())),
-            );
-        } else {
-            current = candidate;
-        }
-    }
-    if links > 0 {
-        files.insert(current);
-    }
-}
-
-pub fn modified(m: &fs::Metadata) -> i128 {
-    m.mtime() as i128 * 1_000_000_000 + m.mtime_nsec() as i128
-}
-
 fn image(path: &Path, files: &mut Files, out: &mut Vec<String>) {
-    watch_image(path, files);
-    if let Ok(m) = path.metadata()
-        && m.is_file()
-    {
-        let changed = m.ctime() as i128 * 1_000_000_000 + m.ctime_nsec() as i128;
-        out.push(format!(
-            "{}?v={}-{}-{}-{changed}",
-            file_url(path),
-            m.dev(),
-            m.ino(),
-            modified(&m)
-        ));
-    }
+    out.extend(assets::versioned_url(path, files));
 }
 
 fn desktop_entry(dir: &Path, name: &str, files: &mut Files) -> Option<PathBuf> {

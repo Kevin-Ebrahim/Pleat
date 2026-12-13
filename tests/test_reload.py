@@ -152,6 +152,21 @@ widgets:
         self.assertFalse(widget["failed"])
         self.assertNotIn("value", widget)
 
+    def test_invalid_slider_edit_preserves_the_last_reading(self):
+        original = """islands: [{widgets: [night-light]}]
+widgets:
+  night-light:
+    status: [echo, '{"enabled":true,"temperature":4000}']
+"""
+        self.layout.write_text(original)
+        self.expect(2, ["night-light"], False)
+        self.wait_for(lambda: self.status()["widgets"][0].get("value") == 4000)
+        self.layout.write_text(original + "    slider: {field: enabled}\n")
+        self.expect(2, ["night-light"], False, "night-light.slider.field")
+        self.assertEqual(self.status()["widgets"][0]["value"], 4000)
+        self.layout.write_text(original)
+        self.expect(2, ["night-light"], False)
+
     def test_failed_probe_invalidates_slider_until_recovery(self):
         probe = self.home / "probe"
         probe.write_text("""echo '{"enabled":true,"level":40}'""")
@@ -238,9 +253,27 @@ Item {
         self.wait_for(lambda: self.status()["widgets"][0].get("value") == 40)
         self.ipc("togglePopup", "reading").check_returncode()
         self.wait_for(lambda: level.read_text().strip() == "70")
-        qml.write_text(qml.read_text().replace("68", "120"))
+        original = qml.stat()
+        updated = directory / "updated.qml"
+        updated.write_text(qml.read_text().replace("68", "120"))
+        os.utime(updated, ns=(original.st_atime_ns, original.st_mtime_ns))
+        updated.replace(qml)
         self.expect(3, ["reading"], False)
         self.wait_for(lambda: level.read_text().strip() == "100")
+
+        # Changing an intermediate link should refresh the open panel too.
+        template = qml.read_text()
+        for revision, target in [(4, 25), (5, 55)]:
+            version = directory / f"panel-{revision}.qml"
+            version.write_text(template.replace("120", str(target)))
+            link = directory / "next"
+            link.symlink_to(version.name)
+            link.replace(directory / "current")
+            if revision == 4:
+                link.symlink_to("current")
+                link.replace(qml)
+            self.expect(revision, ["reading"], False)
+            self.wait_for(lambda: level.read_text().strip() == str(target))
         self.assertEqual(self.status()["popup"], "reading")
         self.ipc("togglePopup", "reading").check_returncode()
         self.wait_for(lambda: self.status()["popup"] is None)

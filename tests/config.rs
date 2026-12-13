@@ -765,3 +765,21 @@ islands: [{widgets: [audio]}]
     assert_eq!(config["widgets"][0]["size"], 16);
     assert_eq!(config["widgets"][0]["opacity"], 0.5);
 }
+
+#[test]
+fn slider_cannot_reuse_the_boolean_status_field() {
+    let f = Fixture::new();
+    f.invalid(
+        "islands: [{widgets: [night-light]}]\nwidgets: {night-light: {slider: {field: enabled}}}",
+        "night-light.slider.field",
+    );
+    let entries = f.run("widgets");
+    assert_eq!(entries[0]["id"], "night-light");
+    assert!(
+        entries[0]["error"]
+            .as_str()
+            .unwrap()
+            .contains("slider.field")
+    );
+    assert!(entries[0].get("settings").is_none());
+}

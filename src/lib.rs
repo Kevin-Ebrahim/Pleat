@@ -2,6 +2,7 @@ use anyhow::{Context, Result, ensure};
 use serde_json::{Map, Value};
 use std::{collections::BTreeSet, env, path::PathBuf};
 
+mod assets;
 mod controls;
 mod icons;
 mod layout;

@@ -1,5 +1,5 @@
 use crate::{
-    Files, Object, controls, icons, layout::Layout, mapping, read, section, styles::Scope,
+    Files, Object, assets, controls, icons, layout::Layout, mapping, read, section, styles::Scope,
 };
 use anyhow::{Context, Result, bail, ensure};
 use serde_json::{Value, json};
@@ -66,18 +66,9 @@ impl<'a> Catalog<'a> {
                 &path
             };
             let component = origin.with_file_name(qml).components().collect::<PathBuf>();
-            files.insert(component.clone());
-            ensure!(
-                component.is_file(),
-                "{name}: missing popup {}",
-                component.display()
-            );
-            widget["popup"]["qml"] = format!(
-                "{}?v={}",
-                icons::file_url(&component),
-                icons::modified(&component.metadata()?)
-            )
-            .into();
+            widget["popup"]["qml"] = assets::versioned_url(&component, files)
+                .with_context(|| format!("{name}: missing popup {}", component.display()))?
+                .into();
         }
         Ok((path, widget))
     }
