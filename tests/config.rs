@@ -723,3 +723,45 @@ fn bad_styles_never_publish_a_partial_layout() {
         f.invalid(&format!("islands: [{{widgets: [audio]}}]\n{extra}"), reason);
     }
 }
+
+#[test]
+fn yaml_keeps_legacy_booleans_distinct_from_glyphs_and_quoted_text() {
+    let f = Fixture::new();
+    let config = f.load(
+        r#"
+reduced_motion: yes
+islands: [{widgets: [audio]}]
+bar: {clock: {visible: off}}
+defaults: {show_label: ON}
+widgets: {audio: {icon: N, active_icon: Y, label: "no"}}
+"#,
+    );
+    assert_eq!(config["reduced"], true);
+    assert_eq!(config["bar"]["clock"]["visible"], false);
+    let audio = &config["widgets"][0];
+    assert_eq!(audio["show_label"], true);
+    assert_eq!(audio["icon"], "N");
+    assert_eq!(audio["active_icon"], "Y");
+    assert_eq!(audio["label"], "no");
+    f.invalid("islands: []\nreduced_motion: 'yes'", "true or false");
+}
+
+#[test]
+fn yaml_requires_text_keys_and_preserves_merges() {
+    let f = Fixture::new();
+    for key in ["123", "false", "null", "on"] {
+        f.invalid(
+            &format!("islands: []\nstyles: {{{key}: {{size: 18}}}}"),
+            "text key",
+        );
+    }
+    let config = f.load(
+        r#"
+styles: {"123": &base {size: 18, opacity: 0.5}}
+defaults: {<<: *base, size: 16}
+islands: [{widgets: [audio]}]
+"#,
+    );
+    assert_eq!(config["widgets"][0]["size"], 16);
+    assert_eq!(config["widgets"][0]["opacity"], 0.5);
+}
