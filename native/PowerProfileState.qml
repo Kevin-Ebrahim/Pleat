@@ -15,10 +15,10 @@ QtObject {
     property string current: ""
     property string requested: ""
     property bool again: false
-    property bool failed: false
+    property string failedProfile: ""
     readonly property bool busy: probe.running || !!requested || again
     readonly property string message: requested ? "Applying…" : !options.length
-        ? (probe.running ? "Checking…" : "Unavailable") : failed ? "Change failed" : ""
+        ? (probe.running ? "Checking…" : "Unavailable") : failedProfile ? "Change failed" : ""
 
     // The Quickshell singleton defaults to Balanced even without a daemon.
     // Prime the list before the first unfold, then refresh on demand or
@@ -38,17 +38,19 @@ QtObject {
     }
 
     function choose(value) {
-        if (!available || busy || !setCommand || value === current ||
+        if (!available || busy || !setCommand ||
                 !options.some(option => option.value === value)) return
+        // Omarchy can apply a profile before saving the preference fails.
+        if (value === current && value !== failedProfile) return
         requested = value
-        failed = false
+        failedProfile = ""
         setter.command = ["timeout", "-k", "1", "5"].concat(setCommand, value)
         setter.running = true
     }
 
     property Process setter: Process {
         onExited: code => {
-            root.failed = code !== 0
+            if (code !== 0) root.failedProfile = root.requested
             Qt.callLater(root.refresh)
         }
     }
@@ -75,7 +77,8 @@ QtObject {
             const options = root.profiles.some(option => option.value === active)
                 ? root.profiles.filter(option => found.includes(option.value)) : []
             root.current = options.length ? active : ""
-            if (root.requested && root.current !== root.requested) root.failed = true
+            if (root.requested && root.current !== root.requested) root.failedProfile = root.requested
+            if (!root.requested && root.current !== root.failedProfile) root.failedProfile = ""
             root.requested = ""
             // Preserve keyboard focus when only the selection changed.
             if (JSON.stringify(options) !== JSON.stringify(root.options)) root.options = options

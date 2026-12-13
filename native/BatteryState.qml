@@ -43,10 +43,7 @@ WidgetState {
         setCommand: root.spec.profile_command
         available: root.available
     }
-    onRefresh: {
-        if (!power.requested) power.failed = false
-        power.refresh()
-    }
+    onRefresh: power.refresh()
     available: !!battery?.isPresent && !!battery?.isLaptopBattery
     active: charging
     highlighted: charging && !!spec.active_color

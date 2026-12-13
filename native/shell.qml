@@ -1,6 +1,5 @@
 pragma ComponentBehavior: Bound
 import QtQuick
-import QtQuick.Effects
 import Quickshell
 import Quickshell.Hyprland
 import Quickshell.Io
@@ -109,8 +108,7 @@ ShellRoot {
                             parent: popup.viewport
                             widget: slot.provider
                             selected: popup.owner === slot
-                            hostX: popup.x
-                            transfer: popup.transfer
+                            host: popup
                             width: Math.min(options.width ?? 322, popup.maxWidth) - 42
                             height: Math.min(options.height ?? implicitHeight, popup.maxHeight)
                         }
@@ -121,14 +119,12 @@ ShellRoot {
             }
         }
 
-        RectangularShadow {
+        PopupShadow {
+            options: popup.options
             anchors.fill: popup
-            visible: popup.visible && opacity > 0
+            visible: !Style.reduced && popup.visible && opacity > 0
             opacity: popup.opacity * Math.max(0, popup.fold * 2 - 1)
             radius: popup.radius
-            offset: Qt.vector2d(0, popup.options.shadow_offset ?? 9)
-            blur: popup.options.shadow_blur ?? 24
-            color: popup.options.shadow_color ?? "#33000000"
         }
         PopupHost {
             id: popup

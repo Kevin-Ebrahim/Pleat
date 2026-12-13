@@ -9,6 +9,7 @@ Item {
     readonly property color accent: tones.accent
     readonly property bool flowing: info.charging || info.discharging
     readonly property string rate: flowing && info.watts >= 0.1 ? info.watts.toFixed(1) + " W" : ""
+    readonly property string statusLine: rate ? info.status + " · " + rate : info.status
     readonly property bool narrow: width < 265
     implicitHeight: profiles.y + Math.max(48, profiles.implicitHeight)
 
@@ -29,17 +30,24 @@ Item {
         color: root.accent
         text: root.info.percent + "%"
     }
+    TextMetrics {
+        id: combined
+        font.family: root.tones.family
+        font.pixelSize: root.narrow ? 12 : 14
+        text: root.statusLine
+    }
     Column {
+        id: summary
         anchors.right: parent.right
-        width: parent.width - charge.width - 6
+        width: parent.width - charge.implicitWidth - 6
         spacing: 2
         Text {
             width: parent.width
             horizontalAlignment: Text.AlignRight
-            font.family: root.tones.family
-            font.pixelSize: root.narrow ? 12 : 14
+            font: combined.font
             color: root.tones.ink
-            text: !root.narrow && root.rate ? root.info.status + " · " + root.rate : root.info.status
+            text: root.rate && combined.advanceWidth > summary.width
+                  ? root.info.status + "\n" + root.rate : root.statusLine
         }
         Text {
             width: parent.width
@@ -53,7 +61,7 @@ Item {
     }
     Item {
         id: meter
-        y: 54
+        y: Math.max(54, summary.height + 8)
         width: parent.width; height: 13
         Repeater {
             model: 40
@@ -68,7 +76,8 @@ Item {
         }
     }
     Text {
-        y: 78
+        id: energy
+        y: meter.y + meter.height + 11
         font.family: root.tones.family
         font.pixelSize: 12
         color: root.tones.muted
@@ -77,20 +86,20 @@ Item {
     }
     Text {
         anchors.right: parent.right
-        y: 78
+        y: energy.y
         font.family: root.tones.family
         font.pixelSize: 12
         color: root.tones.muted
-        text: root.narrow && root.rate ? root.rate
-              : root.info.health !== null ? "Health " + root.info.health + "%" : ""
+        text: root.info.health !== null ? "Health " + root.info.health + "%" : ""
     }
     Rectangle {
-        width: parent.width; height: 1; y: 111
+        id: divider
+        width: parent.width; height: 1; y: energy.y + 33
         color: root.tones.line
     }
     ChoiceList {
         id: profiles
-        y: 128
+        y: divider.y + 17
         width: parent.width
         title: "Power profile"
         tones: root.tones

@@ -157,24 +157,12 @@ Surface {
         enabled: root.opened && opacity * root.opacity >= 0.5
     }
 
-    MouseArea {
-        id: closeButton
-        width: 36; height: width
-        x: root.width - width - 12 * root.fold
-        y: 12 * root.fold
-        hoverEnabled: true
-        cursorShape: Qt.PointingHandCursor
-        onClicked: root.toggle(root.owner)
-        Accessible.role: Accessible.Button
-        Accessible.name: "Close " + (root.widget?.title ?? "")
-        Accessible.onPressAction: root.dismiss()
-        Glyph {
-            anchors.centerIn: parent
-            icon: "󰅖"
-            fallback: "×"
-            opacity: content.opacity
-            family: root.tones.family
-            tint: closeButton.containsMouse ? root.tones.accent : root.tones.muted
-        }
+    PopupCloseButton {
+        visible: !Style.reduced
+        tones: root.tones
+        title: root.widget?.title ?? ""
+        fold: root.fold
+        opacity: content.opacity
+        onDismissed: root.toggle(root.owner)
     }
 }
