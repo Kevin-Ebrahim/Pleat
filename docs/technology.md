@@ -117,10 +117,18 @@ status and PipeWire devices. A separate headless Sway session used virtual
 PipeWire nodes to test the meters, mute and device selection. A simulated
 Night Light command let us test clicks without changing the display.
 
-Build with `cargo build --release --locked`, then run
-`python3 -B -m unittest discover -s tests` for the configuration tests.
-With Sway and Quickshell installed the suite also starts an isolated headless
-session to exercise live edits, recovery and provider reuse.
+Run `cargo test --locked` for the CLI and configuration tests. They build
+their own binary and run without a desktop session.
+
+For the desktop integration tests, build the release binary first. The
+suite uses Python 3.11+ with the standard library, Quickshell, Sway,
+`swaymsg` and `grim`. Tests that need a missing tool are skipped.
+
+```sh
+cargo build --release --locked
+python3 -B -m unittest discover -s tests -v
+```
+
 For an interactive check, run `./pleat`, open Audio, switch devices and
 close it. Watch the neighbouring icons and the top of the tiled window.
 Click beside the open panel to check that the application receives input.
