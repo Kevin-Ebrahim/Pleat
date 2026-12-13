@@ -15,10 +15,13 @@ offline with sample data. Its controls only affect the preview.
   percentage on the right, with the clock centred independently.
 - **Notch** groups workspace indicators, time and essential controls in a
   single cutout along the top edge.
-- **Pills** separates the controls and gives the clock its own small notch.
+- **Pills** puts five workspace marks in one capsule. The longer mark shows
+  the active workspace. Wi-Fi, audio and battery each have their own pill.
 
-Press `1`, `2` or `3` to change layouts. Click the speaker or press `A` to
-unfold the audio panel. Try switching layouts while the panel is open.
+Press `1`, `2` or `3` to change layouts. Click the speaker to compare how
+Audio opens. In Islands and Notch the speaker unfolds into the panel. In
+Pills it stays in place and the panel opens beneath it. Press `A` to toggle
+Audio instantly, or change layouts with the panel open.
 `T` switches between Crimson Sun and Catppuccin Latte, `H` hides or shows
 the study controls, and Escape closes the panel.
 

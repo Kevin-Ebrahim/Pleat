@@ -7,33 +7,34 @@
 * { box-sizing:border-box }
 body {
   --paper:#161516; --ink:#cabcae; --muted:#b8a593; --line:#383537;
-  --accent:#89a4ff; --mono:"JetBrainsMono Nerd Font",monospace;
+  --accent:#89a4ff; --ease-out:cubic-bezier(.23,1,.32,1);
   --edge:14px; --top:10px; --h:36px; --radius:18px;
   margin:0; height:100dvh; background:
     linear-gradient(142deg,#845745 0%,#514247 32%,#283443 64%,#0f1825 100%) center top/cover no-repeat;
-  color:var(--ink); font:14px "Adwaita Sans","Noto Sans",sans-serif;
+  color:var(--ink); font:14px "Adwaita Sans",system-ui,sans-serif;
   font-variant-numeric:tabular-nums; user-select:none;
 }
 body.light {
   --paper:#eff1f5; --ink:#4c4f69; --muted:#5c5f77; --line:#ccd0da; --accent:#1e66f5;
 }
 button,select,input { font:inherit; color:inherit; background:none; border:0; padding:0; cursor:pointer }
+button { transition:scale 120ms var(--ease-out) }
+body:not(.instant) button:active { scale:.97 }
 button:focus-visible,select:focus-visible,input:focus-visible { outline:2px solid var(--accent); outline-offset:2px }
 button,.tray,.battery,.clock,.spaces,header,nav { display:flex; align-items:center; justify-content:center }
-svg { width:18px; height:18px; fill:none; stroke:currentColor; stroke-width:1.85; stroke-linecap:round; stroke-linejoin:round }
+svg { width:19px; height:19px; fill:none; stroke:currentColor; stroke-width:2.2; stroke-linecap:round; stroke-linejoin:round }
 .definitions { position:absolute; width:0; height:0 }
-.bar { position:relative; top:var(--top); margin:0 var(--edge); height:var(--h); font:500 14px var(--mono) }
+.bar { position:relative; top:var(--top); margin:0 var(--edge); height:var(--h); font-weight:560 }
 .spaces,.clock,.tray { position:absolute; height:100%; background:var(--paper); border-radius:var(--radius) }
 .spaces { left:0; gap:3px; padding:0 5px }
-.spaces button { width:26px; height:26px; font-size:13px; color:var(--muted); border-radius:50% }
+.spaces button { width:26px; height:26px; color:var(--muted); border-radius:50% }
 .spaces button[aria-pressed=true],nav button[aria-pressed=true] { background:var(--accent); color:var(--paper); font-weight:700 }
-.spaces button:hover:not([aria-pressed=true]),nav button:hover:not([aria-pressed=true]),.icon:hover { background:var(--line) }
-.clock { left:50%; transform:translateX(-50%); width:86px; font-weight:650 }
+.clock { left:50%; transform:translateX(-50%); width:86px; font-size:15px; font-weight:650; letter-spacing:-.02em }
 .tray { right:0; padding:0 11px; gap:2px }
 .signal,.anchor,.battery { width:32px; height:100%; display:grid; place-items:center }
-.anchor { width:36px; transition:width .24s cubic-bezier(.22,.75,.2,1) }
-.open .anchor { width:4px; transition-delay:105ms }
-.battery { width:auto; grid-auto-flow:column; gap:6px; padding:0 3px 0 6px; font-size:12px }
+.anchor { width:36px; transition:width 165ms var(--ease-out) }
+.open .anchor { width:4px; transition-delay:80ms }
+.battery { width:auto; grid-auto-flow:column; gap:6px; padding:0 3px 0 6px; font-size:13px }
 .battery svg { width:22px; height:18px }
 .notch { --top:0px; --h:37px }
 .notch .bar {
@@ -49,20 +50,21 @@ svg { width:18px; height:18px; fill:none; stroke:currentColor; stroke-width:1.85
 .notch .spaces { gap:0; left:10px }
 .notch .spaces button { width:20px; height:30px; background:none; font-size:0 }
 .notch .spaces button::before { content:""; width:6px; height:6px; border-radius:5px; background:var(--muted) }
-.notch .spaces button:hover::before { background:var(--ink); width:9px }
 .notch .spaces button[aria-pressed=true]::before { width:16px; background:var(--accent) }
 .notch .clock { color:var(--ink); width:85px }
 .notch .clock span { border-inline:1px solid var(--line); width:100%; text-align:center; line-height:14px }
 .notch .tray { right:5px; width:115px; padding:0 6px; justify-content:space-evenly }
 .notch .battery span,.pills .battery span { display:none }
-.pills { --h:34px; --top:10px }
-.pills .spaces,.pills .tray { background:none; padding:0; gap:6px }
-.pills .spaces button,.pills .signal,.pills .battery,.pills .anchor {
+.pills { --h:34px; --gap:6px }
+.pills .spaces { padding:0 7px; gap:0 }
+.pills .spaces button { width:20px; height:30px; font-size:0; background:none; border-radius:8px }
+.pills .spaces button::before { content:""; width:10px; height:4px; border-radius:2px; background:var(--muted); opacity:.6 }
+.pills .spaces button[aria-pressed=true]::before { width:18px; background:var(--accent); opacity:1 }
+.pills .tray { background:none; padding:0; gap:var(--gap) }
+.pills .signal,.pills .battery,.pills .anchor {
   background:var(--paper); width:var(--h); height:var(--h); padding:0; border-radius:50%;
 }
-.pills .spaces button[aria-pressed=true] { background:var(--accent) }
 .pills .clock { top:calc(-1 * var(--top)); width:100px; border-radius:0 0 15px 15px }
-.pills.open .anchor { width:0; margin-left:-6px }
 #join { pointer-events:none; position:absolute; top:0; width:100%; height:112px; fill:var(--paper); stroke:none }
 #sheet {
   position:absolute; top:0; left:0; border-radius:18px;
@@ -70,9 +72,25 @@ svg { width:18px; height:18px; fill:none; stroke:currentColor; stroke-width:1.85
   transform-origin:top left;
 }
 #speaker { position:absolute; left:0; top:0; width:36px; height:36px; border-radius:50%; z-index:3 }
-#speaker:hover,#speaker:focus-visible,body.open #speaker { color:var(--accent) }
+#speaker:focus-visible,body.open #speaker { color:var(--accent) }
 #speaker:focus-visible { outline-offset:-3px }
 #details { position:absolute; inset:0 auto auto 0; width:min(322px,calc(100vw - 20px)); padding:14px 21px 21px }
+.pills #sheet {
+  --overhang:calc(var(--h) + var(--gap));
+  inset:var(--top) calc(var(--edge) + var(--overhang)) auto auto;
+  width:var(--h); height:var(--h); overflow:visible;
+}
+.pills #speaker { width:100%; height:100% }
+.pills.open #speaker { background:color-mix(in srgb,var(--accent) 14%,transparent) }
+.pills #details {
+  inset:calc(100% + 10px) calc(-1 * var(--overhang)) auto auto;
+  background:var(--paper); border-radius:21px; box-shadow:0 12px 28px #0003;
+  transform-origin:calc(100% - var(--overhang) - var(--h) / 2) top;
+  opacity:0; transform:translateY(-3px) scale(.96); pointer-events:none;
+  transition:transform 120ms var(--ease-out), opacity 120ms ease;
+}
+.pills.open #details { opacity:1; transform:none; pointer-events:auto; transition-duration:170ms }
+.pills header { padding-left:0 }
 header { gap:10px; justify-content:space-between; height:32px; padding-left:29px }
 h1 { margin:0; font-size:17px; font-weight:670; letter-spacing:-.02em }
 .icon { border-radius:50%; width:30px; height:30px }
@@ -86,14 +104,12 @@ small { color:var(--muted); font-size:12px; font-weight:530 }
 .choose { display:flex; align-items:center; position:relative; max-width:calc(100% - 85px) }
 .choose svg { pointer-events:none; position:absolute; right:0; width:14px; color:var(--muted) }
 select { appearance:none; field-sizing:content; border-radius:4px; padding:2px 20px 2px 0; font-size:14px; font-weight:600; text-overflow:ellipsis; max-width:100% }
-select:hover { color:var(--accent) }
 option { color:var(--ink); background:var(--paper) }
-output { margin-left:auto; font:600 13px var(--mono); color:var(--accent) }
+output { margin-left:auto; font-weight:620; color:var(--accent) }
 .meter { position:relative; display:flex; height:29px; align-items:center; justify-content:space-between; border-radius:5px }
 .meter i { background:var(--line); width:4px; border-radius:2px }
 .meter i.active { background:var(--accent) }
 .meter:focus-within { outline:2px solid var(--accent); outline-offset:2px }
-.meter:hover i.active { background:color-mix(in srgb,var(--accent) 85%,var(--ink)) }
 input[type=range] { position:absolute; inset:0; width:100%; height:100%; margin:0; opacity:0 }
 .channel.muted .meter { opacity:.5 }
 nav {
@@ -106,34 +122,55 @@ nav svg { width:16px; height:16px }
 nav b { padding:0 9px; letter-spacing:-.025em; font-size:15px }
 nav i { background:#49464a; width:1px; height:16px; margin:0 5px }
 nav[hidden] { display:none }
+@media (hover:hover) and (pointer:fine) {
+  .islands .spaces button:hover:not([aria-pressed=true]),nav button:hover:not([aria-pressed=true]),.icon:hover { background:var(--line) }
+  .spaces button:hover:not([aria-pressed=true])::before { background:var(--ink); opacity:1 }
+  #speaker:hover,select:hover { color:var(--accent) }
+  .meter:hover i.active { background:color-mix(in srgb,var(--accent) 85%,var(--ink)) }
+}
 @media(max-width:580px) {
   nav b,nav i,.battery span,nav span { display:none }
   nav { bottom:12px }
   nav button { font-size:12px; padding:0 8px }
   body { --edge:8px; --top:8px }
-  .spaces button:nth-child(n+4) { display:none }
-  .notch .spaces button:nth-child(4) { display:flex }
+  .islands .spaces button:nth-child(n+4),.notch .spaces button:nth-child(5) { display:none }
   .clock { width:70px; font-size:13px }
   .tray { padding:0 3px }
   .pills .clock { width:72px }
-  .pills .tray,.pills .spaces { gap:3px }
-  .pills.open .anchor { margin-left:-3px }
+  .pills { --gap:3px }
+  .pills .spaces { padding:0 4px }
   .notch .spaces { left:1px }
   .notch .tray { right:0; width:109px; padding:0 3px }
   .notch .clock { width:66px }
 }
-@media(prefers-reduced-motion:reduce) { .anchor { transition:none } }
+@media(prefers-reduced-motion:reduce) {
+  .anchor,button { transition:none }
+  body:not(.instant) button:active { scale:1 }
+  .pills #details { transform:none; transition-property:opacity }
+}
+.instant button,.instant .anchor,.instant #details { transition:none }
 </style>
 <body class="islands">
 <svg class="definitions" aria-hidden="true">
   <defs>
-    <symbol id="wifi" viewBox="0 0 24 24"><path d="M2 8Q12 0 22 8M5 11.5Q12 5.8 19 11.5M8.3 15Q12 12 15.7 15"/><circle cx="12" cy="18.7" r="1.45" fill="currentColor" stroke="none"/></symbol>
-    <symbol id="volume" viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3zM15.5 9a4.5 4.5 0 0 1 0 6M18.5 5.8a9 9 0 0 1 0 12.4"/></symbol>
-    <symbol id="headphones" viewBox="0 0 24 24"><path d="M3 15v-3a9 9 0 1 1 18 0v3"/><rect x="3" y="12" width="5" height="8" rx="2"/><rect x="16" y="12" width="5" height="8" rx="2"/></symbol>
-    <symbol id="quiet" viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3zM16.5 10l5 5m0-5-5 5"/></symbol>
-    <symbol id="mic" viewBox="0 0 24 24"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 10v2a7 7 0 0 0 14 0v-2m-7 9v3"/></symbol>
-    <symbol id="mic-off" viewBox="0 0 24 24"><path d="M9 4a3 3 0 0 1 6 1v5M9 9v3a3 3 0 0 0 5 2M5 10v2a7 7 0 0 0 12 5m2-4v-3m-7 9v3M3 3l18 18"/></symbol>
-    <symbol id="battery" viewBox="0 0 26 18"><rect x="1.5" y="3.5" width="20" height="11" rx="3" stroke-width="1.65"/><path d="M24 7v4"/><rect x="4" y="6" width="12" height="6" rx="1" fill="currentColor" stroke="none"/></symbol>
+    <symbol id="wifi" viewBox="0 0 24 24">
+      <path d="M2 8.3a15.2 15.2 0 0 1 20 0M5.6 12.4a9.8 9.8 0 0 1 12.8 0" stroke-width="2.7"/>
+      <circle cx="12" cy="17.4" r="2.5" fill="currentColor" stroke="none"/>
+    </symbol>
+    <path id="cone" d="M3.6 8.1h3.1l4.4-3.7c.9-.8 2-.3 2 .9v13.4c0 1.2-1.1 1.7-2 .9l-4.4-3.7H3.6A1.6 1.6 0 0 1 2 14.3V9.7a1.6 1.6 0 0 1 1.6-1.6Z" fill="currentColor" stroke="none"/>
+    <symbol id="volume" viewBox="0 0 24 24"><use href="#cone"/><path d="M16.7 8.8a5.5 5.5 0 0 1 0 6.4M20 5.8a9.8 9.8 0 0 1 0 12.4"/></symbol>
+    <symbol id="quiet" viewBox="0 0 24 24"><use href="#cone"/><path d="m17 9.5 5 5m0-5-5 5"/></symbol>
+    <symbol id="headphones" viewBox="0 0 24 24">
+      <path d="M3 16v-4a9 9 0 0 1 18 0v4"/>
+      <g fill="currentColor" stroke="none"><rect x="2" y="11" width="6.5" height="10" rx="2.6"/><rect x="15.5" y="11" width="6.5" height="10" rx="2.6"/></g>
+    </symbol>
+    <symbol id="mic" viewBox="0 0 24 24"><rect x="8.3" y="1.6" width="7.4" height="13.2" rx="3.7" fill="currentColor" stroke="none"/><path d="M5 11v.5a7 7 0 0 0 14 0V11m-7 7.5V22"/></symbol>
+    <symbol id="mic-off" viewBox="0 0 24 24"><path d="M8.5 4.3a3.7 3.7 0 0 1 7.2 1V11ZM8.3 8.3V11a3.7 3.7 0 0 0 6 3Z" fill="currentColor" stroke="none"/><path d="M5 11v.5a7 7 0 0 0 11.7 5.2m2-3.2V11M12 18.5V22M3 3l18 18"/></symbol>
+    <symbol id="battery" viewBox="0 0 26 18">
+      <rect x="1.3" y="2.8" width="20.7" height="12.4" rx="3.6" stroke-width="1.7"/>
+      <path d="M24.3 6.3q3 2.7 0 5.4Z" fill="currentColor" stroke="none"/>
+      <rect x="3.5" y="5" width="12.7" height="8" rx="1.7" fill="currentColor" stroke="none"/>
+    </symbol>
     <symbol id="down" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></symbol>
     <symbol id="close" viewBox="0 0 24 24"><path d="M6 6l12 12M6 18 18 6"/></symbol>
     <symbol id="theme" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path fill="currentColor" stroke="none" d="M12 3.5a8.5 8.5 0 0 0 0 17z"/></symbol>
@@ -234,8 +271,9 @@ const mix = (a, b, p) => a + (b - a) * p
 const ease = x => 1 - Math.pow(1 - clamp(x), 3)
 
 function layout() {
+  if (body.classList.contains('pills')) return
   const anchor = $('.anchor').getBoundingClientRect()
-  const start = body.classList.contains('pills') ? 34 : 36
+  const start = 36
   const left = anchor.right - start
   const top = anchor.top + (anchor.height - start) / 2
   const mid = body.classList.contains('notch')
@@ -250,7 +288,7 @@ function layout() {
   // Narrow the neck between the moving speaker and the original group before it separates.
   const join = $('#join path')
   const tether = Math.sin(Math.PI * clamp((progress - .1) / .29))
-  if (tether > .01 && !body.classList.contains('pills')) {
+  if (tether > .01) {
     const x = left + start / 2, a = anchor.bottom - 2, b = y + 5
     const width = 17 * Math.min(1, tether * 1.8), neck = width * .64
     join.setAttribute('d', `M${x-width} ${a} Q${x+neck} ${(a+b)/2} ${x-width} ${b}
@@ -263,21 +301,23 @@ function layout() {
     borderRadius: mix(start / 2, 21, spread) + 'px',
     boxShadow: progress ? '0 12px 28px rgba(0,0,0,' + .2 * unfold + ')' : 'none'
   })
-  speaker.style.transform = 'translate(' + mix((start-36)/2, 11, spread) + 'px,' + mix((start-36)/2, 12, unfold) + 'px)'
+  speaker.style.transform = 'translate(' + 11 * spread + 'px,' + 12 * unfold + 'px)'
   details.style.opacity = reveal
   details.style.transform = 'translateY(' + (1 - reveal) * 7 + 'px)'
 }
 
-function showAudio(value) {
+function showAudio(value, instant = false) {
   opened = value
+  body.classList.toggle('instant', instant)
   body.classList.toggle('open', opened)
   speaker.setAttribute('aria-expanded', opened)
   $('#preview').setAttribute('aria-pressed', opened)
   if (!opened && details.contains(document.activeElement)) speaker.focus({preventScroll:true})
   details.inert = !opened
+  if (body.classList.contains('pills')) return
   cancelAnimationFrame(frame)
   const goal = opened ? 1 : 0, origin = progress, start = performance.now()
-  const duration = reduced.matches ? 0 : (opened ? 310 : 235) * Math.abs(goal - origin)
+  const duration = instant || reduced.matches ? 0 : (opened ? 250 : 190) * Math.abs(goal - origin)
   function tick(time) {
     const t = duration ? clamp((time - start) / duration) : 1
     progress = mix(origin, goal, opened ? t : 1 - Math.pow(1 - t, 2.1))
@@ -288,6 +328,14 @@ function showAudio(value) {
 }
 
 function choose(button) {
+  cancelAnimationFrame(frame)
+  progress = Number(opened)
+  body.classList.add('instant')
+  // Hand the speaker and panel back to CSS when leaving a grouped layout.
+  if (button.dataset.mode === 'pills') {
+    for (const element of [sheet, speaker, details]) element.removeAttribute('style')
+    $('#join path').removeAttribute('d')
+  }
   modes.forEach(item => {
     body.classList.toggle(item.dataset.mode, button === item)
     item.setAttribute('aria-pressed', button === item)
@@ -295,21 +343,23 @@ function choose(button) {
   layout()
 }
 modes.forEach(button => button.onclick = () => choose(button))
-speaker.onclick = $('#preview').onclick = () => showAudio(!opened)
-$('#dismiss').onclick = () => showAudio(false)
+speaker.onclick = $('#preview').onclick = event => showAudio(!opened, event.detail === 0)
+$('#dismiss').onclick = event => showAudio(false, event.detail === 0)
 $('#themeToggle').onclick = () => body.classList.toggle('light')
 $('#hideControls').onclick = () => $('nav').hidden = !$('nav').hidden
 document.addEventListener('pointerdown', event => {
+  body.classList.remove('instant')
   if (event.target.closest('nav,#sheet')) return
   if (opened) showAudio(false)
-  else if ($('nav').hidden) $('nav').hidden = false
+  else if (!event.target.closest('.bar')) $('nav').hidden = false
 })
 document.addEventListener('keydown', event => {
   if (event.ctrlKey || event.altKey || event.metaKey || event.repeat) return
-  if (event.target.matches('select')) return
+  body.classList.add('instant')
   const key = event.key.toLowerCase()
-  if (key === 'escape') showAudio(false)
-  if (key === 'a') showAudio(!opened)
+  if (key === 'escape') return showAudio(false, true)
+  if (event.target.matches('select')) return
+  if (key === 'a') showAudio(!opened, true)
   if (key === 'h') $('#hideControls').click()
   if (key === 't') $('#themeToggle').click()
   if (['1','2','3'].includes(key)) choose(modes[Number(key) - 1])
@@ -318,7 +368,7 @@ window.addEventListener('resize', layout)
 $('.anchor').addEventListener('transitionend', layout)
 document.fonts.ready.then(layout)
 choose(modes[0])
-showAudio(false)
+showAudio(false, true)
 </script>
 </body>
 </html>
