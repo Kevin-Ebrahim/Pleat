@@ -11,18 +11,24 @@ ShellRoot {
         id: panel
         anchors { top: true; left: true; right: true }
         WlrLayershell.namespace: "pleat"
-        WlrLayershell.keyboardFocus: audio.opened ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None
+        WlrLayershell.keyboardFocus: popup.opened ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None
         color: "transparent"
         exclusiveZone: Style.top + Style.diameter + 8
-        implicitHeight: Style.top + Style.diameter + 10 + audio.fullHeight + 28
-        property StatusWidget slot: null
+        // Leave room for the standard panels without resizing the surface mid-animation.
+        implicitHeight: Style.top + Style.diameter + 10 + Math.max(274, popup.fullHeight) + 28
+
+        function findWidget(id) {
+            for (let i = 0; i < buttons.count; i++) {
+                const button = buttons.itemAt(i) as StatusWidget
+                if (button.spec.id === id) return button
+            }
+            return null
+        }
 
         function syncWidgets() {
-            const specs = LiveConfig.config.widgets
-            const index = specs.findIndex(w => w.source === "audio")
-            if (index < 0 || specs[index].id !== slot?.spec.id) audio.opened = false
-            widgetModel.sync(specs)
-            slot = index < 0 ? null : buttons.itemAt(index)
+            widgetModel.sync(LiveConfig.config.widgets)
+            if (popup.owner && (findWidget(popup.owner.spec.id) !== popup.owner || !popup.owner.spec.popup))
+                popup.dismiss()
         }
 
         WidgetModel { id: widgetModel }
@@ -38,13 +44,13 @@ ShellRoot {
             Region { item: clock; radius: clock.radius }
             Region {
                 x: tray.x; y: tray.y
-                width: tray.visible ? tray.width : 0
+                width: row.width > 0 ? tray.width : 0
                 height: tray.height; radius: tray.radius
             }
             Region {
-                x: audio.x; y: audio.y
-                width: audio.visible && audio.opacity > 0 ? audio.width : 0
-                height: audio.height; radius: audio.radius
+                x: popup.x; y: popup.y
+                width: popup.visible && popup.opacity > 0 ? popup.width : 0
+                height: popup.height; radius: popup.radius
             }
         }
 
@@ -78,10 +84,9 @@ ShellRoot {
             anchors.rightMargin: Style.edge
             y: Style.top
             width: row.width + 18
-            visible: row.width > 0
             height: Style.diameter
             radius: height / 2
-            color: Style.paper
+            color: row.width > 0 ? Style.paper : "transparent"
             Row {
                 id: row
                 x: 9
@@ -89,78 +94,63 @@ ShellRoot {
                     id: buttons
                     model: widgetModel
                     delegate: StatusWidget {
+                        id: slot
                         required property string definition
                         spec: JSON.parse(definition)
-                        split: audio.opened && !Style.reduced
+                        detached: popup.owner === slot && !Style.reduced
+                        split: detached && popup.opened
+                        onPopupRequested: popup.toggle(slot)
+                        onVisibleChanged: if (!visible && popup.owner === slot) popup.dismiss()
                     }
                 }
             }
         }
 
         RectangularShadow {
-            anchors.fill: audio
-            visible: audio.visible && opacity > 0
-            opacity: audio.opacity * Math.max(0, audio.fold * 2 - 1)
-            radius: audio.radius
+            anchors.fill: popup
+            visible: popup.visible && opacity > 0
+            opacity: popup.opacity * Math.max(0, popup.fold * 2 - 1)
+            radius: popup.radius
             offset: Qt.vector2d(0, 9)
             blur: 24
             color: "#33000000"
         }
-        AudioPanel {
-            id: audio
-            visible: !!panel.slot
-            spec: panel.slot?.spec ?? ({})
-            // The right edge stays fixed as the empty slot closes behind the speaker.
-            origin: panel.slot ? tray.x + row.x + panel.slot.x + panel.slot.width - Style.diameter / 2 : 0
-            focus: opened
-            Keys.onEscapePressed: opened = false
-        }
-        // With reduced motion the trigger stays in its slot and the panel fades below it.
-        MouseArea {
-            visible: Style.reduced && !!panel.slot
-            x: audio.origin - width / 2
-            y: Style.top
-            width: Style.diameter; height: width
-            hoverEnabled: true
-            cursorShape: Qt.PointingHandCursor
-            acceptedButtons: Qt.LeftButton | Qt.RightButton
-            onClicked: mouse => {
-                if (mouse.button === Qt.RightButton) audio.output.toggleMute()
-                else audio.opened = !audio.opened
-            }
-            onWheel: wheel => audio.output.setVolume(audio.output.level / 100 + wheel.angleDelta.y / 2400)
-            Glyph {
-                anchors.centerIn: parent
-                opacity: audio.spec.opacity ?? 1
-                icon: audio.spec.icon ?? audio.output.icon
-                fallback: audio.spec.fallback ?? "Vol"
-                size: audio.spec.size ?? 18
-                tint: audio.opened || parent.containsMouse || audio.output.muted
-                      ? audio.spec.active_color ?? Style.accent : audio.spec.color ?? Style.ink
-            }
+        PopupHost {
+            id: popup
+            maxHeight: Math.max(120, panel.screen.height - Style.top - Style.diameter - 40)
+            // The right edge stays fixed while the slot closes behind its icon.
+            origin: owner ? tray.x + row.x + owner.x + owner.width - owner.naturalWidth + owner.iconCenter : 0
         }
         HyprlandFocusGrab {
             windows: [panel]
-            active: audio.opened && !!Quickshell.env("HYPRLAND_INSTANCE_SIGNATURE")
-            onCleared: audio.opened = false
+            active: popup.opened && !!Quickshell.env("HYPRLAND_INSTANCE_SIGNATURE")
+            onCleared: popup.dismiss()
         }
 
         IpcHandler {
             target: "pleat"
-            function toggleAudio(): void { if (panel.slot) audio.opened = !audio.opened }
+            function togglePopup(id: string): void { popup.toggle(panel.findWidget(id)) }
+            function toggleAudio(): void {
+                const spec = LiveConfig.config.widgets.find(w => w.source === "audio")
+                if (spec) togglePopup(spec.id)
+            }
             function reload(): void { LiveConfig.reload() }
             function status(): string {
                 const widgets = []
+                let audio = {}
                 for (let i = 0; i < buttons.count; i++) {
                     const widget = buttons.itemAt(i) as StatusWidget
-                    widgets.push({id: widget.spec.id, visible: widget.visible, active: widget.active, failed: widget.failed})
+                    const command = widget.provider as CommandState
+                    if (widget.spec.source === "audio") audio = widget.provider.data
+                    widgets.push({id: widget.spec.id, visible: widget.visible, active: widget.active,
+                                  failed: widget.failed, value: command?.hasValue ? command.value : undefined})
                 }
-                return JSON.stringify({
+                return JSON.stringify(Object.assign({
                     config: {path: LiveConfig.snapshot.path, revision: LiveConfig.revision, error: LiveConfig.error},
                     screen: panel.screen.name, workspace: workspaces.current, widgets,
-                    audio: audio.opened, output: audio.output.level, input: audio.input.level,
-                    muted: audio.output.muted, outputs: audio.output.devices.length, inputs: audio.input.devices.length
-                })
+                    popup: popup.opened ? popup.owner?.spec.id : null,
+                    audio: popup.opened && popup.owner?.spec.source === "audio"
+                }, audio))
             }
         }
     }

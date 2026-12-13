@@ -47,8 +47,8 @@ class ReloadTest(unittest.TestCase):
         self.host = self.start("./pleat", "--config", self.layout)
         self.expect(1, ["audio", "network"], False)
 
-    def ipc(self, method):
-        return subprocess.run(["qs", "ipc", "--pid", str(self.host.pid), "call", "pleat", method],
+    def ipc(self, method, *args):
+        return subprocess.run(["qs", "ipc", "--pid", str(self.host.pid), "call", "pleat", method, *args],
                               cwd=ROOT, env=self.env, capture_output=True, text=True, timeout=3)
 
     def expect(self, revision, ids, opened, error=None):
@@ -109,3 +109,76 @@ status: [sh, -c, 'echo probe >> "$HOME/calls" && echo ''{"enabled":true}''']
         self.expect(4, ["audio", "reading"], False)
         self.wait_for(lambda: "replacement" in calls.read_text())
         self.assertEqual(calls.read_text().splitlines(), ["probe", "replacement"])
+
+    def status(self):
+        result = self.ipc("status")
+        result.check_returncode()
+        return json.loads(result.stdout)
+
+    def test_single_widget_popup_survives_edits_and_switches_to_audio(self):
+        widget = self.home / "widgets/reading.yaml"
+        widget.parent.mkdir()
+        widget.write_text("""
+icon: R
+action: ["true"]
+status: [echo, '{"enabled":true,"level":40}']
+popup: {duration: 0}
+slider: {field: level, min: 0, max: 100, set: [echo, "{value}"]}
+""")
+        self.layout.write_text("islands: [{widgets: [reading]}]")
+        self.expect(2, ["reading"], False)
+        self.ipc("togglePopup", "reading").check_returncode()
+        self.wait_for(lambda: self.status()["widgets"][0].get("value") == 40)
+        self.layout.write_text("islands: [{widgets: [audio, reading]}]\nwidgets:\n  reading: {popup: {width: 360}}")
+        self.expect(3, ["audio", "reading"], False)
+        self.assertEqual(self.status()["popup"], "reading")
+        self.layout.write_text(self.layout.read_text().replace("360", "10"))
+        self.expect(3, ["audio", "reading"], False, "popup.width")
+        self.assertEqual(self.status()["popup"], "reading")
+        self.ipc("toggleAudio").check_returncode()
+        self.wait_for(lambda: self.status()["popup"] == "audio")
+        self.ipc("togglePopup", "reading").check_returncode()
+        self.wait_for(lambda: self.status()["popup"] == "reading")
+        self.layout.write_text("islands: [{widgets: [audio]}]")
+        self.expect(4, ["audio"], False)
+        self.assertIsNone(self.status()["popup"])
+
+    def test_custom_panel_uses_same_provider_and_reloads_in_place(self):
+        directory = self.home / "widgets"
+        directory.mkdir()
+        level = self.home / "level"
+        level.write_text("40")
+        (directory / "reading.yaml").write_text("""
+icon: R
+status: [sh, -c, 'printf ''{"enabled":true,"level":%d}'' "$(cat "$HOME/level")"']
+popup: {qml: Reading.qml}
+slider:
+  field: level
+  min: 0
+  max: 100
+  step: 5
+  set: [sh, -c, 'echo "$1" > "$HOME/level"', reading, "{value}"]
+""")
+        qml = directory / "Reading.qml"
+        qml.write_text("""
+import QtQuick
+Item {
+    required property var widget
+    implicitHeight: 50
+    Component.onCompleted: {
+        widget.setValue(10)
+        widget.setValue(68)
+    }
+}
+""")
+        self.layout.write_text("islands: [{widgets: [reading]}]\nreduced_motion: true")
+        self.expect(2, ["reading"], False)
+        self.wait_for(lambda: self.status()["widgets"][0].get("value") == 40)
+        self.ipc("togglePopup", "reading").check_returncode()
+        self.wait_for(lambda: level.read_text().strip() == "70")
+        qml.write_text(qml.read_text().replace("68", "120"))
+        self.expect(3, ["reading"], False)
+        self.wait_for(lambda: level.read_text().strip() == "100")
+        self.assertEqual(self.status()["popup"], "reading")
+        self.ipc("togglePopup", "reading").check_returncode()
+        self.wait_for(lambda: self.status()["popup"] is None)

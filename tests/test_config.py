@@ -106,3 +106,45 @@ widgets:
                 self.file.write_text(f"islands: [{{widgets: [{names}]}}]")
                 with self.assertRaisesRegex(ValueError, reason):
                     load(self.file)
+
+    def test_nested_overrides_preserve_other_controls_and_catalogue_settings(self):
+        self.file.write_text("""
+islands: [{widgets: [night-light, audio]}]
+widgets:
+  night-light:
+    popup: {width: 360, height: 245}
+    slider: {step: 250}
+    interactions: {right: none, middle: popup}
+  audio:
+    popup: {duration: 0}
+""")
+        night, audio = load(self.file)["widgets"]
+        self.assertEqual(night["popup"], {"width": 360, "height": 245, "duration": 285})
+        self.assertEqual(night["slider"]["field"], "temperature")
+        self.assertEqual(night["slider"]["step"], 250)
+        self.assertEqual(night["interactions"], {
+            "left": "action", "right": "none", "middle": "popup", "scroll": "adjust"
+        })
+        self.assertNotEqual(night["icon"], night["active_icon"])
+        self.assertEqual(audio["popup"], {"width": 322, "duration": 0})
+        _, names, catalog = layout(self.file, set())
+        self.assertEqual(next(catalog.describe(names))["settings"], night)
+
+    def test_missing_panel_and_invalid_controls_are_rejected_before_publication(self):
+        for name, override, message in [
+            ("network", "interactions: {left: popup}", "interactions.left"),
+            ("battery", "interactions: {scroll: adjust}", "interactions.scroll"),
+            ("audio", "popup: {width: -1}", "popup.width"),
+            ("audio", "popup: {duration: false}", "popup.duration"),
+            ("night-light", "slider: {min: 5500}", "min < max"),
+            ("night-light", "slider: {step: 0}", "positive step"),
+            ("night-light", "slider: {set: [example]}", "{value}"),
+            ("night-light", "slider: {colors: [blue]}", "colors"),
+            ("night-light", "popup: {qml: missing.qml}", "missing popup"),
+        ]:
+            with self.subTest(override=override):
+                self.file.write_text(f"islands: [{{widgets: [{name}]}}]\nwidgets:\n  {name}:\n    {override}")
+                result = snapshot(self.file)
+                self.assertIn(message, result["error"])
+                self.assertNotIn("config", result)
+        self.assertIn(str(self.root / "missing.qml"), result["watch"])

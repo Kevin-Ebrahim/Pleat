@@ -68,6 +68,43 @@ Custom QML runs inside the bar. A [Loader][loader] can report a syntax
 error, but code blocking the [UI thread][thread] can still freeze the
 whole bar. Keep slow work in providers.
 
+### Custom panels
+
+The native prototype resolves each widget to one state object. Its icon
+and popup read that same object. A single popup host owns the animation,
+header, input region, focus and dismissal. A switch and slider use the
+standard panel. Audio supplies a native device picker.
+
+To supply a custom body, set `popup: {qml: Reading.qml}` in a definition
+or layout override. Paths are relative to the YAML file that names them.
+Pleat passes the provider as the required `widget` property and sets the
+body width. Give the body an implicit height.
+
+```qml
+import QtQuick
+
+Item {
+    required property var widget
+    implicitHeight: 42
+    Text {
+        anchors.centerIn: parent
+        text: parent.widget.active ? "Reading enabled" : "Reading paused"
+        color: parent.widget.tint
+    }
+    MouseArea {
+        anchors.fill: parent
+        onClicked: parent.widget.trigger()
+    }
+}
+```
+
+`widget.spec` holds the resolved settings. `widget.data` holds the latest
+status object. `widget.refresh()` requests a new reading. A command widget
+with a slider also exposes `hasValue`, `value` and `setValue(number)`.
+Editing the referenced body reloads it in place. A missing file fails
+configuration validation. QML syntax is checked at load time and a failed
+load shows an error inside the panel. Only load code you trust.
+
 ## What we verified
 
 The Islands prototype ran alongside Shibumi on Hyprland at 1.25 scale.

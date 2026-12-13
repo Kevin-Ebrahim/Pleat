@@ -22,16 +22,21 @@ NetworkManager and UPower supply the network and battery indicators.
 
 Use `./pleat` to run in the foreground and see logs. Pleat reserves 54
 logical pixels at the top, below an existing bar such as Shibumi. Opening
-Audio leaves the reserved space unchanged. Stopping Pleat targets this
+a panel leaves the reserved space unchanged. Stopping Pleat targets this
 checkout alone. Nothing is installed or added to autostart.
 
 - Click a workspace number to switch. The clock stays centred.
 - Click the speaker to open Audio. Drag a meter, click a channel icon to
   mute it, or click a device name to choose another available device.
   Scroll over the speaker for volume or right-click to mute.
-- Click Night Light to run Omarchy's toggle. These controls change real
-  system settings. Remove `night-light` from the layout on other systems
-  or supply your own commands.
+- Left-click Night Light to run Omarchy's toggle. Right-click to open
+  the switch and temperature slider. Scroll up on the icon for warmer
+  light, down for cooler. The slider covers 2500–5500 K in 100 K steps.
+  Omarchy's toggle restores its own default when switched back on.
+  Temperature changes use Hyprsunset and affect the actual display.
+  On other setups, remove `night-light` or replace its commands.
+- Click the close button, press Escape while the panel has focus, or
+  click outside on Hyprland to fold the panel back into its island.
 
 ### Configure the prototype
 
@@ -48,7 +53,7 @@ running bar's file. Use `./pleat check` to validate a file without applying it.
 
 The first version supports one right-hand island. Order the IDs in
 `islands[0].widgets`. Set `reduced_motion: true` at the top level for a
-stationary speaker and a fading panel. The theme reads Omarchy's current
+stationary icon and a fading panel. The theme reads Omarchy's current
 `colors.toml` when available. Override `paper`, `ink`, `muted`, `line`,
 `accent` or `font` inside `theme`. Quote hex colours in YAML.
 
@@ -65,6 +70,8 @@ widgets:
     opacity: 1
   night-light:
     active_color: "#ffb47f"
+    popup: {width: 340, duration: 320}
+    slider: {step: 250}
 ```
 
 ### Add a widget
@@ -94,8 +101,54 @@ reports its ID and failure state.
 
 Shared style fields are `size` (10–28 pixels), `opacity` (0–1), `color`
 and `active_color`. Use `widgets.<id>` for individual styles, `icon`,
-`fallback` and `label`. Command widgets can also override their commands.
-The examples further down describe the longer-term configuration design.
+`active_icon`, `fallback` and `label`. A missing `active_icon` reuses
+`icon`. Command widgets can also override their commands.
+
+### Give a widget a popup
+
+Add `popup: {}` to a toggle definition to get a panel with a switch.
+The panel shares Audio's motion, placement and close behaviour. Override
+individual fields in your layout without copying the rest of the definition.
+
+| Setting | Values |
+| --- | --- |
+| `interactions.left`, `.right`, `.middle` | `action`, `popup` or `none` |
+| `interactions.scroll` | `adjust` or `none` |
+| `popup.width` | 240–800 logical pixels, default 322 |
+| `popup.height` | 120–900 logical pixels, fits content by default |
+| `popup.duration` | 0–1000 ms to unfold, default 285. Closing scales with it. |
+
+By default a command widget runs its action on left-click and opens
+its panel on right-click. A widget with only a panel opens on left-click.
+Audio uses left-click for its panel and right-click for mute. Pleat checks
+each binding against the widget's available controls.
+
+For a slider, return an extra numeric field alongside `enabled` from
+`status`. For example, Night Light reads `{"enabled":true,"temperature":4000}`.
+Its [definition](config/widgets/night-light.yaml) also supplies the gradient
+and endpoint labels. The essentials for this slider are
+
+```yaml
+popup: {}
+slider:
+  field: temperature
+  label: Temperature
+  unit: K
+  min: 2500
+  max: 5500
+  step: 100
+  reverse_scroll: true
+  set: [hyprctl, hyprsunset, temperature, "{value}"]
+```
+
+Use integer limits and a positive step that divides the range. Pleat
+replaces the standalone `"{value}"` argument with the chosen number.
+A `null` reading disables adjustments until a number is available. A
+slider also enables scroll on the bar icon by default.
+
+For a specialised view, set `popup.qml` to a trusted local QML file.
+See [custom panels](docs/technology.md#custom-panels) for the interface.
+The examples under Configuration roadmap describe longer-term plans.
 
 ## Compare the bar layouts
 

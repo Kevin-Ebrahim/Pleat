@@ -2,11 +2,13 @@
 
 import re
 
+from .controls import command, controls
 from .schema import COLOR, mapping, read, require
 
 
 STYLE_FIELDS = {"color", "active_color", "size", "opacity"}
-WIDGET_FIELDS = STYLE_FIELDS | {"source", "label", "icon", "fallback", "status", "action", "interval"}
+WIDGET_FIELDS = STYLE_FIELDS | {"source", "label", "icon", "fallback", "status", "action", "interval",
+                                 "active_icon", "interactions", "slider", "popup"}
 
 
 def check_style(widget, name):
@@ -23,25 +25,28 @@ def resolve_widget(name, definition, overrides, defaults):
     mapping(definition, name, WIDGET_FIELDS)
     mapping(overrides, name, WIDGET_FIELDS - {"source"})
     widget = {**definition, **defaults, **overrides, "id": name}
+    for key in ("popup", "slider", "interactions"):
+        if key in overrides:
+            base = mapping(definition.get(key, {}), f"{name}.{key}")
+            widget[key] = {**base, **mapping(overrides[key], f"{name}.{key}")}
     source = widget.setdefault("source", "command")
     require(source in ("network", "battery", "audio", "command"), f"{name}: unknown source")
-    for key in ("label", "icon", "fallback"):
+    for key in ("label", "icon", "active_icon", "fallback"):
         if key in widget:
             require(isinstance(widget[key], str), f"{name}.{key} must be text")
     check_style(widget, name)
     if source == "command":
-        require(widget.get("icon") and "action" in widget, f"{name} needs an icon and action")
+        require(widget.get("icon") and ("action" in widget or "popup" in widget),
+                f"{name} needs an icon and an action or popup")
         interval = widget.get("interval", 30)
         require(type(interval) is int and 1 <= interval <= 86400, f"{name}: invalid interval")
         for key in ("action", "status"):
             if key in widget:
-                args = widget[key]
-                require(isinstance(args, list) and args and
-                        all(isinstance(s, str) and s and "\0" not in s for s in args),
-                        f"{name}.{key} must be a list of command arguments")
+                command(widget[key], f"{name}.{key}")
     else:
         require(not {"status", "action", "interval"}.intersection(widget),
                 f"{name}: only command widgets take commands")
+    controls(widget)
     return widget
 
 
@@ -74,6 +79,13 @@ class WidgetCatalog:
         except ValueError as error:
             context = f"{path} with overrides in {self.path}" if overrides else path
             raise ValueError(f"{context}: {error}") from error
+        popup = spec.get("popup", {})
+        if "qml" in popup:
+            origin = self.path if "qml" in overrides.get("popup", {}) else path
+            component = (origin.parent / popup["qml"]).absolute()
+            self.files.add(component)
+            require(component.is_file(), f"{name}: missing popup {component}")
+            popup["qml"] = component.as_uri() + f"?v={component.stat().st_mtime_ns}"
         return path, spec
 
     def describe(self, placed):

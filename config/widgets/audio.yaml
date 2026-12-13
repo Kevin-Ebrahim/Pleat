@@ -1,3 +1,10 @@
 label: Audio
 source: audio
 fallback: "Vol"
+interactions:
+  left: popup
+  right: action
+  scroll: adjust
+popup:
+  width: 322
+  duration: 285

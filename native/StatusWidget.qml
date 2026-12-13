@@ -1,88 +1,94 @@
 pragma ComponentBehavior: Bound
 import QtQuick
-import Quickshell.Networking
-import Quickshell.Services.UPower
 
 Item {
     id: root
     required property var spec
+    required property bool detached
     required property bool split
-    readonly property bool isAudio: spec.source === "audio"
-    readonly property bool isBattery: spec.source === "battery"
-    readonly property var battery: isBattery ? UPower.displayDevice : null
-    readonly property int percent: Math.round((battery?.percentage ?? 0) * 100)
-    readonly property var device: spec.source === "network"
-        ? Networking.devices.values.find(d => d.connected && (d.type === DeviceType.Wifi || d.type === DeviceType.Wired))
-        : null
-    readonly property CommandState stateProvider: command.item as CommandState
-    readonly property bool active: spec.source === "network" ? !!device : stateProvider?.active ?? false
-    readonly property bool failed: stateProvider?.failed ?? false
+    signal popupRequested()
 
-    opacity: spec.opacity ?? 1
+    readonly property WidgetState provider: backend.item as WidgetState
+    readonly property bool active: provider?.active ?? false
+    readonly property bool failed: provider?.failed ?? false
+    readonly property real naturalWidth: label.text ? 34 + label.implicitWidth : Style.diameter
+    readonly property real iconCenter: label.text ? 3 + (spec.size ?? 18) / 2 : naturalWidth / 2
+    readonly property bool interactive: Object.values(spec.interactions).some(value => value !== "none")
+    visible: provider?.available ?? false
     height: Style.diameter
-    width: isAudio && split ? 0 : isBattery ? 34 + charge.implicitWidth : Style.diameter
-    visible: !isBattery || !!battery?.isPresent
+    width: split ? 0 : naturalWidth
+    opacity: spec.opacity ?? 1
     Behavior on width {
-        enabled: root.isAudio && !Style.reduced
-        NumberAnimation { duration: 205; easing.type: Easing.InOutCubic }
+        enabled: root.detached && !Style.reduced
+        NumberAnimation {
+            duration: Math.round(205 * (root.spec.popup?.duration ?? 285) / 285)
+            easing.type: Easing.InOutCubic
+        }
     }
 
     Loader {
-        id: command
-        active: root.spec.source === "command"
-        sourceComponent: CommandState { spec: root.spec }
+        id: backend
+        sourceComponent: {
+            switch (root.spec.source) {
+            case "audio": return audio
+            case "network": return network
+            case "battery": return battery
+            default: return command
+            }
+        }
     }
+    Component { id: audio; AudioState { spec: root.spec } }
+    Component { id: network; NetworkState { spec: root.spec } }
+    Component { id: battery; BatteryState { spec: root.spec } }
+    Component { id: command; CommandState { spec: root.spec } }
 
-    function systemIcon() {
-        if (isBattery) {
-            if (battery?.state === UPowerDeviceState.Charging) return "󰂄"
-            const levels = ["󰁺","󰁻","󰁼","󰁽","󰁾","󰁿","󰂀","󰂁","󰂂","󰁹"]
-            return levels[Math.min(9, Math.floor(percent / 10))]
-        }
-        if (spec.source === "network") {
-            if (!device) return "󰤮"
-            if (device.type === DeviceType.Wired) return "󰈀"
-            const network = device.networks.values.find(n => n.connected)
-            const strength = (network?.signalStrength ?? 0) * 100
-            return strength >= 60 ? "󰤨" : strength >= 50 ? "󰤥" : strength >= 40 ? "󰤢" : "󰤟"
-        }
-        return ""
+    function click(gesture) {
+        const binding = spec.interactions[gesture]
+        if (binding === "popup") popupRequested()
+        else if (binding === "action") provider.trigger()
     }
 
     Rectangle {
         anchors.centerIn: parent
-        width: 30; height: 30; radius: 15
-        color: pointer.containsMouse ? Style.line : "transparent"
+        width: parent.width - 6; height: 30; radius: 15
+        visible: pointer.containsMouse && !root.detached
+        color: Style.line
     }
     Glyph {
-        visible: !root.isAudio
-        x: root.isBattery ? 3 : (root.width - width) / 2
+        visible: !root.detached
+        x: root.iconCenter - width / 2
         anchors.verticalCenter: parent.verticalCenter
-        icon: root.spec.icon ?? root.systemIcon()
-        fallback: root.spec.fallback ?? "?"
+        icon: root.provider?.icon ?? ""
+        fallback: root.provider?.fallback ?? ""
         size: root.spec.size ?? 18
-        tint: root.active && (command.item || root.spec.active_color) ? root.spec.active_color ?? Style.accent : root.spec.color ?? Style.ink
+        tint: pointer.containsMouse && root.spec.popup
+              ? root.spec.active_color ?? Style.accent : root.provider?.tint ?? Style.ink
         opacity: root.failed ? 0.4 : pointer.pressed ? 0.7 : 1
     }
     Text {
-        id: charge
-        visible: root.isBattery
+        id: label
+        visible: !root.detached
         anchors.verticalCenter: parent.verticalCenter
         x: 25
         font.family: Style.family
         font.pixelSize: 13
-        text: root.percent + "%"
+        text: root.provider?.suffix ?? ""
         color: root.spec.color ?? Style.ink
     }
     MouseArea {
         id: pointer
         anchors.fill: parent
-        enabled: !!command.item
+        enabled: root.interactive && !root.detached
         hoverEnabled: enabled
         cursorShape: Qt.PointingHandCursor
-        onClicked: root.stateProvider.trigger()
-        Accessible.name: root.spec.label ?? root.spec.id
+        acceptedButtons: Qt.LeftButton | Qt.RightButton | Qt.MiddleButton
+        onClicked: mouse => root.click(mouse.button === Qt.LeftButton ? "left"
+            : mouse.button === Qt.RightButton ? "right" : "middle")
+        onWheel: wheel => {
+            if (root.spec.interactions.scroll === "adjust") root.provider.scroll(wheel.angleDelta.y)
+        }
+        Accessible.name: root.provider?.title ?? root.spec.id
         Accessible.role: Accessible.Button
-        Accessible.onPressAction: root.stateProvider.trigger()
+        Accessible.onPressAction: root.click("left")
     }
 }

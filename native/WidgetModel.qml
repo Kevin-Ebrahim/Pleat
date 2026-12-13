@@ -6,7 +6,8 @@ ListModel {
     function sync(widgets) {
         for (let i = 0; i < widgets.length; i++) {
             const spec = widgets[i]
-            const identity = JSON.stringify([spec.id, spec.source, spec.status, spec.action, spec.interval])
+            const identity = JSON.stringify([spec.id, spec.source, spec.status, spec.action,
+                                             spec.interval, spec.slider?.field, spec.slider?.set])
             // Keep argv arrays intact instead of converting them to nested ListModels.
             const definition = JSON.stringify(spec)
             let j = i
