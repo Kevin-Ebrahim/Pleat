@@ -6,6 +6,7 @@ QtObject {
     required property var spec
     property bool active: false
     property bool failed: false
+    property bool refreshPending: false
     readonly property bool busy: action.running
 
     function refresh() {
@@ -24,7 +25,8 @@ QtObject {
                 console.warn(root.spec.id, "action failed", code)
             } else {
                 root.failed = false
-                Qt.callLater(root.refresh)
+                if (root.probe.running) root.refreshPending = true
+                else Qt.callLater(root.refresh)
             }
         }
     }
@@ -33,6 +35,7 @@ QtObject {
         command: ["timeout", "-k", "1", "3"].concat(root.spec.status ?? [])
         stdout: StdioCollector {
             onStreamFinished: {
+                if (root.refreshPending) return
                 try {
                     const state = JSON.parse(text)
                     if (typeof state.enabled !== "boolean") throw Error("expected boolean enabled")
@@ -45,7 +48,10 @@ QtObject {
             }
         }
         onExited: code => {
-            if (code !== 0) root.failed = true
+            if (root.refreshPending) {
+                root.refreshPending = false
+                Qt.callLater(root.refresh)
+            } else if (code !== 0) root.failed = true
         }
     }
 
