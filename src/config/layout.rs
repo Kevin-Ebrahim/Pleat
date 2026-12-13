@@ -1,8 +1,8 @@
-use crate::{
-    Files, Object, mapping, read, section,
+use super::{
+    read,
     styles::{Scope, Styles},
-    text,
 };
+use crate::{Files, Object, mapping, section, text};
 use anyhow::{Context, Result, ensure};
 use serde_json::{Value, json};
 use std::{collections::HashSet, path::Path};

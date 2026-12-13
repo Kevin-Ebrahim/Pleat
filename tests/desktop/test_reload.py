@@ -9,8 +9,7 @@ import time
 import unittest
 from pathlib import Path
 
-
-ROOT = Path(__file__).resolve().parents[1]
+from .pleat_cli import ROOT
 
 
 @unittest.skipUnless(shutil.which("qs") and shutil.which("sway"), "requires Quickshell and Sway")

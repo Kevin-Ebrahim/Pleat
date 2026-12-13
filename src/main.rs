@@ -1,6 +1,6 @@
 use anyhow::{Context, Result, bail};
 use clap::{CommandFactory, Parser, ValueEnum, error::ErrorKind};
-use pleat::{Catalog, Files, snapshot, xdg};
+use pleat::{Definition, Outcome, entries, snapshot, xdg};
 use std::{
     env,
     os::unix::process::CommandExt,
@@ -81,43 +81,41 @@ fn run(args: Args) -> Result<ExitCode> {
         }
     }))?;
     if matches!(args.command, Widgets) {
-        let catalog = Catalog::open(&path, &defaults, &mut Files::new())?;
-        let entries = catalog.describe();
+        let entries = entries(&path, &defaults)?;
         if args.json {
             println!("{}", serde_json::to_string(&entries)?);
         } else {
             for entry in &entries {
-                let id = entry["id"].as_str().unwrap_or_default();
-                let state = if entry["placed"] == true {
-                    "placed"
-                } else {
-                    "available"
-                };
-                let detail = entry["error"]
-                    .as_str()
-                    .or_else(|| entry["path"].as_str())
-                    .unwrap_or_default();
-                println!("{id:<20} {state:<10} {detail}");
+                let id = &entry.id;
+                let state = if entry.placed { "placed" } else { "available" };
+                print!("{id:<20} {state:<10} ");
+                match &entry.definition {
+                    Definition::Resolved { path, .. } => println!("{}", path.display()),
+                    Definition::Invalid { error } => println!("{error}"),
+                }
             }
         }
-        return Ok(ExitCode::from(
-            entries.iter().any(|v| v.get("error").is_some()) as u8,
-        ));
+        let failed = entries
+            .iter()
+            .any(|e| matches!(e.definition, Definition::Invalid { .. }));
+        return Ok(ExitCode::from(failed as u8));
     }
     let result = snapshot(&path, &defaults);
     if args.json {
-        println!("{result}");
-        return Ok(ExitCode::from(result.get("error").is_some() as u8));
+        println!("{}", serde_json::to_string(&result)?);
+        return Ok(ExitCode::from(
+            matches!(result.outcome, Outcome::Error(_)) as u8
+        ));
     }
-    if let Some(error) = result["error"].as_str() {
-        bail!("{error}")
-    }
+    let config = match &result.outcome {
+        Outcome::Config(config) => config,
+        Outcome::Error(error) => bail!("{error}"),
+    };
     if matches!(args.command, Check) {
-        let ids = result["config"]["widgets"]
-            .as_array()
-            .context("missing widgets")?
+        let ids = config
+            .widgets
             .iter()
-            .filter_map(|w| w["id"].as_str())
+            .map(|w| w.id.as_str())
             .collect::<Vec<_>>();
         println!("{}: {}", path.display(), ids.join(", "));
         return Ok(ExitCode::SUCCESS);
@@ -126,7 +124,7 @@ fn run(args: Args) -> Result<ExitCode> {
         qs.arg("-d");
     }
     Err(qs
-        .env("PLEAT_SNAPSHOT", result.to_string())
+        .env("PLEAT_SNAPSHOT", serde_json::to_string(&result)?)
         .env("PLEAT_EXECUTABLE", executable)
         .args(["-n", "-p"])
         .arg(shell)

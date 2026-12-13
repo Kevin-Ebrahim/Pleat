@@ -60,7 +60,7 @@ fn normalize(source: &str) -> Result<Cow<'_, str>> {
     Ok(Cow::Owned(output))
 }
 
-pub(super) fn read(path: &Path) -> Result<Object> {
+pub(crate) fn read(path: &Path) -> Result<Object> {
     let source = fs::read_to_string(path).with_context(|| path.display().to_string())?;
     let source = normalize(&source).with_context(|| path.display().to_string())?;
     let options = serde_saphyr::options! { with_snippet: false };

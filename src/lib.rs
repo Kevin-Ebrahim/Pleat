@@ -3,18 +3,13 @@ use serde_json::{Map, Value};
 use std::{collections::BTreeSet, env, path::PathBuf};
 
 mod assets;
-mod controls;
-mod icons;
-mod layout;
-mod styles;
-mod theme;
+mod config;
 mod widgets;
-mod yaml;
-pub use widgets::{Catalog, snapshot};
-use yaml::read;
+pub use config::{Outcome, Snapshot, snapshot};
+pub use widgets::{Definition, Entry, entries};
 
 type Object = Map<String, Value>;
-pub type Files = BTreeSet<PathBuf>;
+type Files = BTreeSet<PathBuf>;
 
 pub fn xdg(key: &str, fallback: &str) -> PathBuf {
     env::var_os(key)

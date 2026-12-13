@@ -1,0 +1,1 @@
+"""Headless Quickshell integration tests."""

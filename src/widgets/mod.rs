@@ -1,15 +1,49 @@
+mod controls;
+mod icons;
+
 use crate::{
-    Files, Object, assets, controls, icons, layout::Layout, mapping, read, section, styles::Scope,
+    Files, Object, assets,
+    config::{Configuration, Layout, Scope, read},
+    mapping, section,
 };
 use anyhow::{Context, Result, bail, ensure};
-use serde_json::{Value, json};
+use controls::Source;
+use serde::Serialize;
+use serde_json::Value;
 use std::{
     collections::BTreeSet,
     fs,
     path::{Path, PathBuf},
 };
 
-pub struct Catalog<'a> {
+#[derive(Serialize)]
+pub struct Widget {
+    pub id: String,
+    source: Source,
+    #[serde(flatten)]
+    settings: Object,
+}
+
+#[derive(Serialize)]
+pub struct Entry {
+    pub id: String,
+    pub placed: bool,
+    #[serde(flatten)]
+    pub definition: Definition,
+}
+
+#[derive(Serialize)]
+#[serde(untagged)]
+pub enum Definition {
+    Resolved { path: PathBuf, settings: Widget },
+    Invalid { error: String },
+}
+
+pub fn entries(path: &Path, defaults: &Path) -> Result<Vec<Entry>> {
+    Ok(Catalog::open(path, defaults, &mut Files::new())?.describe())
+}
+
+pub(crate) struct Catalog<'a> {
     path: &'a Path,
     directories: [PathBuf; 2],
     layout: Layout,
@@ -42,7 +76,7 @@ impl<'a> Catalog<'a> {
         bail!("{name}: no definition at widgets/{name}.yaml")
     }
 
-    fn resolve(&self, name: &str, files: &mut Files) -> Result<(PathBuf, Value)> {
+    fn resolve(&self, name: &str, files: &mut Files) -> Result<(PathBuf, Widget)> {
         let path = self.definition(name, files)?;
         let def = read(&path)?;
         let overrides = section(&self.layout.overrides, name, name)?;
@@ -59,14 +93,16 @@ impl<'a> Catalog<'a> {
                     )
                 }
             })?;
-        if let Some(qml) = widget["popup"]["qml"].as_str() {
+        if let Some(panel) = widget.settings.get_mut("popup")
+            && let Some(qml) = panel["qml"].as_str()
+        {
             let origin = if overrides.get("popup").and_then(|p| p.get("qml")).is_some() {
                 self.path
             } else {
                 &path
             };
             let component = origin.with_file_name(qml).components().collect::<PathBuf>();
-            widget["popup"]["qml"] = assets::versioned_url(&component, files)
+            panel["qml"] = assets::versioned_url(&component, files)
                 .with_context(|| format!("{name}: missing popup {}", component.display()))?
                 .into();
         }
@@ -80,7 +116,7 @@ impl<'a> Catalog<'a> {
         overrides: &Object,
         path: &Path,
         files: &mut Files,
-    ) -> Result<Value> {
+    ) -> Result<Widget> {
         for k in def.keys().chain(overrides.keys()) {
             ensure!(
                 Scope::Widget.allows(k)
@@ -111,7 +147,6 @@ impl<'a> Catalog<'a> {
         let mut w = def.clone();
         w.extend(overrides.clone());
         w.extend(appearance);
-        w.insert("id".into(), name.into());
         for key in ["popup", "slider", "selection", "interactions"] {
             if let Some(value) = overrides.get(key) {
                 let at = format!("{name}.{key}");
@@ -120,7 +155,7 @@ impl<'a> Catalog<'a> {
                 w.insert(key.into(), merged.into());
             }
         }
-        controls::resolve(name, &mut w)?;
+        let source = controls::resolve(name, &mut w)?;
         if let Some(Value::Object(panel)) = w.get_mut("popup")
             && let Some(Value::Object(style)) = popup
         {
@@ -130,10 +165,14 @@ impl<'a> Catalog<'a> {
         if !choices.is_empty() {
             w.insert("icons".into(), choices.into());
         }
-        Ok(w.into())
+        Ok(Widget {
+            id: name.into(),
+            source,
+            settings: w,
+        })
     }
 
-    pub fn describe(&self) -> Vec<Value> {
+    fn describe(&self) -> Vec<Entry> {
         let mut names = BTreeSet::new();
         for dir in &self.directories {
             for entry in fs::read_dir(dir).into_iter().flatten().flatten() {
@@ -154,55 +193,42 @@ impl<'a> Catalog<'a> {
             .chain(&names)
             .enumerate()
             .map(|(index, id)| {
-                let mut entry = json!({"id":id,"placed":index<placed.len()});
-                match self.resolve(id, &mut Files::new()) {
-                    Ok((path, spec)) => {
-                        entry["path"] = json!(path);
-                        entry["settings"] = spec;
-                    }
-                    Err(e) => entry["error"] = format!("{e:#}").into(),
+                let definition = match self.resolve(id, &mut Files::new()) {
+                    Ok((path, settings)) => Definition::Resolved { path, settings },
+                    Err(e) => Definition::Invalid {
+                        error: format!("{e:#}"),
+                    },
+                };
+                Entry {
+                    id: id.clone(),
+                    placed: index < placed.len(),
+                    definition,
                 }
-                entry
             })
             .collect()
     }
 
-    fn load(&self, files: &mut Files) -> Result<Value> {
-        let layout = &self.layout;
-        let widgets = layout
+    pub(crate) fn load(self, files: &mut Files) -> Result<Configuration> {
+        let widgets = self
+            .layout
             .names
             .iter()
             .map(|id| self.resolve(id, files).map(|(_, spec)| spec))
             .collect::<Result<Vec<_>>>()?;
         ensure!(
-            widgets.iter().filter(|w| w["source"] == "audio").count() <= 1,
+            widgets.iter().filter(|w| w.source == Source::Audio).count() <= 1,
             "only one audio control is supported"
         );
-        ensure!(
-            layout.reduced.is_boolean(),
-            "reduced_motion must be true or false"
-        );
-        Ok(
-            json!({"theme":layout.styles.theme,"bar":layout.styles.bar,"islands":layout.islands,"widgets":widgets,"reduced":layout.reduced}),
-        )
-    }
-}
-
-pub fn snapshot(path: &Path, defaults: &Path) -> Value {
-    let mut files = Files::from([path.to_owned()]);
-    let mut result = json!({"path":path});
-    match Catalog::open(path, defaults, &mut files).and_then(|catalog| catalog.load(&mut files)) {
-        Ok(config) => result["config"] = config,
-        Err(e) => result["error"] = format!("{e:#}").into(),
-    }
-    // FileView can watch a missing file only if its parent exists.
-    let watch = files
-        .into_iter()
-        .map(|mut p| {
-            while p.parent().is_some_and(|parent| !parent.exists()) && p.pop() {}
-            p
+        let layout = self.layout;
+        Ok(Configuration {
+            theme: layout.styles.theme,
+            bar: layout.styles.bar,
+            islands: layout.islands,
+            widgets,
+            reduced: layout
+                .reduced
+                .as_bool()
+                .context("reduced_motion must be true or false")?,
         })
-        .collect::<BTreeSet<_>>();
-    result["watch"] = json!(watch);
-    result
+    }
 }

@@ -8,7 +8,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from pleat_cli import DEFAULTS, snapshot
+from .pleat_cli import DEFAULTS, ROOT, snapshot
 
 
 @unittest.skipUnless(shutil.which("qs"), "requires Quickshell")
@@ -19,7 +19,7 @@ class BatteryTest(unittest.TestCase):
             (home / "down").touch()
         if fail_save_once:
             (home / "fail-save").touch()
-        shell = shutil.copytree(Path(__file__).resolve().parents[1] / "native", home / "native")
+        shell = shutil.copytree(ROOT / "native", home / "native")
         (shell / "shell.qml").write_text("""
 import QtQuick
 import Quickshell

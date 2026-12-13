@@ -1,7 +1,25 @@
-use crate::{Object, fields, mapping, section, styles::Scope, theme};
+use crate::{
+    Object,
+    config::{Scope, hex},
+    fields, mapping, section,
+};
 use anyhow::{Context, Result, ensure};
 use serde_json::{Value, json};
 use std::{env, os::unix::fs::PermissionsExt};
+
+#[derive(serde::Serialize, Clone, Copy, PartialEq)]
+#[serde(rename_all = "lowercase")]
+pub(super) enum Source {
+    Command,
+    Audio,
+    Battery,
+    Network,
+}
+
+enum Control {
+    Slider,
+    Selection,
+}
 
 fn command<'a>(v: &'a Value, key: &str) -> Result<&'a Vec<Value>> {
     v.as_array()
@@ -25,7 +43,23 @@ fn text_fields(obj: &Object, path: &str, keys: &[&str]) -> Result<()> {
     Ok(())
 }
 
-fn value_control(v: &Value, key: &str, allowed: &[&str]) -> Result<()> {
+fn value_control(v: &Value, key: &str, role: Control) -> Result<()> {
+    let allowed: &[&str] = match role {
+        Control::Slider => &[
+            "field",
+            "label",
+            "unit",
+            "min",
+            "max",
+            "step",
+            "reverse_scroll",
+            "set",
+            "colors",
+            "low_label",
+            "high_label",
+        ],
+        Control::Selection => &["field", "label", "options", "set"],
+    };
     let settings = mapping(v, key)?;
     fields(settings, key, allowed)?;
     text_fields(settings, key, &["field", "label"])?;
@@ -46,23 +80,7 @@ fn value_control(v: &Value, key: &str, allowed: &[&str]) -> Result<()> {
 }
 
 fn slider(v: &Value, key: &str) -> Result<()> {
-    value_control(
-        v,
-        key,
-        &[
-            "field",
-            "label",
-            "unit",
-            "min",
-            "max",
-            "step",
-            "reverse_scroll",
-            "set",
-            "colors",
-            "low_label",
-            "high_label",
-        ],
-    )?;
+    value_control(v, key, Control::Slider)?;
     text_fields(mapping(v, key)?, key, &["unit", "low_label", "high_label"])?;
     let int = |n: &Value| n.as_i64().filter(|i| i.unsigned_abs() <= i32::MAX as u64);
     let range = (
@@ -82,7 +100,7 @@ fn slider(v: &Value, key: &str) -> Result<()> {
         ensure!(
             colors
                 .as_array()
-                .is_some_and(|cs| cs.len() == 3 && cs.iter().all(|c| theme::hex(c, false))),
+                .is_some_and(|cs| cs.len() == 3 && cs.iter().all(|c| hex(c, false))),
             "{key}.colors needs three #RRGGBB colors"
         );
     }
@@ -97,12 +115,21 @@ fn has_profile_helper() -> bool {
     })
 }
 
-pub fn resolve(name: &str, w: &mut Object) -> Result<()> {
+pub(super) fn resolve(name: &str, w: &mut Object) -> Result<Source> {
     text_fields(w, name, &["label", "icon", "active_icon", "fallback"])?;
-    let source = w.entry("source").or_insert(json!("command")).clone();
-    let audio = source == "audio";
-    match source.as_str() {
-        Some("command") => {
+    let source = match w.shift_remove("source") {
+        None => Source::Command,
+        Some(s) => match s.as_str() {
+            Some("command") => Source::Command,
+            Some("audio") => Source::Audio,
+            Some("battery") => Source::Battery,
+            Some("network") => Source::Network,
+            _ => anyhow::bail!("{name}: unknown source"),
+        },
+    };
+    let audio = source == Source::Audio;
+    match source {
+        Source::Command => {
             if w.contains_key("selection") {
                 w.entry("popup").or_insert(json!({}));
             }
@@ -122,7 +149,7 @@ pub fn resolve(name: &str, w: &mut Object) -> Result<()> {
                 }
             }
         }
-        Some("audio" | "network" | "battery") => {
+        Source::Audio | Source::Network | Source::Battery => {
             ensure!(
                 !["action", "status", "interval"]
                     .iter()
@@ -130,7 +157,6 @@ pub fn resolve(name: &str, w: &mut Object) -> Result<()> {
                 "{name}: only command widgets take commands"
             );
         }
-        _ => anyhow::bail!("{name}: unknown source"),
     }
     if let Some(s) = w.get("slider") {
         ensure!(
@@ -142,7 +168,7 @@ pub fn resolve(name: &str, w: &mut Object) -> Result<()> {
     if let Some(s) = w.get("selection") {
         let key = format!("{name}.selection");
         ensure!(w.contains_key("status"), "{key} needs a status command");
-        value_control(s, &key, &["field", "label", "options", "set"])?;
+        value_control(s, &key, Control::Selection)?;
         let options = mapping(&s["options"], &format!("{key}.options"))?;
         ensure!(
             !options.is_empty()
@@ -157,7 +183,7 @@ pub fn resolve(name: &str, w: &mut Object) -> Result<()> {
             "{key}.field needs a distinct status field"
         );
     }
-    if source == "battery" {
+    if source == Source::Battery {
         w.insert(
             "profile_command".into(),
             if has_profile_helper() {
@@ -167,7 +193,7 @@ pub fn resolve(name: &str, w: &mut Object) -> Result<()> {
             },
         );
     }
-    if audio || source == "battery" {
+    if audio || source == Source::Battery {
         w.entry("popup").or_insert(json!({}));
     }
     let popup = section(w, "popup", &format!("{name}.popup"))?;
@@ -219,5 +245,5 @@ pub fn resolve(name: &str, w: &mut Object) -> Result<()> {
         defaults[gesture] = binding.clone();
     }
     w.insert("interactions".into(), defaults);
-    Ok(())
+    Ok(source)
 }

@@ -7,7 +7,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
-from pleat_cli import DEFAULTS, snapshot
+from .pleat_cli import ROOT, snapshot
 
 
 class StyleTest(unittest.TestCase):
@@ -23,7 +23,7 @@ islands: [{widgets: [audio]}]
 bar:
   workspaces: {font: Adwaita Sans, font_size: 22, letter_spacing: 3}
 """)
-        shell = shutil.copytree(DEFAULTS.parent / "native", self.root / "native")
+        shell = shutil.copytree(ROOT / "native", self.root / "native")
         (shell / "shell.qml").write_text("""
 import QtQuick
 import Quickshell

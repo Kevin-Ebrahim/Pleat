@@ -12,4 +12,4 @@ cargo build --release --locked --target-dir target
 for layout in config/pleat.yaml examples/*.yaml; do
     ./pleat check --config "$layout"
 done
-python3 -B tests/run.py
+python3 -B tests/desktop/run.py
