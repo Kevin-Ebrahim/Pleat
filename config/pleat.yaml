@@ -1,0 +1,14 @@
+theme:
+  source: omarchy
+  font: system
+  icons: system
+
+islands:
+  - id: system
+    position: right
+    widgets: [network, night-light, audio, battery]
+
+# Each widget can override its definition without changing the original.
+widgets:
+  night-light:
+    active_color: "#ffb47f"

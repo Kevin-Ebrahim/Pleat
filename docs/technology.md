@@ -1,8 +1,9 @@
 # Choosing a toolkit for Pleat
 
-**Proposal for the first prototype.** Run Pleat as its own Quickshell
-process and build the interface in Qt Quick with QML. Keep the choice open
-until we test the split animation, idle cost and recovery on Hyprland.
+**First native prototype.** Pleat runs as its own Quickshell process with
+a Qt Quick interface. The Python launcher validates YAML and resolves the
+theme and widget definitions before starting the shell. Idle power and
+recovery on Hyprland still need longer tests.
 
 ## Why run independently?
 
@@ -25,9 +26,8 @@ For the first test, leave Omarchy in charge of notifications and the tray.
 | [Rust + GTK 4][gtk] with [GTK4 Layer Shell][gtklayer] | A good fit for conventional controls and a settings editor. | Custom drawing and [frame-by-frame animation][gtkframes] for the changing outline, plus an extension interface. |
 | Rust + [Iced][iced] with [iced_layershell][icedlayer] | Direct control over drawing and application state in Rust. | The motion system, desktop services and a way to add rich widgets without rebuilding Pleat. |
 
-These are engineering trade-offs. Only the Quickshell option was exercised.
-Rust remains a candidate for the CLI and configuration validator. Neither is
-needed to answer the first rendering question.
+Only the Quickshell option has been exercised. Rust remains a candidate
+for a packaged CLI and configuration validator.
 
 ## Hybrid widget model
 
@@ -52,6 +52,20 @@ whole bar. Keep slow work in providers.
 
 ## What we verified
 
+The Islands prototype ran alongside Shibumi on Hyprland at 1.25 scale.
+The top reservation changed from 38 to 92 logical pixels. It returned to
+38 after stopping Pleat. The bar read the active workspace, Night Light
+status and PipeWire devices. A separate headless Sway session used virtual
+PipeWire nodes to test the meters, mute and device selection. A simulated
+Night Light command let us test clicks without changing the display.
+
+Run `python -B -m unittest discover -s tests` for the configuration tests.
+For an interactive check, run `./pleat`, open Audio, switch devices and
+close it. Watch the neighbouring icons and the top of the tiled window.
+Click beside the open panel to check that the application receives input.
+
+### Earlier toolkit experiments
+
 A temporary test used headless Sway 1.12, software rendering, Qt 6.12.1 and
 two Quickshell executables on the same machine. Omarchy's
 `0.3.2.r7.g2b4501a-15` and Arch's `0.3.2-1` gave the same results.
@@ -70,9 +84,9 @@ caching][cache] when testing repeated updates.
 
 ## What would change the recommendation?
 
-1. On Hyprland, split Night Light from a group, open its panel, reverse it
-   mid-animation and rejoin it. Check neighbouring controls, rounded edges,
-   click targets and tiled windows at the laptop's actual scale.
+1. Check the Audio split and rejoin on more displays. Try reversing it
+   mid-animation. Check neighbouring controls, rounded edges, click targets
+   and tiled windows at different scale factors.
 2. Measure frame times and idle power against the same desktop without Pleat.
    [Changing paths can cost CPU time][shape]. Compare simpler transforms if
    the animation misses frames.

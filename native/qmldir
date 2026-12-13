@@ -1,0 +1,8 @@
+module qs
+singleton Style 1.0 Style.qml
+AudioChannel 1.0 AudioChannel.qml
+AudioPanel 1.0 AudioPanel.qml
+CommandState 1.0 CommandState.qml
+Glyph 1.0 Glyph.qml
+StatusWidget 1.0 StatusWidget.qml
+Workspaces 1.0 Workspaces.qml

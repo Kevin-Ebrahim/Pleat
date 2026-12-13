@@ -4,7 +4,7 @@
 
 ## Platform
 
-web
+Linux desktop
 
 The visual studies run in a browser. Pleat itself is a native Linux status
 bar for Hyprland, designed for Omarchy first.
@@ -26,5 +26,6 @@ The first use case is a laptop with limited horizontal space.
 
 ## Stack
 
-YAML configuration and a hybrid widget model are agreed. The native
-toolkit is open. See [technology](docs/technology.md) for the proposal.
+The native prototype uses Quickshell, Qt Quick and a Python YAML launcher.
+See [technology](docs/technology.md) for the toolkit trade-offs and the
+planned hybrid widget model.
