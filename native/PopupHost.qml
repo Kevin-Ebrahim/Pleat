@@ -154,23 +154,11 @@ Rectangle {
         enabled: root.opened && opacity * root.opacity >= 0.5
     }
 
-    MouseArea {
-        id: closeButton
-        width: Style.diameter; height: width
-        x: root.width - width - 12 * root.fold
-        y: 12 * root.fold
-        hoverEnabled: true
-        cursorShape: Qt.PointingHandCursor
-        onClicked: root.toggle(root.owner)
-        Accessible.role: Accessible.Button
-        Accessible.name: "Close " + (root.widget?.title ?? "")
-        Accessible.onPressAction: root.dismiss()
-        Glyph {
-            anchors.centerIn: parent
-            icon: "󰅖"
-            fallback: "×"
-            opacity: content.opacity
-            tint: closeButton.containsMouse ? Style.accent : Style.muted
-        }
+    PopupCloseButton {
+        visible: !Style.reduced
+        title: root.widget?.title ?? ""
+        fold: root.fold
+        opacity: content.opacity
+        onDismissed: root.toggle(root.owner)
     }
 }
