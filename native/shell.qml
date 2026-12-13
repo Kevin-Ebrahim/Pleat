@@ -147,7 +147,8 @@ ShellRoot {
                     const command = widget.provider as CommandState
                     if (widget.spec.source === "audio") audio = widget.provider.data
                     widgets.push({id: widget.spec.id, visible: widget.visible, active: widget.active,
-                                  failed: widget.failed, value: command?.hasValue ? command.value : undefined})
+                                  icon: widget.displayedIcon, failed: widget.failed,
+                                  value: command?.hasValue ? command.value : undefined})
                 }
                 return JSON.stringify(Object.assign({
                     config: {path: LiveConfig.snapshot.path, revision: LiveConfig.revision, error: LiveConfig.error},

@@ -11,10 +11,16 @@ QtObject {
     property Component panel
     readonly property string title: spec.label ?? spec.id
     readonly property string icon: (active ? spec.active_icon : null) ?? spec.icon ?? symbol
+    readonly property var iconChoices: {
+        if (!spec.icons) return [icon]
+        const normal = spec.icons.icon ?? []
+        const enabled = active ? spec.icons.active_icon ?? [] : []
+        return [...enabled, ...normal, symbol]
+    }
     property bool highlighted: active
     readonly property color tint: highlighted
         ? spec.active_color ?? Style.accent : spec.color ?? Style.ink
-    readonly property string fallback: spec.fallback ?? (icon.length === 1 ? icon : "?")
+    readonly property string fallback: spec.fallback ?? "?"
 
     signal refresh()
     signal trigger()

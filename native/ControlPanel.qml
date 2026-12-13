@@ -21,15 +21,17 @@ Item {
         Accessible.checked: !!root.widget?.active
         Accessible.onPressAction: root.widget.trigger()
         Glyph {
+            id: glyph
             anchors.verticalCenter: parent.verticalCenter
             x: 2
-            icon: root.widget?.icon ?? ""
+            choices: root.widget?.iconChoices ?? []
+            size: root.widget?.spec.size ?? 18
             fallback: root.widget?.fallback ?? ""
             tint: root.widget?.tint ?? Style.ink
         }
         Text {
             anchors.verticalCenter: parent.verticalCenter
-            x: 33
+            x: Math.max(33, glyph.x + glyph.width + 8)
             font.family: Style.family
             font.pixelSize: 14
             color: Style.ink

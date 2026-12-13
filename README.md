@@ -105,6 +105,46 @@ and `active_color`. Use `widgets.<id>` for individual styles, `icon`,
 `active_icon`, `fallback` and `label`. A missing `active_icon` reuses
 `icon`. Command widgets can also override their commands.
 
+### Fonts and icons
+
+Set `icon` and optionally `active_icon` in a widget definition or override
+them under `widgets` in your layout. Both the bar and standard toggle panel
+use the same choices. This layout override replaces Night Light's sun
+and moon with two local images.
+
+```yaml
+widgets:
+  night-light:
+    icon: "./icons/day.svg"
+    active_icon: "./icons/night.svg"
+    fallback: NL
+    size: 20
+```
+
+| Example | What Pleat draws |
+| --- | --- |
+| `icon: "󰖔"` | A glyph in `theme.font`. The default `system` follows the machine's monospace font, including Omarchy's Nerd Font. |
+| `icon: "app:spotify-client"` | The desktop entry's icon or a system icon of that name. The `.desktop` suffix is optional. |
+| `icon: "./icons/day.svg"` | A local SVG or PNG, relative to **the YAML file that names it**. Absolute paths also work. |
+
+Keep your icons beside the YAML in Git to share them. For instance, an
+icon in `icons/day.svg` next to `pleat.yaml` is `../icons/day.svg` from
+`widgets/night-light.yaml`. SVG support requires Qt's SVG image plugin
+(`qt6-svg` on Arch). Glyphs follow `color` and `active_color`. Images keep
+their own colours and aspect ratio. Omarchy's themed app icons take
+precedence over Qt's system lookup. Replacing a local image or redrawing
+the Omarchy icon set updates the open bar and panel.
+
+Pleat tries the layout override, then the widget definition. If the active
+icon is unavailable, it tries the normal icon. Built-in providers can still
+show their live status symbol, such as the speaker volume. The last resort
+is the widget's `fallback` text or `?`. A missing file or unknown app can
+therefore travel to another machine without breaking the layout.
+
+Use `./pleat widgets --json` to inspect the configured names and resolved
+`settings.icons` choices. `./pleat status` reports each widget's displayed
+`icon`, including any fallback.
+
 ### Give a widget a popup
 
 Add `popup: {}` to a toggle definition to get a panel with a switch.
@@ -255,35 +295,6 @@ islands:
 To place an installed Night Light widget beside Bluetooth in this example,
 insert `- night-light` after `- bluetooth`. The widget definition supplies
 its defaults, so the layout only needs its ID.
-
-### Fonts and icons
-
-The native bar should follow Omarchy's palette and its `monospace` font
-alias by default. This lets the same configuration follow each machine's
-font selection. A widget can override its icon without changing the layout.
-
-```yaml
-theme:
-  source: omarchy
-  font: system
-  icons: system
-
-widgets:
-  night-light:
-    icon: "󰔎"
-  spotify:
-    icon: "app:spotify-client"
-  vpn:
-    icon: "./icons/vpn.svg"
-```
-
-The prototype accepts glyphs. App icon lookup and SVG paths are planned.
-These draft overrides apply equally to built-in and custom widgets.
-A character uses the selected font. An `app:` name looks up the desktop
-icon, including Omarchy's themed app icons. A relative SVG path travels
-with the configuration. If a resource is missing, fall back to the widget's
-default icon, then a built-in symbol. The browser study only previews
-status glyphs and their outline fallbacks.
 
 ### Customisation
 
