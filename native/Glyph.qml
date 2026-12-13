@@ -15,7 +15,11 @@ Item {
     // the choices change, including when a watched file is replaced.
     property var rejected: []
     onChoicesChanged: if (rejected.length) rejected = []
-    readonly property rect missing: metrics.tightBoundingRect("\u{10fffd}")
+    TextMetrics {
+        id: missing
+        font: metrics.font
+        text: "\u{10fffd}"
+    }
     readonly property string selected: {
         for (const choice of choices) {
             if (!choice || rejected.includes(choice)) continue
@@ -25,7 +29,7 @@ Item {
                 continue
             }
             // At small sizes letters like R can match the missing glyph's bounds.
-            if (/^[ -~]+$/.test(choice) || metrics.tightBoundingRect(choice) !== missing) return choice
+            if (/^[ -~]+$/.test(choice) || metrics.tightBoundingRect(choice) !== missing.tightBoundingRect) return choice
         }
         return ""
     }
@@ -53,7 +57,12 @@ Item {
         font.family: Style.family
         font.pixelSize: root.size
     }
-    readonly property rect bounds: metrics.tightBoundingRect(image ? "" : selected)
+    TextMetrics {
+        id: ink
+        font: metrics.font
+        text: root.image ? "" : root.selected
+    }
+    readonly property rect bounds: ink.tightBoundingRect
     Text {
         anchors.centerIn: parent
         visible: !root.selected
@@ -66,7 +75,7 @@ Item {
     }
     Text {
         visible: !root.image && !!root.selected
-        text: root.image ? "" : root.selected
+        text: ink.text
         textFormat: Text.PlainText
         font: metrics.font
         color: root.tint

@@ -326,6 +326,30 @@ widgets: {reading: {active_icon: "./reading.svg"}}
         self.wait_for(lambda: icon() == "A")
         self.assertEqual(self.status()["popup"], "reading")
 
+    @unittest.skipUnless(shutil.which("grim"), "requires grim to capture the headless bar")
+    def test_live_font_change_matches_a_new_glyph(self):
+        directory = self.home / "widgets"
+        directory.mkdir()
+        for name in ("reading", "writing"):
+            (directory / f"{name}.yaml").write_text('icon: WW\ncolor: "#ff0000"\naction: ["true"]')
+        self.layout.write_text("islands: [{widgets: [reading]}]\ntheme: {font: sans-serif}")
+        self.expect(2, ["reading"], False)
+        self.layout.write_text("islands: [{widgets: [reading, writing]}]\ntheme: {font: monospace}")
+        self.expect(3, ["reading", "writing"], False)
+
+        # Compare the existing glyph with one first loaded in the new font.
+        def glyph(index):
+            left = 1280 - 14 - 9 - (index + 1) * 36 + 6
+            return subprocess.check_output(
+                ["grim", "-t", "ppm", "-g", f"{left},16 24x24", "-"], env=self.env, timeout=3
+            ).split(b"\n", 3)[3]
+
+        def matches():
+            live = glyph(1)
+            return max(live[::3]) > 140 and live == glyph(0)
+
+        self.wait_for(matches)
+
     def open_icon(self, icon):
         widget = self.home / "widgets/reading.yaml"
         widget.parent.mkdir()
