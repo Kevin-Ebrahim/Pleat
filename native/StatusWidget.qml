@@ -72,7 +72,7 @@ Item {
         font.pixelSize: root.spec.font_size ?? 13
         font.weight: root.spec.font_weight ?? Font.Normal
         font.letterSpacing: root.spec.letter_spacing ?? 0
-        text: root.provider?.suffix ?? ""
+        text: root.spec.show_label === false ? "" : root.provider?.suffix ?? ""
         color: root.paint.labelColor ?? Style.ink
     }
     MouseArea {

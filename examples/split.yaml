@@ -1,0 +1,18 @@
+# Clock and workspaces keep their default positions.
+bar:
+  gap: 8
+  workspaces: {indicator: bars, gap: 2}
+
+islands:
+  - id: controls
+    position: right
+    widgets: [night-light, audio]
+    defaults:
+      active_color: yellow
+      popup: {radius: 16}
+  - id: status
+    position: right
+    widgets: [network, battery]
+    gap: 4
+    defaults:
+      color: muted

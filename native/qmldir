@@ -21,3 +21,5 @@ ChoiceList 1.0 ChoiceList.qml
 PowerProfileState 1.0 PowerProfileState.qml
 BatteryPanel 1.0 BatteryPanel.qml
 Surface 1.0 Surface.qml
+BarLayout 1.0 BarLayout.qml
+Island 1.0 Island.qml

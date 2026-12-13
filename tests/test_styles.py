@@ -75,7 +75,7 @@ islands: [{widgets: [audio], gap: 8, background: transparent}]
         config = result["config"]
         self.assertEqual(config["bar"]["workspaces"]["background"], ["#ad8056", "#ffff00"])
         self.assertEqual(config["bar"]["clock"]["radius"], 10)
-        self.assertEqual(config["island"], {"radius": 16, "gap": 8, "background": "#00000000"})
+        self.assertEqual(config["islands"][-1]["style"], {"radius": 16, "gap": 8, "background": "#00000000"})
 
     def test_bad_styles_never_publish_a_partial_layout(self):
         for extra, reason in [

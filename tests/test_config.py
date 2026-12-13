@@ -229,3 +229,53 @@ selection:
         for invalid in ["{options: {}}", "{options: {q: 8}}", "{set: [mode, set]}", "{field: enabled}"]:
             with self.subTest(invalid=invalid), self.assertRaisesRegex(ValueError, "mode.selection"):
                 override(invalid)
+
+    def test_islands_scope_styles_and_preserve_custom_widget_ids(self):
+        (self.root / "widgets/clock.yaml").write_text("icon: C\naction: [date]")
+        self.file.write_text("""
+bar:
+  gap: 12
+  radius: 10
+  workspaces: {visible: false}
+islands:
+  - id: info
+    position: center
+    widgets: [bar.clock, clock]
+    defaults: {size: 15}
+  - id: controls
+    position: left
+    widgets: [network, audio]
+    defaults: {size: 22, popup: {radius: 12}}
+widgets:
+  audio: {size: 20}
+""")
+        config = load(self.file)
+        self.assertEqual([g["id"] for g in config["islands"]], ["info", "controls"])
+        self.assertEqual(config["islands"][0]["style"]["radius"], 10)
+        self.assertEqual([(w["id"], w["size"]) for w in config["widgets"]],
+                         [("clock", 15), ("network", 22), ("audio", 20)])
+        self.assertNotIn("popup", config["widgets"][1])
+        self.assertEqual(config["widgets"][2]["popup"]["radius"], 12)
+
+    def test_layout_rejects_conflicting_placements(self):
+        for options, reason in [
+            ("[{widgets: [audio]}, {widgets: [audio]}]", "duplicate widget"),
+            ("[{widgets: [bar.clock, bar.clock]}]", "duplicate widget"),
+            ("[{id: a, widgets: [audio]}, {id: a, widgets: [network]}]", "duplicate island"),
+            ("[{shape: unknown, widgets: [audio]}]", "shape"),
+            ("[{position: top, widgets: [audio]}]", "position"),
+            ("[{widgets: []}]", "nonempty"),
+            ("[{widgets: [bar.clock]}]\nbar: {clock: {visible: false}}", "hidden"),
+            ("[]\nbar: {workspaces: {indicator: five}}", "indicator"),
+            ("[]\nbar: {workspaces: {visible: false}, clock: {visible: false}}", "visible island"),
+        ]:
+            with self.subTest(options=options):
+                self.file.write_text("islands: " + options)
+                with self.assertRaisesRegex(ValueError, reason):
+                    load(self.file)
+
+    def test_clock_and_workspaces_can_run_without_status_providers(self):
+        self.file.write_text("islands: []")
+        config = load(self.file)
+        self.assertEqual(config["widgets"], [])
+        self.assertEqual([g["widgets"] for g in config["islands"]], [["bar.workspaces"], ["bar.clock"]])

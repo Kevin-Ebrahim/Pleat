@@ -10,7 +10,7 @@ SURFACE = {"background", "radius", "border_color", "border_width"}
 ISLAND = SURFACE | {"gap", "padding"}
 PAINT = SURFACE | {"color", "opacity"}
 TYPE = {"font", "font_size", "font_weight", "letter_spacing"}
-WIDGET = PAINT | TYPE | {"size", "active_color", "padding", "gap", "states", "rules"}
+WIDGET = PAINT | TYPE | {"size", "show_label", "active_color", "padding", "gap", "states", "rules"}
 POPUP_LIMITS = {"width": (240, 800), "height": (120, 900), "duration": (0, 1000)}
 POPUP = SURFACE | {"color", "accent", "muted", "line", "font", "shadow_color", "shadow_blur",
                    "shadow_offset", *POPUP_LIMITS}
@@ -78,21 +78,24 @@ def merge(*layers):
 class StyleSheet:
     def __init__(self, layout, theme):
         self.theme = theme
-        island = layout["islands"][0]
-        self.placed = island["widgets"]
+        self.groups = {}
         self.presets = {}
         for name, settings in mapping(layout.get("styles", {}), "styles").items():
             require(name.strip(), "styles needs a nonempty style name")
             self.presets[name] = self.fields(settings, f"styles.{name}", WIDGET | {"popup"})
         self.defaults = self.layer(layout.get("defaults", {}), "defaults")
-        self.group = self.layer(island.get("defaults", {}), "island.defaults")
         self.bar = self.fields(layout.get("bar", {}), "bar",
-                               SURFACE | {"height", "edge", "top", "clock", "workspaces"})
-        surface = {k: v for k, v in self.bar.items() if k in SURFACE}
-        overrides = {k: v for k, v in island.items() if k in ISLAND}
-        self.island = {**surface, **self.fields(overrides, "island", ISLAND)}
+                               SURFACE | {"height", "edge", "top", "gap", "clock", "workspaces"})
+        self.surface = {k: v for k, v in self.bar.items() if k in SURFACE}
         for key in ("clock", "workspaces"):
-            self.bar[key] = {**surface, **self.bar.get(key, {})}
+            self.bar[key] = {**self.surface, **self.bar.get(key, {})}
+
+    def island(self, options, path):
+        defaults = self.layer(options.get("defaults", {}), f"{path}.defaults")
+        for name in options["widgets"]:
+            self.groups[name] = defaults
+        overrides = {k: v for k, v in options.items() if k in ISLAND}
+        return {**self.surface, **self.fields(overrides, path, ISLAND)}
 
     def color(self, value, path):
         require(isinstance(value, str), f"{path} needs a color")
@@ -109,6 +112,10 @@ class StyleSheet:
                 low, high = limits[key]
                 numeric = (int, float) if key in ("opacity", "letter_spacing") else (int,)
                 require(type(value) in numeric and low <= value <= high, f"{at} must be {low}–{high}")
+            elif key in ("visible", "show_label"):
+                require(type(value) is bool, f"{at} must be true or false")
+            elif key == "indicator":
+                require(value in ("numbers", "dots", "bars"), f"{at} needs numbers, dots or bars")
             elif key in COLORS:
                 value = self.color(value, at)
             elif key == "background":
@@ -130,8 +137,8 @@ class StyleSheet:
             elif key == "popup":
                 value = self.fields(value, at, POPUP, LIMITS | POPUP_LIMITS)
             elif key in ("clock", "workspaces"):
-                extra = {"gap", "active_color"} if key == "workspaces" else set()
-                value = self.fields(value, at, SURFACE | TYPE | {"color", "padding"} | extra)
+                extra = {"gap", "active_color", "indicator"} if key == "workspaces" else set()
+                value = self.fields(value, at, SURFACE | TYPE | {"color", "padding", "visible"} | extra)
             result[key] = value
         return result
 
@@ -158,5 +165,5 @@ class StyleSheet:
                 layer["popup"] = {k: v for k, v in popup.items() if k in POPUP}
             return self.layer(layer, path)
 
-        return merge(extract(definition, name), self.defaults, self.group if name in self.placed else {},
+        return merge(extract(definition, name), self.defaults, self.groups.get(name, {}),
                      extract(overrides, f"widgets.{name}"))

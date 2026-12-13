@@ -16,6 +16,13 @@ QtObject {
         debounce.restart()
     }
 
+    // A QML reload reuses the launch environment. Its snapshot can predate
+    // both the current layout on disk and the renderer's placement format.
+    property Connections shellReload: Connections {
+        target: Quickshell
+        function onReloadCompleted() { root.reload() }
+    }
+
     function receive(text) {
         // A newer save is already queued. Do not publish an intermediate edit.
         if (debounce.running) return

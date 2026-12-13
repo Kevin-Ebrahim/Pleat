@@ -7,6 +7,9 @@ Surface {
     painted: !Style.reduced
     duration: transfer < 1 ? exchange.duration : 0
     readonly property var tones: widget?.tones ?? Style
+    required property real barScale
+    readonly property real triggerSize: Style.diameter * barScale
+    required property real edge
     required property real origin
     required property real maxHeight
     property StatusWidget owner: null
@@ -17,11 +20,11 @@ Surface {
     readonly property real speed: (options.duration ?? 285) / 285
     property real fold: Style.reduced ? 1 : 0
     property real dock: Style.reduced ? 1 : 0
-    readonly property real maxWidth: parent.width - 2 * Style.edge
+    readonly property real maxWidth: parent.width - 2 * edge
     readonly property real targetWidth: (owner?.page.width ?? 280) + 42
     readonly property real targetHeight: owner?.page.height ?? 0
-    readonly property real targetX: Math.min(parent.width - Style.edge - targetWidth,
-                                            Math.max(Style.edge, origin - targetWidth / 2))
+    readonly property real targetX: Math.min(parent.width - edge - targetWidth,
+                                            Math.max(edge, origin - targetWidth / 2))
     readonly property real fullWidth: interpolate(startWidth, targetWidth)
     readonly property real fullHeight: interpolate(startHeight, targetHeight)
     // Reserve the larger endpoint once, including panels taller than Audio.
@@ -93,10 +96,10 @@ Surface {
     focus: opened
     Keys.onEscapePressed: dismiss()
 
-    x: interpolate(startX, (origin - Style.diameter / 2) * (1 - fold) + targetX * fold)
-    y: Style.top + (Style.diameter + 10) * dock
-    width: Style.diameter + (fullWidth - Style.diameter) * fold
-    height: Style.diameter + (fullHeight - Style.diameter) * fold
+    x: interpolate(startX, (origin - triggerSize / 2) * (1 - fold) + targetX * fold)
+    y: Style.top * barScale + (triggerSize + 10) * dock
+    width: triggerSize + (fullWidth - triggerSize) * fold
+    height: triggerSize + (fullHeight - triggerSize) * fold
     radius: Math.min(height / 2, 48 * (1 - fold) + (options.radius ?? 21) * fold)
     clip: !Style.reduced
     opacity: Style.reduced && !opened ? 0 : 1
