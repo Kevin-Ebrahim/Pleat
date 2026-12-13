@@ -8,6 +8,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
+from native.config import DEFAULTS, snapshot
+
 
 @unittest.skipUnless(shutil.which("qs"), "requires Quickshell")
 class BatteryTest(unittest.TestCase):
@@ -50,6 +52,7 @@ echo saved > "$HOME/saved"
             command.write_text("#!/bin/sh\n" + script)
             command.chmod(0o755)
         env = dict(HOME=str(home), XDG_RUNTIME_DIR=str(home), QT_QPA_PLATFORM="offscreen",
+                   PLEAT_SNAPSHOT=json.dumps(snapshot(DEFAULTS / "pleat.yaml")),
                    PATH=f"{home}:{os.environ['PATH']}", LANG="C.UTF-8")
         result = subprocess.run(["qs", "-n", "-p", shell], env=env, capture_output=True, text=True, timeout=6)
         output = result.stdout + result.stderr
@@ -79,6 +82,31 @@ echo saved > "$HOME/saved"
         self.assertEqual([r["seconds"] for r in readings], [3600, 7200, 5400, 7200, 0, 0, 0])
         self.assertEqual(readings[0]["health"], 87)
         self.assertEqual(readings[0]["percent"], 60)
+
+    def test_narrow_panel_keeps_battery_health_and_rate(self):
+        readings, _ = self.run_provider("""
+    Loader {
+        id: panel
+        width: 280 - 42
+        sourceComponent: device.panel
+    }
+    function labels(item) {
+        let result = item.text ? [item.text] : []
+        for (const child of item.children) result = result.concat(labels(child))
+        return result
+    }
+    Component.onCompleted: {
+        device.battery = {isLaptopBattery: true, isPresent: true, percentage: 0.6,
+                          energy: 30, energyCapacity: 50, changeRate: 10,
+                          state: UPowerDeviceState.Discharging}
+        Qt.callLater(() => {
+            console.log("RESULT", JSON.stringify(labels(panel)))
+            Qt.quit()
+        })
+    }
+""")
+        self.assertIn("Health 87%", readings[0])
+        self.assertIn("10.0 W", " ".join(readings[0]))
 
     def test_missing_service_leaves_profiles_unavailable(self):
         readings, home = self.run_provider("""
