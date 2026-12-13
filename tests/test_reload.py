@@ -326,30 +326,20 @@ widgets: {reading: {active_icon: "./reading.svg"}}
         self.wait_for(lambda: icon() == "A")
         self.assertEqual(self.status()["popup"], "reading")
 
-    @unittest.skipUnless(shutil.which("grim"), "requires grim to capture the headless bar")
-    def test_omarchy_icon_redraw_updates_bar_and_open_panel(self):
+    def open_icon(self, icon):
         widget = self.home / "widgets/reading.yaml"
         widget.parent.mkdir()
-        widget.write_text("icon: app:pleat-reader\npopup: {duration: 0}")
-        data = self.home / ".local/share"
-        entry = data / "applications/pleat-reader.desktop"
-        entry.parent.mkdir(parents=True)
-        entry.write_text("[Desktop Entry]\nIcon=pleat-book")
-        current = self.home / ".local/state/omarchy/current"
-        asset = current / "icons/pleat-book.svg"
-        asset.parent.mkdir(parents=True)
-        link = data / "icons/hicolor/scalable/apps/pleat-book.svg"
-        link.parent.mkdir(parents=True)
-        link.symlink_to(asset)
+        widget.write_text(f'icon: "{icon}"\nfallback: R\npopup: {{duration: 0}}')
+        self.layout.write_text("islands: [{widgets: [reading]}]\ntheme: {source: custom}")
+        self.expect(2, ["reading"], False)
+        self.ipc("togglePopup", "reading").check_returncode()
 
-        def redraw(color):
-            pending = asset.with_suffix(".new")
-            pending.write_text(f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 8 8">'
-                               f'<rect width="8" height="8" fill="#{color}"/></svg>')
-            pending.replace(asset)
-            (current / "icons.revision").write_text(color)
+    def write_svg(self, path, color):
+        path.write_text(f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 8 8">'
+                        f'<rect width="8" height="8" fill="#{color}"/></svg>')
 
-        def painted(color):
+    def expect_icon_color(self, color):
+        def painted():
             capture = subprocess.check_output(
                 ["grim", "-t", "ppm", "-g", "920,0 360x240", "-"], env=self.env, timeout=3
             )
@@ -358,11 +348,54 @@ widgets: {reading: {active_icon: "./reading.svg"}}
             rgb = bytes.fromhex(color)
             return rgb in pixels[:split] and rgb in pixels[split:]
 
-        redraw("e91155")
-        self.layout.write_text("islands: [{widgets: [reading]}]")
-        self.expect(2, ["reading"], False)
-        self.ipc("togglePopup", "reading").check_returncode()
-        self.wait_for(lambda: painted("e91155"))
-        redraw("22ff44")
-        self.wait_for(lambda: painted("22ff44"))
+        self.wait_for(painted)
         self.assertEqual(self.status()["popup"], "reading")
+
+    @unittest.skipUnless(shutil.which("grim"), "requires grim to capture the headless bar")
+    def test_retarget_icon_link_and_replace_target_preserving_mtime(self):
+        assets = self.home / "assets"
+        assets.mkdir()
+        first = assets / "first.svg"
+        second = assets / "second.svg"
+        self.write_svg(first, "e91155")
+        self.write_svg(second, "22ff44")
+        link = self.home / "reading.svg"
+        link.symlink_to(first)
+        self.open_icon("../reading.svg")
+        self.expect_icon_color("e91155")
+
+        pending = self.home / "pending.svg"
+        pending.symlink_to(second)
+        pending.replace(link)
+        self.expect_icon_color("22ff44")
+
+        pending = assets / "pending.svg"
+        original = second.stat()
+        self.write_svg(pending, "4466ff")
+        os.utime(pending, ns=(original.st_atime_ns, original.st_mtime_ns))
+        pending.replace(second)
+        self.expect_icon_color("4466ff")
+        self.write_svg(second, "ddee11")
+        self.expect_icon_color("ddee11")
+
+    @unittest.skipUnless(shutil.which("grim"), "requires grim to capture the headless bar")
+    def test_omarchy_icon_redraw_updates_bar_and_open_panel(self):
+        data = self.home / ".local/share"
+        entry = data / "applications/pleat-reader.desktop"
+        entry.parent.mkdir(parents=True)
+        entry.write_text("[Desktop Entry]\nIcon=pleat-book")
+        self.open_icon("app:pleat-reader")
+        self.assertEqual(self.status()["widgets"][0]["icon"], "R")
+
+        current = self.home / ".local/state/omarchy/current"
+        asset = current / "icons/pleat-book.svg"
+        asset.parent.mkdir(parents=True)
+        link = data / "icons/hicolor/scalable/apps/pleat-book.svg"
+        link.parent.mkdir(parents=True)
+        link.symlink_to(asset)
+        for color in ("e91155", "22ff44"):
+            pending = asset.with_suffix(".new")
+            self.write_svg(pending, color)
+            pending.replace(asset)
+            (current / "icons.revision").write_text(color)
+            self.expect_icon_color(color)

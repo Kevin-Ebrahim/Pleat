@@ -12,11 +12,16 @@ APP_NAME = re.compile(r"\w[\w.+-]*")
 
 
 def image_url(path, files):
-    # Keep the link path so replacing a symlink does not strand the watcher.
     files.add(path)
     try:
+        if path.is_symlink():
+            # A file watch follows the target. Retargeting the link changes
+            # its directory entry instead, and the new target needs a watch.
+            files.add(path.parent)
+            files.add(path.resolve())
         if path.is_file():
-            return path.as_uri() + f"?v={path.stat().st_mtime_ns}"
+            info = path.stat()
+            return path.as_uri() + f"?v={info.st_dev}-{info.st_ino}-{info.st_mtime_ns}-{info.st_ctime_ns}"
     except OSError:
         pass  # An unavailable asset should not prevent the widget from loading.
     return None
@@ -45,9 +50,7 @@ def desktop_icon(name, home, files):
 def app_sources(name, files):
     home = Path(os.getenv("XDG_DATA_HOME") or Path.home() / ".local/share")
     state = Path(os.getenv("XDG_STATE_HOME") or Path.home() / ".local/state")
-    revision = state / "omarchy/current/icons.revision"
-    if revision.parent.is_dir():
-        files.add(revision)
+    files.add(state / "omarchy/current/icons.revision")
 
     # Omarchy links its recoloured SVGs into the user's hicolor directory.
     # Honour a personal replacement there before Qt's cached system lookup.
@@ -58,8 +61,7 @@ def app_sources(name, files):
         if icon.startswith("/"):
             yield image_url(Path(icon), files)
         elif APP_NAME.fullmatch(icon):
-            if apps.is_dir():
-                yield image_url(apps / f"{icon}.svg", files)
+            yield image_url(apps / f"{icon}.svg", files)
             yield "app:" + icon
 
 
