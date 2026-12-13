@@ -446,3 +446,35 @@ widgets: {reading: {active_icon: "./reading.svg"}}
             pending.replace(asset)
             (current / "icons.revision").write_text(color)
             self.expect_icon_color(color)
+
+    def test_custom_selection_only_writes_a_valid_change_and_confirms_it(self):
+        directory = self.home / "widgets"
+        directory.mkdir()
+        (self.home / "mode").write_text("quiet")
+        (directory / "mode.yaml").write_text("""
+icon: M
+status: [sh, -c, 'printf ''{"mode":"%s"}'' "$(cat "$HOME/mode")"']
+popup: {qml: Mode.qml}
+selection:
+  field: mode
+  options: {quiet: Quiet, normal: Normal}
+  set: [sh, -c, 'echo "$1" >> "$HOME/calls" && echo "$1" > "$HOME/mode"', mode, "{value}"]
+""")
+        (directory / "Mode.qml").write_text("""
+import QtQuick
+Item {
+    required property var widget
+    implicitHeight: 50
+    Component.onCompleted: {
+        widget.choose("unknown")
+        widget.choose("quiet")
+        widget.choose("normal")
+        widget.choose("normal")
+    }
+}
+""")
+        self.layout.write_text("islands: [{widgets: [mode]}]")
+        self.wait_for(lambda: self.status()["widgets"][0].get("selection") == "quiet")
+        self.ipc("togglePopup", "mode").check_returncode()
+        self.wait_for(lambda: self.status()["widgets"][0].get("selection") == "normal")
+        self.assertEqual((self.home / "calls").read_text().splitlines(), ["normal"])

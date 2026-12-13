@@ -228,3 +228,34 @@ widgets: {audio: {icon: "app:my-vendor-tools-org.example.Reader"}}
             with self.subTest(value=value):
                 self.file.write_text(f"islands: [{{widgets: [audio]}}]\nwidgets:\n  audio:\n    active_icon: '{value}'")
                 self.assertIn("audio.active_icon", snapshot(self.file)["error"])
+
+    def test_battery_popup_and_profile_command_follow_the_host(self):
+        self.file.write_text("islands: [{widgets: [battery]}]")
+        for installed, command in [(True, ["omarchy-powerprofiles-set", "autodetect"]),
+                                   (False, ["powerprofilesctl", "set"])]:
+            with self.subTest(installed=installed), patch("native.controls.which", return_value=installed):
+                battery = load(self.file)["widgets"][0]
+                self.assertEqual(battery["profile_command"], command)
+                self.assertEqual(battery["interactions"], {"left": "popup"})
+
+    def test_selection_overrides_keep_the_command_and_validate_options(self):
+        (self.root / "widgets/mode.yaml").write_text("""
+icon: M
+status: [mode, status]
+selection:
+  field: mode
+  options: {quiet: Quiet, normal: Normal}
+  set: [mode, set, "{value}"]
+""")
+        def override(fields):
+            self.file.write_text("islands: [{widgets: [mode]}]\nwidgets:\n  mode:\n    selection: " + fields)
+            widget = load(self.file)["widgets"][0]
+            self.assertEqual(widget["interactions"], {"left": "popup"})
+            return widget["selection"]
+
+        choice = override("{label: Mode}")
+        self.assertEqual(choice["set"], ["mode", "set", "{value}"])
+        self.assertEqual(choice["options"]["quiet"], "Quiet")
+        for invalid in ["{options: {}}", "{options: {q: 8}}", "{set: [mode, set]}", "{field: enabled}"]:
+            with self.subTest(invalid=invalid), self.assertRaisesRegex(ValueError, "mode.selection"):
+                override(invalid)

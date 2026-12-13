@@ -1,5 +1,7 @@
 """Validate optional controls and resolve the gestures available to each widget."""
 
+from shutil import which
+
 from .schema import COLOR, mapping, require
 
 
@@ -15,12 +17,21 @@ def command(args, key):
             f"{key} must be a list of command arguments")
 
 
+def value_control(settings, key, fields):
+    mapping(settings, key, fields)
+    for field in ("field", "label"):
+        if field in settings:
+            require(isinstance(settings[field], str), f"{key}.{field} must be text")
+    require(settings.get("field", "").strip(), f"{key} needs a field from the status response")
+    command(settings.get("set"), f"{key}.set")
+    require("{value}" in settings["set"][1:], f"{key}.set needs a standalone {{value}} argument")
+
+
 def validate_slider(slider, key):
-    mapping(slider, key, SLIDER)
-    for field in ("field", "label", "unit", "low_label", "high_label"):
+    value_control(slider, key, SLIDER)
+    for field in ("unit", "low_label", "high_label"):
         if field in slider:
             require(isinstance(slider[field], str), f"{key}.{field} must be text")
-    require(slider.get("field"), f"{key} needs a field from the status response")
     low, high, step = slider.get("min"), slider.get("max"), slider.get("step", 1)
     require(all(type(v) is int and abs(v) <= 2**31 - 1 for v in (low, high, step))
             and low < high and step > 0 and (high - low) % step == 0,
@@ -31,8 +42,14 @@ def validate_slider(slider, key):
         require(isinstance(colors, list) and len(colors) == 3 and
                 all(isinstance(c, str) and COLOR.fullmatch(c) for c in colors),
                 f"{key}.colors needs three #RRGGBB colors")
-    command(slider.get("set"), f"{key}.set")
-    require("{value}" in slider["set"][1:], f"{key}.set needs a standalone {{value}} argument")
+
+
+def validate_selection(selection, key):
+    value_control(selection, key, {"field", "label", "options", "set"})
+    options = mapping(selection.get("options"), f"{key}.options")
+    require(options and all(value.strip() and "\0" not in value and isinstance(label, str) and label.strip()
+                            for value, label in options.items()),
+            f"{key}.options must map text values to labels")
 
 
 def controls(widget):
@@ -41,7 +58,15 @@ def controls(widget):
     if "slider" in widget:
         require(widget.get("status"), f"{name}.slider needs a status command")
         validate_slider(widget["slider"], f"{name}.slider")
-    if audio:
+    if "selection" in widget:
+        require(widget.get("status"), f"{name}.selection needs a status command")
+        validate_selection(widget["selection"], f"{name}.selection")
+        require(widget["selection"]["field"] not in ("enabled", widget.get("slider", {}).get("field")),
+                f"{name}.selection.field needs a distinct status field")
+    if widget["source"] == "battery":
+        widget["profile_command"] = (["omarchy-powerprofiles-set", "autodetect"] if which("omarchy-powerprofiles-set")
+                                     else ["powerprofilesctl", "set"])
+    if audio or widget["source"] == "battery":
         widget.setdefault("popup", {})
     if "popup" in widget:
         popup = mapping(widget["popup"], f"{name}.popup", POPUP)

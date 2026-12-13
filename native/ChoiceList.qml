@@ -1,0 +1,123 @@
+pragma ComponentBehavior: Bound
+import QtQuick
+
+// A controlled single selection. Only the provider can confirm the new value.
+Column {
+    id: root
+    required property var options
+    required property var current
+    property string title: ""
+    property string message: ""
+    property bool busy: false
+    property color accent: Style.accent
+    signal chosen(var value)
+    spacing: 3
+
+    Item {
+        visible: root.title !== "" || root.message !== ""
+        width: parent.width; height: 24
+        Text {
+            width: Math.max(0, parent.width - status.width - 6)
+            text: root.title
+            textFormat: Text.PlainText
+            elide: Text.ElideRight
+            font.family: Style.family
+            font.pixelSize: 12
+            color: Style.muted
+        }
+        Text {
+            id: status
+            anchors.right: parent.right
+            text: root.message
+            font.family: Style.family
+            font.pixelSize: 12
+            color: Style.muted
+        }
+    }
+    Repeater {
+        id: rows
+        model: root.options
+        delegate: Rectangle {
+            id: row
+            required property var modelData
+            required property int index
+            readonly property bool selected: root.current === modelData.value
+            width: root.width; height: 34; radius: 9
+            color: pointer.containsMouse || activeFocus ? Style.line : "transparent"
+            border.width: activeFocus ? 1 : 0
+            border.color: root.accent
+            activeFocusOnTab: enabled
+            Accessible.role: Accessible.RadioButton
+            Accessible.name: modelData.label
+            Accessible.checked: selected
+            Accessible.checkable: true
+            Accessible.focusable: true
+            Accessible.onPressAction: choose()
+            Keys.onUpPressed: rows.itemAt((index + rows.count - 1) % rows.count).forceActiveFocus()
+            Keys.onDownPressed: rows.itemAt((index + 1) % rows.count).forceActiveFocus()
+            Keys.onReturnPressed: choose()
+            Keys.onEnterPressed: choose()
+            Keys.onSpacePressed: choose()
+            function choose() {
+                if (enabled && !root.busy) root.chosen(modelData.value)
+            }
+
+            Rectangle {
+                anchors.fill: parent
+                radius: parent.radius
+                color: root.accent
+                opacity: row.selected ? 0.14 : 0
+                Behavior on opacity {
+                    enabled: !Style.reduced
+                    NumberAnimation { duration: 145; easing.type: Easing.OutCubic }
+                }
+            }
+            Glyph {
+                id: glyph
+                visible: !!icon
+                x: 10
+                anchors.verticalCenter: parent.verticalCenter
+                icon: row.modelData.icon ?? ""
+                fallback: row.modelData.fallback ?? ""
+                size: 16
+                tint: row.selected ? root.accent : Style.muted
+            }
+            Text {
+                x: glyph.visible ? 36 : 10
+                width: parent.width - x - 34
+                anchors.verticalCenter: parent.verticalCenter
+                font.family: Style.family
+                font.pixelSize: 14
+                textFormat: Text.PlainText
+                elide: Text.ElideRight
+                text: row.modelData.label
+                color: row.selected ? root.accent : Style.ink
+            }
+            Rectangle {
+                anchors.right: parent.right
+                anchors.rightMargin: 11
+                anchors.verticalCenter: parent.verticalCenter
+                width: 13; height: width; radius: width / 2
+                color: "transparent"
+                border.color: row.selected ? root.accent : Style.muted
+                Rectangle {
+                    anchors.centerIn: parent
+                    width: 7; height: width; radius: width / 2
+                    color: root.accent
+                    scale: row.selected ? 1 : 0
+                    Behavior on scale {
+                        enabled: !Style.reduced
+                        NumberAnimation { duration: 145; easing.type: Easing.OutCubic }
+                    }
+                }
+            }
+            MouseArea {
+                id: pointer
+                anchors.fill: parent
+                hoverEnabled: true
+                cursorShape: root.busy ? Qt.BusyCursor : Qt.PointingHandCursor
+                onClicked: row.choose()
+            }
+        }
+    }
+}

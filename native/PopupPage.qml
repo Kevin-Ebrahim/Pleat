@@ -69,7 +69,21 @@ Loader {
             contentHeight: body.implicitHeight + 8
             boundsBehavior: Flickable.StopAtBounds
             clip: true
+            readonly property Item focusedControl: body.activeFocus ? Window.activeFocusItem : null
+            onFocusedControlChanged: revealFocus()
+            onHeightChanged: revealFocus()
             onContentHeightChanged: returnToBounds()
+
+            function revealFocus() {
+                const item = focusedControl
+                if (!item || item.height > height) return
+                const top = item.mapToItem(contentItem, 0, 0).y
+                const bottom = top + item.height
+                cancelFlick()
+                if (top < contentY) contentY = top
+                else if (bottom > contentY + height) contentY = bottom - height
+            }
+
             Loader {
                 id: body
                 width: parent.width
