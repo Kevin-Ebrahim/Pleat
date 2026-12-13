@@ -1,0 +1,15 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+cargo fmt --check
+cargo clippy --locked --all-targets -- -D warnings
+cargo test --locked
+/usr/lib/qt6/bin/qmllint --ignore-settings -W 0 -i native/qmldir native/*.qml native/*.js
+
+# The checkout launcher reads this exact directory even with CARGO_TARGET_DIR set.
+cargo build --release --locked --target-dir target
+for layout in config/pleat.yaml examples/*.yaml; do
+    ./pleat check --config "$layout"
+done
+python3 -B tests/run.py
