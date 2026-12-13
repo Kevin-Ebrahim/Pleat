@@ -9,6 +9,7 @@ Surface {
     required property Item bar
     required property real shoulder
     readonly property bool notch: group.shape === "notch"
+    readonly property bool transparent: color.a === 0 && bottomColor.a === 0
     x: group.x ?? 0
     y: notch ? 0 : Style.top
     width: group.width ?? 0
@@ -21,7 +22,7 @@ Surface {
     readonly property Region region: Region {
         x: root.bar.x + root.x * root.bar.scale
         y: root.y * root.bar.scale
-        width: root.width * root.bar.scale
+        width: root.transparent ? 0 : root.width * root.bar.scale
         height: root.height * root.bar.scale
         radius: root.radius * root.bar.scale
         topLeftRadius: root.topLeftRadius * root.bar.scale

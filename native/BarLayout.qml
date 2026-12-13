@@ -43,7 +43,24 @@ Item {
     }
 
     function findWidget(id) {
-        return buttons.find(button => button.spec.id === id) ?? null
+        return buttons.find(button => button?.spec.id === id) ?? null
+    }
+
+    // Region.item does not account for the bar's scale. Use the same
+    // window coordinates as the islands, including the inset of each pill.
+    component MemberRegion: Region {
+        required property Item member
+        property real inset: 0
+        x: root.x + (member.x + inset) * root.scale
+        y: (member.y + inset) * root.scale
+        width: (member.width - 2 * inset) * root.scale
+        height: (member.height - 2 * inset) * root.scale
+    }
+
+    function memberRegion(id) {
+        if (id === "bar.workspaces") return workspaces.hitRegion
+        if (id === "bar.clock") return clock.hitRegion
+        return findWidget(id)?.hitRegion
     }
 
     // A single model owns every provider, even when an entire island moves.
@@ -71,12 +88,14 @@ Item {
             bar: root
             required property int index
             group: root.plan.surfaces[index] ?? {}
+            region.regions: transparent && group.members ? group.members.map(root.memberRegion).filter(Boolean) : []
             shoulder: root.plan.surfaces.length === 1 ? 14 : Math.min(14, root.plan.gap / 2)
         }
     }
 
     Workspaces {
         id: workspaces
+        readonly property Region hitRegion: MemberRegion { member: workspaces }
         monitor: root.monitor
         visible: root.plan.items["bar.workspaces"] !== undefined
         x: root.plan.items["bar.workspaces"] ?? 0
@@ -85,6 +104,7 @@ Item {
 
     Item {
         id: clock
+        readonly property Region hitRegion: MemberRegion { member: clock }
         readonly property var skin: Style.bar.clock ?? ({})
         visible: root.plan.items["bar.clock"] !== undefined
         x: root.plan.items["bar.clock"] ?? 0
@@ -112,6 +132,11 @@ Item {
             id: slot
             required property string definition
             spec: JSON.parse(definition)
+            readonly property Region hitRegion: MemberRegion {
+                member: slot
+                inset: slot.pillInset
+                radius: slot.hitRadius * root.scale
+            }
             x: root.plan.items[spec.id] ?? 0
             y: Style.top
             popupOpen: root.host.opened && root.host.owner === slot
