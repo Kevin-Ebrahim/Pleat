@@ -24,17 +24,20 @@ becomes the close button. In Pills the speaker stays put and the panel opens
 below it. With reduced motion enabled, all three layouts keep the speaker
 in place and fade the panel in and out.
 
-Use `4`, `5` or `6` to compare typography and icons on the same layout.
-You can switch while Audio is open without losing the volume or device selection.
+The study starts with **System**. It uses the browser's monospace font and
+the same status glyphs as Omarchy. If a glyph is missing, the study uses an
+embedded outline icon. Switch styles while Audio is open to compare them
+without losing the volume or device selection.
 
 | Key | Style | Typeface | Icons |
 | --- | --- | --- | --- |
+| `0` | System | System monospace | Omarchy's Nerd Font glyphs |
 | `4` | Line | Adwaita Sans | Fine, rounded outlines |
 | `5` | Solid | Noto Sans | Filled shapes with heavier strokes |
 | `6` | Mono | Iosevka | Stepped edges and square details |
 
-The icons are embedded in the study. Missing typefaces fall back to the
-system sans-serif or monospace font.
+Try dragging the output slider in System, then switch from Laptop speakers
+to Headphones. The icon follows the volume level, device and mute state.
 
 Press `A` to toggle Audio instantly, or change layouts with the panel open.
 `T` switches between Crimson Sun and Catppuccin Latte, `H` hides or shows
@@ -103,10 +106,38 @@ To place an installed Night Light widget beside Bluetooth in this example,
 insert `- night-light` after `- bluetooth`. The widget definition supplies
 its defaults, so the layout only needs its ID.
 
+### Fonts and icons
+
+The native bar should follow Omarchy's palette and its `monospace` font
+alias by default. This lets the same configuration follow each machine's
+font selection. A widget can override its icon without changing the layout.
+
+```yaml
+theme:
+  source: omarchy
+  font: system
+  icons: system
+
+widgets:
+  night-light:
+    icon: "󰔎"
+  spotify:
+    icon: "app:spotify-client"
+  vpn:
+    icon: "./icons/vpn.svg"
+```
+
+These draft overrides apply equally to built-in and custom widgets.
+A character uses the selected font. An `app:` name looks up the desktop
+icon, including Omarchy's themed app icons. A relative SVG path travels
+with the configuration. If a resource is missing, fall back to the widget's
+default icon, then a built-in symbol. The browser study only previews
+status glyphs and their outline fallbacks.
+
 ### Customisation
 
-- Inherit Omarchy's colours by default. Allow custom palettes and individual
-  colour overrides. The bar must also work without Omarchy installed.
+- Allow custom palettes, fonts and individual colour overrides. The bar
+  must also work without Omarchy installed.
 - Set shared defaults, refine them per group or widget, and apply rules based
   on state. For example, show a low battery in orange only when discharging.
 - Expose content, appearance, geometry, typography, interactions, motion,

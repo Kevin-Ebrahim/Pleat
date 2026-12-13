@@ -175,6 +175,9 @@ input[type=range] { position:absolute; inset:0; width:100%; height:100%; margin:
 .channel.muted .meter { opacity:.5 }
 
 /* Change the type and glyphs without moving the controls or the panel origin. */
+[data-look="system"] { font-family:monospace }
+[data-look="system"] .bar,[data-look="system"] select { font-weight:500 }
+[data-look="system"] .battery span { margin:0 5px 0 -5px }
 [data-look="line"] { font-family:"Adwaita Sans",system-ui,sans-serif }
 [data-look="line"] svg { stroke-width:1.8 }
 [data-look="line"] .bar,[data-look="line"] select { font-weight:480 }
@@ -197,6 +200,7 @@ nav {
 nav button { border-radius:10px; height:34px; padding:0 11px; gap:7px; font-weight:530 }
 .looks { display:flex; gap:3px }
 .looks [data-look] { width:84px }
+.looks [data-look="system"] { width:94px }
 .looks [data-look="mono"] { font-size:15px }
 nav svg { width:16px; height:16px }
 nav b { padding:0 9px; letter-spacing:-.025em; font-size:15px }
@@ -208,7 +212,7 @@ nav[hidden] { display:none }
   #speaker:hover,.morph.open #speaker:hover,select:hover { color:var(--accent) }
   .meter:hover i.active { background:color-mix(in srgb,var(--accent) 85%,var(--ink)) }
 }
-@media(max-width:740px) {
+@media(max-width:850px) {
   nav { width:440px; flex-wrap:wrap }
   .looks { order:1; flex-basis:100%; justify-content:center }
   .looks + i { display:none }
@@ -217,6 +221,8 @@ nav[hidden] { display:none }
   nav b,nav i,.battery span,nav span { display:none }
   nav { width:300px; bottom:12px }
   nav button { font-size:12px; padding:0 8px }
+  .looks button[data-look] { width:auto }
+  .looks svg { display:none }
   body { --edge:8px; --top:8px }
   .islands .spaces button:nth-child(n+4),.notch .spaces button:nth-child(5) { display:none }
   .clock { width:70px; font-size:13px }
@@ -293,7 +299,7 @@ nav[hidden] { display:none }
     <symbol id="hide" viewBox="0 0 24 24"><path d="M3 9V3h6m6 0h6v6M3 15v6h6m6 0h6v-6"/></symbol>
   </defs>
 </svg>
-<main aria-label="Pleat desktop study with simulated data" data-look="line">
+<main aria-label="Pleat desktop study with simulated data" data-look="system">
   <div class="bar">
     <div class="spaces" aria-label="Workspaces"></div>
     <div class="clock"><span>19:42</span></div>
@@ -321,6 +327,7 @@ nav[hidden] { display:none }
   <button data-mode="pills" title="3 · Pills">Pills</button>
   <i></i>
   <div class="looks" role="group" aria-label="Typography and icons">
+    <button data-look="system" title="0 · System monospace and Omarchy glyphs"><svg aria-hidden="true"><use href="#line-wifi"/></svg>System</button>
     <button data-look="line" title="4 · Adwaita Sans and outlined icons"><svg aria-hidden="true"><use href="#line-wifi"/></svg>Line</button>
     <button data-look="solid" title="5 · Noto Sans and filled icons"><svg aria-hidden="true"><use href="#solid-wifi"/></svg>Solid</button>
     <button data-look="mono" title="6 · Iosevka and stepped icons"><svg aria-hidden="true"><use href="#mono-wifi"/></svg>Mono</button>
@@ -338,9 +345,41 @@ const desktop = $('main'), looks = [...document.querySelectorAll('.looks button'
 const speaker = $('#speaker'), sheet = $('#sheet'), details = $('#details')
 const reduced = matchMedia('(prefers-reduced-motion: reduce)')
 
+// Use the same Nerd Font characters as Omarchy's bar. A glyph can overhang
+// its monospace cell, so centre the painted bounds inside each SVG symbol.
+function addSystemIcons() {
+  const glyphs = {
+    wifi:'󰤨', battery:'󰂁', volume:'', medium:'', low:'', quiet:'',
+    headphones:'󰋋', mic:'󰍬', 'mic-off':'󰍭', down:'󰅀', close:'󰅖'
+  }
+  const ctx = document.createElement('canvas').getContext('2d')
+  if (!ctx) return
+  ctx.font = '64px monospace'
+  const missing = ctx.measureText('\u{10FFFD}')
+  const bounds = ['actualBoundingBoxLeft','actualBoundingBoxRight','actualBoundingBoxAscent','actualBoundingBoxDescent']
+  for (const [name, glyph] of Object.entries(glyphs)) {
+    const metrics = ctx.measureText(glyph)
+    if (bounds.every(key => metrics[key] === missing[key])) continue
+    const [left, right, ascent, descent] = bounds.map(key => metrics[key])
+    const size = Math.max(64, left + right + 4, ascent + descent + 4)
+    const x = (right - left - size) / 2
+    const y = (descent - ascent - size) / 2
+    $('.definitions defs').insertAdjacentHTML('beforeend', `
+      <symbol id="system-${name}" viewBox="${x} ${y} ${size} ${size}">
+        <text style="font:${ctx.font}" fill="currentColor" stroke="none">${glyph}</text>
+      </symbol>`)
+  }
+  if ($('#system-wifi')) $('.looks [data-look="system"] use').setAttribute('href', '#system-wifi')
+}
+addSystemIcons()
+
 function setIcon(use, name) {
   use.dataset.icon = name
-  use.setAttribute('href', '#' + desktop.dataset.look + '-' + name)
+  const look = desktop.dataset.look
+  const target = '#' + look + '-' + name
+  if ($(target)) return use.setAttribute('href', target)
+  const fallback = name === 'medium' || name === 'low' ? 'volume' : name
+  use.setAttribute('href', '#' + (look === 'system' ? 'line' : look) + '-' + fallback)
 }
 
 function chooseLook(button) {
@@ -387,9 +426,11 @@ function channel(name, devices, initial, icon, mutedIcon) {
   function update(muted) {
     row.classList.toggle('muted', muted)
     mute.setAttribute('aria-pressed', muted)
-    const symbol = muted ? mutedIcon : icon
-    const headphones = !muted && device.value === 'Headphones'
-    setIcon(mute.querySelector('use'), headphones ? 'headphones' : symbol)
+    let symbol = icon
+    if (muted) symbol = mutedIcon
+    else if (device.value === 'Headphones') symbol = 'headphones'
+    else if (icon === 'volume' && slider.value < 67) symbol = slider.value < 34 ? 'low' : 'medium'
+    setIcon(mute.querySelector('use'), symbol)
     if (icon === 'volume') setIcon(speaker.querySelector('.sound use'), symbol)
     const percent = slider.value + '%'
     row.querySelector('output').textContent = muted ? 'Muted' : percent
@@ -400,7 +441,7 @@ function channel(name, devices, initial, icon, mutedIcon) {
   slider.oninput = () => update(slider.value === '0')
   update(false)
 }
-channel('Output', ['Headphones', 'Laptop speakers', 'USB audio'], 72, 'volume', 'quiet')
+channel('Output', ['Laptop speakers', 'Headphones', 'USB audio'], 72, 'volume', 'quiet')
 channel('Input', ['Shure MV7+', 'Built-in mic'], 48, 'mic', 'mic-off')
 
 let opened = false, revealFrame
@@ -464,7 +505,8 @@ document.addEventListener('keydown', event => {
   if (key === 'h') $('#hideControls').click()
   if (key === 't') $('#themeToggle').click()
   if (['1','2','3'].includes(key)) choose(modes[Number(key) - 1])
-  if (['4','5','6'].includes(key)) chooseLook(looks[Number(key) - 4])
+  const look = ['0','4','5','6'].indexOf(key)
+  if (look !== -1) chooseLook(looks[look])
 })
 window.addEventListener('resize', placeSpeaker)
 document.fonts.ready.then(placeSpeaker)
