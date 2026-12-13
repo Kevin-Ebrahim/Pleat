@@ -1,0 +1,88 @@
+# Choosing a toolkit for Pleat
+
+**Proposal for the first prototype.** Run Pleat as its own Quickshell
+process and build the interface in Qt Quick with QML. Keep the choice open
+until we test the split animation, idle cost and recovery on Hyprland.
+
+## Why run independently?
+
+Pleat should start even if Omarchy's plugin registry changes or an optional
+service is missing. Running separately lets Pleat own its widget catalogue
+and reload cycle. It adds a process and still depends on compatible versions
+of Quickshell and Qt.
+
+Quickshell already exposes [Hyprland workspaces][hyprland] and
+[PipeWire audio][pipewire]. Keep Omarchy-specific behaviour such as reading
+the current palette and controlling Night Light behind optional integrations.
+For the first test, leave Omarchy in charge of notifications and the tray.
+
+## What the alternatives buy us
+
+| Approach | Why consider it | What Pleat would have to own |
+| --- | --- | --- |
+| Standalone Quickshell + Qt Quick | [Edge panels][panel], [input masks][mask] and desktop services are already exposed to QML. | The widget contract, reliable reloads and compatibility testing across packaged builds. |
+| Qt Quick + a C++ host with [LayerShellQt][layerqt] | Keep the same visual toolkit and control the QML engine directly. | Window setup, desktop service integrations and more of the loading machinery. Revisit if Quickshell limits us. |
+| [Rust + GTK 4][gtk] with [GTK4 Layer Shell][gtklayer] | A good fit for conventional controls and a settings editor. | Custom drawing and [frame-by-frame animation][gtkframes] for the changing outline, plus an extension interface. |
+| Rust + [Iced][iced] with [iced_layershell][icedlayer] | Direct control over drawing and application state in Rust. | The motion system, desktop services and a way to add rich widgets without rebuilding Pleat. |
+
+These are engineering trade-offs. Only the Quickshell option was exercised.
+Rust remains a candidate for the CLI and configuration validator. Neither is
+needed to answer the first rendering question.
+
+## What a widget author should write
+
+For Night Light, one widget definition should describe the icon, state,
+action and extra settings. Pleat should derive placement options, styling
+and the future settings page from that definition. No second registration.
+
+Use shared controls for common widgets. Run fallible data providers in
+separate processes with timeouts. For bespoke panels, consider allowing
+trusted QML. A [Loader][loader] can report a broken component, but code
+running on the [UI thread][thread] can still stall the entire bar. If every
+extension must survive arbitrary failures independently, keep third-party
+logic out of the UI process and let Pleat render its data.
+
+## What we verified
+
+A temporary test used headless Sway 1.12, software rendering, Qt 6.12.1 and
+two Quickshell executables on the same machine. Omarchy's
+`0.3.2.r7.g2b4501a-15` and Arch's `0.3.2-1` gave the same results.
+
+| Test | Observed result |
+| --- | --- |
+| Expand a 150 × 36 pill to 320 × 200 and collapse it, reserving 36 pixels. | The tiled app stayed at (0, 36) with a size of 1280 × 684 in all three states. |
+| Click inside the expanded rectangle, then in the transparent area beside it. | The panel received the first click. The app underneath received the second. |
+| Load a malformed widget in a second loader, then a valid one. | The loader reported the syntax error, the current widget stayed loaded and the valid replacement loaded successfully. |
+| Change a nested component and reload the entry file with a new URL query. | The old child remained. Loading the whole widget from a fresh directory picked up the edit. |
+
+For code updates, stage the whole widget in a new revision directory and
+keep the working version until the replacement loads. Ordinary settings
+changes should update properties directly. Account for [QML component
+caching][cache] when testing repeated updates.
+
+## What would change the recommendation?
+
+1. On Hyprland, split Night Light from a group, open its panel, reverse it
+   mid-animation and rejoin it. Check neighbouring controls, rounded edges,
+   click targets and tiled windows at the laptop's actual scale.
+2. Measure frame times and idle power against the same desktop without Pleat.
+   [Changing paths can cost CPU time][shape]. Compare simpler transforms if
+   the animation misses frames.
+3. Add the widget without editing the host. Break its settings, stop its data
+   provider and remove the Omarchy integration. Check that unrelated widgets
+   stay usable and that recovery identifies the failing widget.
+
+[hyprland]: https://quickshell.org/docs/v0.3.2/types/Quickshell.Hyprland/Hyprland/
+[pipewire]: https://quickshell.org/docs/v0.3.2/types/Quickshell.Services.Pipewire/Pipewire/
+[panel]: https://quickshell.org/docs/v0.3.2/types/Quickshell/PanelWindow/
+[mask]: https://quickshell.org/docs/v0.3.2/types/Quickshell/QsWindow/
+[layerqt]: https://archlinux.org/packages/extra/x86_64/layer-shell-qt/
+[gtk]: https://gtk-rs.org/gtk4-rs/stable/latest/docs/gtk4/
+[gtklayer]: https://wmww.github.io/gtk4-layer-shell/
+[gtkframes]: https://docs.gtk.org/gtk4/method.Widget.add_tick_callback.html
+[iced]: https://docs.rs/iced/latest/iced/widget/canvas/
+[icedlayer]: https://docs.rs/iced_layershell/latest/iced_layershell/
+[loader]: https://doc.qt.io/qt-6/qml-qtquick-loader.html
+[thread]: https://doc.qt.io/qt-6/qtquick-performance.html
+[cache]: https://doc.qt.io/qt-6/qqmlengine.html
+[shape]: https://doc.qt.io/qt-6/qml-qtquick-shapes-shape.html

@@ -60,8 +60,8 @@ Apply valid configuration edits without restarting the bar. If an edit fails
 validation, keep the last working configuration active. If a widget fails,
 identify it and keep the rest of the bar usable.
 
-## Next design question
+## Choosing the toolkit
 
-Which implementation can support fluid split-and-merge animations, a simple
-widget API and reliable recovery when a widget breaks? A useful first prototype
-would exercise all three with the Night Light widget on a small island.
+The [technology comparison](docs/technology.md) recommends trying standalone
+Quickshell and Qt Quick first. It records what worked in a headless Wayland
+test and what we still need to measure on Hyprland.
