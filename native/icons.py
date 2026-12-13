@@ -9,6 +9,7 @@ from .schema import require
 
 
 APP_NAME = re.compile(r"\w[\w.+-]*")
+ICON_ESCAPES = {"s": " ", "n": "\n", "t": "\t", "r": "\r", "\\": "\\"}
 
 
 def image_url(path, files):
@@ -27,21 +28,38 @@ def image_url(path, files):
     return None
 
 
+def desktop_entry(directory, name, files):
+    entry = directory / f"{name}.desktop"
+    files.add(entry)
+    if entry.is_file():
+        return entry
+
+    # Desktop IDs flatten directory separators to hyphens. Try only
+    # matching subdirectories, since a hyphen can also be part of a name.
+    for dash in re.finditer("-", name):
+        prefix = name[:dash.start()]
+        if prefix in ("", ".", "..") or not (directory / prefix).is_dir():
+            continue
+        nested = desktop_entry(directory / prefix, name[dash.end():], files)
+        if nested:
+            return nested
+    return None
+
+
 def desktop_icon(name, home, files):
     directories = (os.getenv("XDG_DATA_DIRS") or "/usr/local/share:/usr/share").split(":")
     for directory in [home, *map(Path, directories)]:
         if not directory.is_absolute():
             continue
-        entry = directory / "applications" / f"{name}.desktop"
-        if entry.parent.is_dir():
-            files.add(entry)
-        if not entry.is_file():
+        entry = desktop_entry(directory / "applications", name, files)
+        if not entry:
             continue
         # Desktop Exec lines can contain percent escapes. Only read the main icon.
         desktop = configparser.ConfigParser(interpolation=None, strict=False)
         try:
             desktop.read(entry, encoding="utf-8")
-            return desktop.get("Desktop Entry", "Icon", fallback=None)
+            icon = desktop.get("Desktop Entry", "Icon", fallback="")
+            return re.sub(r"\\([sntr\\])", lambda m: ICON_ESCAPES[m[1]], icon)
         except (configparser.Error, UnicodeError):
             return None
     return None
