@@ -13,10 +13,12 @@ from native.config import DEFAULTS, snapshot
 
 @unittest.skipUnless(shutil.which("qs"), "requires Quickshell")
 class BatteryTest(unittest.TestCase):
-    def run_provider(self, body, unavailable=False):
+    def run_provider(self, body, unavailable=False, fail_save_once=False):
         home = Path(self.enterContext(tempfile.TemporaryDirectory()))
         if unavailable:
             (home / "down").touch()
+        if fail_save_once:
+            (home / "fail-save").touch()
         shell = shutil.copytree(Path(__file__).resolve().parents[1] / "native", home / "native")
         (shell / "shell.qml").write_text("""
 import QtQuick
@@ -46,6 +48,10 @@ fi
 echo "$1" >> "$HOME/calls"
 [ "$1" = power-saver ] || exit 1
 echo saved > "$HOME/saved"
+if [ -f "$HOME/fail-save" ]; then
+    mv "$HOME/fail-save" "$HOME/failed"
+    exit 1
+fi
 """
         }.items():
             command = home / name
@@ -155,3 +161,22 @@ echo saved > "$HOME/saved"
         self.assertEqual([r["profile"] for r in readings], ["balanced", "power-saver", "power-saver"])
         self.assertEqual(readings[-1]["profileMessage"], "Change failed")
         self.assertEqual((home / "calls").read_text().splitlines(), ["power-saver", "balanced"])
+
+    def test_retry_active_profile_after_save_failure(self):
+        readings, home = self.run_provider("""
+    Timer {
+        property int step: 0
+        interval: 25
+        running: true
+        repeat: true
+        onTriggered: {
+            if (device.power.busy) return
+            report()
+            if (step++ < 3) device.power.choose("power-saver")
+            else Qt.quit()
+        }
+    }
+""", fail_save_once=True)
+        self.assertEqual(readings[1]["profile"], "power-saver")
+        self.assertEqual([r["profileMessage"] for r in readings], ["", "Change failed", "", ""])
+        self.assertEqual((home / "calls").read_text().splitlines(), ["power-saver", "power-saver"])
