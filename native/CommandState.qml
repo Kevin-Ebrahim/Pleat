@@ -4,6 +4,13 @@ import Quickshell.Io
 WidgetState {
     id: root
     readonly property var slider: spec.slider
+    readonly property var selection: spec.selection
+    readonly property var options: selection ? Object.keys(selection.options).map(key =>
+        ({value: key, label: selection.options[key]})) : []
+    readonly property var selected: selection && options.some(option => option.value === data[selection.field])
+                                    ? data[selection.field] : null
+    property string requested: ""
+    property bool selectionError: false
     readonly property var reading: slider ? data[slider.field] : null
     readonly property bool hasValue: typeof reading === "number" && Number.isFinite(reading)
     readonly property real value: preview ?? (hasValue ? reading : 0)
@@ -21,10 +28,18 @@ WidgetState {
     }
 
     onTrigger: {
-        if (spec.action && !writing) {
+        if (spec.action && !writing && !requested) {
             preview = null
             run(spec.action)
         }
+    }
+
+    function choose(key) {
+        if (writing || pending || requested || selected === null || key === selected
+                || !options.some(option => option.value === key)) return
+        requested = key
+        selectionError = false
+        run(selection.set.map(arg => arg === "{value}" ? key : arg))
     }
 
     onAdjust: steps => {
@@ -39,7 +54,7 @@ WidgetState {
     }
 
     function setValue(raw) {
-        if (!slider || !hasValue || !Number.isFinite(raw)) return
+        if (!slider || !hasValue || requested || !Number.isFinite(raw)) return
         const step = slider.step ?? 1
         const rounded = slider.min + Math.round((raw - slider.min) / step) * step
         const target = Math.min(slider.max, Math.max(slider.min, rounded))
@@ -72,6 +87,8 @@ WidgetState {
             root.failed = code !== 0
             if (root.failed) {
                 root.preview = null
+                root.selectionError = !!root.requested
+                root.requested = ""
                 console.warn(root.spec.id, "action failed", code)
             }
             if (root.pending) root.flush.start()
@@ -92,7 +109,16 @@ WidgetState {
             try {
                 if (code !== 0) throw Error("exit code " + code)
                 const state = JSON.parse(output.text)
-                if (typeof state.enabled !== "boolean") throw Error("expected boolean enabled")
+                if (!state || typeof state !== "object" || Array.isArray(state)) throw Error("expected status object")
+                const selectionOnly = root.selection && !root.spec.action && !root.slider
+                if (typeof state.enabled !== "boolean" && (!selectionOnly || state.enabled !== undefined))
+                    throw Error("expected boolean enabled")
+                if (root.selection) {
+                    const choice = state[root.selection.field]
+                    if (choice != null && !root.options.some(option => option.value === choice))
+                        throw Error("invalid choice for " + root.selection.field)
+                    root.selectionError = !!root.requested && choice !== root.requested
+                }
                 if (root.slider) {
                     const field = state[root.slider.field]
                     if (field != null && !Number.isFinite(field)) throw Error("expected numeric " + root.slider.field)
@@ -105,6 +131,7 @@ WidgetState {
                 root.data = {enabled: root.active}
                 root.failed = true
             }
+            root.requested = ""
         }
     }
 

@@ -26,6 +26,14 @@ a panel leaves the reserved space unchanged. Stopping Pleat targets this
 checkout alone. Nothing is installed or added to autostart.
 
 - Click a workspace number to switch. The clock stays centred.
+- Click the battery percentage to see charge, remaining energy, capacity
+  and health when available. While charging or discharging, Pleat shows
+  power in watts and an estimated time to full or empty. It uses UPower's
+  estimate first, then the current energy and rate if available.
+- Choose a power profile in the Battery panel. Only profiles reported by
+  `powerprofilesctl` appear. On Omarchy the choice is remembered separately
+  for AC and battery power. Elsewhere Pleat calls `powerprofilesctl set`.
+  Battery information still works without a profile service.
 - Click the speaker to open Audio. Drag a meter, click a channel icon to
   mute it, or click a device name to choose another available device.
   Scroll over the speaker for volume or right-click to mute.
@@ -191,6 +199,36 @@ Use integer limits and a positive step that divides the range. Pleat
 replaces the standalone `"{value}"` argument with the chosen number.
 A `null` reading disables adjustments until a number is available. A
 slider also enables scroll on the bar icon by default.
+
+### Add a selection to a widget
+
+Use `selection` to give a command widget the same single-choice control as
+the power profile picker. Click a row or use Tab to focus the list, the
+arrow keys to move and Enter or Space to confirm. The indicator follows
+the value returned by the status command.
+
+For example, if your `reader` command reports `{"mode":"quiet"}` as JSON,
+this definition opens the selector on left-click.
+
+```yaml
+label: Reading
+icon: R
+status: [reader, status]
+selection:
+  label: Reading mode
+  field: mode
+  options:
+    quiet: Quiet
+    normal: Normal
+  set: [reader, mode, "{value}"]
+```
+
+Option keys are strings passed as a single argument to `set`. The labels
+are for display. Return `null` for the field to disable selection. A
+selection creates a popup automatically. If you also define a toggle
+or slider, include its usual `enabled` boolean in the status response.
+
+### Provide a custom panel
 
 For a specialised view, set `popup.qml` to a trusted local QML file.
 See [custom panels](docs/technology.md#custom-panels) for the interface.

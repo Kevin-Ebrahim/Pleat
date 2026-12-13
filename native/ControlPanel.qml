@@ -6,11 +6,15 @@ Item {
     required property WidgetState widget
     readonly property CommandState command: widget as CommandState
     readonly property var slider: command?.slider
+    readonly property var selection: command?.selection
+    readonly property bool showToggle: !selection || !!widget?.spec.action
     readonly property color accent: widget?.spec.active_color ?? Style.accent
-    implicitHeight: slider ? control.y + control.implicitHeight : 40
+    implicitHeight: selection ? choices.y + choices.implicitHeight
+                              : slider ? control.y + control.implicitHeight : 40
 
     MouseArea {
         id: toggle
+        visible: root.showToggle
         width: parent.width; height: 36
         enabled: !!root.widget?.spec.action
         hoverEnabled: enabled
@@ -57,18 +61,35 @@ Item {
         }
     }
     Rectangle {
-        visible: !!root.slider
         width: parent.width; height: 1; y: 50
+        visible: root.showToggle && (!!root.slider || !!root.selection)
         color: Style.line
     }
     Loader {
         id: control
         width: parent.width
         active: !!root.slider
-        y: 67
+        y: root.showToggle ? 67 : 0
         sourceComponent: SliderControl {
             command: root.command
             accent: root.accent
+        }
+    }
+    Loader {
+        id: choices
+        width: parent.width
+        active: !!root.selection
+        y: root.slider ? control.y + control.implicitHeight + 16 : control.y
+        sourceComponent: ChoiceList {
+            title: root.selection?.label ?? root.selection?.field ?? ""
+            options: root.command?.options ?? []
+            current: root.command?.selected ?? null
+            accent: root.accent
+            enabled: current !== null
+            busy: !!root.command?.requested || !!root.command?.writing || !!root.command?.pending
+            message: !enabled ? "Unavailable" : root.command?.selectionError ? "Change failed"
+                               : root.command?.requested ? "Applying…" : ""
+            onChosen: value => root.command.choose(value)
         }
     }
 }

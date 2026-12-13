@@ -9,7 +9,7 @@ from .schema import COLOR, mapping, read, require
 
 STYLE_FIELDS = {"color", "active_color", "size", "opacity"}
 WIDGET_FIELDS = STYLE_FIELDS | {"source", "label", "icon", "fallback", "status", "action", "interval",
-                                 "active_icon", "interactions", "slider", "popup"}
+                                 "active_icon", "interactions", "slider", "selection", "popup"}
 
 
 def check_style(widget, name):
@@ -26,7 +26,7 @@ def resolve_widget(name, definition, overrides, defaults):
     mapping(definition, name, WIDGET_FIELDS)
     mapping(overrides, name, WIDGET_FIELDS - {"source"})
     widget = {**definition, **defaults, **overrides, "id": name}
-    for key in ("popup", "slider", "interactions"):
+    for key in ("popup", "slider", "selection", "interactions"):
         if key in overrides:
             base = mapping(definition.get(key, {}), f"{name}.{key}")
             widget[key] = {**base, **mapping(overrides[key], f"{name}.{key}")}
@@ -37,6 +37,8 @@ def resolve_widget(name, definition, overrides, defaults):
             require(isinstance(widget[key], str), f"{name}.{key} must be text")
     check_style(widget, name)
     if source == "command":
+        if "selection" in widget:
+            widget.setdefault("popup", {})
         require(widget.get("icon") and ("action" in widget or "popup" in widget),
                 f"{name} needs an icon and an action or popup")
         interval = widget.get("interval", 30)

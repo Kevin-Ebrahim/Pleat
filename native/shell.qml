@@ -151,8 +151,10 @@ ShellRoot {
                     const widget = buttons.itemAt(i) as StatusWidget
                     const command = widget.provider as CommandState
                     if (widget.spec.source === "audio") audio = widget.provider.data
+                    const battery = widget.provider as BatteryState
                     widgets.push({id: widget.spec.id, visible: widget.visible, active: widget.active,
                                   icon: widget.displayedIcon, failed: widget.failed,
+                                  battery: battery?.data, selection: command?.selection ? command.selected : undefined,
                                   value: command?.hasValue ? command.value : undefined})
                 }
                 return JSON.stringify(Object.assign({
