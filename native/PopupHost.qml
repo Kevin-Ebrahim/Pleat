@@ -20,7 +20,6 @@ Rectangle {
                                             Math.max(Style.edge, origin - targetWidth / 2))
     readonly property real fullWidth: interpolate(startWidth, targetWidth)
     readonly property real fullHeight: interpolate(startHeight, targetHeight)
-    readonly property real destination: interpolate(startX, targetX)
     // Reserve the larger endpoint once, including panels taller than Audio.
     readonly property real surfaceHeight: transfer < 1 ? Math.max(startHeight, targetHeight) : targetHeight
     property real startWidth: 0
@@ -46,9 +45,10 @@ Rectangle {
         if (owner && target.spec.popup.duration !== 0) {
             startWidth = fullWidth
             startHeight = fullHeight
-            startX = destination
+            startX = x
             for (const child of content.children) {
                 const page = child as PopupPage
+                if (page.selected) page.startX = x
                 page.startBlend = page.blend
             }
             transfer = 0
@@ -89,7 +89,7 @@ Rectangle {
     focus: opened
     Keys.onEscapePressed: dismiss()
 
-    x: (origin - Style.diameter / 2) * (1 - fold) + destination * fold
+    x: interpolate(startX, (origin - Style.diameter / 2) * (1 - fold) + targetX * fold)
     y: Style.top + (Style.diameter + 10) * dock
     width: Style.diameter + (fullWidth - Style.diameter) * fold
     height: Style.diameter + (fullHeight - Style.diameter) * fold
@@ -136,8 +136,8 @@ Rectangle {
     // Keep the shared area opaque as the two static surfaces crossfade.
     Rectangle {
         visible: Style.reduced && root.transfer < 1
-        anchors.right: parent.right
-        width: Math.min(root.startWidth, root.targetWidth)
+        x: Math.max(0, root.startX - root.targetX)
+        width: Math.max(0, Math.min(root.startX + root.startWidth - root.targetX, root.targetWidth) - x)
         height: Math.min(root.startHeight, root.targetHeight)
         radius: root.radius
         color: Style.paper
