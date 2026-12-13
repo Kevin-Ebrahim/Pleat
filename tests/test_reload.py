@@ -403,6 +403,29 @@ widgets: {reading: {active_icon: "./reading.svg"}}
         self.expect_icon_color("ddee11")
 
     @unittest.skipUnless(shutil.which("grim"), "requires grim to capture the headless bar")
+    def test_retarget_directory_and_intermediate_icon_links(self):
+        themes = self.home / "themes"
+        links = self.home / "links"
+        for directory in (themes / "first", themes / "second", links):
+            directory.mkdir(parents=True)
+        self.write_svg(themes / "first/reading.svg", "e91155")
+        self.write_svg(links / "green.svg", "22ff44")
+        self.write_svg(links / "blue.svg", "4466ff")
+        (links / "active.svg").symlink_to("green.svg")
+        (themes / "second/reading.svg").symlink_to("../../links/active.svg")
+        (themes / "current").symlink_to("first")
+        self.open_icon("../themes/current/reading.svg")
+        self.expect_icon_color("e91155")
+
+        (themes / "pending").symlink_to("second")
+        (themes / "pending").replace(themes / "current")
+        self.expect_icon_color("22ff44")
+
+        (links / "pending").symlink_to("blue.svg")
+        (links / "pending").replace(links / "active.svg")
+        self.expect_icon_color("4466ff")
+
+    @unittest.skipUnless(shutil.which("grim"), "requires grim to capture the headless bar")
     def test_omarchy_icon_redraw_updates_bar_and_open_panel(self):
         data = self.home / ".local/share"
         entry = data / "applications/pleat-reader.desktop"

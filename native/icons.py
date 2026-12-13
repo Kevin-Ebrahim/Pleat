@@ -12,14 +12,34 @@ APP_NAME = re.compile(r"\w[\w.+-]*")
 ICON_ESCAPES = {"s": " ", "n": "\n", "t": "\t", "r": "\r", "\\": "\\"}
 
 
-def image_url(path, files):
+def watch_image(path, files):
+    # A file watch follows the target. Replacing any link along the way
+    # changes the entry in that link's parent directory instead.
     files.add(path)
+    pending = list(reversed(path.parts))
+    current = Path()
+    links = 0
+    while pending:
+        part = pending.pop()
+        if part == "..":
+            current = current.parent
+            continue
+        candidate = current / part
+        if not candidate.is_symlink():
+            current = candidate
+            continue
+        files.add(current)
+        links += 1
+        if links > 40:  # Linux's symlink traversal limit, including loops.
+            return
+        pending.extend(reversed(candidate.readlink().parts))
+    if links:
+        files.add(current)
+
+
+def image_url(path, files):
     try:
-        if path.is_symlink():
-            # A file watch follows the target. Retargeting the link changes
-            # its directory entry instead, and the new target needs a watch.
-            files.add(path.parent)
-            files.add(path.resolve())
+        watch_image(path, files)
         if path.is_file():
             info = path.stat()
             return path.as_uri() + f"?v={info.st_dev}-{info.st_ino}-{info.st_mtime_ns}-{info.st_ctime_ns}"

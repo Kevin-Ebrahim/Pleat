@@ -174,6 +174,16 @@ widgets:
         icons = load(self.file)["widgets"][0]["icons"]["icon"]
         self.assertEqual([url.split("?")[0] for url in icons], [override.as_uri(), original.as_uri()])
 
+    def test_icon_symlink_loop_keeps_the_widget_fallback(self):
+        (self.root / "widgets/reading.yaml").write_text('icon: R\naction: ["true"]')
+        (self.root / "loop.svg").symlink_to("loop.svg")
+        self.file.write_text("""
+islands: [{widgets: [reading]}]
+widgets: {reading: {icon: "./loop.svg"}}
+""")
+        result = snapshot(self.file)
+        self.assertEqual(result["config"]["widgets"][0]["icons"]["icon"], ["R"])
+
     def test_app_icon_honours_user_desktop_entry_and_absolute_icon_path(self):
         apps = self.root / "applications"
         apps.mkdir()
