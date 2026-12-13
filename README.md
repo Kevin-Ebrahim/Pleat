@@ -4,7 +4,7 @@ Pleat is a configurable status bar framework for Hyprland. We're designing it
 for Omarchy first, with support for other Arch Linux setups running Hyprland.
 
 **Status — Design stage.** This document describes the intended experience.
-The implementation stack and configuration format are still open.
+The implementation stack and configuration schema are still open.
 
 ## How widgets unfold
 
@@ -39,9 +39,37 @@ belong in the panel, with advanced settings available through external apps.
 
 ## Configuration
 
-Start with human-readable files. A single file is enough, and imports let
-users organise larger setups however they like. The future graphical editor
+Pleat will use **YAML** for user configuration. Start with one file and use
+imports to split larger setups across files. The future graphical editor
 will use the same setting definitions and configuration.
+
+This draft shows a right-hand island where each widget splits from the
+group and unfolds into its panel. The field names and nesting may change.
+
+```yaml
+islands:
+  - id: system
+    position: right
+    shape: capsule
+    gap: 6
+    widgets:
+      - network
+      - bluetooth
+      - audio
+      - battery
+    popup:
+      style: morph
+      behaviour: split
+    animations:
+      easing: spring
+      duration: 280
+```
+
+To place an installed Night Light widget beside Bluetooth in this example,
+insert `- night-light` after `- bluetooth`. The widget definition supplies
+its defaults, so the layout only needs its ID.
+
+### Customisation
 
 - Inherit Omarchy's colours by default. Allow custom palettes and individual
   colour overrides. The bar must also work without Omarchy installed.
