@@ -114,6 +114,42 @@ fi
         self.assertIn("Health 87%", readings[0])
         self.assertIn("10.0 W", " ".join(readings[0]))
 
+    def test_focus_scrolls_profile_rows_into_view_in_both_directions(self):
+        positions, _ = self.run_provider("""
+    Window {
+        width: 320; height: 200
+        visible: true
+        PopupHost { id: popup; origin: 160; maxHeight: 200 }
+        PopupPage {
+            id: page
+            host: popup
+            widget: device
+            selected: true
+            width: 278; height: 120
+        }
+        Timer {
+            interval: 50
+            running: true
+            repeat: true
+            onTriggered: {
+                if (device.power.busy) return
+                const first = page.nextItemInFocusChain(true)
+                const second = first.nextItemInFocusChain(true)
+                for (const row of [first, second, first]) {
+                    row.forceActiveFocus()
+                    const top = row.mapToItem(page, 0, 0).y
+                    console.log("RESULT", JSON.stringify([row.Accessible.name, top, top + row.height]))
+                }
+                Qt.quit()
+            }
+        }
+    }
+""")
+        self.assertEqual([p[0] for p in positions], ["Power saver", "Balanced", "Power saver"])
+        for name, top, bottom in positions:
+            self.assertGreaterEqual(top, 59, name)
+            self.assertLessEqual(bottom, 120 - 13, name)
+
     def test_missing_service_leaves_profiles_unavailable(self):
         readings, home = self.run_provider("""
     Timer {
