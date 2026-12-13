@@ -6,6 +6,22 @@ for Omarchy first, with support for other Arch Linux setups running Hyprland.
 **Status — Design stage.** This document describes the intended experience.
 The implementation stack and configuration schema are still open.
 
+## Compare the bar layouts
+
+Open the [interactive study](docs/visuals/index.html) in a browser. It runs
+offline with sample data. Its controls only affect the preview.
+
+- **Islands** keeps numbered workspaces on the left and the exact battery
+  percentage on the right, with the clock centred independently.
+- **Notch** groups workspace indicators, time and essential controls in a
+  single cutout along the top edge.
+- **Pills** separates the controls and gives the clock its own small notch.
+
+Press `1`, `2` or `3` to change layouts. Click the speaker or press `A` to
+unfold the audio panel. Try switching layouts while the panel is open.
+`T` switches between Crimson Sun and Catppuccin Latte, `H` hides or shows
+the study controls, and Escape closes the panel.
+
 ## How widgets unfold
 
 Imagine Wi-Fi, volume and battery sharing one rounded group. Click volume and
