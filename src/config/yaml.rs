@@ -9,6 +9,22 @@ enum Container {
     Value,
 }
 
+// Ordinary setting names need no second parser. Let the YAML reader
+// decide ambiguous scalars, including legacy booleans and numeric keys.
+fn text_key(key: &str) -> bool {
+    if key.starts_with(|c: char| c.is_ascii_alphabetic())
+        && key
+            .bytes()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, b'_' | b'-'))
+        && !["true", "false", "yes", "no", "on", "off", "null"]
+            .iter()
+            .any(|word| key.eq_ignore_ascii_case(word))
+    {
+        return true;
+    }
+    serde_saphyr::from_str::<serde_json::Value>(key).is_ok_and(|v| v.is_string())
+}
+
 // The JSON deserializer coerces all mapping keys to strings. Check them
 // while YAML still distinguishes plain keys from quoted text. Keep the
 // old loader's single-letter glyphs without losing yes/no and on/off.
@@ -45,7 +61,7 @@ fn normalize(source: &str) -> Result<Cow<'_, str>> {
             }
             Event::Scalar(s, ScalarStyle::Plain, _, None) if key => {
                 ensure!(
-                    serde_saphyr::from_str::<serde_json::Value>(&s).is_ok_and(|v| v.is_string()),
+                    text_key(&s),
                     "line {}: expected a text key",
                     span.start.line()
                 );

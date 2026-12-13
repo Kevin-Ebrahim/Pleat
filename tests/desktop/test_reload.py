@@ -112,6 +112,49 @@ class ReloadTest(unittest.TestCase):
         self.layout.write_text("islands: [{widgets: [reading]}]")
         self.expect(5, ["reading"], False)
 
+    def test_revision_ignores_setting_order_but_preserves_choices_rules_and_islands(self):
+        widget = self.home / "widgets/mode.yaml"
+        widget.parent.mkdir()
+        widget.write_text("""icon: M
+status: [echo, '{"mode":"quiet"}']
+selection:
+  field: mode
+  options: {quiet: Quiet, normal: Normal}
+  set: [echo, "{value}"]
+""")
+        bar = "edge: 12, top: 8"
+        islands = ["{id: first, widgets: [mode]}", "{id: second, widgets: [audio]}"]
+        rules = ["{when: {mode: quiet}, set: {color: red}}",
+                 "{when: {mode: quiet}, set: {color: blue}}"]
+
+        def save():
+            self.layout.write_text(
+                f"bar: {{{bar}}}\nislands: [{', '.join(islands)}]\n"
+                f"widgets:\n  mode:\n    rules: [{', '.join(rules)}]\n"
+            )
+
+        save()
+        self.expect(2, ["mode", "audio"], False)
+        self.ipc("toggleAudio").check_returncode()
+        self.expect(2, ["mode", "audio"], True)
+
+        # Clearing an error confirms the next validation actually finished.
+        self.layout.write_text("islands: [")
+        self.expect(2, ["mode", "audio"], True, "pleat.yaml")
+        bar = "top: 8, edge: 12"
+        save()
+        self.expect(2, ["mode", "audio"], True)
+
+        widget.write_text(widget.read_text().replace("quiet: Quiet, normal: Normal",
+                                                     "normal: Normal, quiet: Quiet"))
+        self.expect(3, ["mode", "audio"], True)
+        rules.reverse()
+        save()
+        self.expect(4, ["mode", "audio"], True)
+        islands.reverse()
+        save()
+        self.expect(5, ["audio", "mode"], True)
+
     def test_reordering_and_styling_do_not_restart_a_provider(self):
         widget = self.home / "widgets/reading.yaml"
         widget.parent.mkdir()

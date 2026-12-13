@@ -40,6 +40,23 @@ QtObject {
         function onReloadCompleted() { root.reload() }
     }
 
+    // Lists preserve placement, rule and command order. Among mappings
+    // only selection.options uses key order to place rows in the panel.
+    function sameSettings(a: var, b: var, ordered: bool): bool {
+        if (a === b) return true
+        if (!a || !b || typeof a !== "object" || typeof b !== "object") return false
+        if (Array.isArray(a) !== Array.isArray(b)) return false
+        const keys = Object.keys(a)
+        const other = Object.keys(b)
+        if (keys.length !== other.length) return false
+        for (let i = 0; i < keys.length; i++) {
+            const key = keys[i]
+            if (ordered && other[i] !== key) return false
+            if (!sameSettings(a[key], b[key], key === "options")) return false
+        }
+        return true
+    }
+
     function receive(text) {
         // A newer save is already queued. Do not publish an intermediate edit.
         if (debounce.running) return
@@ -54,7 +71,7 @@ QtObject {
             if (!next.config) throw Error("Missing configuration")
             error = ""
             if (JSON.stringify(paths) !== JSON.stringify(next.watch)) paths = next.watch
-            if (JSON.stringify(snapshot) === JSON.stringify(next)) return
+            if (sameSettings(snapshot, next, false)) return
             snapshot = next
             revision++
         } catch (failure) {

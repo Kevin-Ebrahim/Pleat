@@ -749,7 +749,9 @@ widgets: {audio: {icon: N, active_icon: Y, label: "no"}}
 #[test]
 fn yaml_requires_text_keys_and_preserves_merges() {
     let f = Fixture::new();
-    for key in ["123", "false", "null", "on"] {
+    for key in [
+        "123", "0xF", "false", "True", "null", "Null", "~", "on", "OFF", "yes", "NO",
+    ] {
         f.invalid(
             &format!("islands: []\nstyles: {{{key}: {{size: 18}}}}"),
             "text key",

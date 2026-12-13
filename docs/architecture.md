@@ -21,6 +21,8 @@ terms used in both parts.
    a check. A later save supersedes an in-flight result. On failure the
    bar keeps the last valid layout and watches both sets of paths. Creating
    a missing definition can repair the layout without another edit.
+   Reordering ordinary keys leaves the revision unchanged. List order
+   and the order of selection options affect the result.
 5. `native/WidgetModel.qml` moves existing widgets and applies appearance
    changes in place. Changes to a source, command, control field or polling
    interval replace that provider. The panel and icon share one provider.
