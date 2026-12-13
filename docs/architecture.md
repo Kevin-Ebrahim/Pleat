@@ -45,8 +45,8 @@ The script extracts the archive in a temporary directory and runs the
 headless desktop tests against that copy. A successful run leaves the
 archive and SHA-256 checksum in `target/dist/`. The GitHub workflow runs
 on pull requests, pushes to main and version tags starting with `v`.
-Only a version tag prepares a release draft. Review the tested files
-before publishing.
+The workflow only verifies the build. If a check fails, download the
+verification log from the workflow run.
 
 ## Why Quickshell
 
