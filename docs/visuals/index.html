@@ -30,7 +30,8 @@ svg { width:19px; height:19px; fill:none; stroke:currentColor; stroke-width:2.2;
 .spaces,.clock,.signal,.battery { z-index:2 }
 .spaces { left:0; gap:3px; padding:0 5px }
 .spaces button { width:26px; height:26px; color:var(--muted); border-radius:50% }
-.spaces button[aria-pressed=true],nav button[aria-pressed=true] { background:var(--accent); color:var(--paper); font-weight:700 }
+.spaces button[aria-pressed=true],nav button[aria-pressed=true] { background:var(--accent); color:var(--paper) }
+.spaces button[aria-pressed=true] { font-weight:700 }
 .clock { left:50%; transform:translateX(-50%); width:86px; font-size:15px; font-weight:650; letter-spacing:-.02em }
 .tray { right:0; padding:0 11px; gap:2px }
 .signal,.anchor,.battery { width:32px; height:100%; display:grid; place-items:center }
@@ -49,6 +50,7 @@ svg { width:19px; height:19px; fill:none; stroke:currentColor; stroke-width:2.2;
 .morph.open.notch .battery { transform:translateX(-12px) }
 .battery { width:auto; grid-auto-flow:column; gap:6px; padding:0 3px 0 6px; font-size:13px }
 .battery svg { width:22px; height:18px }
+.battery span { width:30px; text-align:center }
 .notch { --top:0px; --h:37px }
 .notch .bar {
   width:min(338px,calc(100% - 28px)); margin:auto; background:var(--paper);
@@ -156,7 +158,7 @@ h1 { margin:0; font-size:17px; font-weight:670; letter-spacing:-.02em }
 header .icon { margin-right:-6px; color:var(--muted) }
 .channel { margin-top:13px }
 .channel + .channel { margin-top:16px; border-top:1px solid var(--line); padding-top:16px }
-small { color:var(--muted); font-size:12px; font-weight:530 }
+small { display:block; line-height:17px; color:var(--muted); font-size:12px; font-weight:530 }
 .device { display:flex; align-items:center; gap:7px; height:29px; margin:0 0 4px }
 .device .icon { margin-left:-6px; flex-shrink:0 }
 .device .icon[aria-pressed=true] { color:var(--accent) }
@@ -171,12 +173,31 @@ output { margin-left:auto; font-weight:620; color:var(--accent) }
 .meter:focus-within { outline:2px solid var(--accent); outline-offset:2px }
 input[type=range] { position:absolute; inset:0; width:100%; height:100%; margin:0; opacity:0 }
 .channel.muted .meter { opacity:.5 }
+
+/* Change the type and glyphs without moving the controls or the panel origin. */
+[data-look="line"] { font-family:"Adwaita Sans",system-ui,sans-serif }
+[data-look="line"] svg { stroke-width:1.8 }
+[data-look="line"] .bar,[data-look="line"] select { font-weight:480 }
+[data-look="line"] .clock,[data-look="line"] output { font-weight:550; letter-spacing:0 }
+[data-look="line"] h1 { font-weight:600 }
+[data-look="solid"] { font-family:"Noto Sans",system-ui,sans-serif }
+[data-look="solid"] .bar,[data-look="solid"] select,[data-look="solid"] output { font-weight:650 }
+[data-look="solid"] .clock,[data-look="solid"] h1 { font-weight:750; letter-spacing:-.035em }
+[data-look="mono"] { font-family:"Iosevka Nerd Font","Iosevka","Adwaita Mono",monospace }
+[data-look="mono"] .bar,[data-look="mono"] select,[data-look="mono"] output { font-size:15px; font-weight:500 }
+[data-look="mono"] .clock,[data-look="mono"] h1 { font-size:17px; font-weight:600; letter-spacing:.02em }
+[data-look="mono"] .battery,[data-look="mono"] small { font-size:14px }
+[data-look="mono"] svg:not(#join) { stroke-linecap:butt; stroke-linejoin:miter }
+[data-look="mono"] .signal svg,[data-look="mono"] .icon svg,[data-look="mono"] #speaker svg { width:16px; height:16px }
 nav {
   position:fixed; left:50%; transform:translateX(-50%); bottom:24px; max-width:calc(100% - 16px);
   color:#ded9d6; background:#181719; border-radius:15px; box-shadow:0 6px 20px #0003; padding:6px; gap:3px;
   white-space:nowrap; font-size:13px; --accent:#edf0f5; --paper:#17161a; --line:#353335;
 }
 nav button { border-radius:10px; height:34px; padding:0 11px; gap:7px; font-weight:530 }
+.looks { display:flex; gap:3px }
+.looks [data-look] { width:84px }
+.looks [data-look="mono"] { font-size:15px }
 nav svg { width:16px; height:16px }
 nav b { padding:0 9px; letter-spacing:-.025em; font-size:15px }
 nav i { background:#49464a; width:1px; height:16px; margin:0 5px }
@@ -187,13 +208,19 @@ nav[hidden] { display:none }
   #speaker:hover,.morph.open #speaker:hover,select:hover { color:var(--accent) }
   .meter:hover i.active { background:color-mix(in srgb,var(--accent) 85%,var(--ink)) }
 }
+@media(max-width:740px) {
+  nav { width:440px; flex-wrap:wrap }
+  .looks { order:1; flex-basis:100%; justify-content:center }
+  .looks + i { display:none }
+}
 @media(max-width:580px) {
   nav b,nav i,.battery span,nav span { display:none }
-  nav { bottom:12px }
+  nav { width:300px; bottom:12px }
   nav button { font-size:12px; padding:0 8px }
   body { --edge:8px; --top:8px }
   .islands .spaces button:nth-child(n+4),.notch .spaces button:nth-child(5) { display:none }
   .clock { width:70px; font-size:13px }
+  [data-look="mono"] .clock { font-size:15px }
   .tray { padding:0 3px }
   .pills .clock { width:72px }
   .pills { --spacing:3px }
@@ -211,47 +238,78 @@ nav[hidden] { display:none }
 <body class="islands">
 <svg class="definitions" aria-hidden="true">
   <defs>
-    <symbol id="wifi" viewBox="0 0 24 24">
-      <path d="M2 8.3a15.2 15.2 0 0 1 20 0M5.6 12.4a9.8 9.8 0 0 1 12.8 0" stroke-width="2.7"/>
-      <circle cx="12" cy="17.4" r="2.5" fill="currentColor" stroke="none"/>
+    <symbol id="line-wifi" viewBox="0 0 24 24">
+      <path d="M1.5 7.6a16.8 16.8 0 0 1 21 0M4.6 11.3a11.8 11.8 0 0 1 14.8 0M7.9 15a6.5 6.5 0 0 1 8.2 0"/>
+      <circle cx="12" cy="18.8" r="1.4" fill="currentColor" stroke="none"/>
+    </symbol>
+    <path id="outline" d="M2.5 9h4l5-4v14l-5-4h-4Z"/>
+    <symbol id="line-volume" viewBox="0 0 24 24"><use href="#outline"/><path d="M15.5 8.7a5 5 0 0 1 0 6.6M18.6 5.5a9 9 0 0 1 0 13"/></symbol>
+    <symbol id="line-quiet" viewBox="0 0 24 24"><use href="#outline"/><path d="m16 9 6 6m0-6-6 6"/></symbol>
+    <symbol id="line-headphones" viewBox="0 0 24 24">
+      <path d="M3 15v-3a9 9 0 0 1 18 0v3"/>
+      <rect x="3" y="12" width="5" height="9" rx="2.3"/><rect x="16" y="12" width="5" height="9" rx="2.3"/>
+    </symbol>
+    <symbol id="line-mic" viewBox="0 0 24 24"><rect x="8.5" y="2" width="7" height="12" rx="3.5"/><path d="M5 10.5a7 7 0 0 0 14 0M12 18v4m-3 0h6"/></symbol>
+    <symbol id="line-mic-off" viewBox="0 0 24 24"><path d="M8.7 4.4a3.5 3.5 0 0 1 6.8 1V11M8.5 8.5v2a3.5 3.5 0 0 0 5.4 3M5 10.5a7 7 0 0 0 11 5.7m2.5-3.2.5-2.5M12 18v4m-3 0h6M3 3l18 18"/></symbol>
+    <symbol id="line-battery" viewBox="0 0 26 18">
+      <rect x="1.5" y="3" width="20" height="12" rx="3" stroke-width="1.6"/>
+      <path d="M24.2 7v4M5 6.5v5m3.4-5v5m3.4-5v5m3.4-5v5" stroke-width="1.6"/>
+    </symbol>
+    <symbol id="line-down" viewBox="0 0 24 24"><path d="m5 9 7 7 7-7"/></symbol>
+    <symbol id="line-close" viewBox="0 0 24 24"><path d="m5 5 14 14M5 19 19 5"/></symbol>
+
+    <symbol id="solid-wifi" viewBox="0 0 24 24">
+      <path fill="currentColor" stroke="none" d="M1.2 7.5a18 18 0 0 1 21.6 0l-5.5 6.6a9 9 0 0 0-10.6 0ZM8 15.8a6.6 6.6 0 0 1 8 0L13 19.5q-1 1.3-2 0Z"/>
     </symbol>
     <path id="cone" d="M3.6 8.1h3.1l4.4-3.7c.9-.8 2-.3 2 .9v13.4c0 1.2-1.1 1.7-2 .9l-4.4-3.7H3.6A1.6 1.6 0 0 1 2 14.3V9.7a1.6 1.6 0 0 1 1.6-1.6Z" fill="currentColor" stroke="none"/>
-    <symbol id="volume" viewBox="0 0 24 24"><use href="#cone"/><path d="M16.7 8.8a5.5 5.5 0 0 1 0 6.4M20 5.8a9.8 9.8 0 0 1 0 12.4"/></symbol>
-    <symbol id="quiet" viewBox="0 0 24 24"><use href="#cone"/><path d="m17 9.5 5 5m0-5-5 5"/></symbol>
-    <symbol id="headphones" viewBox="0 0 24 24">
+    <symbol id="solid-volume" viewBox="0 0 24 24"><use href="#cone"/><path d="M16.7 8.8a5.5 5.5 0 0 1 0 6.4M20 5.8a9.8 9.8 0 0 1 0 12.4"/></symbol>
+    <symbol id="solid-quiet" viewBox="0 0 24 24"><use href="#cone"/><path d="m17 9.5 5 5m0-5-5 5"/></symbol>
+    <symbol id="solid-headphones" viewBox="0 0 24 24">
       <path d="M3 16v-4a9 9 0 0 1 18 0v4"/>
       <g fill="currentColor" stroke="none"><rect x="2" y="11" width="6.5" height="10" rx="2.6"/><rect x="15.5" y="11" width="6.5" height="10" rx="2.6"/></g>
     </symbol>
-    <symbol id="mic" viewBox="0 0 24 24"><rect x="8.3" y="1.6" width="7.4" height="13.2" rx="3.7" fill="currentColor" stroke="none"/><path d="M5 11v.5a7 7 0 0 0 14 0V11m-7 7.5V22"/></symbol>
-    <symbol id="mic-off" viewBox="0 0 24 24"><path d="M8.5 4.3a3.7 3.7 0 0 1 7.2 1V11ZM8.3 8.3V11a3.7 3.7 0 0 0 6 3Z" fill="currentColor" stroke="none"/><path d="M5 11v.5a7 7 0 0 0 11.7 5.2m2-3.2V11M12 18.5V22M3 3l18 18"/></symbol>
-    <symbol id="battery" viewBox="0 0 26 18">
-      <rect x="1.3" y="2.8" width="20.7" height="12.4" rx="3.6" stroke-width="1.7"/>
-      <path d="M24.3 6.3q3 2.7 0 5.4Z" fill="currentColor" stroke="none"/>
-      <rect x="3.5" y="5" width="12.7" height="8" rx="1.7" fill="currentColor" stroke="none"/>
+    <symbol id="solid-mic" viewBox="0 0 24 24"><rect x="8.3" y="1.6" width="7.4" height="13.2" rx="3.7" fill="currentColor" stroke="none"/><path d="M5 11v.5a7 7 0 0 0 14 0V11m-7 7.5V22"/></symbol>
+    <symbol id="solid-mic-off" viewBox="0 0 24 24"><path d="M8.5 4.3a3.7 3.7 0 0 1 7.2 1V11ZM8.3 8.3V11a3.7 3.7 0 0 0 6 3Z" fill="currentColor" stroke="none"/><path d="M5 11v.5a7 7 0 0 0 11.7 5.2m2-3.2V11M12 18.5V22M3 3l18 18"/></symbol>
+    <symbol id="solid-battery" viewBox="0 0 26 18">
+      <path fill="currentColor" stroke="none" fill-rule="evenodd" d="M5 2h14q4 0 4 4v6q0 4-4 4H5q-4 0-4-4V6q0-4 4-4ZM16.5 4v10H19q2 0 2-2V6q0-2-2-2ZM24 6q4 3 0 6Z"/>
     </symbol>
-    <symbol id="down" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></symbol>
-    <symbol id="close" viewBox="0 0 24 24"><path d="M6 6l12 12M6 18 18 6"/></symbol>
+    <symbol id="solid-down" viewBox="0 0 24 24"><path d="m5.5 9 6.5 6.5L18.5 9" stroke-width="3"/></symbol>
+    <symbol id="solid-close" viewBox="0 0 24 24"><path d="M6 6l12 12M6 18 18 6" stroke-width="2.8"/></symbol>
+
+    <symbol id="mono-wifi" viewBox="0 0 16 16">
+      <path stroke-width="1.5" d="M1 6V5h2V4h2V3h6v1h2v1h2v1M3 9V8h2V7h6v1h2v1M5 12v-1h2v-1h2v1h2v1"/>
+      <path d="M7 14h2" stroke-width="2"/>
+    </symbol>
+    <path id="steps" stroke="none" fill="currentColor" d="M0 5h4V4h1V3h1V2h2v12H6v-1H5v-1H4v-1H0Z"/>
+    <symbol id="mono-volume" viewBox="0 0 16 16"><use href="#steps"/><path fill="currentColor" stroke="none" d="M10 6h2v4h-2ZM12 3h2v2h2v6h-2v2h-2v-2h1V5h-1Z"/></symbol>
+    <symbol id="mono-quiet" viewBox="0 0 16 16"><use href="#steps"/><path d="m10 5.5 5 5m-5 0 5-5" stroke-width="1.7"/></symbol>
+    <symbol id="mono-headphones" viewBox="0 0 16 16"><path d="M2 12V6h1V4h2V3h6v1h2v2h1v6" stroke-width="2"/><path fill="currentColor" stroke="none" d="M1 9h4v5H1Zm10 0h4v5h-4Z"/></symbol>
+    <symbol id="mono-mic" viewBox="0 0 16 16"><path d="M6 2h4v7H6ZM3 7v3h1v1h1v1h6v-1h1v-1h1V7m-5 5v3m-3 0h6" stroke-width="1.5"/></symbol>
+    <symbol id="mono-mic-off" viewBox="0 0 16 16"><path d="M6 3V2h4v4M6 6v3h3M3 7v3h1v1h1v1h6v-1m2-1V7m-5 5v3m-3 0h6M1 1l14 14" stroke-width="1.5"/></symbol>
+    <symbol id="mono-battery" viewBox="0 0 22 18"><path d="M1 4h18v10H1ZM21 7v4" stroke-width="1.5"/><path d="M4.5 6.5v5m4-5v5m4-5v5" stroke-width="2.5"/></symbol>
+    <symbol id="mono-down" viewBox="0 0 16 16"><path d="M3 6h2v2h2v2h2V8h2V6h2" stroke-width="2"/></symbol>
+    <symbol id="mono-close" viewBox="0 0 16 16"><path d="M3 3l10 10M3 13 13 3" stroke-width="1.6"/></symbol>
     <symbol id="theme" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path fill="currentColor" stroke="none" d="M12 3.5a8.5 8.5 0 0 0 0 17z"/></symbol>
     <symbol id="hide" viewBox="0 0 24 24"><path d="M3 9V3h6m6 0h6v6M3 15v6h6m6 0h6v-6"/></symbol>
   </defs>
 </svg>
-<main aria-label="Pleat desktop study with simulated data">
+<main aria-label="Pleat desktop study with simulated data" data-look="line">
   <div class="bar">
     <div class="spaces" aria-label="Workspaces"></div>
     <div class="clock"><span>19:42</span></div>
     <div class="tray">
-      <div class="signal" role="img" aria-label="Wi-Fi connected"><svg><use href="#wifi"/></svg></div>
+      <div class="signal" role="img" aria-label="Wi-Fi connected"><svg><use data-icon="wifi"/></svg></div>
       <div class="anchor"><svg id="join" viewBox="0 0 36 12" aria-hidden="true"><path d="M0 0Q24 6 0 12H36Q12 6 36 0Z"/></svg></div>
-      <div class="battery" role="img" aria-label="Battery at 78%"><svg><use href="#battery"/></svg><span>78%</span></div>
+      <div class="battery" role="img" aria-label="Battery at 78%"><svg><use data-icon="battery"/></svg><span>78%</span></div>
     </div>
   </div>
   <div id="sheet">
     <div id="surface">
       <button id="speaker" aria-label="Audio" aria-controls="details" aria-expanded="false">
-        <svg class="sound"><use href="#volume"/></svg><svg class="close"><use href="#close"/></svg>
+        <svg class="sound"><use data-icon="volume"/></svg><svg class="close"><use data-icon="close"/></svg>
       </button>
       <section id="details" aria-label="Audio controls" inert>
-        <header><h1>Audio</h1><button class="icon" id="dismiss" aria-label="Close audio"><svg><use href="#close"/></svg></button></header>
+        <header><h1>Audio</h1><button class="icon" id="dismiss" aria-label="Close audio"><svg><use data-icon="close"/></svg></button></header>
       </section>
     </div>
   </div>
@@ -262,7 +320,13 @@ nav[hidden] { display:none }
   <button data-mode="notch" title="2 · Notch">Notch</button>
   <button data-mode="pills" title="3 · Pills">Pills</button>
   <i></i>
-  <button id="preview" title="Toggle audio panel (A)" aria-label="Toggle audio panel"><svg><use href="#volume"/></svg><span>Audio</span></button>
+  <div class="looks" role="group" aria-label="Typography and icons">
+    <button data-look="line" title="4 · Adwaita Sans and outlined icons"><svg aria-hidden="true"><use href="#line-wifi"/></svg>Line</button>
+    <button data-look="solid" title="5 · Noto Sans and filled icons"><svg aria-hidden="true"><use href="#solid-wifi"/></svg>Solid</button>
+    <button data-look="mono" title="6 · Iosevka and stepped icons"><svg aria-hidden="true"><use href="#mono-wifi"/></svg>Mono</button>
+  </div>
+  <i></i>
+  <button id="preview" title="Toggle audio panel (A)" aria-label="Toggle audio panel"><svg><use href="#solid-volume"/></svg><span>Audio</span></button>
   <button id="themeToggle" title="Switch Crimson Sun and Catppuccin Latte (T)" aria-label="Switch theme"><svg><use href="#theme"/></svg></button>
   <button id="hideControls" aria-label="Hide preview controls" title="Hide controls (H). Press H or click the wallpaper to restore."><svg><use href="#hide"/></svg></button>
 </nav>
@@ -270,8 +334,21 @@ nav[hidden] { display:none }
 const $ = selector => document.querySelector(selector)
 const body = document.body
 const modes = [...document.querySelectorAll('[data-mode]')]
+const desktop = $('main'), looks = [...document.querySelectorAll('.looks button')]
 const speaker = $('#speaker'), sheet = $('#sheet'), details = $('#details')
 const reduced = matchMedia('(prefers-reduced-motion: reduce)')
+
+function setIcon(use, name) {
+  use.dataset.icon = name
+  use.setAttribute('href', '#' + desktop.dataset.look + '-' + name)
+}
+
+function chooseLook(button) {
+  desktop.dataset.look = button.dataset.look
+  for (const item of looks) item.setAttribute('aria-pressed', item === button)
+  for (const use of desktop.querySelectorAll('[data-icon]')) setIcon(use, use.dataset.icon)
+}
+looks.forEach(button => button.onclick = () => chooseLook(button))
 
 for (let n = 1; n <= 5; n++) {
   const button = document.createElement('button')
@@ -293,7 +370,7 @@ function channel(name, devices, initial, icon, mutedIcon) {
       <button class="icon" aria-label="Mute ${name.toLowerCase()}"><svg><use/></svg></button>
       <div class="choose">
         <select aria-label="${name} device">${devices.map(device => '<option>' + device + '</option>').join('')}</select>
-        <svg><use href="#down"/></svg>
+        <svg><use data-icon="down"/></svg>
       </div>
       <output for="${icon}Level"></output>
     </div>
@@ -310,10 +387,10 @@ function channel(name, devices, initial, icon, mutedIcon) {
   function update(muted) {
     row.classList.toggle('muted', muted)
     mute.setAttribute('aria-pressed', muted)
-    const symbol = '#' + (muted ? mutedIcon : icon)
+    const symbol = muted ? mutedIcon : icon
     const headphones = !muted && device.value === 'Headphones'
-    mute.querySelector('use').setAttribute('href', headphones ? '#headphones' : symbol)
-    if (icon === 'volume') speaker.querySelector('use').setAttribute('href', symbol)
+    setIcon(mute.querySelector('use'), headphones ? 'headphones' : symbol)
+    if (icon === 'volume') setIcon(speaker.querySelector('.sound use'), symbol)
     const percent = slider.value + '%'
     row.querySelector('output').textContent = muted ? 'Muted' : percent
     bars.forEach((bar,i) => bar.classList.toggle('active', i < Math.round(slider.value * bars.length / 100)))
@@ -387,10 +464,12 @@ document.addEventListener('keydown', event => {
   if (key === 'h') $('#hideControls').click()
   if (key === 't') $('#themeToggle').click()
   if (['1','2','3'].includes(key)) choose(modes[Number(key) - 1])
+  if (['4','5','6'].includes(key)) chooseLook(looks[Number(key) - 4])
 })
 window.addEventListener('resize', placeSpeaker)
 document.fonts.ready.then(placeSpeaker)
 reduced.addEventListener('change', () => choose($('[data-mode][aria-pressed=true]')))
+chooseLook(looks[0])
 choose(modes[0])
 </script>
 </body>

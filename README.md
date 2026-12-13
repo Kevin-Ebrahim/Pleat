@@ -24,6 +24,18 @@ becomes the close button. In Pills the speaker stays put and the panel opens
 below it. With reduced motion enabled, all three layouts keep the speaker
 in place and fade the panel in and out.
 
+Use `4`, `5` or `6` to compare typography and icons on the same layout.
+You can switch while Audio is open without losing the volume or device selection.
+
+| Key | Style | Typeface | Icons |
+| --- | --- | --- | --- |
+| `4` | Line | Adwaita Sans | Fine, rounded outlines |
+| `5` | Solid | Noto Sans | Filled shapes with heavier strokes |
+| `6` | Mono | Iosevka | Stepped edges and square details |
+
+The icons are embedded in the study. Missing typefaces fall back to the
+system sans-serif or monospace font.
+
 Press `A` to toggle Audio instantly, or change layouts with the panel open.
 `T` switches between Crimson Sun and Catppuccin Latte, `H` hides or shows
 the study controls, and Escape closes the panel.
