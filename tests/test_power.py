@@ -8,7 +8,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from native.config import DEFAULTS, snapshot
+from pleat_cli import DEFAULTS, snapshot
 
 
 @unittest.skipUnless(shutil.which("qs"), "requires Quickshell")

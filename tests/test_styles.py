@@ -7,7 +7,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
-from native.config import DEFAULTS, layout, load, snapshot
+from pleat_cli import DEFAULTS, load, snapshot, widgets
 
 
 class StyleTest(unittest.TestCase):
@@ -56,8 +56,7 @@ widgets:
         self.assertEqual(light["popup"], {"width": 350, "duration": 220, "radius": 16, "accent": "#ffbb88"})
         self.assertNotIn("popup", network)
         self.assertEqual(network["interactions"], {})
-        _, ids, catalog = layout(self.file, set())
-        entries = {w["id"]: w["settings"] for w in catalog.describe(ids)}
+        entries = {w["id"]: w["settings"] for w in widgets(self.file)}
         self.assertEqual(entries["light"], light)
         self.assertEqual(entries["audio"]["size"], 17)  # unplaced, outside the island
 

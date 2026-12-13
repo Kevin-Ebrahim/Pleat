@@ -1,10 +1,11 @@
 import os
+import sys
 import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
-from native.config import DEFAULTS, layout, load, snapshot
+from pleat_cli import DEFAULTS, load, snapshot, widgets
 
 
 class ConfigTest(unittest.TestCase):
@@ -59,8 +60,7 @@ widgets:
             f'icon: R\nstatus: [touch, "{marker}"]\naction: ["true"]'
         )
         (self.root / "widgets/broken.yaml").write_text("icon: [")
-        _, names, catalog = layout(self.file, set())
-        entries = {entry["id"]: entry for entry in catalog.describe(names)}
+        entries = {entry["id"]: entry for entry in widgets(self.file)}
         self.assertEqual(entries["audio"]["settings"], load(self.file)["widgets"][0])
         self.assertTrue(entries["audio"]["placed"])
         self.assertFalse(entries["reading"]["placed"])
@@ -127,8 +127,7 @@ widgets:
         })
         self.assertNotEqual(night["icon"], night["active_icon"])
         self.assertEqual(audio["popup"], {"width": 322, "duration": 0})
-        _, names, catalog = layout(self.file, set())
-        self.assertEqual(next(catalog.describe(names))["settings"], night)
+        self.assertEqual(widgets(self.file)[0]["settings"], night)
 
     def test_missing_panel_and_invalid_controls_are_rejected_before_publication(self):
         for name, override, message in [
@@ -233,7 +232,12 @@ widgets: {audio: {icon: "app:my-vendor-tools-org.example.Reader"}}
         self.file.write_text("islands: [{widgets: [battery]}]")
         for installed, command in [(True, ["omarchy-powerprofiles-set", "autodetect"]),
                                    (False, ["powerprofilesctl", "set"])]:
-            with self.subTest(installed=installed), patch("native.controls.which", return_value=installed):
+            directory = self.root / str(installed)
+            directory.mkdir()
+            (directory / "python3").symlink_to(sys.executable)
+            if installed:
+                (directory / "omarchy-powerprofiles-set").symlink_to("/bin/true")
+            with self.subTest(installed=installed), patch.dict(os.environ, PATH=str(directory)):
                 battery = load(self.file)["widgets"][0]
                 self.assertEqual(battery["profile_command"], command)
                 self.assertEqual(battery["interactions"], {"left": "popup"})
