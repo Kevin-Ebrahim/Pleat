@@ -6,7 +6,24 @@ import Quickshell.Io
 
 QtObject {
     id: root
-    property var snapshot: JSON.parse(Quickshell.env("PLEAT_SNAPSHOT"))
+    property var snapshot: {
+        const saved = JSON.parse(Quickshell.env("PLEAT_SNAPSHOT"))
+        const layout = saved.config
+        // A running shell may still have the single-island launch format.
+        // Keep it usable even if the next validation fails.
+        if (layout.island && !layout.islands) {
+            layout.islands = [
+                {id: "bar.workspaces", position: "left", shape: "capsule", widgets: ["bar.workspaces"],
+                 style: Object.assign({}, layout.bar.workspaces, {padding: 0})},
+                {id: "bar.clock", position: "center", shape: "capsule", widgets: ["bar.clock"],
+                 style: Object.assign({}, layout.bar.clock, {padding: 0})},
+                {id: "island-1", position: "right", shape: "capsule", widgets: layout.widgets.map(w => w.id),
+                 style: layout.island}
+            ]
+            delete layout.island
+        }
+        return saved
+    }
     readonly property var config: snapshot.config
     property string error: ""
     property int revision: 1

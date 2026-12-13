@@ -66,6 +66,30 @@ class ReloadTest(unittest.TestCase):
                     and [w["id"] for w in state["widgets"]] == ids)
         self.wait_for(matches)
 
+    def test_upgrade_preserves_previous_layout_while_yaml_is_invalid(self):
+        self.host.terminate()
+        self.host.wait(5)
+        self.layout.write_text("islands: [{widgets: [audio, network], gap: 12, padding: 4}]")
+        saved = json.loads(subprocess.check_output(
+            ["./pleat", "check", "--json", "--config", self.layout], cwd=ROOT, env=self.env
+        ))
+        config = saved["config"]
+        config["island"] = config.pop("islands")[-1]["style"]
+        self.env["PLEAT_SNAPSHOT"] = json.dumps(saved)
+        self.layout.write_text("islands: [")
+        self.host = self.start("qs", "-n", "-p", ROOT / "native")
+        self.wait_for(lambda: self.ipc("status").stdout.lstrip().startswith("{"))
+        self.ipc("reload").check_returncode()
+        self.expect(1, ["audio", "network"], False, "pleat.yaml")
+        groups = self.status()["layout"]["islands"]
+        self.assertEqual([g["widgets"] for g in groups], [["bar.workspaces"], ["bar.clock"], ["audio", "network"]])
+        self.assertEqual(groups[-1]["width"], 2 * 36 + 12 + 2 * 4)
+        self.ipc("toggleAudio").check_returncode()
+        self.expect(1, ["audio", "network"], True, "pleat.yaml")
+        self.layout.write_text("islands: [{widgets: [audio]}, {widgets: [network]}]")
+        self.expect(2, ["audio", "network"], True)
+        self.assertEqual(len(self.status()["layout"]["islands"]), 4)
+
     def test_invalid_edit_recovers_without_losing_open_panel(self):
         self.ipc("toggleAudio").check_returncode()
         replacement = self.home / "replacement"
