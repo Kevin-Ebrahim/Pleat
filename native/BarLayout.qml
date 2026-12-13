@@ -119,8 +119,7 @@ Item {
                 parent: root.host.viewport
                 widget: slot.provider
                 selected: root.host.owner === slot
-                hostX: root.host.x
-                transfer: root.host.transfer
+                host: root.host
                 width: Math.min(options.width ?? 322, root.host.maxWidth) - 42
                 height: Math.min(options.height ?? implicitHeight, root.host.maxHeight)
             }

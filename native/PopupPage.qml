@@ -7,8 +7,8 @@ Loader {
     id: page
     required property WidgetState widget
     required property bool selected
-    required property real transfer
-    required property real hostX
+    required property PopupHost host
+    readonly property real transfer: host.transfer
     property real startX: 0
     property real startBlend: 0
     readonly property real blend: selected ? startBlend + (1 - startBlend) * transfer
@@ -21,18 +21,36 @@ Loader {
     enabled: selected
     // Dim overlapping labels faster than the panel changes shape.
     opacity: Style.reduced ? blend : blend * blend
-    x: Style.reduced && !selected ? startX - hostX + 21 : parent.width - width - 21
+    x: Style.reduced && !selected ? startX - host.x + 21 : parent.width - width - 21
     transformOrigin: Item.TopRight
     scale: Style.reduced ? 1 : 0.95 + 0.05 * blend
 
     sourceComponent: Item {
         implicitHeight: body.implicitHeight + 80
-        // Fade both full surfaces in place without cropping the taller one.
+        // Keep both shadows behind all pages, including their overlap.
+        PopupShadow {
+            options: page.options
+            parent: page.host
+            z: -1
+            visible: Style.reduced && page.visible
+            opacity: page.opacity
+            x: page.x + surface.x
+            width: surface.width
+            height: surface.height
+            radius: surface.radius
+        }
         Surface {
+            id: surface
             visible: Style.reduced
             skin: page.options
             x: -21; width: parent.width + 42; height: parent.height
             baseRadius: 21
+            PopupCloseButton {
+                tones: page.tones
+                title: page.widget?.title ?? ""
+                enabled: page.selected && page.blend >= 0.5
+                onDismissed: page.host.dismiss()
+            }
         }
         Text {
             y: 14; height: 32
@@ -54,7 +72,21 @@ Loader {
             contentHeight: body.implicitHeight + 8
             boundsBehavior: Flickable.StopAtBounds
             clip: true
+            readonly property Item focusedControl: body.activeFocus ? Window.activeFocusItem : null
+            onFocusedControlChanged: revealFocus()
+            onHeightChanged: revealFocus()
             onContentHeightChanged: returnToBounds()
+
+            function revealFocus() {
+                const item = focusedControl
+                if (!item || item.height > height) return
+                const top = item.mapToItem(contentItem, 0, 0).y
+                const bottom = top + item.height
+                cancelFlick()
+                if (top < contentY) contentY = top
+                else if (bottom > contentY + height) contentY = bottom - height
+            }
+
             Loader {
                 id: body
                 width: parent.width

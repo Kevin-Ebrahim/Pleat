@@ -60,7 +60,7 @@ Column {
             Keys.onEnterPressed: choose()
             Keys.onSpacePressed: choose()
             function choose() {
-                if (enabled && !root.busy && !selected) root.chosen(modelData.value)
+                if (enabled && !root.busy) root.chosen(modelData.value)
             }
 
             Rectangle {

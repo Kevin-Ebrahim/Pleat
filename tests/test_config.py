@@ -174,6 +174,16 @@ widgets:
         icons = load(self.file)["widgets"][0]["icons"]["icon"]
         self.assertEqual([url.split("?")[0] for url in icons], [override.as_uri(), original.as_uri()])
 
+    def test_icon_symlink_loop_keeps_the_widget_fallback(self):
+        (self.root / "widgets/reading.yaml").write_text('icon: R\naction: ["true"]')
+        (self.root / "loop.svg").symlink_to("loop.svg")
+        self.file.write_text("""
+islands: [{widgets: [reading]}]
+widgets: {reading: {icon: "./loop.svg"}}
+""")
+        result = snapshot(self.file)
+        self.assertEqual(result["config"]["widgets"][0]["icons"]["icon"], ["R"])
+
     def test_app_icon_honours_user_desktop_entry_and_absolute_icon_path(self):
         apps = self.root / "applications"
         apps.mkdir()
@@ -192,6 +202,26 @@ widgets: {audio: {icon: "app:reader.desktop"}}
         choices = result["config"]["widgets"][0]["icons"]["icon"]
         self.assertTrue(choices[0].startswith(asset.as_uri() + "?v="))
         self.assertEqual(choices[1], "app:reader")
+
+    def test_nested_desktop_id_precedes_system_entry_and_decodes_icon(self):
+        entry = self.root / "applications/my-vendor/tools/org.example.Reader.desktop"
+        entry.parent.mkdir(parents=True)
+        asset = self.root / "reader icon.svg"
+        asset.touch()
+        entry.write_text(f"[Desktop Entry]\nIcon={self.root}/reader\\sicon.svg\n")
+        system = self.root / "system"
+        other = system / "applications/my-vendor-tools-org.example.Reader.desktop"
+        other.parent.mkdir(parents=True)
+        other.write_text("[Desktop Entry]\nIcon=other")
+        self.file.write_text("""
+islands: [{widgets: [audio]}]
+widgets: {audio: {icon: "app:my-vendor-tools-org.example.Reader"}}
+""")
+        with patch.dict(os.environ, XDG_DATA_HOME=str(self.root), XDG_DATA_DIRS=str(system)):
+            result = snapshot(self.file)
+        self.assertIn(str(entry), result["watch"])
+        choices = result["config"]["widgets"][0]["icons"]["icon"]
+        self.assertTrue(choices[0].startswith(asset.as_uri() + "?v="))
 
     def test_malformed_icon_references_are_configuration_errors(self):
         for value in (" ", "app:", "app:../broken", "https://example.org/icon.svg", "./broken.txt"):
