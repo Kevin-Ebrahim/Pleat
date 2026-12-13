@@ -1,0 +1,93 @@
+"""Turn widget icon choices into ordered render candidates for Quickshell."""
+
+import configparser
+import os
+import re
+from pathlib import Path
+
+from .schema import require
+
+
+APP_NAME = re.compile(r"\w[\w.+-]*")
+
+
+def image_url(path, files):
+    # Keep the link path so replacing a symlink does not strand the watcher.
+    files.add(path)
+    try:
+        if path.is_file():
+            return path.as_uri() + f"?v={path.stat().st_mtime_ns}"
+    except OSError:
+        pass  # An unavailable asset should not prevent the widget from loading.
+    return None
+
+
+def desktop_icon(name, home, files):
+    directories = (os.getenv("XDG_DATA_DIRS") or "/usr/local/share:/usr/share").split(":")
+    for directory in [home, *map(Path, directories)]:
+        if not directory.is_absolute():
+            continue
+        entry = directory / "applications" / f"{name}.desktop"
+        if entry.parent.is_dir():
+            files.add(entry)
+        if not entry.is_file():
+            continue
+        # Desktop Exec lines can contain percent escapes. Only read the main icon.
+        desktop = configparser.ConfigParser(interpolation=None, strict=False)
+        try:
+            desktop.read(entry, encoding="utf-8")
+            return desktop.get("Desktop Entry", "Icon", fallback=None)
+        except (configparser.Error, UnicodeError):
+            return None
+    return None
+
+
+def app_sources(name, files):
+    home = Path(os.getenv("XDG_DATA_HOME") or Path.home() / ".local/share")
+    state = Path(os.getenv("XDG_STATE_HOME") or Path.home() / ".local/state")
+    revision = state / "omarchy/current/icons.revision"
+    if revision.parent.is_dir():
+        files.add(revision)
+
+    # Omarchy links its recoloured SVGs into the user's hicolor directory.
+    # Honour a personal replacement there before Qt's cached system lookup.
+    apps = home / "icons/hicolor/scalable/apps"
+    for icon in dict.fromkeys([desktop_icon(name, home, files), name]):
+        if not icon or "\0" in icon:
+            continue
+        if icon.startswith("/"):
+            yield image_url(Path(icon), files)
+        elif APP_NAME.fullmatch(icon):
+            if apps.is_dir():
+                yield image_url(apps / f"{icon}.svg", files)
+            yield "app:" + icon
+
+
+def sources(value, origin, files, key):
+    require(isinstance(value, str) and value.strip() and not re.search(r"[\x00-\x1f\x7f]", value),
+            f"{key} must be nonempty text")
+    if value.startswith("app:"):
+        name = value[4:].removesuffix(".desktop")
+        require(APP_NAME.fullmatch(name), f"{key} needs an app name or desktop ID after app:")
+        yield from app_sources(name, files)
+    elif value.lower().endswith((".svg", ".png")) and "://" not in value:
+        yield image_url((origin.parent / value).absolute(), files)
+    else:
+        require(len(value) == 1 or ("/" not in value and ":" not in value),
+                f"{key} needs a glyph, app:name or local SVG or PNG path")
+        yield value
+
+
+def resolve_icons(spec, definition, overrides, path, layout, files):
+    # Preserve the original strings for the catalogue and custom panels. A
+    # layout override and a widget default can name files in different folders.
+    for key in ("icon", "active_icon"):
+        if key not in spec:
+            continue
+        label = f"{spec['id']}.{key}"
+        choices = []
+        if key in overrides:
+            choices.extend(sources(overrides[key], layout, files, label))
+        if key in definition:
+            choices.extend(sources(definition[key], path, files, label))
+        spec.setdefault("icons", {})[key] = list(dict.fromkeys(c for c in choices if c))

@@ -3,6 +3,7 @@
 import re
 
 from .controls import command, controls
+from .icons import resolve_icons
 from .schema import COLOR, mapping, read, require
 
 
@@ -76,6 +77,7 @@ class WidgetCatalog:
         overrides = self.overrides.get(name, {})
         try:
             spec = resolve_widget(name, definition, overrides, self.defaults)
+            resolve_icons(spec, definition, overrides, path, self.path, self.files)
         except ValueError as error:
             context = f"{path} with overrides in {self.path}" if overrides else path
             raise ValueError(f"{context}: {error}") from error

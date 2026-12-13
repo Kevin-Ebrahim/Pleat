@@ -242,3 +242,89 @@ widgets: {audio: {popup: {duration: 0}}}
         self.ipc("toggleAudio").check_returncode()
         self.expect(2, ["reading", "audio"], True)
         self.assertTrue(neighbour() == resting, "Opening Audio moved or obscured the neighbouring button")
+
+    def test_unknown_app_falls_back_to_definition_and_live_symbol(self):
+        audio = self.status()["widgets"][0]["icon"]
+        widget = self.home / "widgets/reading.yaml"
+        widget.parent.mkdir()
+        widget.write_text('icon: R\nfallback: "?"\naction: ["true"]')
+        self.layout.write_text("""
+islands: [{widgets: [reading, audio]}]
+widgets:
+  reading: {icon: "app:pleat-nonexistent-app"}
+  audio: {icon: "app:pleat-nonexistent-app"}
+""")
+        self.expect(2, ["reading", "audio"], False)
+        self.assertEqual([w["icon"] for w in self.status()["widgets"]], ["R", audio])
+
+    def test_icon_override_recovers_from_missing_and_broken_files(self):
+        directory = self.home / "widgets"
+        directory.mkdir()
+        (directory / "reading.yaml").write_text("""
+icon: R
+active_icon: A
+status: [echo, '{"enabled":true}']
+popup: {duration: 0}
+""")
+        self.layout.write_text("""
+islands: [{widgets: [reading]}]
+widgets: {reading: {active_icon: "./reading.svg"}}
+""")
+        self.expect(2, ["reading"], False)
+        self.ipc("togglePopup", "reading").check_returncode()
+
+        def icon():
+            return self.status()["widgets"][0]["icon"]
+
+        self.wait_for(lambda: icon() == "A")
+        asset = self.home / "reading.svg"
+        asset.write_text("broken")
+        self.expect(3, ["reading"], False)
+        self.wait_for(lambda: icon() == "A")
+        asset.write_text('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 8 8">'
+                         '<circle cx="4" cy="4" r="4" fill="blue"/></svg>')
+        self.wait_for(lambda: icon().startswith(asset.as_uri()))
+        asset.unlink()
+        self.wait_for(lambda: icon() == "A")
+        self.assertEqual(self.status()["popup"], "reading")
+
+    @unittest.skipUnless(shutil.which("grim"), "requires grim to capture the headless bar")
+    def test_omarchy_icon_redraw_updates_bar_and_open_panel(self):
+        widget = self.home / "widgets/reading.yaml"
+        widget.parent.mkdir()
+        widget.write_text("icon: app:pleat-reader\npopup: {duration: 0}")
+        data = self.home / ".local/share"
+        entry = data / "applications/pleat-reader.desktop"
+        entry.parent.mkdir(parents=True)
+        entry.write_text("[Desktop Entry]\nIcon=pleat-book")
+        current = self.home / ".local/state/omarchy/current"
+        asset = current / "icons/pleat-book.svg"
+        asset.parent.mkdir(parents=True)
+        link = data / "icons/hicolor/scalable/apps/pleat-book.svg"
+        link.parent.mkdir(parents=True)
+        link.symlink_to(asset)
+
+        def redraw(color):
+            pending = asset.with_suffix(".new")
+            pending.write_text(f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 8 8">'
+                               f'<rect width="8" height="8" fill="#{color}"/></svg>')
+            pending.replace(asset)
+            (current / "icons.revision").write_text(color)
+
+        def painted(color):
+            capture = subprocess.check_output(
+                ["grim", "-t", "ppm", "-g", "920,0 360x240", "-"], env=self.env, timeout=3
+            )
+            pixels = capture.split(b"\n", 3)[3]
+            split = 360 * 54 * 3
+            rgb = bytes.fromhex(color)
+            return rgb in pixels[:split] and rgb in pixels[split:]
+
+        redraw("e91155")
+        self.layout.write_text("islands: [{widgets: [reading]}]")
+        self.expect(2, ["reading"], False)
+        self.ipc("togglePopup", "reading").check_returncode()
+        self.wait_for(lambda: painted("e91155"))
+        redraw("22ff44")
+        self.wait_for(lambda: painted("22ff44"))
+        self.assertEqual(self.status()["popup"], "reading")

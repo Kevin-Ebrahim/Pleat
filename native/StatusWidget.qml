@@ -11,11 +11,12 @@ Item {
     readonly property WidgetState provider: backend.item as WidgetState
     readonly property bool active: provider?.active ?? false
     readonly property bool failed: provider?.failed ?? false
-    readonly property real iconCenter: label.text ? 3 + (spec.size ?? 18) / 2 : width / 2
+    readonly property string displayedIcon: glyph.selected || glyph.fallback
+    readonly property real iconCenter: label.text ? 3 + glyph.size / 2 : Style.diameter / 2
     readonly property bool interactive: Object.values(spec.interactions).some(value => value !== "none")
     visible: provider?.available ?? false
     height: Style.diameter
-    width: label.text ? 34 + label.implicitWidth : Style.diameter
+    width: label.text ? label.x + label.implicitWidth + 9 : Style.diameter
     opacity: spec.opacity ?? 1
 
     Loader {
@@ -55,9 +56,10 @@ Item {
         Behavior on opacity { NumberAnimation { duration: 125; easing.type: Easing.OutCubic } }
     }
     Glyph {
+        id: glyph
         x: root.iconCenter - width / 2
         anchors.verticalCenter: parent.verticalCenter
-        icon: root.provider?.icon ?? ""
+        choices: root.provider?.iconChoices ?? []
         fallback: root.provider?.fallback ?? ""
         size: root.spec.size ?? 18
         tint: root.popupOpen || (pointer.containsMouse && root.spec.popup)
@@ -67,7 +69,7 @@ Item {
     Text {
         id: label
         anchors.verticalCenter: parent.verticalCenter
-        x: 25
+        x: Math.max(25, glyph.x + glyph.width + 4)
         font.family: Style.family
         font.pixelSize: 13
         text: root.provider?.suffix ?? ""
