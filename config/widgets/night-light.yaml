@@ -1,0 +1,6 @@
+label: Night Light
+icon: "󰔎"
+fallback: "NL"
+status: [omarchy, toggle, nightlight, --status]
+action: [omarchy, toggle, nightlight]
+interval: 15

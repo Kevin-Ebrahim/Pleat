@@ -1,0 +1,33 @@
+#!/usr/bin/env python3
+"""Run Pleat independently of any other Quickshell configuration."""
+
+import argparse
+import json
+import os
+import sys
+from pathlib import Path
+
+sys.dont_write_bytecode = True
+from native.config import DEFAULTS, load
+
+shell = str(DEFAULTS.parent / "native")
+user = Path(os.getenv("XDG_CONFIG_HOME") or Path.home() / ".config") / "pleat/pleat.yaml"
+parser = argparse.ArgumentParser(description=__doc__)
+parser.add_argument("command", choices=["run", "start", "check", "status", "stop"], nargs="?", default="run")
+parser.add_argument("--config", type=Path, default=user if user.is_file() else DEFAULTS / "pleat.yaml")
+args = parser.parse_args()
+
+try:
+    if args.command == "stop":
+        os.execlp("qs", "qs", "kill", "-p", shell)
+    if args.command == "status":
+        os.execlp("qs", "qs", "ipc", "-p", shell, "call", "pleat", "status")
+    config = load(args.config.resolve())
+    if args.command == "check":
+        print(f"{args.config}: " + ", ".join(w["id"] for w in config["widgets"]))
+    else:
+        os.environ["PLEAT_CONFIG"] = json.dumps(config)
+        flags = ["-d"] if args.command == "start" else []
+        os.execlp("qs", "qs", *flags, "-n", "-p", shell)
+except (OSError, ValueError) as error:
+    parser.exit(1, f"pleat: {error}\n")

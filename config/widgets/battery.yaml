@@ -1,0 +1,3 @@
+label: Battery
+source: battery
+fallback: ""

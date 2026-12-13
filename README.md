@@ -3,8 +3,73 @@
 Pleat is a configurable status bar framework for Hyprland. We're designing it
 for Omarchy first, with support for other Arch Linux setups running Hyprland.
 
-**Status — Design stage.** This document describes the intended experience.
-The implementation stack and configuration schema are still open.
+**Native prototype.** Islands runs as a standalone Quickshell process on
+one screen. Notch and Pills are still browser studies.
+
+## Run the native bar
+
+From this checkout on Hyprland, use Quickshell 0.3.2, Qt 6.9 or newer,
+Python 3.11+ with PyYAML (`python-yaml` on Arch), PipeWire and WirePlumber.
+NetworkManager and UPower supply the network and battery indicators.
+
+```sh
+./pleat check
+./pleat start
+./pleat status
+./pleat stop
+```
+
+Use `./pleat` to run in the foreground and see logs. Pleat reserves 54
+logical pixels at the top, below an existing bar such as Shibumi. Opening
+Audio leaves the reserved space unchanged. Stopping Pleat targets this
+checkout alone. Nothing is installed or added to autostart.
+
+- Click a workspace number to switch. The clock stays centred.
+- Click the speaker to open Audio. Drag a meter, click a channel icon to
+  mute it, or click a device name to choose another available device.
+  Scroll over the speaker for volume or right-click to mute.
+- Click Night Light to run Omarchy's toggle. These controls change real
+  system settings. Remove `night-light` from the layout on other systems
+  or supply your own commands.
+
+### Configure the prototype
+
+Pleat reads [config/pleat.yaml](config/pleat.yaml) by default. A personal
+`~/.config/pleat/pleat.yaml` takes precedence. Pass `--config path/to/pleat.yaml`
+to try another file. Run `./pleat check` with the same option before restarting
+Pleat to pick up YAML, font or palette changes.
+
+The first version supports one right-hand island. Order the IDs in
+`islands[0].widgets`. Set `reduced_motion: true` at the top level for a
+stationary speaker and a fading panel. The theme reads Omarchy's current
+`colors.toml` when available. Override `paper`, `ink`, `muted`, `line`,
+`accent` or `font` inside `theme`. Quote hex colours in YAML.
+
+### Add a widget
+
+1. Put a file such as `widgets/reading.yaml` beside your layout file, using
+   [Night Light](config/widgets/night-light.yaml) as a working example.
+   Your definitions take precedence over the shipped files.
+2. Insert `reading` in the island's widget list and restart Pleat. The
+   filename supplies the ID. No registry or QML change is needed.
+
+```yaml
+label: Reading
+icon: "󰂺"
+fallback: R
+action: [notify-send, "Time to read"]
+```
+
+Commands are argument lists. Only use widget definitions you trust.
+For a toggle, add a `status` command that prints JSON such as
+`{"enabled": true}`. Pleat queries it on launch, after the action, and
+every `interval` seconds (default 30). Status checks time out after three
+seconds and actions after five. A failed widget dims, and `./pleat status`
+reports its ID and failure state.
+
+Use `widgets.<id>` in the main YAML to override `icon`, `fallback`, `size`,
+`color` or `active_color`. Command widgets can also override their commands.
+The examples further down describe the longer-term configuration design.
 
 ## Compare the bar layouts
 
@@ -56,7 +121,7 @@ independently to events, such as a recording starting or a song changing.
 Motion should feel fluid, with a little stretch when elements separate and
 reconnect. Aim for smooth interaction and low idle power use on a laptop.
 
-## Adding a widget
+## Widget design goals
 
 Built-in and custom widgets use the same plugin system. A simple toggle
 needs only a definition that names its icon, state source and action.
@@ -74,9 +139,9 @@ Simple actions should take little code. More complex widgets can supply a
 custom panel and share controls with an optional Control Centre. Common tasks
 belong in the panel, with advanced settings available through external apps.
 
-## Configuration
+## Configuration roadmap
 
-Pleat will use **YAML** for user configuration. Start with one file and use
+Pleat uses **YAML** for user configuration. We plan to support
 imports to split larger setups across files. The future graphical editor
 will use the same setting definitions and configuration.
 
@@ -127,6 +192,7 @@ widgets:
     icon: "./icons/vpn.svg"
 ```
 
+The prototype accepts glyphs. App icon lookup and SVG paths are planned.
 These draft overrides apply equally to built-in and custom widgets.
 A character uses the selected font. An `app:` name looks up the desktop
 icon, including Omarchy's themed app icons. A relative SVG path travels
@@ -159,6 +225,6 @@ which failures can still affect the whole bar.
 
 ## Choosing the toolkit
 
-The [technology comparison](docs/technology.md) recommends trying standalone
-Quickshell and Qt Quick first. It records what worked in a headless Wayland
-test and what we still need to measure on Hyprland.
+The [technology comparison](docs/technology.md) explains the choice of
+standalone Quickshell and Qt Quick. It records the Wayland tests and what
+we still need to measure on Hyprland.
