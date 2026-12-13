@@ -19,9 +19,12 @@ offline with sample data. Its controls only affect the preview.
   the active workspace. Wi-Fi, audio and battery each have their own pill.
 
 Press `1`, `2` or `3` to change layouts. Click the speaker to compare how
-Audio opens. In Islands and Notch the speaker unfolds into the panel. In
-Pills it stays in place and the panel opens beneath it. Press `A` to toggle
-Audio instantly, or change layouts with the panel open.
+Audio opens. In Islands and Notch the panel unfolds from the speaker, which
+becomes the close button. In Pills the speaker stays put and the panel opens
+below it. With reduced motion enabled, all three layouts keep the speaker
+in place and fade the panel in and out.
+
+Press `A` to toggle Audio instantly, or change layouts with the panel open.
 `T` switches between Crimson Sun and Catppuccin Latte, `H` hides or shows
 the study controls, and Escape closes the panel.
 
