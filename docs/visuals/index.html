@@ -8,6 +8,7 @@
 body {
   --paper:#161516; --ink:#cabcae; --muted:#b8a593; --line:#383537;
   --accent:#89a4ff; --ease-out:cubic-bezier(.23,1,.32,1);
+  --glide:cubic-bezier(.34,.1,.28,1);
   --edge:14px; --top:10px; --h:36px; --radius:18px; --gap:10px;
   margin:0; height:100dvh; background:
     linear-gradient(142deg,#845745 0%,#514247 32%,#283443 64%,#0f1825 100%) center top/cover no-repeat;
@@ -40,9 +41,8 @@ svg { width:19px; height:19px; fill:none; stroke:currentColor; stroke-width:2.2;
   clip-path:inset(0 round var(--radius));
 }
 .signal,.battery { position:relative }
-.morph .tray::before { transition:clip-path 160ms var(--ease-out) }
-.morph .signal,.morph .battery { transition:transform 160ms var(--ease-out) }
-.morph.open .tray::before,.morph.open .signal,.morph.open .battery { transition-delay:50ms }
+.morph .tray::before { transition:clip-path var(--neighbours) }
+.morph .signal,.morph .battery { transition:transform var(--neighbours) }
 .morph.open.islands .tray::before { clip-path:inset(0 0 0 32px round var(--radius)) }
 .morph.open.islands .signal { transform:translateX(32px) }
 .morph.open.notch .signal { transform:translateX(12px) }
@@ -82,9 +82,9 @@ svg { width:19px; height:19px; fill:none; stroke:currentColor; stroke-width:2.2;
 .morph #join {
   display:block; position:absolute; top:calc(100% - 12px); width:36px; height:12px;
   fill:var(--paper); stroke:none; pointer-events:none;
-  transition:transform 160ms var(--ease-out), opacity 100ms var(--ease-out);
+  transition:transform var(--dock), opacity 120ms var(--ease-out);
 }
-.morph.open #join { transform:translateY(11px) scaleX(.3); opacity:0; transition-delay:0ms,50ms }
+.morph.open #join { transform:translateY(11px) scaleX(.65); opacity:0; transition-delay:0ms,95ms }
 #sheet {
   position:absolute; top:calc(var(--top) + var(--h) + var(--gap)); right:var(--edge);
   width:min(322px,calc(100vw - 20px)); pointer-events:none;
@@ -97,45 +97,59 @@ svg { width:19px; height:19px; fill:none; stroke:currentColor; stroke-width:2.2;
 }
 #speaker:focus-visible,body.open #speaker { color:var(--accent) }
 #speaker:focus-visible { outline-offset:-3px }
-#speaker svg { position:absolute; transition:opacity 100ms var(--ease-out) }
+#speaker svg { position:absolute; pointer-events:none; transition:opacity 125ms var(--glide) }
 #speaker .close { opacity:0 }
 #details {
   padding:14px 21px 21px; background:var(--paper); border-radius:21px; box-shadow:0 12px 28px #0003;
   transform-origin:calc(100% - var(--offset)) top;
   opacity:0; transform:translateY(-3px) scale(.96);
-  transition:transform 125ms var(--ease-out), opacity 125ms var(--ease-out);
+  transition:transform 175ms var(--glide), opacity 175ms var(--glide);
 }
-.open #details { opacity:1; transform:none; transition-duration:150ms }
+.open #details { opacity:1; transform:none; transition-duration:200ms }
 #details:not([inert]) { pointer-events:auto }
 .open:not(.morph) #speaker { background:color-mix(in srgb,var(--accent) 14%,transparent) }
 
-/* The panel keeps its full size. Only the visible shape and its position change. */
-.morph { --travel:125ms var(--ease-out) 35ms }
-.morph.open { --travel:160ms var(--ease-out) }
+/* Fold immediately, but let the panel narrow before it slides back into the bar. */
+.morph {
+  --fold:245ms var(--glide);
+  --dock:260ms cubic-bezier(.72,0,.6,1);
+  --neighbours:200ms var(--glide);
+}
+.morph.open {
+  --fold:285ms var(--glide);
+  --dock:215ms cubic-bezier(.22,.75,.26,1);
+  --neighbours:205ms var(--glide) 70ms;
+}
 .morph #surface {
   position:relative; z-index:1; background:var(--paper);
   clip-path:inset(0 calc(var(--offset) - var(--h) / 2) calc(100% - var(--h))
-    calc(100% - var(--offset) - var(--h) / 2) round var(--radius));
+    calc(100% - var(--offset) - var(--h) / 2) round 48px);
   transform:translateY(calc(-1 * (var(--h) + var(--gap))));
-  transition:clip-path var(--travel), transform var(--travel);
+  transition:clip-path var(--fold), transform var(--dock);
 }
 .morph.open #surface { clip-path:inset(0 round 21px); transform:none }
 .morph #sheet::before {
   content:""; position:absolute; inset:0; border-radius:21px; box-shadow:0 12px 28px #0003;
-  opacity:0; transition:opacity 100ms var(--ease-out);
+  transform-origin:calc(100% - var(--offset)) top;
+  transform:scale(var(--collapsed-scale)); opacity:0;
+  transition:transform var(--fold), opacity 100ms var(--ease-out);
 }
-.morph.open #sheet::before { opacity:1; transition-delay:65ms }
-.morph #speaker { transform:none; transition:transform var(--travel), scale var(--press) }
+.morph.open #sheet::before { transform:none; opacity:1; transition-delay:0ms,135ms }
+.morph #speaker { transform:none; transition:transform var(--fold), scale var(--press) }
 .morph.open #speaker { transform:translate(calc(var(--offset) - 30px),calc(30px - var(--h) / 2)); color:var(--muted) }
-.morph #speaker .sound { transition-delay:50ms }
-.morph.open #speaker .close { opacity:1; transition-delay:35ms }
-.morph.open #speaker .sound { opacity:0; transition-delay:0ms }
+/* Keep the speaker centred in the shrinking shape while the close glyph fades. */
+.morph #speaker .sound { transition:transform var(--fold), opacity 120ms var(--glide) 90ms }
+.morph.open #speaker .close { opacity:1; transition-delay:70ms }
+.morph.open #speaker .sound {
+  transform:translate(calc(30px - var(--half-width)),calc(var(--half-height) - 30px));
+  opacity:0; transition-delay:0ms;
+}
 .morph #dismiss { display:none }
 .morph #details {
-  background:none; box-shadow:none; transform:scale(.9);
-  transition:opacity 100ms var(--ease-out), transform 125ms var(--ease-out);
+  background:none; box-shadow:none; transform:scale(var(--collapsed-scale));
+  transition:opacity 150ms var(--glide), transform var(--fold);
 }
-.morph.open #details { transform:none; transition-duration:125ms; transition-delay:45ms }
+.morph.open #details { transform:none; transition:opacity 165ms var(--glide) 70ms, transform var(--fold) }
 header { gap:10px; justify-content:space-between; height:32px }
 h1 { margin:0; font-size:17px; font-weight:670; letter-spacing:-.02em }
 .icon { border-radius:50%; width:30px; height:30px }
@@ -316,8 +330,13 @@ let opened = false, revealFrame
 
 function placeSpeaker() {
   const slot = $('.anchor').getBoundingClientRect()
-  const offset = sheet.getBoundingClientRect().right - (slot.left + slot.width / 2)
+  const panel = sheet.getBoundingClientRect()
+  const offset = panel.right - (slot.left + slot.width / 2)
   sheet.style.setProperty('--offset', offset + 'px')
+  sheet.style.setProperty('--half-width', panel.width / 2 + 'px')
+  sheet.style.setProperty('--half-height', panel.height / 2 + 'px')
+  // Keep the controls inside the moving edge of the clip, even when interrupted.
+  sheet.style.setProperty('--collapsed-scale', slot.height / panel.width)
 }
 
 // Leave the controls inert until the first clearly visible frame, even on reversal.
