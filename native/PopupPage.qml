@@ -7,8 +7,8 @@ Loader {
     id: page
     required property WidgetState widget
     required property bool selected
-    required property real transfer
-    required property real hostX
+    required property PopupHost host
+    readonly property real transfer: host.transfer
     property real startX: 0
     property real startBlend: 0
     readonly property real blend: selected ? startBlend + (1 - startBlend) * transfer
@@ -20,18 +20,34 @@ Loader {
     enabled: selected
     // Dim overlapping labels faster than the panel changes shape.
     opacity: Style.reduced ? blend : blend * blend
-    x: Style.reduced && !selected ? startX - hostX + 21 : parent.width - width - 21
+    x: Style.reduced && !selected ? startX - host.x + 21 : parent.width - width - 21
     transformOrigin: Item.TopRight
     scale: Style.reduced ? 1 : 0.95 + 0.05 * blend
 
     sourceComponent: Item {
         implicitHeight: body.implicitHeight + 80
-        // Fade both full surfaces in place without cropping the taller one.
+        // Keep both shadows behind all pages, including their overlap.
+        PopupShadow {
+            parent: page.host
+            z: -1
+            visible: Style.reduced && page.visible
+            opacity: page.opacity
+            x: page.x + surface.x
+            width: surface.width
+            height: surface.height
+            radius: surface.radius
+        }
         Rectangle {
+            id: surface
             visible: Style.reduced
             x: -21; width: parent.width + 42; height: parent.height
             radius: 21
             color: Style.paper
+            PopupCloseButton {
+                title: page.widget?.title ?? ""
+                enabled: page.selected && page.blend >= 0.5
+                onDismissed: page.host.dismiss()
+            }
         }
         Text {
             y: 14; height: 32
