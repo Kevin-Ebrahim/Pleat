@@ -26,6 +26,6 @@ The first use case is a laptop with limited horizontal space.
 
 ## Stack
 
-The native prototype uses Quickshell, Qt Quick and a Python YAML launcher.
+The native prototype uses Quickshell, Qt Quick and a Rust CLI and YAML validator.
 See [technology](docs/technology.md) for the toolkit trade-offs and the
 planned hybrid widget model.

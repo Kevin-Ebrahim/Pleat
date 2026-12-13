@@ -26,7 +26,19 @@ pub fn xdg(key: &str, fallback: &str) -> PathBuf {
 
 pub fn read(path: &Path) -> Result<Object> {
     let source = fs::read_to_string(path).with_context(|| path.display().to_string())?;
-    serde_saphyr::from_str(&source).with_context(|| path.display().to_string())
+    // Single-letter icon glyphs such as N and Y must remain text.
+    let options = serde_saphyr::options! { strict_booleans: true, with_snippet: false };
+    match serde_saphyr::from_str_with_options(&source, options) {
+        Err(serde_saphyr::Error::DuplicateMappingKey { key, location, .. }) => {
+            anyhow::bail!(
+                "{}: line {}: duplicate key '{}'",
+                path.display(),
+                location.line(),
+                key.unwrap_or_default()
+            );
+        }
+        result => result.with_context(|| path.display().to_string()),
+    }
 }
 
 fn mapping<'a>(v: &'a Value, path: &str) -> Result<&'a Object> {

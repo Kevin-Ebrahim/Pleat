@@ -9,17 +9,21 @@ one screen. Try the [default islands](config/pleat.yaml), [split controls](examp
 
 ## Run the native bar
 
-From this checkout on Hyprland, use Quickshell 0.3.2, Qt 6.9 or newer,
-Python 3.11+ with PyYAML (`python-yaml` on Arch), PipeWire and WirePlumber.
+Build the CLI with stable Rust and Cargo. The bar runs on Hyprland with
+Quickshell 0.3.2, Qt 6.9 or newer, PipeWire and WirePlumber.
 NetworkManager and UPower supply the network and battery indicators.
 
 ```sh
+cargo build --release --locked
 ./pleat check
 ./pleat widgets
 ./pleat start
 ./pleat status
 ./pleat stop
 ```
+
+The checkout launcher runs `target/release/pleat`. Rebuild after changing
+Rust code. YAML and QML edits require no rebuild.
 
 Use `./pleat` to run in the foreground and see logs. By default Pleat reserves
 54 logical pixels at the top, below an existing bar such as Shibumi. Opening

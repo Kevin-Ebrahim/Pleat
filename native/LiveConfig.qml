@@ -84,7 +84,8 @@ QtObject {
         }
     }
     property Process validator: Process {
-        command: [Quickshell.shellDir + "/../pleat", "check", "--json", "--config", root.snapshot.path]
+        command: [Quickshell.env("PLEAT_EXECUTABLE") || Quickshell.shellDir + "/../pleat",
+                  "check", "--json", "--config", root.snapshot.path]
         stdout: StdioCollector { onStreamFinished: root.receive(text) }
     }
 }

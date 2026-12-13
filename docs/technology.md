@@ -1,7 +1,7 @@
 # Choosing a toolkit for Pleat
 
 **First native prototype.** Pleat runs as its own Quickshell process with
-a Qt Quick interface. The Python launcher validates YAML and resolves the
+a Qt Quick interface. The Rust CLI validates YAML and resolves the
 theme and widget definitions before starting the shell. Idle power and
 recovery on Hyprland still need longer tests.
 
@@ -26,8 +26,9 @@ For the first test, leave Omarchy in charge of notifications and the tray.
 | [Rust + GTK 4][gtk] with [GTK4 Layer Shell][gtklayer] | A good fit for conventional controls and a settings editor. | Custom drawing and [frame-by-frame animation][gtkframes] for the changing outline, plus an extension interface. |
 | Rust + [Iced][iced] with [iced_layershell][icedlayer] | Direct control over drawing and application state in Rust. | The motion system, desktop services and a way to add rich widgets without rebuilding Pleat. |
 
-Only the Quickshell option has been exercised. Rust remains a candidate
-for a packaged CLI and configuration validator.
+Quickshell owns rendering and desktop services. The Rust CLI validates
+configuration and starts Quickshell with a JSON snapshot. The running bar
+uses the same executable to validate edits.
 
 ## How a configuration edit reaches the bar
 
@@ -116,7 +117,8 @@ status and PipeWire devices. A separate headless Sway session used virtual
 PipeWire nodes to test the meters, mute and device selection. A simulated
 Night Light command let us test clicks without changing the display.
 
-Run `python -B -m unittest discover -s tests` for the configuration tests.
+Build with `cargo build --release --locked`, then run
+`python3 -B -m unittest discover -s tests` for the configuration tests.
 With Sway and Quickshell installed the suite also starts an isolated headless
 session to exercise live edits, recovery and provider reuse.
 For an interactive check, run `./pleat`, open Audio, switch devices and
