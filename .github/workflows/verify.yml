@@ -27,7 +27,11 @@ jobs:
           set -eo pipefail
           useradd --create-home pleat
           chown -R pleat "$GITHUB_WORKSPACE"
-          runuser -u pleat -- env HOME=/home/pleat scripts/verify 2>&1 | tee verify.log
+          # Arch's Sway requests CAP_SYS_NICE. Headless tests can run without
+          # it, so use a copy without file capabilities in this container.
+          install -Dm755 /usr/bin/sway /home/pleat/bin/sway
+          runuser -u pleat -- env HOME=/home/pleat PATH="/home/pleat/bin:$PATH" \
+            scripts/verify 2>&1 | tee verify.log
       - uses: actions/upload-artifact@v4
         if: failure()
         with:
