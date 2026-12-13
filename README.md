@@ -3,9 +3,9 @@
 Pleat is a configurable status bar framework for Hyprland. We're designing it
 for Omarchy first, with support for other Arch Linux setups running Hyprland.
 
-**Native prototype.** Islands runs as a standalone Quickshell process on
-one screen. The status widgets can also appear as [individual pills](examples/pills.yaml).
-Notch remains a browser study.
+**Native prototype.** Pleat runs as a standalone Quickshell process on
+one screen. Try the [default islands](config/pleat.yaml), [split controls](examples/split.yaml),
+[centred notch](examples/notch.yaml) or [individual pills](examples/pills.yaml).
 
 ## Run the native bar
 
@@ -61,11 +61,52 @@ running. Fix the error and save again. Use `./pleat status` to see the active
 path, revision and last error. `./pleat reload` requests a fresh check of the
 running bar's file. Use `./pleat check` to validate a file without applying it.
 
-The first version supports one right-hand island. Order the IDs in
-`islands[0].widgets`. Set `reduced_motion: true` at the top level to fade
+Set `reduced_motion: true` at the top level to fade
 panels in and out. The theme reads Omarchy's current
 `colors.toml` when available. Override `paper`, `ink`, `muted`, `line`,
 `accent` or `font` inside `theme`. Quote hex colours in YAML.
+
+### Arrange the bar
+
+Each island holds an ordered list of widgets. Place as many islands as
+you need at `left`, `center` or `right` (default). Islands at the same
+position appear left to right in file order. For example, this layout
+keeps workspaces and time in their usual places and splits the controls
+on the right into two groups.
+
+```yaml
+bar:
+  gap: 8
+islands:
+  - id: controls
+    position: right
+    widgets: [night-light, audio]
+  - id: status
+    position: right
+    gap: 4
+    widgets: [network, battery]
+```
+
+- Use `bar.gap` between islands and each island's `gap` between its widgets.
+  Set `padding` for space inside the ends of an island.
+- By default, workspaces sit on the left and the clock sits in the centre.
+  Move either into a group with `widgets: [bar.workspaces, bar.clock, audio]`.
+  Use each ID once. The `bar.` prefix keeps your own widgets named `clock`
+  or `workspaces` available.
+- To hide the standalone clock, set `bar.clock.visible` to `false`.
+  Workspaces support the same setting. Use `islands: []` to keep only
+  the standalone elements.
+- Use `shape: notch` to attach an island to the top edge. Set `bar.top: 0`
+  for a compact cutout. The default `capsule` leaves the top margin clear.
+  See the [notch layout](examples/notch.yaml) for workspace dots and
+  an icon-only battery.
+
+The centre group stays centred until it would collide with a neighbour.
+Pleat then shifts it just enough to fit, reduces gaps and finally scales
+the row if necessary. An unavailable widget takes no space. Empty islands
+disappear. Moving a widget between groups keeps its provider and open
+popup alive. `./pleat status` reports the visible islands, their bounds
+and the applied scale under `layout`.
 
 ### Style the bar
 
@@ -246,7 +287,7 @@ For a specialised view, set `popup.qml` to a trusted local QML file.
 See [custom panels](docs/technology.md#custom-panels) for the interface.
 The examples under Configuration roadmap describe longer-term plans.
 
-## Compare the bar layouts
+## Compare the original browser studies
 
 Open the [interactive study](docs/visuals/index.html) in a browser. It runs
 offline with sample data. Its controls only affect the preview.

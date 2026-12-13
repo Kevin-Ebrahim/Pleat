@@ -75,16 +75,22 @@ Lengths are logical pixels. Use integers except for opacity and letter spacing.
 | Where | Settings |
 | --- | --- |
 | Any surface | `background`, `radius` (0–64), `border_color`, `border_width` (0–6) |
-| `bar` | Surface, `height` (34–64), `edge` and `top` (0–128) |
-| `bar.clock` | Surface, typography, `color`, `padding` |
-| `bar.workspaces` | Same as clock, plus `active_color` for the selected chip and `gap` |
-| `islands[0]` | Surface, `padding` and `gap` between widgets |
-| Widget | Surface, typography, `color`, `active_color`, `opacity` (0–1), icon `size` (10–28), `padding`, icon-to-label `gap` |
+| `bar` | Surface, `height` (34–64), `edge` and `top` (0–128), `gap` between islands (default 8) |
+| `bar.clock` | Surface, typography, `color`, `padding`, `visible` |
+| `bar.workspaces` | Same as clock, plus `active_color`, `gap` and `indicator` (`numbers`, `dots` or `bars`) |
+| Each island | Surface, `shape` (`capsule` or `notch`), `padding` and `gap` between widgets |
+| Widget | Surface, typography, `color`, `active_color`, `opacity` (0–1), icon `size` (10–28), `padding`, icon-to-label `gap` and `show_label` |
 | Spacing | Horizontal `padding` and `gap` each accept 0–48 |
 | Typography | `font` (family name or `system`), `font_size` (9–22), `font_weight` (1–1000), `letter_spacing` (−1 to 8) |
 
-The bar's surface settings flow to the clock, workspaces and island.
-Each can override them separately. The reserved height is `top + height + 8`.
+The bar's surface settings flow to every island. Standalone clock and
+workspace surfaces accept their own overrides. When [placed inside an
+island](../README.md#arrange-the-bar), they use its surface and keep
+their own content settings. Borderless, solid notches have curved corners
+where they meet the screen edge. Set `show_label: false` to hide a widget's
+label, such as the battery percentage, while keeping its popup intact.
+
+The reserved height is `top + height + 8`.
 Widget typography controls the label. Glyphs share its font family and
 use `size` for their scale. Image icons retain their own colours.
 

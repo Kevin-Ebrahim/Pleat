@@ -1,0 +1,21 @@
+# A single cutout along the top edge.
+bar:
+  top: 0
+  height: 38
+  workspaces: {indicator: dots, gap: 5, padding: 4}
+  clock: {padding: 14}
+
+islands:
+  - id: essentials
+    position: center
+    shape: notch
+    radius: 16
+    padding: 12
+    widgets: [bar.workspaces, bar.clock, network, night-light, audio, battery]
+    defaults:
+      padding: 4
+      show_label: false
+
+widgets:
+  night-light:
+    active_color: yellow

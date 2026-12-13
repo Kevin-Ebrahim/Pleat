@@ -47,20 +47,54 @@ def theme(options, files):
             "font": "monospace" if font == "system" else font}
 
 
+# The dot distinguishes these built-in elements from user widget IDs.
+ELEMENTS = {"bar.workspaces": "left", "bar.clock": "center"}
+
+
+def placements(options, styles):
+    require(isinstance(options, list), "islands must be a list")
+    islands, names = [], []
+    seen, ids = set(), set()
+    for i, entry in enumerate(options):
+        path = f"islands[{i}]"
+        island = mapping(entry, path, {"id", "position", "shape", "widgets", "defaults", *ISLAND})
+        key = island.get("id", f"island-{i + 1}")
+        require(isinstance(key, str) and key.strip(), f"{path}.id must be a nonempty name")
+        require(key not in ids, f"duplicate island ID {key!r}")
+        ids.add(key)
+        position = island.get("position", "right")
+        shape = island.get("shape", "capsule")
+        require(position in ("left", "center", "right"), f"{path}.position needs left, center or right")
+        require(shape in ("capsule", "notch"), f"{path}.shape needs capsule or notch")
+        widgets = island.get("widgets")
+        require(isinstance(widgets, list) and widgets, f"{path}.widgets must be a nonempty list")
+        for name in widgets:
+            require(isinstance(name, str), f"invalid widget ID {name!r}")
+            require(name not in seen, f"{path}: duplicate widget {name}")
+            seen.add(name)
+            if name not in ELEMENTS:
+                names.append(name)
+        islands.append(dict(id=key, position=position, shape=shape, widgets=widgets,
+                            style=styles.island(island, path)))
+
+    # Layouts written before explicit placement keep their standalone elements.
+    implicit = []
+    for name, position in ELEMENTS.items():
+        skin = styles.bar[name.split(".")[1]]
+        if not skin.get("visible", True):
+            require(name not in seen, f"{name} is hidden but also placed in an island")
+        elif name not in seen:
+            require(name not in ids, f"duplicate island ID {name!r}")
+            implicit.append(dict(id=name, position=position, shape="capsule", widgets=[name],
+                                 style={**skin, "padding": 0}))
+    require(implicit or islands, "layout needs at least one visible island")
+    return implicit + islands, names
+
+
 def layout(path, files):
     data = mapping(read(path), path, {"theme", "styles", "bar", "islands", "defaults", "widgets", "reduced_motion"})
-    islands = data.get("islands")
-    require(isinstance(islands, list) and len(islands) == 1, "expected one system island")
-    island = mapping(islands[0], "island", {"id", "position", "widgets", "defaults", *ISLAND})
-    require(island.get("position", "right") == "right", "system island must be on the right")
-    names = island.get("widgets")
-    require(isinstance(names, list) and names, "island.widgets must be a nonempty list")
-    seen = set()
-    for name in names:
-        require(isinstance(name, str), f"invalid widget ID {name!r}")
-        require(name not in seen, f"duplicate widget {name}")
-        seen.add(name)
     styles = StyleSheet(data, theme(data.get("theme", {}), files))
+    data["islands"], names = placements(data.get("islands"), styles)
     return data, names, WidgetCatalog(path, DEFAULTS, data, files, styles)
 
 
@@ -73,7 +107,7 @@ def load(path, files=None):
     reduced = data.get("reduced_motion", False)
     require(isinstance(reduced, bool), "reduced_motion must be true or false")
     styles = catalog.styles
-    return {"theme": styles.theme, "bar": styles.bar, "island": styles.island,
+    return {"theme": styles.theme, "bar": styles.bar, "islands": data["islands"],
             "widgets": widgets, "reduced": reduced}
 
 

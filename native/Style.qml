@@ -11,7 +11,6 @@ QtObject {
     readonly property color accent: config.theme.accent
     readonly property bool reduced: config.reduced
     readonly property var bar: config.bar ?? ({})
-    readonly property var island: config.island ?? ({})
     readonly property int diameter: bar.height ?? 36
     readonly property int edge: bar.edge ?? 14
     readonly property int top: bar.top ?? 10

@@ -78,7 +78,7 @@ islands: [{widgets: [audio], gap: 8, background: transparent}]
         config = result["config"]
         self.assertEqual(config["bar"]["workspaces"]["background"], ["#ad8056", "#ffff00"])
         self.assertEqual(config["bar"]["clock"]["radius"], 10)
-        self.assertEqual(config["island"], {"radius": 16, "gap": 8, "background": "#00000000"})
+        self.assertEqual(config["islands"][-1]["style"], {"radius": 16, "gap": 8, "background": "#00000000"})
 
     @unittest.skipUnless(shutil.which("qs"), "requires Quickshell")
     def test_workspace_positions_survive_a_change_in_font_weight(self):

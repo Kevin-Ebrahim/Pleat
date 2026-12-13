@@ -66,6 +66,30 @@ class ReloadTest(unittest.TestCase):
                     and [w["id"] for w in state["widgets"]] == ids)
         self.wait_for(matches)
 
+    def test_upgrade_preserves_previous_layout_while_yaml_is_invalid(self):
+        self.host.terminate()
+        self.host.wait(5)
+        self.layout.write_text("islands: [{widgets: [audio, network], gap: 12, padding: 4}]")
+        saved = json.loads(subprocess.check_output(
+            ["./pleat", "check", "--json", "--config", self.layout], cwd=ROOT, env=self.env
+        ))
+        config = saved["config"]
+        config["island"] = config.pop("islands")[-1]["style"]
+        self.env["PLEAT_SNAPSHOT"] = json.dumps(saved)
+        self.layout.write_text("islands: [")
+        self.host = self.start("qs", "-n", "-p", ROOT / "native")
+        self.wait_for(lambda: self.ipc("status").stdout.lstrip().startswith("{"))
+        self.ipc("reload").check_returncode()
+        self.expect(1, ["audio", "network"], False, "pleat.yaml")
+        groups = self.status()["layout"]["islands"]
+        self.assertEqual([g["widgets"] for g in groups], [["bar.workspaces"], ["bar.clock"], ["audio", "network"]])
+        self.assertEqual(groups[-1]["width"], 2 * 36 + 12 + 2 * 4)
+        self.ipc("toggleAudio").check_returncode()
+        self.expect(1, ["audio", "network"], True, "pleat.yaml")
+        self.layout.write_text("islands: [{widgets: [audio]}, {widgets: [network]}]")
+        self.expect(2, ["audio", "network"], True)
+        self.assertEqual(len(self.status()["layout"]["islands"]), 4)
+
     def test_invalid_edit_recovers_without_losing_open_panel(self):
         self.ipc("toggleAudio").check_returncode()
         replacement = self.home / "replacement"
@@ -533,3 +557,72 @@ defaults:
         self.assertEqual(len(calls.read_text().splitlines()), 2)
         self.ipc("togglePopup", "meter").check_returncode()
         self.wait_for(lambda: painted("2056cc"))
+
+    @unittest.skipUnless(shutil.which("grim"), "requires grim to capture the popup")
+    def test_moving_an_open_widget_reanchors_its_popup_without_restarting_it(self):
+        widget = self.home / "widgets/reading.yaml"
+        widget.parent.mkdir()
+        widget.write_text("""
+icon: R
+status: [sh, -c, 'echo probe >> "$HOME/calls" && echo ''{"enabled":true}''']
+popup: {duration: 0, background: "#7944aa"}
+""")
+        self.layout.write_text("""
+bar: {top: 0}
+islands:
+  - {position: left, widgets: [bar.workspaces, reading]}
+  - {position: right, widgets: [audio]}
+""")
+        self.expect(2, ["reading", "audio"], False)
+        calls = self.home / "calls"
+        self.wait_for(lambda: calls.exists() and self.status()["widgets"][0]["active"])
+        self.ipc("togglePopup", "reading").check_returncode()
+        self.wait_for(lambda: len(calls.read_text().splitlines()) == 2)
+
+        def panel_at(x):
+            frame = subprocess.check_output(
+                ["grim", "-t", "ppm", "-g", f"{x},60 100x80", "-"], env=self.env, timeout=3)
+            return frame.count(bytes.fromhex("7944aa")) > 3000
+
+        self.wait_for(lambda: panel_at(60))
+        self.layout.write_text("islands: [{widgets: [audio, reading]}, {widgets: [reading]}]")
+        self.expect(2, ["reading", "audio"], False, "duplicate widget")
+        self.assertTrue(panel_at(60))
+        self.layout.write_text("islands: [{widgets: [audio, reading]}]")
+        self.expect(3, ["audio", "reading"], False)
+        self.wait_for(lambda: panel_at(1100))
+        self.assertFalse(panel_at(60))
+        self.assertEqual(self.status()["popup"], "reading")
+        self.assertEqual(calls.read_text().splitlines(), ["probe", "probe"])
+
+    @unittest.skipUnless(shutil.which("swaymsg"), "requires swaymsg for headless output resizing")
+    def test_center_yields_to_neighbours_and_narrow_screens_scale_without_overlap(self):
+        self.layout.write_text("""
+bar: {gap: 12}
+islands:
+  - {id: extra, position: left, widgets: [network], padding: 48}
+  - {id: controls, position: right, widgets: [audio]}
+""")
+        self.expect(2, ["network", "audio"], False)
+        initial = self.status()["layout"]["islands"]
+        clock = next(group for group in initial if group["id"] == "bar.clock")
+        self.assertEqual(clock["x"] + clock["width"] / 2, 640)
+        self.ipc("toggleAudio").check_returncode()
+        self.env["SWAYSOCK"] = str(next(self.home.glob("sway-ipc.*.sock")))
+
+        def resized(width):
+            layout = self.status()["layout"]
+            right = layout["islands"][-1]
+            return layout if abs(right["x"] + right["width"] - (width - 14)) < 0.01 else None
+
+        for width in (540, 360, 1280):
+            subprocess.run(["swaymsg", "-q", f"output HEADLESS-1 mode {width}x720"],
+                           env=self.env, timeout=3, check=True)
+            layout = self.wait_for(lambda: resized(width))
+            groups = sorted(layout["islands"], key=lambda group: group["x"])
+            self.assertEqual([g["id"] for g in groups], ["bar.workspaces", "extra", "bar.clock", "controls"])
+            for a, b in zip(groups, groups[1:]):
+                self.assertLess(a["x"] + a["width"], b["x"])
+            self.assertEqual(layout["scale"] < 1, width == 360)
+            self.assertTrue(self.status()["audio"])
+        self.assertEqual(layout["islands"], initial)

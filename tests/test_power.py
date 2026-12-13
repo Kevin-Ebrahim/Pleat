@@ -119,7 +119,7 @@ fi
     Window {
         width: 320; height: 200
         visible: true
-        PopupHost { id: popup; origin: 160; maxHeight: 200 }
+        PopupHost { id: popup; origin: 160; maxHeight: 200; edge: 14; barScale: 1 }
         PopupPage {
             id: page
             host: popup

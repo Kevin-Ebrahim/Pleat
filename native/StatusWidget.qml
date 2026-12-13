@@ -1,6 +1,5 @@
 pragma ComponentBehavior: Bound
 import QtQuick
-import Quickshell
 
 Item {
     id: root
@@ -13,11 +12,9 @@ Item {
     readonly property bool active: provider?.active ?? false
     readonly property bool failed: provider?.failed ?? false
     readonly property string displayedIcon: glyph.selected || glyph.fallback
+    readonly property int pillInset: 3
     // Keep the hit target stable when hover or pressed styles change the radius.
-    readonly property Region hitRegion: Region {
-        item: pill
-        radius: Math.min(pill.width / 2, pill.height / 2, root.spec.radius ?? pill.baseRadius)
-    }
+    readonly property real hitRadius: Math.min(pill.width / 2, pill.height / 2, spec.radius ?? pill.baseRadius)
     readonly property var paint: Style.paint(provider, pointer.containsMouse, popupOpen, pointer.pressed)
     readonly property int cellWidth: spec.padding === undefined ? Style.diameter
         : Math.max(30, glyph.size + 6 + spec.padding * 2)
@@ -53,7 +50,8 @@ Item {
     Surface {
         id: pill
         anchors.centerIn: parent
-        width: parent.width - 6; height: parent.height - 6
+        width: parent.width - 2 * root.pillInset
+        height: parent.height - 2 * root.pillInset
         skin: root.paint
         baseColor: "transparent"
         duration: 125
@@ -79,7 +77,7 @@ Item {
         font.pixelSize: root.spec.font_size ?? 13
         font.weight: root.spec.font_weight ?? Font.Normal
         font.letterSpacing: root.spec.letter_spacing ?? 0
-        text: root.provider?.suffix ?? ""
+        text: root.spec.show_label === false ? "" : root.provider?.suffix ?? ""
         color: root.paint.labelColor ?? Style.ink
     }
     MouseArea {
