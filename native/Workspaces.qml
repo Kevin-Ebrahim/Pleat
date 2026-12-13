@@ -20,13 +20,15 @@ Rectangle {
     color: Style.paper
     radius: height / 2
 
-    // Recent Hyprland accepts Lua dispatch expressions. Older versions use workspace ID.
+    // Hyprland 0.54 prints "Invalid dispatcher" for Lua expressions but exits zero.
     Process {
         id: dispatch
         property int target
         command: ["hyprctl", "dispatch", 'hl.dsp.focus({ workspace = "' + target + '" })']
+        stdout: StdioCollector { id: reply }
         onExited: code => {
-            if (code !== 0) Hyprland.dispatch("workspace " + target)
+            if (code !== 0 || reply.text.trim() === "Invalid dispatcher")
+                Hyprland.dispatch("workspace " + target)
         }
     }
 

@@ -149,7 +149,10 @@ Item {
             cursorShape: Qt.PointingHandCursor
             onPressed: mouse => root.channel.setVolume(mouse.x / width)
             onPositionChanged: mouse => { if (pressed) root.channel.setVolume(mouse.x / width) }
-            onWheel: wheel => root.channel.setVolume(root.channel.level / 100 + wheel.angleDelta.y / 2400)
+            onWheel: wheel => {
+                if (wheel.angleDelta.y !== 0)
+                    root.channel.setVolume(root.channel.level / 100 + wheel.angleDelta.y / 2400)
+            }
         }
     }
 }
