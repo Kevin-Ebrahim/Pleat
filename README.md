@@ -35,8 +35,9 @@ checkout alone. Nothing is installed or added to autostart.
   Omarchy's toggle restores its own default when switched back on.
   Temperature changes use Hyprsunset and affect the actual display.
   On other setups, remove `night-light` or replace its commands.
-- Click the close button, press Escape while the panel has focus, or
-  click outside on Hyprland to fold the panel back into its island.
+- The icon for the open panel stays highlighted. Use the same button
+  again to close it, click the close button, press Escape while the panel
+  has focus, or click outside on Hyprland.
 
 ### Configure the prototype
 
@@ -52,8 +53,8 @@ path, revision and last error. `./pleat reload` requests a fresh check of the
 running bar's file. Use `./pleat check` to validate a file without applying it.
 
 The first version supports one right-hand island. Order the IDs in
-`islands[0].widgets`. Set `reduced_motion: true` at the top level for a
-stationary icon and a fading panel. The theme reads Omarchy's current
+`islands[0].widgets`. Set `reduced_motion: true` at the top level to fade
+panels in and out. The theme reads Omarchy's current
 `colors.toml` when available. Override `paper`, `ink`, `muted`, `line`,
 `accent` or `font` inside `theme`. Quote hex colours in YAML.
 
@@ -194,9 +195,9 @@ the study controls, and Escape closes the panel.
 
 ## How widgets unfold
 
-Imagine Wi-Fi, volume and battery sharing one rounded group. Click volume and
-its pill separates from the group, unfolds into an audio mixer, then folds
-back into place when dismissed. The other controls stay within reach.
+In the native bar, each popup unfolds from its icon. The icons and their
+click targets stay in place as panels open, switch and close. For example,
+click the speaker and scroll without moving the pointer to adjust volume.
 
 Any group can behave this way. Widgets can share an island, sit in separate
 pills or form a notch attached to the screen edge. Each island can respond

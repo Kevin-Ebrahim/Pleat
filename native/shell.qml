@@ -80,6 +80,8 @@ ShellRoot {
 
         Rectangle {
             id: tray
+            // The panel unfolds behind its trigger, which stays clickable.
+            z: 1
             anchors.right: parent.right
             anchors.rightMargin: Style.edge
             y: Style.top
@@ -97,9 +99,7 @@ ShellRoot {
                         id: slot
                         required property string definition
                         spec: JSON.parse(definition)
-                        detached: popup.owner === slot && !Style.reduced
-                        gap: popup.gap
-                        replacement: !Style.reduced && !detached && page.blend > 0 ? popup.widget : null
+                        popupOpen: popup.opened && popup.owner === slot
                         page: PopupPage {
                             parent: popup.viewport
                             widget: slot.provider
@@ -127,8 +127,7 @@ ShellRoot {
         PopupHost {
             id: popup
             maxHeight: Math.max(120, panel.screen.height - Style.top - Style.diameter - 40)
-            // The right edge stays fixed while the slot closes behind its icon.
-            origin: owner ? tray.x + row.x + owner.x + owner.width - owner.naturalWidth + owner.iconCenter : 0
+            origin: owner ? tray.x + row.x + owner.x + owner.iconCenter : 0
         }
         HyprlandFocusGrab {
             windows: [panel]

@@ -218,3 +218,27 @@ Item {
                 events = log.read_text()[offset:]
                 self.assertLess(events.index("opened-writing"), events.index("released-reading"))
                 self.assertIsNone(self.status()["popup"])
+
+    @unittest.skipUnless(shutil.which("grim"), "requires grim to capture the headless bar")
+    def test_opening_audio_keeps_its_neighbour_in_place(self):
+        directory = self.home / "widgets"
+        directory.mkdir()
+        (directory / "reading.yaml").write_text('icon: R\naction: ["true"]')
+        self.layout.write_text("""
+islands: [{widgets: [reading, audio]}]
+widgets: {audio: {popup: {duration: 0}}}
+""")
+        self.expect(2, ["reading", "audio"], False)
+
+        def neighbour():
+            # Capture the left button on the 1280 px test output. Ignore the
+            # speaker itself because it highlights while its popup is open.
+            left = 1280 - 14 - 9 - 2 * 36
+            return subprocess.check_output(
+                ["grim", "-t", "ppm", "-g", f"{left},10 36x36", "-"], env=self.env, timeout=3
+            )
+
+        resting = neighbour()
+        self.ipc("toggleAudio").check_returncode()
+        self.expect(2, ["reading", "audio"], True)
+        self.assertTrue(neighbour() == resting, "Opening Audio moved or obscured the neighbouring button")

@@ -59,13 +59,6 @@ Rectangle {
         if (transfer < 1) exchange.start()
     }
 
-    // A single gap changes hands without reopening the island between clicks.
-    property real gap: opened && !Style.reduced ? 1 : 0
-    Behavior on gap {
-        enabled: !Style.reduced
-        NumberAnimation { duration: Math.round(205 * root.speed); easing.type: Easing.InOutCubic }
-    }
-
     function toggle(target) {
         if (!target?.visible || !target.spec.popup) return
         if (owner === target && opened) {
@@ -161,14 +154,6 @@ Rectangle {
         enabled: root.opened && opacity * root.opacity >= 0.5
     }
 
-    Glyph {
-        anchors.centerIn: parent
-        opacity: Math.max(0, 1 - root.fold * 2) * (root.owner?.spec.opacity ?? 1)
-        icon: root.widget?.icon ?? ""
-        size: root.owner?.spec.size ?? 18
-        fallback: root.widget?.fallback ?? ""
-        tint: root.widget?.tint ?? Style.ink
-    }
     MouseArea {
         id: closeButton
         width: Style.diameter; height: width

@@ -4,21 +4,18 @@ import QtQuick
 Item {
     id: root
     required property var spec
-    required property bool detached
-    required property real gap
+    required property bool popupOpen
     required property PopupPage page
-    required property WidgetState replacement
     signal popupRequested()
 
     readonly property WidgetState provider: backend.item as WidgetState
     readonly property bool active: provider?.active ?? false
     readonly property bool failed: provider?.failed ?? false
-    readonly property real naturalWidth: label.text ? 34 + label.implicitWidth : Style.diameter
-    readonly property real iconCenter: label.text ? 3 + (spec.size ?? 18) / 2 : naturalWidth / 2
+    readonly property real iconCenter: label.text ? 3 + (spec.size ?? 18) / 2 : width / 2
     readonly property bool interactive: Object.values(spec.interactions).some(value => value !== "none")
     visible: provider?.available ?? false
     height: Style.diameter
-    width: naturalWidth * (detached ? 1 - gap : 1)
+    width: label.text ? 34 + label.implicitWidth : Style.diameter
     opacity: spec.opacity ?? 1
 
     Loader {
@@ -46,33 +43,29 @@ Item {
     Rectangle {
         anchors.centerIn: parent
         width: parent.width - 6; height: 30; radius: 15
-        visible: pointer.containsMouse && !root.detached
         color: Style.line
+        opacity: pointer.containsMouse && !root.popupOpen ? 1 : 0
+        Behavior on opacity { NumberAnimation { duration: 125; easing.type: Easing.OutCubic } }
+    }
+    Rectangle {
+        anchors.centerIn: parent
+        width: parent.width - 6; height: 30; radius: 15
+        color: root.spec.active_color ?? Style.accent
+        opacity: root.popupOpen ? 0.22 : 0
+        Behavior on opacity { NumberAnimation { duration: 125; easing.type: Easing.OutCubic } }
     }
     Glyph {
-        visible: !root.detached
         x: root.iconCenter - width / 2
         anchors.verticalCenter: parent.verticalCenter
         icon: root.provider?.icon ?? ""
         fallback: root.provider?.fallback ?? ""
         size: root.spec.size ?? 18
-        tint: pointer.containsMouse && root.spec.popup
+        tint: root.popupOpen || (pointer.containsMouse && root.spec.popup)
               ? root.spec.active_color ?? Style.accent : root.provider?.tint ?? Style.ink
-        opacity: (root.failed ? 0.4 : pointer.pressed ? 0.7 : 1) * (root.replacement ? 1 - root.page.blend : 1)
-    }
-    Glyph {
-        visible: !!root.replacement
-        x: root.iconCenter - width / 2
-        anchors.verticalCenter: parent.verticalCenter
-        icon: root.replacement?.icon ?? ""
-        fallback: root.replacement?.fallback ?? ""
-        size: root.replacement?.spec.size ?? 18
-        tint: root.replacement?.tint ?? Style.ink
-        opacity: root.page.blend
+        opacity: root.failed ? 0.4 : pointer.pressed ? 0.7 : 1
     }
     Text {
         id: label
-        visible: !root.detached
         anchors.verticalCenter: parent.verticalCenter
         x: 25
         font.family: Style.family
@@ -83,7 +76,7 @@ Item {
     MouseArea {
         id: pointer
         anchors.fill: parent
-        enabled: root.interactive && !root.detached
+        enabled: root.interactive
         hoverEnabled: enabled
         cursorShape: Qt.PointingHandCursor
         acceptedButtons: Qt.LeftButton | Qt.RightButton | Qt.MiddleButton
