@@ -3,10 +3,11 @@ import QtQuick
 MouseArea {
     id: button
     required property string title
+    required property var tones
     property real fold: 1
     signal dismissed()
 
-    width: Style.diameter; height: width
+    width: 36; height: width
     x: parent.width - width - 12 * fold
     y: 12 * fold
     hoverEnabled: true
@@ -19,6 +20,7 @@ MouseArea {
         anchors.centerIn: parent
         icon: "󰅖"
         fallback: "×"
-        tint: button.containsMouse ? Style.accent : Style.muted
+        family: button.tones.family
+        tint: button.containsMouse ? button.tones.accent : button.tones.muted
     }
 }

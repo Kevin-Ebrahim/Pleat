@@ -4,7 +4,8 @@ Pleat is a configurable status bar framework for Hyprland. We're designing it
 for Omarchy first, with support for other Arch Linux setups running Hyprland.
 
 **Native prototype.** Islands runs as a standalone Quickshell process on
-one screen. Notch and Pills are still browser studies.
+one screen. The status widgets can also appear as [individual pills](examples/pills.yaml).
+Notch remains a browser study.
 
 ## Run the native bar
 
@@ -20,8 +21,8 @@ NetworkManager and UPower supply the network and battery indicators.
 ./pleat stop
 ```
 
-Use `./pleat` to run in the foreground and see logs. Pleat reserves 54
-logical pixels at the top, below an existing bar such as Shibumi. Opening
+Use `./pleat` to run in the foreground and see logs. By default Pleat reserves
+54 logical pixels at the top, below an existing bar such as Shibumi. Opening
 a panel leaves the reserved space unchanged. Stopping Pleat targets this
 checkout alone. Nothing is installed or added to autostart.
 
@@ -66,9 +67,12 @@ panels in and out. The theme reads Omarchy's current
 `colors.toml` when available. Override `paper`, `ink`, `muted`, `line`,
 `accent` or `font` inside `theme`. Quote hex colours in YAML.
 
-Widget definitions supply the initial values. Shared `defaults` override
-those values, then individual `widgets` entries take precedence. This example
-makes most status icons slightly quieter and keeps Audio at full opacity.
+### Style the bar
+
+Widget definitions supply the initial values. Pleat applies shared
+`defaults`, then island `defaults`, then individual `widgets` entries.
+This example makes most status icons slightly quieter, keeps Audio at
+full opacity and highlights a low battery while discharging.
 
 ```yaml
 defaults:
@@ -77,11 +81,19 @@ defaults:
 widgets:
   audio:
     opacity: 1
+  battery:
+    rules:
+      - when: {discharging: true, percent: {lte: 20}}
+        set: {color: orange}
   night-light:
     active_color: "#ffb47f"
     popup: {width: 340, duration: 320}
     slider: {step: 250}
 ```
+
+See the [styling guide](docs/styling.md) for reusable styles, gradients,
+spacing, typography, states and popup palettes. [Pills](examples/pills.yaml)
+is a complete layout you can validate with `./pleat check --config examples/pills.yaml`.
 
 ### Add a widget
 
@@ -108,8 +120,8 @@ every `interval` seconds (default 30). Status checks time out after three
 seconds and actions after five. A failed widget dims, and `./pleat status`
 reports its ID and failure state.
 
-Shared style fields are `size` (10–28 pixels), `opacity` (0–1), `color`
-and `active_color`. Use `widgets.<id>` for individual styles, `icon`,
+Custom widgets support the same [styles](docs/styling.md) as built-ins.
+Use `widgets.<id>` for individual styles, `icon`,
 `active_icon`, `fallback` and `label`. A missing `active_icon` reuses
 `icon`. Command widgets can also override their commands.
 
@@ -336,12 +348,9 @@ its defaults, so the layout only needs its ID.
 
 ### Customisation
 
-- Allow custom palettes, fonts and individual colour overrides. The bar
-  must also work without Omarchy installed.
-- Set shared defaults, refine them per group or widget, and apply rules based
-  on state. For example, show a low battery in orange only when discharging.
-- Expose content, appearance, geometry, typography, interactions, motion,
-  popup behaviour, conditions and widget-specific options.
+- Let the graphical editor preview and edit the same style layers and
+  conditions that YAML supports.
+- Extend control over content, interactions, motion and popup behaviour.
 - Keep one configuration in Git across machines. Detect available hardware,
   allow machine-specific overrides and support switchable profiles.
 

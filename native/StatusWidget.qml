@@ -1,5 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import Quickshell
 
 Item {
     id: root
@@ -12,12 +13,20 @@ Item {
     readonly property bool active: provider?.active ?? false
     readonly property bool failed: provider?.failed ?? false
     readonly property string displayedIcon: glyph.selected || glyph.fallback
-    readonly property real iconCenter: label.text ? 3 + glyph.size / 2 : Style.diameter / 2
+    // Keep the hit target stable when hover or pressed styles change the radius.
+    readonly property Region hitRegion: Region {
+        item: pill
+        radius: Math.min(pill.width / 2, pill.height / 2, root.spec.radius ?? pill.baseRadius)
+    }
+    readonly property var paint: Style.paint(provider, pointer.containsMouse, popupOpen, pointer.pressed)
+    readonly property int cellWidth: spec.padding === undefined ? Style.diameter
+        : Math.max(30, glyph.size + 6 + spec.padding * 2)
+    readonly property real iconCenter: label.text ? 3 + (spec.padding ?? 0) + glyph.size / 2 : cellWidth / 2
     readonly property bool interactive: Object.values(spec.interactions).some(value => value !== "none")
     visible: provider?.available ?? false
     height: Style.diameter
-    width: label.text ? label.x + label.implicitWidth + 9 : Style.diameter
-    opacity: spec.opacity ?? 1
+    width: label.text ? label.x + label.implicitWidth + 3 + (spec.padding ?? 6) : cellWidth
+    opacity: paint.opacity ?? 1
 
     Loader {
         id: backend
@@ -41,19 +50,13 @@ Item {
         else if (binding === "action") provider.trigger()
     }
 
-    Rectangle {
+    Surface {
+        id: pill
         anchors.centerIn: parent
-        width: parent.width - 6; height: 30; radius: 15
-        color: Style.line
-        opacity: pointer.containsMouse && !root.popupOpen ? 1 : 0
-        Behavior on opacity { NumberAnimation { duration: 125; easing.type: Easing.OutCubic } }
-    }
-    Rectangle {
-        anchors.centerIn: parent
-        width: parent.width - 6; height: 30; radius: 15
-        color: root.spec.active_color ?? Style.accent
-        opacity: root.popupOpen ? 0.22 : 0
-        Behavior on opacity { NumberAnimation { duration: 125; easing.type: Easing.OutCubic } }
+        width: parent.width - 6; height: parent.height - 6
+        skin: root.paint
+        baseColor: "transparent"
+        duration: 125
     }
     Glyph {
         id: glyph
@@ -62,26 +65,30 @@ Item {
         choices: root.provider?.iconChoices ?? []
         fallback: root.provider?.fallback ?? ""
         size: root.spec.size ?? 18
-        tint: root.popupOpen || (pointer.containsMouse && root.spec.popup)
-              ? root.spec.active_color ?? Style.accent : root.provider?.tint ?? Style.ink
-        opacity: root.failed ? 0.4 : pointer.pressed ? 0.7 : 1
+        family: root.spec.font ?? Style.family
+        tint: root.paint.color ?? Style.ink
+        opacity: root.failed && root.spec.states?.failed?.opacity === undefined ? 0.4
+                 : pointer.pressed && root.spec.states?.pressed?.opacity === undefined ? 0.7 : 1
     }
     Text {
         id: label
         anchors.verticalCenter: parent.verticalCenter
-        x: Math.max(25, glyph.x + glyph.width + 4)
-        font.family: Style.family
-        font.pixelSize: 13
+        x: glyph.x + (root.spec.padding === undefined ? Math.max(18, glyph.size) : glyph.size)
+           + (root.spec.gap ?? 4)
+        font.family: root.spec.font ?? Style.family
+        font.pixelSize: root.spec.font_size ?? 13
+        font.weight: root.spec.font_weight ?? Font.Normal
+        font.letterSpacing: root.spec.letter_spacing ?? 0
         text: root.provider?.suffix ?? ""
-        color: root.spec.color ?? Style.ink
+        color: root.paint.labelColor ?? Style.ink
     }
     MouseArea {
         id: pointer
         anchors.fill: parent
-        enabled: root.interactive
+        enabled: root.interactive || !!root.spec.states?.hover
         hoverEnabled: enabled
-        cursorShape: Qt.PointingHandCursor
-        acceptedButtons: Qt.LeftButton | Qt.RightButton | Qt.MiddleButton
+        cursorShape: root.interactive ? Qt.PointingHandCursor : Qt.ArrowCursor
+        acceptedButtons: root.interactive ? Qt.LeftButton | Qt.RightButton | Qt.MiddleButton : Qt.NoButton
         onClicked: mouse => root.click(mouse.button === Qt.LeftButton ? "left"
             : mouse.button === Qt.RightButton ? "right" : "middle")
         onWheel: wheel => {

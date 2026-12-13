@@ -8,7 +8,8 @@ Item {
     readonly property var slider: command?.slider
     readonly property var selection: command?.selection
     readonly property bool showToggle: !selection || !!widget?.spec.action
-    readonly property color accent: widget?.spec.active_color ?? Style.accent
+    readonly property var tones: widget?.tones ?? Style
+    readonly property color accent: tones.accent
     implicitHeight: selection ? choices.y + choices.implicitHeight
                               : slider ? control.y + control.implicitHeight : 40
 
@@ -31,14 +32,16 @@ Item {
             choices: root.widget?.iconChoices ?? []
             size: root.widget?.spec.size ?? 18
             fallback: root.widget?.fallback ?? ""
-            tint: root.widget?.tint ?? Style.ink
+            family: root.tones.family
+            tint: root.widget?.active ? root.accent
+                  : root.widget?.spec.popup?.color ?? root.widget?.spec.color ?? root.tones.ink
         }
         Text {
             anchors.verticalCenter: parent.verticalCenter
             x: Math.max(33, glyph.x + glyph.width + 8)
-            font.family: Style.family
+            font.family: root.tones.family
             font.pixelSize: 14
-            color: Style.ink
+            color: root.tones.ink
             text: root.widget?.failed ? "Unavailable" : root.widget?.suffix ||
                   (root.widget?.active ? "On" : "Off")
         }
@@ -47,12 +50,12 @@ Item {
             anchors.right: parent.right
             anchors.verticalCenter: parent.verticalCenter
             width: 42; height: 24; radius: 12
-            color: root.widget?.active ? root.accent : Style.muted
+            color: root.widget?.active ? root.accent : root.tones.muted
             opacity: toggle.pressed ? 0.75 : 1
             Rectangle {
                 x: root.widget?.active ? 21 : 3
                 y: 3; width: 18; height: 18; radius: 9
-                color: Style.paper
+                color: root.tones.paper
                 Behavior on x {
                     enabled: !Style.reduced
                     NumberAnimation { duration: 150; easing.type: Easing.OutCubic }
@@ -63,7 +66,7 @@ Item {
     Rectangle {
         width: parent.width; height: 1; y: 50
         visible: root.showToggle && (!!root.slider || !!root.selection)
-        color: Style.line
+        color: root.tones.line
     }
     Loader {
         id: control
@@ -72,7 +75,7 @@ Item {
         y: root.showToggle ? 67 : 0
         sourceComponent: SliderControl {
             command: root.command
-            accent: root.accent
+            tones: root.tones
         }
     }
     Loader {
@@ -84,7 +87,7 @@ Item {
             title: root.selection?.label ?? root.selection?.field ?? ""
             options: root.command?.options ?? []
             current: root.command?.selected ?? null
-            accent: root.accent
+            tones: root.tones
             enabled: current !== null
             busy: !!root.command?.requested || !!root.command?.writing || !!root.command?.pending
             message: !enabled ? "Unavailable" : root.command?.selectionError ? "Change failed"

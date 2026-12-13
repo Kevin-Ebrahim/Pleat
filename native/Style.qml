@@ -10,7 +10,70 @@ QtObject {
     readonly property color line: config.theme.line
     readonly property color accent: config.theme.accent
     readonly property bool reduced: config.reduced
-    readonly property int diameter: 36
-    readonly property int edge: 14
-    readonly property int top: 10
+    readonly property var bar: config.bar ?? ({})
+    readonly property var island: config.island ?? ({})
+    readonly property int diameter: bar.height ?? 36
+    readonly property int edge: bar.edge ?? 14
+    readonly property int top: bar.top ?? 10
+
+    function panelColors(spec) {
+        const options = spec.popup ?? {}
+        return {
+            paper: (Array.isArray(options.background) ? options.background[0] : options.background) ?? paper,
+            ink: options.color ?? ink,
+            accent: options.accent ?? spec.active_color ?? accent,
+            muted: options.muted ?? muted,
+            line: options.line ?? line,
+            family: options.font ?? spec.font ?? family
+        }
+    }
+
+    function matches(data, conditions) {
+        for (const key of Object.keys(conditions)) {
+            const test = conditions[key]
+            const actual = data[key]
+            if (typeof test !== "object") {
+                if (test !== actual) return false
+                continue
+            }
+            if (!Number.isFinite(actual)) return false
+            if (("lt" in test && actual >= test.lt) || ("lte" in test && actual > test.lte)
+                    || ("gt" in test && actual <= test.gt) || ("gte" in test && actual < test.gte))
+                return false
+        }
+        return true
+    }
+
+    // Only paint can change with state. Hit targets and popup anchors never
+    // depend on this result, even when multiple conditions change at once.
+    function paint(widget, hover, open, pressed) {
+        if (!widget) return {}
+        const spec = widget.spec
+        const states = spec.states ?? {}
+        const highlight = spec.active_color ?? accent
+        const result = {
+            opacity: spec.opacity ?? 1,
+            background: spec.background, radius: spec.radius,
+            border_width: spec.border_width, border_color: spec.border_color
+        }
+        if (widget.active) Object.assign(result, states.active)
+        for (const rule of spec.rules ?? []) {
+            if (matches(widget.data, rule.when)) Object.assign(result, rule.set)
+        }
+        if (open) {
+            result.background = Qt.alpha(highlight, 0.22)
+            Object.assign(result, states.open)
+        } else if (hover) {
+            result.background = line
+            Object.assign(result, states.hover)
+        }
+        if (pressed) Object.assign(result, states.pressed)
+        if (widget.failed) Object.assign(result, states.failed)
+        // The default highlight only tints the icon. Explicit state colours
+        // also apply to the label, including a low battery percentage.
+        result.labelColor = result.color ?? spec.color ?? ink
+        const lit = widget.highlighted || open || (hover && spec.popup)
+        result.color = result.color ?? (lit ? highlight : result.labelColor)
+        return result
+    }
 }

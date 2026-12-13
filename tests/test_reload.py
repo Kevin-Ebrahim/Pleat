@@ -478,3 +478,58 @@ Item {
         self.ipc("togglePopup", "mode").check_returncode()
         self.wait_for(lambda: self.status()["widgets"][0].get("selection") == "normal")
         self.assertEqual((self.home / "calls").read_text().splitlines(), ["normal"])
+
+    @unittest.skipUnless(shutil.which("grim"), "requires grim to inspect the rendered styles")
+    def test_live_styles_react_to_data_and_theme_without_restarting_the_provider(self):
+        directory = self.home / "widgets"
+        directory.mkdir()
+        (directory / "meter.yaml").write_text("""
+icon: M
+popup: {duration: 0}
+status: [sh, -c, 'echo probe >> "$HOME/calls" && cat "$HOME/reading"']
+""")
+        reading = self.home / "reading"
+        reading.write_text('{"enabled":true,"level":20}')
+        palette = self.home / ".local/state/omarchy/current/theme/colors.toml"
+        palette.parent.mkdir(parents=True)
+        palette.write_text('accent = "#28bda5"')
+        layout = """
+islands: [{widgets: [meter]}]
+defaults:
+  background: "#2056cc"
+  states:
+    open: {background: "#dd33ff"}
+  rules:
+    - when: {enabled: true, level: {gte: 0, lte: 20}}
+      set: {background: "#be3301"}
+  popup: {background: accent, radius: 10}
+"""
+        self.layout.write_text(layout)
+        self.expect(2, ["meter"], False)
+
+        def painted(bar, panel=None):
+            frame = subprocess.check_output(
+                ["grim", "-t", "ppm", "-g", "920,0 360x240", "-"], env=self.env, timeout=3
+            ).split(b"\n", 3)[3]
+            split = 360 * 54 * 3
+            return (frame[:split].count(bytes.fromhex(bar)) > 200
+                    and (not panel or frame[split:].count(bytes.fromhex(panel)) > 2000))
+
+        self.wait_for(lambda: painted("be3301"))
+        reading.write_text('{"enabled":true,"level":null}')
+        self.ipc("togglePopup", "meter").check_returncode()
+        self.wait_for(lambda: painted("dd33ff", "28bda5"))
+        calls = self.home / "calls"
+        self.wait_for(lambda: len(calls.read_text().splitlines()) == 2)
+        self.layout.write_text(layout.replace("radius: 10", "radius: -1"))
+        self.expect(2, ["meter"], False, "radius")
+        self.assertTrue(painted("dd33ff", "28bda5"))
+        self.layout.write_text(layout.replace("dd33ff", "72dd00"))
+        self.expect(3, ["meter"], False)
+        palette.write_text('accent = "#ad2482"')
+        self.expect(4, ["meter"], False)
+        self.wait_for(lambda: painted("72dd00", "ad2482"))
+        self.assertEqual(self.status()["popup"], "meter")
+        self.assertEqual(len(calls.read_text().splitlines()), 2)
+        self.ipc("togglePopup", "meter").check_returncode()
+        self.wait_for(lambda: painted("2056cc"))

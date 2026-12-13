@@ -1,8 +1,12 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 
-Rectangle {
+Surface {
     id: root
+    skin: options
+    painted: !Style.reduced
+    duration: transfer < 1 ? exchange.duration : 0
+    readonly property var tones: widget?.tones ?? Style
     required property real origin
     required property real maxHeight
     property StatusWidget owner: null
@@ -93,8 +97,7 @@ Rectangle {
     y: Style.top + (Style.diameter + 10) * dock
     width: Style.diameter + (fullWidth - Style.diameter) * fold
     height: Style.diameter + (fullHeight - Style.diameter) * fold
-    radius: Math.min(height / 2, 48 - 27 * fold)
-    color: Style.reduced ? "transparent" : Style.paper
+    radius: Math.min(height / 2, 48 * (1 - fold) + (options.radius ?? 21) * fold)
     clip: !Style.reduced
     opacity: Style.reduced && !opened ? 0 : 1
     Behavior on opacity { NumberAnimation { duration: 180 * root.speed } }
@@ -140,7 +143,7 @@ Rectangle {
         width: Math.max(0, Math.min(root.startX + root.startWidth - root.targetX, root.targetWidth) - x)
         height: Math.min(root.startHeight, root.targetHeight)
         radius: root.radius
-        color: Style.paper
+        color: root.tones.paper
     }
 
     Item {
@@ -156,6 +159,7 @@ Rectangle {
 
     PopupCloseButton {
         visible: !Style.reduced
+        tones: root.tones
         title: root.widget?.title ?? ""
         fold: root.fold
         opacity: content.opacity

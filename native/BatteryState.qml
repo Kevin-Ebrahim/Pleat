@@ -62,7 +62,7 @@ WidgetState {
         BatteryPanel {
             info: root.data
             power: root.power
-            accent: root.spec.active_color ?? Style.accent
+            tones: root.tones
         }
     }
 }

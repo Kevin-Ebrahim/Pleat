@@ -13,6 +13,7 @@ Loader {
     property real startBlend: 0
     readonly property real blend: selected ? startBlend + (1 - startBlend) * transfer
                                            : startBlend * (1 - transfer)
+    readonly property var tones: widget?.tones ?? Style
     readonly property var options: widget?.spec.popup ?? ({})
 
     active: selected || blend > 0
@@ -28,6 +29,7 @@ Loader {
         implicitHeight: body.implicitHeight + 80
         // Keep both shadows behind all pages, including their overlap.
         PopupShadow {
+            options: page.options
             parent: page.host
             z: -1
             visible: Style.reduced && page.visible
@@ -37,13 +39,14 @@ Loader {
             height: surface.height
             radius: surface.radius
         }
-        Rectangle {
+        Surface {
             id: surface
             visible: Style.reduced
+            skin: page.options
             x: -21; width: parent.width + 42; height: parent.height
-            radius: 21
-            color: Style.paper
+            baseRadius: 21
             PopupCloseButton {
+                tones: page.tones
                 title: page.widget?.title ?? ""
                 enabled: page.selected && page.blend >= 0.5
                 onDismissed: page.host.dismiss()
@@ -56,10 +59,10 @@ Loader {
             text: page.widget?.title ?? ""
             textFormat: Text.PlainText
             elide: Text.ElideRight
-            font.family: Style.family
+            font.family: page.tones.family
             font.pixelSize: 17
             font.bold: true
-            color: Style.ink
+            color: page.tones.ink
         }
         Flickable {
             y: 59
@@ -111,8 +114,8 @@ Loader {
             Text {
                 visible: view.status === Loader.Error
                 text: "Unable to load panel"
-                font.family: Style.family
-                color: Style.muted
+                font.family: page.tones.family
+                color: page.tones.muted
             }
         }
     }

@@ -2,7 +2,8 @@ import QtQuick
 import QtQuick.Effects
 
 RectangularShadow {
-    offset: Qt.vector2d(0, 9)
-    blur: 24
-    color: "#33000000"
+    required property var options
+    offset: Qt.vector2d(0, options.shadow_offset ?? 9)
+    blur: options.shadow_blur ?? 24
+    color: options.shadow_color ?? "#33000000"
 }

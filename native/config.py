@@ -5,6 +5,7 @@ import tomllib
 from pathlib import Path
 
 from .schema import COLOR, mapping, read, require
+from .styles import ISLAND, StyleSheet, build_palette
 from .widgets import WidgetCatalog
 
 
@@ -14,10 +15,11 @@ DEFAULTS = Path(__file__).resolve().parents[1] / "config"
 def theme(options, files):
     colors = {"paper": "#161516", "ink": "#cabcae", "muted": "#b8a593",
               "line": "#383537", "accent": "#89a4ff"}
-    mapping(options, "theme", {"source", "font", "icons", *colors})
+    mapping(options, "theme", {"source", "font", "icons", "palette", *colors})
     source = options.get("source", "omarchy")
     require(source in ("omarchy", "custom"), "theme.source must be omarchy or custom")
     require(options.get("icons", "system") == "system", "theme.icons only supports system")
+    palette = {}
     if source == "omarchy":
         state = Path(os.getenv("XDG_STATE_HOME") or Path.home() / ".local/state")
         path = state / "omarchy/current/theme/colors.toml"
@@ -41,14 +43,15 @@ def theme(options, files):
             colors[key] = options[key]
     font = options.get("font", "system")
     require(isinstance(font, str) and font.strip(), "theme.font must name a font")
-    return {**colors, "font": "monospace" if font == "system" else font}
+    return {**colors, "palette": build_palette(options.get("palette", {}), palette, colors),
+            "font": "monospace" if font == "system" else font}
 
 
 def layout(path, files):
-    data = mapping(read(path), path, {"theme", "islands", "defaults", "widgets", "reduced_motion"})
+    data = mapping(read(path), path, {"theme", "styles", "bar", "islands", "defaults", "widgets", "reduced_motion"})
     islands = data.get("islands")
     require(isinstance(islands, list) and len(islands) == 1, "expected one system island")
-    island = mapping(islands[0], "island", {"id", "position", "widgets"})
+    island = mapping(islands[0], "island", {"id", "position", "widgets", "defaults", *ISLAND})
     require(island.get("position", "right") == "right", "system island must be on the right")
     names = island.get("widgets")
     require(isinstance(names, list) and names, "island.widgets must be a nonempty list")
@@ -57,7 +60,8 @@ def layout(path, files):
         require(isinstance(name, str), f"invalid widget ID {name!r}")
         require(name not in seen, f"duplicate widget {name}")
         seen.add(name)
-    return data, names, WidgetCatalog(path, DEFAULTS, data, files)
+    styles = StyleSheet(data, theme(data.get("theme", {}), files))
+    return data, names, WidgetCatalog(path, DEFAULTS, data, files, styles)
 
 
 def load(path, files=None):
@@ -68,7 +72,9 @@ def load(path, files=None):
     require(sum(w["source"] == "audio" for w in widgets) <= 1, "only one audio control is supported")
     reduced = data.get("reduced_motion", False)
     require(isinstance(reduced, bool), "reduced_motion must be true or false")
-    return {"theme": theme(data.get("theme", {}), files), "widgets": widgets, "reduced": reduced}
+    styles = catalog.styles
+    return {"theme": styles.theme, "bar": styles.bar, "island": styles.island,
+            "widgets": widgets, "reduced": reduced}
 
 
 def watch_path(path):

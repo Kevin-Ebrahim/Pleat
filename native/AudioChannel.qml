@@ -4,26 +4,28 @@ import Quickshell.Services.Pipewire
 
 Item {
     id: root
+    property var tones: Style
     required property AudioDevice channel
     property bool choosing: false
     implicitHeight: 80 + choices.height
 
     Text {
         text: root.channel.output ? "Output" : "Input"
-        font.family: Style.family
+        font.family: root.tones.family
         font.pixelSize: 12
-        color: Style.muted
+        color: root.tones.muted
     }
 
     Rectangle {
         x: -6; y: 17
         width: 30; height: 30; radius: 15
-        color: mute.containsMouse ? Style.line : "transparent"
+        color: mute.containsMouse ? root.tones.line : "transparent"
         Glyph {
             anchors.centerIn: parent
+            family: root.tones.family
             icon: root.channel.icon
             fallback: root.channel.muted ? "×" : root.channel.output ? "Vol" : "Mic"
-            tint: root.channel.muted ? Style.accent : Style.ink
+            tint: root.channel.muted ? root.tones.accent : root.tones.ink
         }
         MouseArea {
             id: mute
@@ -45,22 +47,23 @@ Item {
             id: label
             anchors.verticalCenter: parent.verticalCenter
             width: Math.min(implicitWidth, parent.width - 18)
-            font.family: Style.family
+            font.family: root.tones.family
             font.pixelSize: 14
             textFormat: Text.PlainText
             text: root.channel.title(root.channel.node)
             elide: Text.ElideRight
-            color: select.containsMouse ? Style.accent : Style.ink
+            color: select.containsMouse ? root.tones.accent : root.tones.ink
         }
         Glyph {
             anchors.verticalCenter: parent.verticalCenter
             x: label.width + 3
             visible: select.enabled
+            family: root.tones.family
             icon: "󰅀"
             fallback: "v"
             size: 15
             rotation: root.choosing ? 180 : 0
-            tint: Style.muted
+            tint: root.tones.muted
         }
         MouseArea {
             id: select
@@ -76,10 +79,10 @@ Item {
         anchors.right: parent.right
         y: 17; height: 30
         verticalAlignment: Text.AlignVCenter
-        font.family: Style.family
+        font.family: root.tones.family
         font.pixelSize: 14
         font.bold: true
-        color: Style.accent
+        color: root.tones.accent
         text: !root.channel.audio ? "—" : root.channel.muted ? "Muted" : root.channel.level + "%"
     }
 
@@ -101,13 +104,13 @@ Item {
                     width: choices.width
                     height: 30
                     radius: 7
-                    color: pointer.containsMouse ? Style.line : "transparent"
+                    color: pointer.containsMouse ? root.tones.line : "transparent"
                     Text {
                         x: 7; width: parent.width - 14
                         anchors.verticalCenter: parent.verticalCenter
-                        font.family: Style.family
+                        font.family: root.tones.family
                         font.pixelSize: 13
-                        color: option.modelData === root.channel.node ? Style.accent : Style.ink
+                        color: option.modelData === root.channel.node ? root.tones.accent : root.tones.ink
                         elide: Text.ElideRight
                         textFormat: Text.PlainText
                         text: root.channel.title(option.modelData)
@@ -140,7 +143,7 @@ Item {
                 anchors.verticalCenter: parent.verticalCenter
                 width: 4; height: 7 + index * 0.35
                 radius: 2
-                color: index < Math.round(root.channel.level * 0.4) ? Style.accent : Style.line
+                color: index < Math.round(root.channel.level * 0.4) ? root.tones.accent : root.tones.line
             }
         }
         MouseArea {
