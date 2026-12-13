@@ -4,28 +4,20 @@ import re
 
 from .controls import command, controls
 from .icons import resolve_icons
-from .schema import COLOR, mapping, read, require
+from .schema import mapping, read, require
+from .styles import WIDGET
 
 
-STYLE_FIELDS = {"color", "active_color", "size", "opacity"}
-WIDGET_FIELDS = STYLE_FIELDS | {"source", "label", "icon", "fallback", "status", "action", "interval",
-                                 "active_icon", "interactions", "slider", "selection", "popup"}
+WIDGET_FIELDS = WIDGET | {"style", "source", "label", "icon", "fallback", "status", "action", "interval",
+                          "active_icon", "interactions", "slider", "selection", "popup"}
 
 
-def check_style(widget, name):
-    for key in ("color", "active_color"):
-        if key in widget:
-            require(COLOR.fullmatch(str(widget[key])), f"{name}.{key} needs a #RRGGBB color")
-    size = widget.get("size", 18)
-    require(type(size) is int and 10 <= size <= 28, f"{name}.size must be 10–28")
-    opacity = widget.get("opacity", 1)
-    require(type(opacity) in (int, float) and 0 <= opacity <= 1, f"{name}.opacity must be 0–1")
-
-
-def resolve_widget(name, definition, overrides, defaults):
+def resolve_widget(name, definition, overrides, styles):
     mapping(definition, name, WIDGET_FIELDS)
     mapping(overrides, name, WIDGET_FIELDS - {"source"})
-    widget = {**definition, **defaults, **overrides, "id": name}
+    appearance = styles.widget(name, definition, overrides)
+    popup_style = appearance.pop("popup", {})
+    widget = {**definition, **overrides, **appearance, "id": name}
     for key in ("popup", "slider", "selection", "interactions"):
         if key in overrides:
             base = mapping(definition.get(key, {}), f"{name}.{key}")
@@ -35,7 +27,6 @@ def resolve_widget(name, definition, overrides, defaults):
     for key in ("label", "icon", "active_icon", "fallback"):
         if key in widget:
             require(isinstance(widget[key], str), f"{name}.{key} must be text")
-    check_style(widget, name)
     if source == "command":
         if "selection" in widget:
             widget.setdefault("popup", {})
@@ -50,16 +41,17 @@ def resolve_widget(name, definition, overrides, defaults):
         require(not {"status", "action", "interval"}.intersection(widget),
                 f"{name}: only command widgets take commands")
     controls(widget)
+    if "popup" in widget:
+        widget["popup"] = {**widget["popup"], **popup_style}
     return widget
 
 
 class WidgetCatalog:
-    def __init__(self, path, shipped, layout, files):
+    def __init__(self, path, shipped, layout, files, styles):
         self.directories = (path.parent / "widgets", shipped / "widgets")
         self.path = path
         self.files = files
-        self.defaults = mapping(layout.get("defaults", {}), "defaults", STYLE_FIELDS)
-        check_style(self.defaults, "defaults")
+        self.styles = styles
         self.overrides = mapping(layout.get("widgets", {}), "widgets")
 
     def definition(self, name):
@@ -78,7 +70,7 @@ class WidgetCatalog:
         definition = read(path)
         overrides = self.overrides.get(name, {})
         try:
-            spec = resolve_widget(name, definition, overrides, self.defaults)
+            spec = resolve_widget(name, definition, overrides, self.styles)
             resolve_icons(spec, definition, overrides, path, self.path, self.files)
         except ValueError as error:
             context = f"{path} with overrides in {self.path}" if overrides else path

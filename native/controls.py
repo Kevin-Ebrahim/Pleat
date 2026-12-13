@@ -3,9 +3,10 @@
 from shutil import which
 
 from .schema import COLOR, mapping, require
+from .styles import POPUP as POPUP_STYLE
 
 
-POPUP = {"width", "height", "duration", "qml"}
+POPUP = POPUP_STYLE | {"qml"}
 SLIDER = {"field", "label", "unit", "min", "max", "step", "reverse_scroll", "set",
           "colors", "low_label", "high_label"}
 GESTURES = {"left", "right", "middle", "scroll"}
@@ -70,11 +71,6 @@ def controls(widget):
         widget.setdefault("popup", {})
     if "popup" in widget:
         popup = mapping(widget["popup"], f"{name}.popup", POPUP)
-        for field, low, high in (("width", 240, 800), ("height", 120, 900), ("duration", 0, 1000)):
-            if field in popup:
-                value = popup[field]
-                require(type(value) is int and low <= value <= high,
-                        f"{name}.popup.{field} must be {low}–{high}")
         if "qml" in popup:
             require(isinstance(popup["qml"], str) and "\0" not in popup["qml"] and popup["qml"].endswith(".qml"),
                     f"{name}.popup.qml must name a QML file")

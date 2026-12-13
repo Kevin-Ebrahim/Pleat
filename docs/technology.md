@@ -89,7 +89,8 @@ Item {
     Text {
         anchors.centerIn: parent
         text: parent.widget.active ? "Reading enabled" : "Reading paused"
-        color: parent.widget.tint
+        color: parent.widget.tones.ink
+        font.family: parent.widget.tones.family
     }
     MouseArea {
         anchors.fill: parent
@@ -98,7 +99,8 @@ Item {
 }
 ```
 
-`widget.spec` holds the resolved settings. `widget.data` holds the latest
+`widget.spec` holds the resolved settings. `widget.tones` supplies the
+[panel palette and font](styling.md#popups). `widget.data` holds the latest
 status object. `widget.refresh()` requests a new reading. A command widget
 with a slider also exposes `hasValue`, `value` and `setValue(number)`.
 Editing the referenced body reloads it in place. A missing file fails

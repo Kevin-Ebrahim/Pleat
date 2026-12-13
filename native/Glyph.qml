@@ -7,6 +7,7 @@ Item {
     property var choices: [icon]
     property string fallback: "?"
     property int size: 18
+    property string family: Style.family
     property color tint: Style.ink
     implicitWidth: size
     implicitHeight: size
@@ -50,7 +51,7 @@ Item {
     // Nerd Font symbols often extend outside the cell. Centre the ink on both axes.
     FontMetrics {
         id: metrics
-        font.family: Style.family
+        font.family: root.family
         font.pixelSize: root.size
     }
     readonly property rect bounds: metrics.tightBoundingRect(image ? "" : selected)
@@ -59,7 +60,7 @@ Item {
         visible: !root.selected
         text: root.fallback
         textFormat: Text.PlainText
-        font.family: Style.family
+        font.family: root.family
         font.pixelSize: 12
         scale: Math.min(1, root.width / Math.max(1, implicitWidth))
         color: root.tint

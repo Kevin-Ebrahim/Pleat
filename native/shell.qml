@@ -15,7 +15,8 @@ ShellRoot {
         color: "transparent"
         exclusiveZone: Style.top + Style.diameter + 8
         // Leave room for the standard panels without resizing the surface mid-animation.
-        implicitHeight: Style.top + Style.diameter + 10 + Math.max(274, popup.surfaceHeight) + 28
+        implicitHeight: Style.top + Style.diameter + 10 + Math.max(274, popup.surfaceHeight)
+                        + Math.max(28, (popup.options.shadow_blur ?? 24) + (popup.options.shadow_offset ?? 9))
 
         function findWidget(id) {
             for (let i = 0; i < buttons.count; i++) {
@@ -60,38 +61,42 @@ ShellRoot {
             monitor: Hyprland.monitorFor(panel.screen)
         }
 
-        Rectangle {
+        Surface {
             id: clock
+            skin: Style.bar.clock ?? ({})
             anchors.horizontalCenter: parent.horizontalCenter
             y: Style.top
-            width: 86; height: Style.diameter
-            radius: height / 2
-            color: Style.paper
+            width: skin.padding === undefined ? Math.max(86, clockLabel.implicitWidth + 40)
+                                              : clockLabel.implicitWidth + 2 * skin.padding
+            height: Style.diameter
             SystemClock { id: time; precision: SystemClock.Minutes }
             Text {
+                id: clockLabel
                 anchors.centerIn: parent
                 text: Qt.formatTime(time.date, "HH:mm")
-                color: Style.ink
-                font.family: Style.family
-                font.pixelSize: 15
-                font.bold: true
+                color: clock.skin.color ?? Style.ink
+                font.family: clock.skin.font ?? Style.family
+                font.pixelSize: clock.skin.font_size ?? 15
+                font.weight: clock.skin.font_weight ?? Font.Bold
+                font.letterSpacing: clock.skin.letter_spacing ?? 0
             }
         }
 
-        Rectangle {
+        Surface {
             id: tray
+            skin: Style.island
             // The panel unfolds behind its trigger, which stays clickable.
             z: 1
             anchors.right: parent.right
             anchors.rightMargin: Style.edge
             y: Style.top
-            width: row.width + 18
+            width: row.width + 2 * row.x
             height: Style.diameter
-            radius: height / 2
-            color: row.width > 0 ? Style.paper : "transparent"
+            painted: row.width > 0
             Row {
                 id: row
-                x: 9
+                x: tray.skin.padding ?? 9
+                spacing: tray.skin.gap ?? 0
                 Repeater {
                     id: buttons
                     model: widgetModel
@@ -121,9 +126,9 @@ ShellRoot {
             visible: popup.visible && opacity > 0
             opacity: popup.opacity * Math.max(0, popup.fold * 2 - 1)
             radius: popup.radius
-            offset: Qt.vector2d(0, 9)
-            blur: 24
-            color: "#33000000"
+            offset: Qt.vector2d(0, popup.options.shadow_offset ?? 9)
+            blur: popup.options.shadow_blur ?? 24
+            color: popup.options.shadow_color ?? "#33000000"
         }
         PopupHost {
             id: popup

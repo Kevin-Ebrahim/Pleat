@@ -13,6 +13,7 @@ Loader {
     property real startBlend: 0
     readonly property real blend: selected ? startBlend + (1 - startBlend) * transfer
                                            : startBlend * (1 - transfer)
+    readonly property var tones: widget?.tones ?? Style
     readonly property var options: widget?.spec.popup ?? ({})
 
     active: selected || blend > 0
@@ -27,11 +28,11 @@ Loader {
     sourceComponent: Item {
         implicitHeight: body.implicitHeight + 80
         // Fade both full surfaces in place without cropping the taller one.
-        Rectangle {
+        Surface {
             visible: Style.reduced
+            skin: page.options
             x: -21; width: parent.width + 42; height: parent.height
-            radius: 21
-            color: Style.paper
+            baseRadius: 21
         }
         Text {
             y: 14; height: 32
@@ -40,10 +41,10 @@ Loader {
             text: page.widget?.title ?? ""
             textFormat: Text.PlainText
             elide: Text.ElideRight
-            font.family: Style.family
+            font.family: page.tones.family
             font.pixelSize: 17
             font.bold: true
-            color: Style.ink
+            color: page.tones.ink
         }
         Flickable {
             y: 59
@@ -81,8 +82,8 @@ Loader {
             Text {
                 visible: view.status === Loader.Error
                 text: "Unable to load panel"
-                font.family: Style.family
-                color: Style.muted
+                font.family: page.tones.family
+                color: page.tones.muted
             }
         }
     }

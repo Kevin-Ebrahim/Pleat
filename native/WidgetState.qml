@@ -18,8 +18,8 @@ QtObject {
         return [...enabled, ...normal, symbol]
     }
     property bool highlighted: active
-    readonly property color tint: highlighted
-        ? spec.active_color ?? Style.accent : spec.color ?? Style.ink
+    readonly property var tones: Style.panelColors(spec)
+    readonly property color tint: Style.paint(this, false, false, false).color
     readonly property string fallback: spec.fallback ?? "?"
 
     signal refresh()

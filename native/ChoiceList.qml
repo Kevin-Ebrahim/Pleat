@@ -4,12 +4,13 @@ import QtQuick
 // A controlled single selection. Only the provider can confirm the new value.
 Column {
     id: root
+    property var tones: Style
     required property var options
     required property var current
     property string title: ""
     property string message: ""
     property bool busy: false
-    property color accent: Style.accent
+    property color accent: root.tones.accent
     signal chosen(var value)
     spacing: 3
 
@@ -21,17 +22,17 @@ Column {
             text: root.title
             textFormat: Text.PlainText
             elide: Text.ElideRight
-            font.family: Style.family
+            font.family: root.tones.family
             font.pixelSize: 12
-            color: Style.muted
+            color: root.tones.muted
         }
         Text {
             id: status
             anchors.right: parent.right
             text: root.message
-            font.family: Style.family
+            font.family: root.tones.family
             font.pixelSize: 12
-            color: Style.muted
+            color: root.tones.muted
         }
     }
     Repeater {
@@ -43,7 +44,7 @@ Column {
             required property int index
             readonly property bool selected: root.current === modelData.value
             width: root.width; height: 34; radius: 9
-            color: pointer.containsMouse || activeFocus ? Style.line : "transparent"
+            color: pointer.containsMouse || activeFocus ? root.tones.line : "transparent"
             border.width: activeFocus ? 1 : 0
             border.color: root.accent
             activeFocusOnTab: enabled
@@ -77,21 +78,22 @@ Column {
                 visible: !!icon
                 x: 10
                 anchors.verticalCenter: parent.verticalCenter
+                family: root.tones.family
                 icon: row.modelData.icon ?? ""
                 fallback: row.modelData.fallback ?? ""
                 size: 16
-                tint: row.selected ? root.accent : Style.muted
+                tint: row.selected ? root.accent : root.tones.muted
             }
             Text {
                 x: glyph.visible ? 36 : 10
                 width: parent.width - x - 34
                 anchors.verticalCenter: parent.verticalCenter
-                font.family: Style.family
+                font.family: root.tones.family
                 font.pixelSize: 14
                 textFormat: Text.PlainText
                 elide: Text.ElideRight
                 text: row.modelData.label
-                color: row.selected ? root.accent : Style.ink
+                color: row.selected ? root.accent : root.tones.ink
             }
             Rectangle {
                 anchors.right: parent.right
@@ -99,7 +101,7 @@ Column {
                 anchors.verticalCenter: parent.verticalCenter
                 width: 13; height: width; radius: width / 2
                 color: "transparent"
-                border.color: row.selected ? root.accent : Style.muted
+                border.color: row.selected ? root.accent : root.tones.muted
                 Rectangle {
                     anchors.centerIn: parent
                     width: 7; height: width; radius: width / 2

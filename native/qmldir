@@ -20,3 +20,4 @@ PopupPage 1.0 PopupPage.qml
 ChoiceList 1.0 ChoiceList.qml
 PowerProfileState 1.0 PowerProfileState.qml
 BatteryPanel 1.0 BatteryPanel.qml
+Surface 1.0 Surface.qml

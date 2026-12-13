@@ -3,8 +3,9 @@ import QtQuick
 import Quickshell.Hyprland
 import Quickshell.Io
 
-Rectangle {
+Surface {
     id: root
+    skin: Style.bar.workspaces ?? ({})
     required property var monitor
     readonly property int current: monitor?.activeWorkspace?.id ?? 0
     readonly property var ids: {
@@ -15,10 +16,8 @@ Rectangle {
         }
         return result.sort((a, b) => a - b)
     }
-    width: row.width + 10
+    width: row.width + 2 * (skin.padding ?? 5)
     height: Style.diameter
-    color: Style.paper
-    radius: height / 2
 
     // Hyprland 0.54 prints "Invalid dispatcher" for Lua expressions but exits zero.
     Process {
@@ -35,22 +34,26 @@ Rectangle {
     Row {
         id: row
         anchors.centerIn: parent
-        spacing: 3
+        spacing: root.skin.gap ?? 3
         Repeater {
             model: root.ids
             delegate: Rectangle {
                 id: chip
                 required property int modelData
                 readonly property bool current: modelData === root.current
-                width: 26; height: 26; radius: 13
-                color: current ? Style.accent : pointer.containsMouse ? Style.line : "transparent"
+                width: Math.max(height, number.implicitWidth + 6)
+                height: Math.max(26, (root.skin.font_size ?? 14) + 6)
+                radius: Math.min(height / 2, root.radius)
+                color: current ? root.skin.active_color ?? Style.accent : pointer.containsMouse ? Style.line : "transparent"
                 Text {
+                    id: number
                     anchors.centerIn: parent
-                    font.family: Style.family
-                    font.pixelSize: 14
-                    font.bold: chip.current
+                    font.family: root.skin.font ?? Style.family
+                    font.pixelSize: root.skin.font_size ?? 14
+                    font.weight: root.skin.font_weight ?? (chip.current ? Font.Bold : Font.Normal)
+                    font.letterSpacing: root.skin.letter_spacing ?? 0
                     text: chip.modelData
-                    color: chip.current ? Style.paper : Style.muted
+                    color: chip.current ? Style.paper : root.skin.color ?? Style.muted
                 }
                 MouseArea {
                     id: pointer

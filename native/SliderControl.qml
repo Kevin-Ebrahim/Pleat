@@ -3,8 +3,9 @@ import QtQuick
 
 Item {
     id: root
+    property var tones: Style
     required property CommandState command
-    required property color accent
+    readonly property color accent: tones.accent
     readonly property var settings: command?.slider ?? ({})
     readonly property bool adjustable: !!command?.hasValue
     readonly property real fraction: adjustable ? Math.max(0, Math.min(1,
@@ -14,15 +15,15 @@ Item {
     Text {
         width: parent.width - reading.width - 10
         elide: Text.ElideRight
-        font.family: Style.family
+        font.family: root.tones.family
         font.pixelSize: 14
-        color: Style.ink
+        color: root.tones.ink
         text: root.settings.label ?? root.settings.field ?? ""
     }
     Text {
         id: reading
         anchors.right: parent.right
-        font.family: Style.family
+        font.family: root.tones.family
         font.pixelSize: 14
         font.bold: true
         color: root.accent
@@ -54,8 +55,8 @@ Item {
             width: parent.width; height: 9; radius: height / 2
             gradient: Gradient {
                 orientation: Gradient.Horizontal
-                GradientStop { position: 0; color: root.settings.colors?.[0] ?? Style.line }
-                GradientStop { position: 0.5; color: root.settings.colors?.[1] ?? Style.muted }
+                GradientStop { position: 0; color: root.settings.colors?.[0] ?? root.tones.line }
+                GradientStop { position: 0.5; color: root.settings.colors?.[1] ?? root.tones.muted }
                 GradientStop { position: 1; color: root.settings.colors?.[2] ?? root.accent }
             }
         }
@@ -64,8 +65,8 @@ Item {
             x: (parent.width - width) * root.fraction
             anchors.verticalCenter: parent.verticalCenter
             width: 18; height: width; radius: width / 2
-            border.width: 2; border.color: Style.paper
-            color: Style.ink
+            border.width: 2; border.color: root.tones.paper
+            color: root.tones.ink
             scale: track.pressed ? 1.13 : 1
             Behavior on scale { enabled: !Style.reduced; NumberAnimation { duration: 95 } }
         }
@@ -81,9 +82,9 @@ Item {
                 width: track.width / 2
                 horizontalAlignment: index ? Text.AlignRight : Text.AlignLeft
                 text: modelData
-                font.family: Style.family
+                font.family: root.tones.family
                 font.pixelSize: 12
-                color: Style.muted
+                color: root.tones.muted
                 elide: Text.ElideRight
             }
         }

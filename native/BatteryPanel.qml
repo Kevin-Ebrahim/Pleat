@@ -3,9 +3,10 @@ import QtQuick
 
 Item {
     id: root
+    property var tones: Style
     required property var info
     required property PowerProfileState power
-    required property color accent
+    readonly property color accent: tones.accent
     readonly property bool flowing: info.charging || info.discharging
     readonly property string rate: flowing && info.watts >= 0.1 ? info.watts.toFixed(1) + " W" : ""
     readonly property bool narrow: width < 265
@@ -22,7 +23,7 @@ Item {
 
     Text {
         id: charge
-        font.family: Style.family
+        font.family: root.tones.family
         font.pixelSize: root.narrow ? 25 : 32
         font.bold: true
         color: root.accent
@@ -35,17 +36,17 @@ Item {
         Text {
             width: parent.width
             horizontalAlignment: Text.AlignRight
-            font.family: Style.family
+            font.family: root.tones.family
             font.pixelSize: root.narrow ? 12 : 14
-            color: Style.ink
+            color: root.tones.ink
             text: !root.narrow && root.rate ? root.info.status + " · " + root.rate : root.info.status
         }
         Text {
             width: parent.width
             horizontalAlignment: Text.AlignRight
-            font.family: Style.family
+            font.family: root.tones.family
             font.pixelSize: root.narrow ? 11 : 12
-            color: Style.muted
+            color: root.tones.muted
             text: root.flowing ? root.estimate(root.info.seconds)
                                : root.info.onBattery ? "On battery" : "Plugged in"
         }
@@ -62,37 +63,37 @@ Item {
                 width: Math.round((index + 1) * meter.width / 40) - x - 2
                 height: meter.height
                 radius: 2
-                color: index < Math.round(root.info.percent * 0.4) ? root.accent : Style.line
+                color: index < Math.round(root.info.percent * 0.4) ? root.accent : root.tones.line
             }
         }
     }
     Text {
         y: 78
-        font.family: Style.family
+        font.family: root.tones.family
         font.pixelSize: 12
-        color: Style.muted
+        color: root.tones.muted
         text: root.info.capacity > 0
               ? root.info.energy.toFixed(1) + " / " + root.info.capacity.toFixed(1) + " Wh" : ""
     }
     Text {
         anchors.right: parent.right
         y: 78
-        font.family: Style.family
+        font.family: root.tones.family
         font.pixelSize: 12
-        color: Style.muted
+        color: root.tones.muted
         text: root.narrow && root.rate ? root.rate
               : root.info.health !== null ? "Health " + root.info.health + "%" : ""
     }
     Rectangle {
         width: parent.width; height: 1; y: 111
-        color: Style.line
+        color: root.tones.line
     }
     ChoiceList {
         id: profiles
         y: 128
         width: parent.width
         title: "Power profile"
-        accent: root.accent
+        tones: root.tones
         options: root.power.options
         current: root.power.current
         message: root.power.message
