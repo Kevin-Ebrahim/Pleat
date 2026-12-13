@@ -1,12 +1,9 @@
-use anyhow::{Context, Result, bail};
+mod launcher;
+
+use anyhow::{Result, bail};
 use clap::{CommandFactory, Parser, ValueEnum, error::ErrorKind};
 use pleat::{Definition, Outcome, entries, snapshot, xdg};
-use std::{
-    env,
-    os::unix::process::CommandExt,
-    path::{Path, PathBuf},
-    process::{Command, ExitCode},
-};
+use std::{path::PathBuf, process::ExitCode};
 
 #[derive(Clone, Copy, ValueEnum)]
 enum Action {
@@ -41,37 +38,14 @@ fn run(args: Args) -> Result<ExitCode> {
             )
             .exit()
     }
-    let executable = env::current_exe()?;
-    // A packaged binary can live alongside config/ and native/. Cargo builds
-    // use this checkout even when the target directory lives elsewhere.
-    let parent = executable
-        .parent()
-        .context("missing executable directory")?;
-    let root = if parent.join("native/shell.qml").is_file() {
-        parent
-    } else {
-        Path::new(env!("CARGO_MANIFEST_DIR"))
-    };
-    let shell = root.join("native");
-    let defaults = root.join("config");
-    let mut qs = Command::new("qs");
+    let installation = launcher::Installation::locate()?;
     match args.command {
-        Stop => return Err(qs.args(["kill", "-p"]).arg(shell).exec().into()),
-        Status | Reload => {
-            let method = if matches!(args.command, Status) {
-                "status"
-            } else {
-                "reload"
-            };
-            return Err(qs
-                .args(["ipc", "-p"])
-                .arg(shell)
-                .args(["call", "pleat", method])
-                .exec()
-                .into());
-        }
+        Stop => return Err(installation.stop().into()),
+        Status => return Err(installation.call("status").into()),
+        Reload => return Err(installation.call("reload").into()),
         _ => {}
     }
+    let defaults = &installation.defaults;
     let path = std::path::absolute(args.config.unwrap_or_else(|| {
         let user = xdg("XDG_CONFIG_HOME", ".config").join("pleat/pleat.yaml");
         if user.is_file() {
@@ -81,7 +55,7 @@ fn run(args: Args) -> Result<ExitCode> {
         }
     }))?;
     if matches!(args.command, Widgets) {
-        let entries = entries(&path, &defaults)?;
+        let entries = entries(&path, defaults)?;
         if args.json {
             println!("{}", serde_json::to_string(&entries)?);
         } else {
@@ -100,7 +74,7 @@ fn run(args: Args) -> Result<ExitCode> {
             .any(|e| matches!(e.definition, Definition::Invalid { .. }));
         return Ok(ExitCode::from(failed as u8));
     }
-    let result = snapshot(&path, &defaults);
+    let result = snapshot(&path, defaults);
     if args.json {
         println!("{}", serde_json::to_string(&result)?);
         return Ok(ExitCode::from(
@@ -120,16 +94,8 @@ fn run(args: Args) -> Result<ExitCode> {
         println!("{}: {}", path.display(), ids.join(", "));
         return Ok(ExitCode::SUCCESS);
     }
-    if matches!(args.command, Start) {
-        qs.arg("-d");
-    }
-    Err(qs
-        .env("PLEAT_SNAPSHOT", serde_json::to_string(&result)?)
-        .env("PLEAT_EXECUTABLE", executable)
-        .args(["-n", "-p"])
-        .arg(shell)
-        .exec()
-        .into())
+    installation.launch(&result, matches!(args.command, Start))?;
+    Ok(ExitCode::SUCCESS)
 }
 
 fn main() -> ExitCode {

@@ -12,7 +12,7 @@ inputs. Never test a power or display change on the user's desktop.
 | YAML, placement or style inheritance | `src/config/` | `cargo test --locked --test config` and the affected example |
 | Widget controls and readings | `src/widgets/` validates settings. QML reads live values. | Reproduce the invalid setting in Rust and exercise the edit in Quickshell. |
 | Popup motion, input or layout | `native/` | Run `python3 -B tests/desktop/run.py` with Sway and grim after rebuilding. Check narrow and scaled layouts. |
-| Paths, installation or launch | `src/main.rs` and `pleat` | Test outside the checkout with a clean config directory. |
+| Paths, installation or launch | `src/launcher.rs` and `pleat` | Test outside the checkout with a clean config directory. |
 
 ## Rules
 
