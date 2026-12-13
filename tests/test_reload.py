@@ -115,6 +115,44 @@ status: [sh, -c, 'echo probe >> "$HOME/calls" && echo ''{"enabled":true}''']
         result.check_returncode()
         return json.loads(result.stdout)
 
+    def test_night_light_status_without_temperature(self):
+        self.layout.write_text("""
+islands: [{widgets: [night-light]}]
+widgets:
+  night-light:
+    status: [echo, '{"enabled":true}']
+""")
+        self.expect(2, ["night-light"], False)
+        self.wait_for(lambda: self.status()["widgets"][0]["active"])
+        widget = self.status()["widgets"][0]
+        self.assertFalse(widget["failed"])
+        self.assertNotIn("value", widget)
+
+    def test_failed_probe_invalidates_slider_until_recovery(self):
+        probe = self.home / "probe"
+        probe.write_text("""echo '{"enabled":true,"level":40}'""")
+        widget = self.home / "widgets/reading.yaml"
+        widget.parent.mkdir()
+        widget.write_text("""
+icon: R
+status: [sh, -c, 'sh "$HOME/probe"']
+popup: {duration: 0}
+slider: {field: level, min: 0, max: 100, set: [echo, "{value}"]}
+""")
+        self.layout.write_text("islands: [{widgets: [reading]}]")
+        self.expect(2, ["reading"], False)
+        self.wait_for(lambda: self.status()["widgets"][0].get("value") == 40)
+        for failure in ("echo invalid", probe.read_text() + "; exit 1"):
+            probe.write_text(failure)
+            self.ipc("togglePopup", "reading").check_returncode()
+            self.wait_for(lambda: self.status()["widgets"][0]["failed"])
+            self.assertNotIn("value", self.status()["widgets"][0])
+            self.ipc("togglePopup", "reading").check_returncode()
+            probe.write_text("""echo '{"enabled":true,"level":60}'""")
+            self.ipc("togglePopup", "reading").check_returncode()
+            self.wait_for(lambda: self.status()["widgets"][0].get("value") == 60)
+            self.ipc("togglePopup", "reading").check_returncode()
+
     def test_single_widget_popup_survives_edits_and_switches_to_audio(self):
         widget = self.home / "widgets/reading.yaml"
         widget.parent.mkdir()

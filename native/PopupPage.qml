@@ -8,6 +8,8 @@ Loader {
     required property WidgetState widget
     required property bool selected
     required property real transfer
+    required property real hostX
+    property real startX: 0
     property real startBlend: 0
     readonly property real blend: selected ? startBlend + (1 - startBlend) * transfer
                                            : startBlend * (1 - transfer)
@@ -18,7 +20,7 @@ Loader {
     enabled: selected
     // Dim overlapping labels faster than the panel changes shape.
     opacity: Style.reduced ? blend : blend * blend
-    x: parent.width - width - 21
+    x: Style.reduced && !selected ? startX - hostX + 21 : parent.width - width - 21
     transformOrigin: Item.TopRight
     scale: Style.reduced ? 1 : 0.95 + 0.05 * blend
 

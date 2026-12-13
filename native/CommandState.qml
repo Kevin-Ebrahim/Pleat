@@ -81,28 +81,30 @@ WidgetState {
 
     property Process probe: Process {
         command: ["timeout", "-k", "1", "3"].concat(root.spec.status ?? [])
-        stdout: StdioCollector {
-            onStreamFinished: {
-                if (root.stale || root.writing || root.pending) return
-                root.preview = null
-                try {
-                    const state = JSON.parse(text)
-                    if (typeof state.enabled !== "boolean") throw Error("expected boolean enabled")
-                    if (root.slider) {
-                        const field = state[root.slider.field]
-                        if (field !== null && !Number.isFinite(field)) throw Error("expected numeric " + root.slider.field)
-                    }
-                    root.data = state
-                    root.failed = false
-                } catch (error) {
-                    if (!root.failed) console.warn(root.spec.id, "invalid status", error)
-                    root.failed = true
-                }
-            }
-        }
+        stdout: StdioCollector { id: output }
         onExited: code => {
-            if (root.stale) Qt.callLater(root.refresh)
-            else if (code !== 0) root.failed = true
+            if (root.stale) {
+                Qt.callLater(root.refresh)
+                return
+            }
+            if (root.writing || root.pending) return
+            root.preview = null
+            try {
+                if (code !== 0) throw Error("exit code " + code)
+                const state = JSON.parse(output.text)
+                if (typeof state.enabled !== "boolean") throw Error("expected boolean enabled")
+                if (root.slider) {
+                    const field = state[root.slider.field]
+                    if (field != null && !Number.isFinite(field)) throw Error("expected numeric " + root.slider.field)
+                }
+                root.data = state
+                root.failed = false
+            } catch (error) {
+                if (!root.failed) console.warn(root.spec.id, "invalid status", error)
+                // Preserve the icon, but never adjust from a stale reading.
+                root.data = {enabled: root.active}
+                root.failed = true
+            }
         }
     }
 

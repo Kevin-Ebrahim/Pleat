@@ -104,6 +104,7 @@ ShellRoot {
                             parent: popup.viewport
                             widget: slot.provider
                             selected: popup.owner === slot
+                            hostX: popup.x
                             transfer: popup.transfer
                             width: Math.min(options.width ?? 322, popup.maxWidth) - 42
                             height: Math.min(options.height ?? implicitHeight, popup.maxHeight)
