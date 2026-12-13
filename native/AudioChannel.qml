@@ -32,6 +32,10 @@ Item {
         if (audio.muted && value > 0) audio.muted = false
     }
 
+    function scrollVolume(deltaY) {
+        if (deltaY !== 0) setVolume(level / 100 + deltaY / 2400)
+    }
+
     function toggleMute() {
         if (audio) audio.muted = !audio.muted
     }
@@ -177,7 +181,7 @@ Item {
             cursorShape: Qt.PointingHandCursor
             onPressed: mouse => root.setVolume(mouse.x / width)
             onPositionChanged: mouse => { if (pressed) root.setVolume(mouse.x / width) }
-            onWheel: wheel => root.setVolume(root.level / 100 + wheel.angleDelta.y / 2400)
+            onWheel: wheel => root.scrollVolume(wheel.angleDelta.y)
         }
     }
 }

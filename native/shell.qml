@@ -114,7 +114,7 @@ ShellRoot {
                 if (mouse.button === Qt.RightButton) audio.output.toggleMute()
                 else audio.opened = !audio.opened
             }
-            onWheel: wheel => audio.output.setVolume(audio.output.level / 100 + wheel.angleDelta.y / 2400)
+            onWheel: wheel => audio.output.scrollVolume(wheel.angleDelta.y)
             Glyph {
                 anchors.centerIn: parent
                 icon: audio.spec.icon ?? audio.output.icon

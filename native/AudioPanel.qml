@@ -126,7 +126,7 @@ Rectangle {
                 if (mouse.button === Qt.RightButton) playback.toggleMute()
                 else root.opened = !root.opened
             }
-            onWheel: wheel => playback.setVolume(playback.level / 100 + wheel.angleDelta.y / 2400)
+            onWheel: wheel => playback.scrollVolume(wheel.angleDelta.y)
             Accessible.role: Accessible.Button
             Accessible.name: root.opened ? "Close audio" : "Audio"
             Accessible.onPressAction: root.opened = !root.opened
