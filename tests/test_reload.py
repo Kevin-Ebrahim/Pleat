@@ -1,0 +1,282 @@
+"""Exercise the actual Quickshell model without using a desktop session."""
+
+import json
+import os
+import shutil
+import subprocess
+import tempfile
+import time
+import unittest
+from pathlib import Path
+
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+@unittest.skipUnless(shutil.which("qs") and shutil.which("sway"), "requires Quickshell and Sway")
+class ReloadTest(unittest.TestCase):
+    def start(self, *args):
+        process = subprocess.Popen(args, cwd=ROOT, env=self.env, stdout=self.log, stderr=self.log)
+        self.addCleanup(process.wait, 5)
+        self.addCleanup(process.terminate)
+        return process
+
+    def wait_for(self, predicate):
+        deadline = time.monotonic() + 5
+        while time.monotonic() < deadline:
+            if result := predicate():
+                return result
+            time.sleep(0.05)
+        self.fail(f"Timed out waiting for {predicate}\n{(self.home / 'test.log').read_text()}")
+
+    def setUp(self):
+        self.home = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.log = self.enterContext((self.home / "test.log").open("w"))
+        self.env = {
+            "PATH": os.environ["PATH"], "HOME": str(self.home), "LANG": "C.UTF-8",
+            "XDG_RUNTIME_DIR": str(self.home), "WLR_BACKENDS": "headless",
+            "WLR_RENDERER": "pixman", "QT_QUICK_BACKEND": "software", "QT_QPA_PLATFORM": "wayland",
+        }
+        sway = self.home / "sway.conf"
+        sway.write_text("output HEADLESS-1 mode 1280x720\nxwayland disable\n")
+        self.start("sway", "-c", sway)
+        display = self.wait_for(lambda: next((p for p in self.home.glob("wayland-*") if p.is_socket()), None))
+        self.env["WAYLAND_DISPLAY"] = display.name
+        self.layout = self.home / "pleat.yaml"
+        self.layout.write_text("islands: [{widgets: [audio, network]}]")
+        self.host = self.start("./pleat", "--config", self.layout)
+        self.expect(1, ["audio", "network"], False)
+
+    def ipc(self, method, *args):
+        return subprocess.run(["qs", "ipc", "--pid", str(self.host.pid), "call", "pleat", method, *args],
+                              cwd=ROOT, env=self.env, capture_output=True, text=True, timeout=3)
+
+    def expect(self, revision, ids, opened, error=None):
+        def matches():
+            result = self.ipc("status")
+            if result.returncode:
+                return False
+            state = json.loads(result.stdout)
+            config = state["config"]
+            if error and error not in config["error"]:
+                return False
+            if not error and config["error"]:
+                return False
+            return (config["revision"] == revision and state["audio"] == opened
+                    and [w["id"] for w in state["widgets"]] == ids)
+        self.wait_for(matches)
+
+    def test_invalid_edit_recovers_without_losing_open_panel(self):
+        self.ipc("toggleAudio").check_returncode()
+        replacement = self.home / "replacement"
+        replacement.write_text("islands: [{widgets: [network, audio]}]")
+        replacement.replace(self.layout)
+        self.expect(2, ["network", "audio"], True)
+
+        self.layout.write_text("islands: [")
+        self.expect(2, ["network", "audio"], True, "pleat.yaml")
+        self.layout.write_text("islands: [{widgets: [reading, audio]}]")
+        self.expect(2, ["network", "audio"], True, "no definition")
+        widget = self.home / "widgets/reading.yaml"
+        widget.parent.mkdir()
+        widget.write_text('icon: R\naction: ["true"]')
+        self.expect(3, ["reading", "audio"], True)
+        widget.write_text('icon: R\nsize: 70\naction: ["true"]')
+        self.expect(3, ["reading", "audio"], True, "reading.size")
+        widget.write_text('icon: R\nsize: 20\naction: ["true"]')
+        self.expect(4, ["reading", "audio"], True)
+
+        self.layout.write_text("islands: [{widgets: [reading]}]")
+        self.expect(5, ["reading"], False)
+
+    def test_reordering_and_styling_do_not_restart_a_provider(self):
+        widget = self.home / "widgets/reading.yaml"
+        widget.parent.mkdir()
+        widget.write_text("""
+icon: R
+action: ["true"]
+status: [sh, -c, 'echo probe >> "$HOME/calls" && echo ''{"enabled":true}''']
+""")
+        self.layout.write_text("islands: [{widgets: [reading, audio]}]")
+        self.expect(2, ["reading", "audio"], False)
+        calls = self.home / "calls"
+        self.wait_for(calls.is_file)
+        self.layout.write_text("islands: [{widgets: [audio, reading]}]\ndefaults: {opacity: 0.6}")
+        self.expect(3, ["audio", "reading"], False)
+        self.assertEqual(calls.read_text().splitlines(), ["probe"])
+
+        widget.write_text(widget.read_text().replace("echo probe", "echo replacement"))
+        self.expect(4, ["audio", "reading"], False)
+        self.wait_for(lambda: "replacement" in calls.read_text())
+        self.assertEqual(calls.read_text().splitlines(), ["probe", "replacement"])
+
+    def status(self):
+        result = self.ipc("status")
+        result.check_returncode()
+        return json.loads(result.stdout)
+
+    def test_night_light_status_without_temperature(self):
+        self.layout.write_text("""
+islands: [{widgets: [night-light]}]
+widgets:
+  night-light:
+    status: [echo, '{"enabled":true}']
+""")
+        self.expect(2, ["night-light"], False)
+        self.wait_for(lambda: self.status()["widgets"][0]["active"])
+        widget = self.status()["widgets"][0]
+        self.assertFalse(widget["failed"])
+        self.assertNotIn("value", widget)
+
+    def test_failed_probe_invalidates_slider_until_recovery(self):
+        probe = self.home / "probe"
+        probe.write_text("""echo '{"enabled":true,"level":40}'""")
+        widget = self.home / "widgets/reading.yaml"
+        widget.parent.mkdir()
+        widget.write_text("""
+icon: R
+status: [sh, -c, 'sh "$HOME/probe"']
+popup: {duration: 0}
+slider: {field: level, min: 0, max: 100, set: [echo, "{value}"]}
+""")
+        self.layout.write_text("islands: [{widgets: [reading]}]")
+        self.expect(2, ["reading"], False)
+        self.wait_for(lambda: self.status()["widgets"][0].get("value") == 40)
+        for failure in ("echo invalid", probe.read_text() + "; exit 1"):
+            probe.write_text(failure)
+            self.ipc("togglePopup", "reading").check_returncode()
+            self.wait_for(lambda: self.status()["widgets"][0]["failed"])
+            self.assertNotIn("value", self.status()["widgets"][0])
+            self.ipc("togglePopup", "reading").check_returncode()
+            probe.write_text("""echo '{"enabled":true,"level":60}'""")
+            self.ipc("togglePopup", "reading").check_returncode()
+            self.wait_for(lambda: self.status()["widgets"][0].get("value") == 60)
+            self.ipc("togglePopup", "reading").check_returncode()
+
+    def test_single_widget_popup_survives_edits_and_switches_to_audio(self):
+        widget = self.home / "widgets/reading.yaml"
+        widget.parent.mkdir()
+        widget.write_text("""
+icon: R
+action: ["true"]
+status: [echo, '{"enabled":true,"level":40}']
+popup: {duration: 0}
+slider: {field: level, min: 0, max: 100, set: [echo, "{value}"]}
+""")
+        self.layout.write_text("islands: [{widgets: [reading]}]")
+        self.expect(2, ["reading"], False)
+        self.ipc("togglePopup", "reading").check_returncode()
+        self.wait_for(lambda: self.status()["widgets"][0].get("value") == 40)
+        self.layout.write_text("islands: [{widgets: [audio, reading]}]\nwidgets:\n  reading: {popup: {width: 360}}")
+        self.expect(3, ["audio", "reading"], False)
+        self.assertEqual(self.status()["popup"], "reading")
+        self.layout.write_text(self.layout.read_text().replace("360", "10"))
+        self.expect(3, ["audio", "reading"], False, "popup.width")
+        self.assertEqual(self.status()["popup"], "reading")
+        self.ipc("toggleAudio").check_returncode()
+        self.wait_for(lambda: self.status()["popup"] == "audio")
+        self.ipc("togglePopup", "reading").check_returncode()
+        self.wait_for(lambda: self.status()["popup"] == "reading")
+        self.layout.write_text("islands: [{widgets: [audio]}]")
+        self.expect(4, ["audio"], False)
+        self.assertIsNone(self.status()["popup"])
+
+    def test_custom_panel_uses_same_provider_and_reloads_in_place(self):
+        directory = self.home / "widgets"
+        directory.mkdir()
+        level = self.home / "level"
+        level.write_text("40")
+        (directory / "reading.yaml").write_text("""
+icon: R
+status: [sh, -c, 'printf ''{"enabled":true,"level":%d}'' "$(cat "$HOME/level")"']
+popup: {qml: Reading.qml}
+slider:
+  field: level
+  min: 0
+  max: 100
+  step: 5
+  set: [sh, -c, 'echo "$1" > "$HOME/level"', reading, "{value}"]
+""")
+        qml = directory / "Reading.qml"
+        qml.write_text("""
+import QtQuick
+Item {
+    required property var widget
+    implicitHeight: 50
+    Component.onCompleted: {
+        widget.setValue(10)
+        widget.setValue(68)
+    }
+}
+""")
+        self.layout.write_text("islands: [{widgets: [reading]}]\nreduced_motion: true")
+        self.expect(2, ["reading"], False)
+        self.wait_for(lambda: self.status()["widgets"][0].get("value") == 40)
+        self.ipc("togglePopup", "reading").check_returncode()
+        self.wait_for(lambda: level.read_text().strip() == "70")
+        qml.write_text(qml.read_text().replace("68", "120"))
+        self.expect(3, ["reading"], False)
+        self.wait_for(lambda: level.read_text().strip() == "100")
+        self.assertEqual(self.status()["popup"], "reading")
+        self.ipc("togglePopup", "reading").check_returncode()
+        self.wait_for(lambda: self.status()["popup"] is None)
+
+    def test_switch_keeps_both_pages_for_the_fade_and_dismisses_the_new_one(self):
+        directory = self.home / "widgets"
+        directory.mkdir()
+        for name in ("reading", "writing"):
+            (directory / f"{name}.yaml").write_text("icon: R\npopup: {qml: Probe.qml}")
+        (directory / "Probe.qml").write_text("""
+import QtQuick
+Item {
+    required property var widget
+    property string name
+    implicitHeight: widget.spec.id === "reading" ? 100 : 160
+    Component.onCompleted: {
+        name = widget.spec.id
+        console.log("opened-" + name)
+    }
+    Component.onDestruction: console.log("released-" + name)
+}
+""")
+        log = self.home / "test.log"
+        for revision, reduced in enumerate(("false", "true"), 2):
+            with self.subTest(reduced=reduced):
+                self.layout.write_text(f"islands: [{{widgets: [reading, writing]}}]\nreduced_motion: {reduced}")
+                self.expect(revision, ["reading", "writing"], False)
+                offset = len(log.read_text())
+                self.ipc("togglePopup", "reading").check_returncode()
+                self.wait_for(lambda: "opened-reading" in log.read_text()[offset:])
+                self.ipc("togglePopup", "writing").check_returncode()
+                self.assertEqual(self.status()["popup"], "writing")
+                self.ipc("togglePopup", "writing").check_returncode()
+                self.assertIsNone(self.status()["popup"])
+                for name in ("reading", "writing"):
+                    self.wait_for(lambda: f"released-{name}" in log.read_text()[offset:])
+                events = log.read_text()[offset:]
+                self.assertLess(events.index("opened-writing"), events.index("released-reading"))
+                self.assertIsNone(self.status()["popup"])
+
+    @unittest.skipUnless(shutil.which("grim"), "requires grim to capture the headless bar")
+    def test_opening_audio_keeps_its_neighbour_in_place(self):
+        directory = self.home / "widgets"
+        directory.mkdir()
+        (directory / "reading.yaml").write_text('icon: R\naction: ["true"]')
+        self.layout.write_text("""
+islands: [{widgets: [reading, audio]}]
+widgets: {audio: {popup: {duration: 0}}}
+""")
+        self.expect(2, ["reading", "audio"], False)
+
+        def neighbour():
+            # Capture the left button on the 1280 px test output. Ignore the
+            # speaker itself because it highlights while its popup is open.
+            left = 1280 - 14 - 9 - 2 * 36
+            return subprocess.check_output(
+                ["grim", "-t", "ppm", "-g", f"{left},10 36x36", "-"], env=self.env, timeout=3
+            )
+
+        resting = neighbour()
+        self.ipc("toggleAudio").check_returncode()
+        self.expect(2, ["reading", "audio"], True)
+        self.assertTrue(neighbour() == resting, "Opening Audio moved or obscured the neighbouring button")

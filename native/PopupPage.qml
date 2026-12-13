@@ -1,0 +1,105 @@
+pragma ComponentBehavior: Bound
+import QtQuick
+
+// Keep a page alive only while selected or fading. Reversing the switch
+// reuses the same controls, including the current device and scroll offset.
+Loader {
+    id: page
+    required property WidgetState widget
+    required property bool selected
+    required property PopupHost host
+    readonly property real transfer: host.transfer
+    property real startX: 0
+    property real startBlend: 0
+    readonly property real blend: selected ? startBlend + (1 - startBlend) * transfer
+                                           : startBlend * (1 - transfer)
+    readonly property var options: widget?.spec.popup ?? ({})
+
+    active: selected || blend > 0
+    visible: blend > 0
+    enabled: selected
+    // Dim overlapping labels faster than the panel changes shape.
+    opacity: Style.reduced ? blend : blend * blend
+    x: Style.reduced && !selected ? startX - host.x + 21 : parent.width - width - 21
+    transformOrigin: Item.TopRight
+    scale: Style.reduced ? 1 : 0.95 + 0.05 * blend
+
+    sourceComponent: Item {
+        implicitHeight: body.implicitHeight + 80
+        // Keep both shadows behind all pages, including their overlap.
+        PopupShadow {
+            parent: page.host
+            z: -1
+            visible: Style.reduced && page.visible
+            opacity: page.opacity
+            x: page.x + surface.x
+            width: surface.width
+            height: surface.height
+            radius: surface.radius
+        }
+        Rectangle {
+            id: surface
+            visible: Style.reduced
+            x: -21; width: parent.width + 42; height: parent.height
+            radius: 21
+            color: Style.paper
+            PopupCloseButton {
+                title: page.widget?.title ?? ""
+                enabled: page.selected && page.blend >= 0.5
+                onDismissed: page.host.dismiss()
+            }
+        }
+        Text {
+            y: 14; height: 32
+            width: parent.width - 36
+            verticalAlignment: Text.AlignVCenter
+            text: page.widget?.title ?? ""
+            textFormat: Text.PlainText
+            elide: Text.ElideRight
+            font.family: Style.family
+            font.pixelSize: 17
+            font.bold: true
+            color: Style.ink
+        }
+        Flickable {
+            y: 59
+            width: parent.width
+            height: parent.height - 72
+            contentWidth: width
+            contentHeight: body.implicitHeight + 8
+            boundsBehavior: Flickable.StopAtBounds
+            clip: true
+            onContentHeightChanged: returnToBounds()
+            Loader {
+                id: body
+                width: parent.width
+                sourceComponent: !page.widget ? null : page.options.qml ? custom
+                    : page.widget.panel ?? standard
+            }
+        }
+    }
+
+    Component {
+        id: standard
+        ControlPanel { widget: page.widget }
+    }
+
+    Component {
+        id: custom
+        Item {
+            implicitHeight: view.status === Loader.Error ? 40 : view.implicitHeight
+            Loader {
+                id: view
+                width: parent.width
+                property string path: page.options.qml ?? ""
+                onPathChanged: if (path) setSource(path, {widget: page.widget})
+            }
+            Text {
+                visible: view.status === Loader.Error
+                text: "Unable to load panel"
+                font.family: Style.family
+                color: Style.muted
+            }
+        }
+    }
+}

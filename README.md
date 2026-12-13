@@ -14,6 +14,7 @@ NetworkManager and UPower supply the network and battery indicators.
 
 ```sh
 ./pleat check
+./pleat widgets
 ./pleat start
 ./pleat status
 ./pleat stop
@@ -21,37 +22,69 @@ NetworkManager and UPower supply the network and battery indicators.
 
 Use `./pleat` to run in the foreground and see logs. Pleat reserves 54
 logical pixels at the top, below an existing bar such as Shibumi. Opening
-Audio leaves the reserved space unchanged. Stopping Pleat targets this
+a panel leaves the reserved space unchanged. Stopping Pleat targets this
 checkout alone. Nothing is installed or added to autostart.
 
 - Click a workspace number to switch. The clock stays centred.
 - Click the speaker to open Audio. Drag a meter, click a channel icon to
   mute it, or click a device name to choose another available device.
   Scroll over the speaker for volume or right-click to mute.
-- Click Night Light to run Omarchy's toggle. These controls change real
-  system settings. Remove `night-light` from the layout on other systems
-  or supply your own commands.
+- Left-click Night Light to run Omarchy's toggle. Right-click to open
+  the switch and temperature slider. Scroll up on the icon for warmer
+  light, down for cooler. The slider covers 2500–5500 K in 100 K steps.
+  Omarchy's toggle restores its own default when switched back on.
+  Temperature changes use Hyprsunset and affect the actual display.
+  On other setups, remove `night-light` or replace its commands.
+- The icon for the open panel stays highlighted. Use the same button
+  again to close it, click the close button, press Escape while the panel
+  has focus, or click outside on Hyprland.
 
 ### Configure the prototype
 
 Pleat reads [config/pleat.yaml](config/pleat.yaml) by default. A personal
-`~/.config/pleat/pleat.yaml` takes precedence. Pass `--config path/to/pleat.yaml`
-to try another file. Run `./pleat check` with the same option before restarting
-Pleat to pick up YAML, font or palette changes.
+`~/.config/pleat/pleat.yaml` takes precedence at startup. Pass
+`--config path/to/pleat.yaml` to select another file for a run or check.
+
+**Save to reload.** Try changing `night-light.active_color` under `widgets`
+while Night Light is active. Changes to the layout, placed widget definitions
+and Omarchy palette apply automatically. A bad save keeps the previous bar
+running. Fix the error and save again. Use `./pleat status` to see the active
+path, revision and last error. `./pleat reload` requests a fresh check of the
+running bar's file. Use `./pleat check` to validate a file without applying it.
 
 The first version supports one right-hand island. Order the IDs in
-`islands[0].widgets`. Set `reduced_motion: true` at the top level for a
-stationary speaker and a fading panel. The theme reads Omarchy's current
+`islands[0].widgets`. Set `reduced_motion: true` at the top level to fade
+panels in and out. The theme reads Omarchy's current
 `colors.toml` when available. Override `paper`, `ink`, `muted`, `line`,
 `accent` or `font` inside `theme`. Quote hex colours in YAML.
+
+Widget definitions supply the initial values. Shared `defaults` override
+those values, then individual `widgets` entries take precedence. This example
+makes most status icons slightly quieter and keeps Audio at full opacity.
+
+```yaml
+defaults:
+  size: 18
+  opacity: 0.8
+widgets:
+  audio:
+    opacity: 1
+  night-light:
+    active_color: "#ffb47f"
+    popup: {width: 340, duration: 320}
+    slider: {step: 250}
+```
 
 ### Add a widget
 
 1. Put a file such as `widgets/reading.yaml` beside your layout file, using
    [Night Light](config/widgets/night-light.yaml) as a working example.
    Your definitions take precedence over the shipped files.
-2. Insert `reading` in the island's widget list and restart Pleat. The
-   filename supplies the ID. No registry or QML change is needed.
+2. Run `./pleat widgets` to see placed and available widgets. Use
+   `./pleat widgets --json` for the resolved settings, file paths and
+   errors. Both commands inspect the files without running widget commands.
+3. Insert `reading` in the island's widget list and save. The filename
+   supplies the ID. No registry or QML change is needed.
 
 ```yaml
 label: Reading
@@ -67,9 +100,61 @@ every `interval` seconds (default 30). Status checks time out after three
 seconds and actions after five. A failed widget dims, and `./pleat status`
 reports its ID and failure state.
 
-Use `widgets.<id>` in the main YAML to override `icon`, `fallback`, `size`,
-`color` or `active_color`. Command widgets can also override their commands.
-The examples further down describe the longer-term configuration design.
+Shared style fields are `size` (10–28 pixels), `opacity` (0–1), `color`
+and `active_color`. Use `widgets.<id>` for individual styles, `icon`,
+`active_icon`, `fallback` and `label`. A missing `active_icon` reuses
+`icon`. Command widgets can also override their commands.
+
+### Give a widget a popup
+
+Add `popup: {}` to a toggle definition to get a panel with a switch.
+The panel shares Audio's motion, placement and close behaviour. Override
+individual fields in your layout without copying the rest of the definition.
+
+Switching between open panels keeps the surface in place and blends the
+controls over 200 ms. Click again to change direction or press Escape to
+dismiss. Reduced motion keeps both views still during the fade. Set the
+destination widget’s `popup.duration` to `0` for an instant switch.
+
+| Setting | Values |
+| --- | --- |
+| `interactions.left`, `.right`, `.middle` | `action`, `popup` or `none` |
+| `interactions.scroll` | `adjust` or `none` |
+| `popup.width` | 240–800 logical pixels, default 322 |
+| `popup.height` | 120–900 logical pixels, fits content by default |
+| `popup.duration` | 0–1000 ms to unfold, default 285. Closing scales with it. |
+
+By default a command widget runs its action on left-click and opens
+its panel on right-click. A widget with only a panel opens on left-click.
+Audio uses left-click for its panel and right-click for mute. Pleat checks
+each binding against the widget's available controls.
+
+For a slider, return an extra numeric field alongside `enabled` from
+`status`. For example, Night Light reads `{"enabled":true,"temperature":4000}`.
+Its [definition](config/widgets/night-light.yaml) also supplies the gradient
+and endpoint labels. The essentials for this slider are
+
+```yaml
+popup: {}
+slider:
+  field: temperature
+  label: Temperature
+  unit: K
+  min: 2500
+  max: 5500
+  step: 100
+  reverse_scroll: true
+  set: [hyprctl, hyprsunset, temperature, "{value}"]
+```
+
+Use integer limits and a positive step that divides the range. Pleat
+replaces the standalone `"{value}"` argument with the chosen number.
+A `null` reading disables adjustments until a number is available. A
+slider also enables scroll on the bar icon by default.
+
+For a specialised view, set `popup.qml` to a trusted local QML file.
+See [custom panels](docs/technology.md#custom-panels) for the interface.
+The examples under Configuration roadmap describe longer-term plans.
 
 ## Compare the bar layouts
 
@@ -110,9 +195,9 @@ the study controls, and Escape closes the panel.
 
 ## How widgets unfold
 
-Imagine Wi-Fi, volume and battery sharing one rounded group. Click volume and
-its pill separates from the group, unfolds into an audio mixer, then folds
-back into place when dismissed. The other controls stay within reach.
+In the native bar, each popup unfolds from its icon. The icons and their
+click targets stay in place as panels open, switch and close. For example,
+click the speaker and scroll without moving the pointer to adjust volume.
 
 Any group can behave this way. Widgets can share an island, sit in separate
 pills or form a notch attached to the screen edge. Each island can respond

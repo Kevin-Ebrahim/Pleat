@@ -6,3 +6,16 @@ CommandState 1.0 CommandState.qml
 Glyph 1.0 Glyph.qml
 StatusWidget 1.0 StatusWidget.qml
 Workspaces 1.0 Workspaces.qml
+singleton LiveConfig 1.0 LiveConfig.qml
+WidgetModel 1.0 WidgetModel.qml
+WidgetState 1.0 WidgetState.qml
+AudioDevice 1.0 AudioDevice.qml
+AudioState 1.0 AudioState.qml
+BatteryState 1.0 BatteryState.qml
+NetworkState 1.0 NetworkState.qml
+PopupHost 1.0 PopupHost.qml
+ControlPanel 1.0 ControlPanel.qml
+SliderControl 1.0 SliderControl.qml
+PopupPage 1.0 PopupPage.qml
+PopupCloseButton 1.0 PopupCloseButton.qml
+PopupShadow 1.0 PopupShadow.qml

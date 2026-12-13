@@ -1,0 +1,31 @@
+import QtQuick
+
+QtObject {
+    required property var spec
+    property bool available: true
+    property bool active: false
+    property bool failed: false
+    property string symbol: ""
+    property string suffix: ""
+    property var data: ({})
+    property Component panel
+    readonly property string title: spec.label ?? spec.id
+    readonly property string icon: (active ? spec.active_icon : null) ?? spec.icon ?? symbol
+    property bool highlighted: active
+    readonly property color tint: highlighted
+        ? spec.active_color ?? Style.accent : spec.color ?? Style.ink
+    readonly property string fallback: spec.fallback ?? (icon.length === 1 ? icon : "?")
+
+    signal refresh()
+    signal trigger()
+    signal adjust(int steps)
+
+    // Accumulate high-resolution touchpad events until a whole step is available.
+    property real wheelRemainder: 0
+    function scroll(delta) {
+        wheelRemainder += delta / 120
+        const steps = Math.trunc(wheelRemainder)
+        wheelRemainder -= steps
+        if (steps) adjust(steps)
+    }
+}

@@ -1,6 +1,26 @@
 label: Night Light
-icon: "󰔎"
-fallback: "NL"
+icon: "󰖙"
+active_icon: "󰖔"
+fallback: NL
 status: [omarchy, toggle, nightlight, --status]
 action: [omarchy, toggle, nightlight]
 interval: 15
+interactions:
+  left: action
+  right: popup
+  scroll: adjust
+popup:
+  width: 322
+  duration: 285
+slider:
+  field: temperature
+  label: Temperature
+  unit: K
+  min: 2500
+  max: 5500
+  step: 100
+  reverse_scroll: true
+  low_label: Warmer
+  high_label: Cooler
+  colors: ["#f09354", "#ffce8e", "#d3e4ff"]
+  set: [hyprctl, hyprsunset, temperature, "{value}"]

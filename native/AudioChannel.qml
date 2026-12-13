@@ -4,44 +4,12 @@ import Quickshell.Services.Pipewire
 
 Item {
     id: root
-    required property bool output
+    required property AudioDevice channel
     property bool choosing: false
-    readonly property var node: output ? Pipewire.defaultAudioSink : Pipewire.defaultAudioSource
-    readonly property var audio: node?.audio ?? null
-    readonly property bool muted: audio?.muted ?? false
-    readonly property int level: Math.round((audio?.volume ?? 0) * 100)
-    readonly property var devices: Pipewire.nodes.values.filter(n =>
-        !n.isStream && n.isSink === output && n.audio)
-    readonly property string icon: {
-        if (!output) return muted || !audio ? "󰍭" : "󰍬"
-        if (!audio || muted || !level) return ""
-        if (/head(phone|set)|earbuds/i.test(title(node))) return "󰋋"
-        return level >= 67 ? "" : level >= 34 ? "" : ""
-    }
     implicitHeight: 80 + choices.height
 
-    PwObjectTracker { objects: root.node ? [root.node] : [] }
-
-    function title(device) {
-        return device?.description || device?.nickname || device?.name || "Unavailable"
-    }
-
-    function setVolume(value) {
-        if (!audio) return
-        audio.volume = Math.max(0, Math.min(1, value))
-        if (audio.muted && value > 0) audio.muted = false
-    }
-
-    function scrollVolume(deltaY) {
-        if (deltaY !== 0) setVolume(level / 100 + deltaY / 2400)
-    }
-
-    function toggleMute() {
-        if (audio) audio.muted = !audio.muted
-    }
-
     Text {
-        text: root.output ? "Output" : "Input"
+        text: root.channel.output ? "Output" : "Input"
         font.family: Style.family
         font.pixelSize: 12
         color: Style.muted
@@ -53,20 +21,20 @@ Item {
         color: mute.containsMouse ? Style.line : "transparent"
         Glyph {
             anchors.centerIn: parent
-            icon: root.icon
-            fallback: root.muted ? "×" : root.output ? "Vol" : "Mic"
-            tint: root.muted ? Style.accent : Style.ink
+            icon: root.channel.icon
+            fallback: root.channel.muted ? "×" : root.channel.output ? "Vol" : "Mic"
+            tint: root.channel.muted ? Style.accent : Style.ink
         }
         MouseArea {
             id: mute
             anchors.fill: parent
-            enabled: !!root.audio
+            enabled: !!root.channel.audio
             cursorShape: Qt.PointingHandCursor
             hoverEnabled: true
-            onClicked: root.toggleMute()
+            onClicked: root.channel.toggleMute()
             Accessible.role: Accessible.Button
-            Accessible.name: (root.muted ? "Unmute " : "Mute ") + (root.output ? "output" : "input")
-            Accessible.onPressAction: root.toggleMute()
+            Accessible.name: (root.channel.muted ? "Unmute " : "Mute ") + (root.channel.output ? "output" : "input")
+            Accessible.onPressAction: root.channel.toggleMute()
         }
     }
 
@@ -80,7 +48,7 @@ Item {
             font.family: Style.family
             font.pixelSize: 14
             textFormat: Text.PlainText
-            text: root.title(root.node)
+            text: root.channel.title(root.channel.node)
             elide: Text.ElideRight
             color: select.containsMouse ? Style.accent : Style.ink
         }
@@ -97,7 +65,7 @@ Item {
         MouseArea {
             id: select
             anchors.fill: parent
-            enabled: root.devices.length > 1 || (!root.node && root.devices.length > 0)
+            enabled: root.channel.devices.length > 1 || (!root.channel.node && root.channel.devices.length > 0)
             onEnabledChanged: if (!enabled) root.choosing = false
             hoverEnabled: true
             cursorShape: Qt.PointingHandCursor
@@ -112,7 +80,7 @@ Item {
         font.pixelSize: 14
         font.bold: true
         color: Style.accent
-        text: !root.audio ? "—" : root.muted ? "Muted" : root.level + "%"
+        text: !root.channel.audio ? "—" : root.channel.muted ? "Muted" : root.channel.level + "%"
     }
 
     Flickable {
@@ -126,7 +94,7 @@ Item {
         Column {
             id: list
             Repeater {
-                model: root.choosing ? root.devices : []
+                model: root.choosing ? root.channel.devices : []
                 delegate: Rectangle {
                     id: option
                     required property var modelData
@@ -139,10 +107,10 @@ Item {
                         anchors.verticalCenter: parent.verticalCenter
                         font.family: Style.family
                         font.pixelSize: 13
-                        color: option.modelData === root.node ? Style.accent : Style.ink
+                        color: option.modelData === root.channel.node ? Style.accent : Style.ink
                         elide: Text.ElideRight
                         textFormat: Text.PlainText
-                        text: root.title(option.modelData)
+                        text: root.channel.title(option.modelData)
                     }
                     MouseArea {
                         id: pointer
@@ -150,7 +118,7 @@ Item {
                         hoverEnabled: true
                         cursorShape: Qt.PointingHandCursor
                         onClicked: {
-                            if (root.output) Pipewire.preferredDefaultAudioSink = option.modelData
+                            if (root.channel.output) Pipewire.preferredDefaultAudioSink = option.modelData
                             else Pipewire.preferredDefaultAudioSource = option.modelData
                             root.choosing = false
                         }
@@ -163,7 +131,7 @@ Item {
     Item {
         anchors.bottom: parent.bottom
         width: parent.width; height: 30
-        opacity: !root.audio || root.muted ? 0.45 : 1
+        opacity: !root.channel.audio || root.channel.muted ? 0.45 : 1
         Repeater {
             model: 40
             delegate: Rectangle {
@@ -172,16 +140,19 @@ Item {
                 anchors.verticalCenter: parent.verticalCenter
                 width: 4; height: 7 + index * 0.35
                 radius: 2
-                color: index < Math.round(root.level * 0.4) ? Style.accent : Style.line
+                color: index < Math.round(root.channel.level * 0.4) ? Style.accent : Style.line
             }
         }
         MouseArea {
             anchors.fill: parent
-            enabled: !!root.audio
+            enabled: !!root.channel.audio
             cursorShape: Qt.PointingHandCursor
-            onPressed: mouse => root.setVolume(mouse.x / width)
-            onPositionChanged: mouse => { if (pressed) root.setVolume(mouse.x / width) }
-            onWheel: wheel => root.scrollVolume(wheel.angleDelta.y)
+            onPressed: mouse => root.channel.setVolume(mouse.x / width)
+            onPositionChanged: mouse => { if (pressed) root.channel.setVolume(mouse.x / width) }
+            onWheel: wheel => {
+                if (wheel.angleDelta.y !== 0)
+                    root.channel.setVolume(root.channel.level / 100 + wheel.angleDelta.y / 2400)
+            }
         }
     }
 }

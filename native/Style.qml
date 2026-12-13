@@ -1,9 +1,8 @@
 pragma Singleton
 import QtQuick
-import Quickshell
 
 QtObject {
-    readonly property var config: JSON.parse(Quickshell.env("PLEAT_CONFIG"))
+    readonly property var config: LiveConfig.config
     readonly property string family: config.theme.font
     readonly property color paper: config.theme.paper
     readonly property color ink: config.theme.ink
