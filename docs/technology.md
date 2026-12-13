@@ -29,18 +29,26 @@ These are engineering trade-offs. Only the Quickshell option was exercised.
 Rust remains a candidate for the CLI and configuration validator. Neither is
 needed to answer the first rendering question.
 
-## What a widget author should write
+## Hybrid widget model
 
-For Night Light, one widget definition should describe the icon, state,
-action and extra settings. Pleat should derive placement options, styling
-and the future settings page from that definition. No second registration.
+**Decision.** Every widget has one definition. Pleat uses it to discover
+the widget, offer layout and styling options, and populate the future
+settings editor. Authors can combine three capabilities under the same
+widget ID.
 
-Use shared controls for common widgets. Run fallible data providers in
-separate processes with timeouts. For bespoke panels, consider allowing
-trusted QML. A [Loader][loader] can report a broken component, but code
-running on the [UI thread][thread] can still stall the entire bar. If every
-extension must survive arbitrary failures independently, keep third-party
-logic out of the UI process and let Pleat render its data.
+| Capability | What the author supplies | Night Light example |
+| --- | --- | --- |
+| Declarative controls | State, actions and settings for Pleat's standard controls | Show a moon icon, reflect the enabled state and toggle on click. |
+| Custom interface | Trusted QML for a specialised view | Add a panel with an interactive colour temperature preview. |
+| Background provider | A separate process that reports state or handles actions | Query a display service when there is no built-in integration. |
+
+Adding a panel or provider must preserve the user's placement, colours
+and click bindings. The author never edits a central widget list.
+
+Pleat should time out a stalled provider and mark its data unavailable.
+Custom QML runs inside the bar. A [Loader][loader] can report a syntax
+error, but code blocking the [UI thread][thread] can still freeze the
+whole bar. Keep slow work in providers.
 
 ## What we verified
 

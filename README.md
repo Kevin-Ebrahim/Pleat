@@ -21,9 +21,11 @@ reconnect. Aim for smooth interaction and low idle power use on a laptop.
 
 ## Adding a widget
 
-Built-in and custom widgets use the same plugin system. A widget author
-provides the behaviour, content and any widget-specific settings. Pleat
-handles discovery, placement, shared styling and popup transitions.
+Built-in and custom widgets use the same plugin system. A simple toggle
+needs only a definition that names its icon, state source and action.
+Authors can add a custom interface or a separate background process as
+needed. Pleat handles discovery, placement, shared styling and transitions
+in all three cases.
 
 **A practical test is Night Light.** A user should be able to drop in a
 custom toggle, place it beside Bluetooth, choose its active colour and change
@@ -57,8 +59,10 @@ offer a preview, report problems and support rollback. Keep personal files
 separate from the framework and installed widgets so updates preserve them.
 
 Apply valid configuration edits without restarting the bar. If an edit fails
-validation, keep the last working configuration active. If a widget fails,
-identify it and keep the rest of the bar usable.
+validation, keep the last working configuration active. If a provider stops
+responding, identify the affected widget and keep the rest of the bar usable.
+The [hybrid widget model](docs/technology.md#hybrid-widget-model) explains
+which failures can still affect the whole bar.
 
 ## Choosing the toolkit
 
