@@ -12,3 +12,4 @@ islands:
 widgets:
   night-light:
     active_color: "#ffb47f"
+    opacity: 1

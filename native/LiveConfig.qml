@@ -1,0 +1,66 @@
+pragma Singleton
+pragma ComponentBehavior: Bound
+import QtQuick
+import Quickshell
+import Quickshell.Io
+
+QtObject {
+    id: root
+    property var snapshot: JSON.parse(Quickshell.env("PLEAT_SNAPSHOT"))
+    readonly property var config: snapshot.config
+    property string error: ""
+    property int revision: 1
+    property var paths: snapshot.watch
+
+    function reload() {
+        debounce.restart()
+    }
+
+    function receive(text) {
+        // A newer save is already queued. Do not publish an intermediate edit.
+        if (debounce.running) return
+        try {
+            const next = JSON.parse(text)
+            if (next.error) {
+                // Track new dependencies too, so adding a missing widget repairs the layout.
+                const union = Array.from(new Set([...snapshot.watch, ...next.watch]))
+                if (JSON.stringify(paths) !== JSON.stringify(union)) paths = union
+                throw Error(next.error)
+            }
+            if (!next.config) throw Error("Missing configuration")
+            error = ""
+            if (JSON.stringify(paths) !== JSON.stringify(next.watch)) paths = next.watch
+            if (JSON.stringify(snapshot) === JSON.stringify(next)) return
+            snapshot = next
+            revision++
+        } catch (failure) {
+            error = String(failure)
+            console.warn("Pleat kept its previous configuration:", error)
+        }
+    }
+
+    property Instantiator watchers: Instantiator {
+        model: root.paths
+        delegate: FileView {
+            required property string modelData
+            path: modelData
+            printErrors: false
+            watchChanges: true
+            onFileChanged: {
+                reload()
+                root.reload()
+            }
+        }
+    }
+    property Timer debounce: Timer {
+        interval: 120
+        onTriggered: {
+            if (root.validator.running) restart()
+            else root.validator.running = true
+        }
+    }
+    property Process validator: Process {
+        command: [Quickshell.shellDir + "/../pleat", "check", "--json", "--config", root.snapshot.path]
+        stdout: StdioCollector { onStreamFinished: root.receive(text) }
+    }
+}

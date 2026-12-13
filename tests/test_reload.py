@@ -1,0 +1,111 @@
+"""Exercise the actual Quickshell model without using a desktop session."""
+
+import json
+import os
+import shutil
+import subprocess
+import tempfile
+import time
+import unittest
+from pathlib import Path
+
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+@unittest.skipUnless(shutil.which("qs") and shutil.which("sway"), "requires Quickshell and Sway")
+class ReloadTest(unittest.TestCase):
+    def start(self, *args):
+        process = subprocess.Popen(args, cwd=ROOT, env=self.env, stdout=self.log, stderr=self.log)
+        self.addCleanup(process.wait, 5)
+        self.addCleanup(process.terminate)
+        return process
+
+    def wait_for(self, predicate):
+        deadline = time.monotonic() + 5
+        while time.monotonic() < deadline:
+            if result := predicate():
+                return result
+            time.sleep(0.05)
+        self.fail(f"Timed out waiting for {predicate}\n{(self.home / 'test.log').read_text()}")
+
+    def setUp(self):
+        self.home = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.log = self.enterContext((self.home / "test.log").open("w"))
+        self.env = {
+            "PATH": os.environ["PATH"], "HOME": str(self.home), "LANG": "C.UTF-8",
+            "XDG_RUNTIME_DIR": str(self.home), "WLR_BACKENDS": "headless",
+            "WLR_RENDERER": "pixman", "QT_QUICK_BACKEND": "software", "QT_QPA_PLATFORM": "wayland",
+        }
+        sway = self.home / "sway.conf"
+        sway.write_text("output HEADLESS-1 mode 1280x720\nxwayland disable\n")
+        self.start("sway", "-c", sway)
+        display = self.wait_for(lambda: next((p for p in self.home.glob("wayland-*") if p.is_socket()), None))
+        self.env["WAYLAND_DISPLAY"] = display.name
+        self.layout = self.home / "pleat.yaml"
+        self.layout.write_text("islands: [{widgets: [audio, network]}]")
+        self.host = self.start("./pleat", "--config", self.layout)
+        self.expect(1, ["audio", "network"], False)
+
+    def ipc(self, method):
+        return subprocess.run(["qs", "ipc", "--pid", str(self.host.pid), "call", "pleat", method],
+                              cwd=ROOT, env=self.env, capture_output=True, text=True, timeout=3)
+
+    def expect(self, revision, ids, opened, error=None):
+        def matches():
+            result = self.ipc("status")
+            if result.returncode:
+                return False
+            state = json.loads(result.stdout)
+            config = state["config"]
+            if error and error not in config["error"]:
+                return False
+            if not error and config["error"]:
+                return False
+            return (config["revision"] == revision and state["audio"] == opened
+                    and [w["id"] for w in state["widgets"]] == ids)
+        self.wait_for(matches)
+
+    def test_invalid_edit_recovers_without_losing_open_panel(self):
+        self.ipc("toggleAudio").check_returncode()
+        replacement = self.home / "replacement"
+        replacement.write_text("islands: [{widgets: [network, audio]}]")
+        replacement.replace(self.layout)
+        self.expect(2, ["network", "audio"], True)
+
+        self.layout.write_text("islands: [")
+        self.expect(2, ["network", "audio"], True, "pleat.yaml")
+        self.layout.write_text("islands: [{widgets: [reading, audio]}]")
+        self.expect(2, ["network", "audio"], True, "no definition")
+        widget = self.home / "widgets/reading.yaml"
+        widget.parent.mkdir()
+        widget.write_text('icon: R\naction: ["true"]')
+        self.expect(3, ["reading", "audio"], True)
+        widget.write_text('icon: R\nsize: 70\naction: ["true"]')
+        self.expect(3, ["reading", "audio"], True, "reading.size")
+        widget.write_text('icon: R\nsize: 20\naction: ["true"]')
+        self.expect(4, ["reading", "audio"], True)
+
+        self.layout.write_text("islands: [{widgets: [reading]}]")
+        self.expect(5, ["reading"], False)
+
+    def test_reordering_and_styling_do_not_restart_a_provider(self):
+        widget = self.home / "widgets/reading.yaml"
+        widget.parent.mkdir()
+        widget.write_text("""
+icon: R
+action: ["true"]
+status: [sh, -c, 'echo probe >> "$HOME/calls" && echo ''{"enabled":true}''']
+""")
+        self.layout.write_text("islands: [{widgets: [reading, audio]}]")
+        self.expect(2, ["reading", "audio"], False)
+        calls = self.home / "calls"
+        self.wait_for(calls.is_file)
+        self.layout.write_text("islands: [{widgets: [audio, reading]}]\ndefaults: {opacity: 0.6}")
+        self.expect(3, ["audio", "reading"], False)
+        self.assertEqual(calls.read_text().splitlines(), ["probe"])
+
+        widget.write_text(widget.read_text().replace("echo probe", "echo replacement"))
+        self.expect(4, ["audio", "reading"], False)
+        self.wait_for(lambda: "replacement" in calls.read_text())
+        self.assertEqual(calls.read_text().splitlines(), ["probe", "replacement"])

@@ -29,6 +29,24 @@ For the first test, leave Omarchy in charge of notifications and the tray.
 Only the Quickshell option has been exercised. Rust remains a candidate
 for a packaged CLI and configuration validator.
 
+## How a configuration edit reaches the bar
+
+The launcher and `./pleat check --json` use the same YAML reader and widget
+catalogue. Each load records the layout, palette and widget paths it tried,
+including missing local overrides. The catalogue can list unplaced widgets
+without starting their commands. An invalid unplaced file shows up in
+`./pleat widgets` and leaves the active layout alone.
+
+Quickshell watches those paths. After 120 ms without another save it runs
+one validation process. A failed attempt keeps the last valid settings
+and watches both sets of paths, so creating a missing definition repairs
+the layout. A newer save supersedes an in-flight check.
+
+The QML model moves existing delegates when the order changes and updates
+their settings in place. A change to the source, commands or polling interval
+replaces that widget's provider. Removing Audio closes its panel. The
+configuration revision counts accepted changes during this session.
+
 ## Hybrid widget model
 
 **Decision.** Every widget has one definition. Pleat uses it to discover
@@ -60,6 +78,8 @@ PipeWire nodes to test the meters, mute and device selection. A simulated
 Night Light command let us test clicks without changing the display.
 
 Run `python -B -m unittest discover -s tests` for the configuration tests.
+With Sway and Quickshell installed the suite also starts an isolated headless
+session to exercise live edits, recovery and provider reuse.
 For an interactive check, run `./pleat`, open Audio, switch devices and
 close it. Watch the neighbouring icons and the top of the tiled window.
 Click beside the open panel to check that the application receives input.

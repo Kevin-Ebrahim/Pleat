@@ -15,8 +15,22 @@ ShellRoot {
         color: "transparent"
         exclusiveZone: Style.top + Style.diameter + 8
         implicitHeight: Style.top + Style.diameter + 10 + audio.fullHeight + 28
-        readonly property int audioIndex: Style.config.widgets.findIndex(w => w.source === "audio")
-        readonly property var slot: audioIndex >= 0 && buttons.count > audioIndex ? buttons.itemAt(audioIndex) : null
+        property StatusWidget slot: null
+
+        function syncWidgets() {
+            const specs = LiveConfig.config.widgets
+            const index = specs.findIndex(w => w.source === "audio")
+            if (index < 0 || specs[index].id !== slot?.spec.id) audio.opened = false
+            widgetModel.sync(specs)
+            slot = index < 0 ? null : buttons.itemAt(index)
+        }
+
+        WidgetModel { id: widgetModel }
+        Component.onCompleted: syncWidgets()
+        Connections {
+            target: LiveConfig
+            function onConfigChanged() { panel.syncWidgets() }
+        }
 
         // Only the painted islands and the unfolding surface accept input.
         mask: Region {
@@ -73,10 +87,10 @@ ShellRoot {
                 x: 9
                 Repeater {
                     id: buttons
-                    model: Style.config.widgets
+                    model: widgetModel
                     delegate: StatusWidget {
-                        required property var modelData
-                        spec: modelData
+                        required property string definition
+                        spec: JSON.parse(definition)
                         split: audio.opened && !Style.reduced
                     }
                 }
@@ -117,6 +131,7 @@ ShellRoot {
             onWheel: wheel => audio.output.setVolume(audio.output.level / 100 + wheel.angleDelta.y / 2400)
             Glyph {
                 anchors.centerIn: parent
+                opacity: audio.spec.opacity ?? 1
                 icon: audio.spec.icon ?? audio.output.icon
                 fallback: audio.spec.fallback ?? "Vol"
                 size: audio.spec.size ?? 18
@@ -133,6 +148,7 @@ ShellRoot {
         IpcHandler {
             target: "pleat"
             function toggleAudio(): void { if (panel.slot) audio.opened = !audio.opened }
+            function reload(): void { LiveConfig.reload() }
             function status(): string {
                 const widgets = []
                 for (let i = 0; i < buttons.count; i++) {
@@ -140,6 +156,7 @@ ShellRoot {
                     widgets.push({id: widget.spec.id, visible: widget.visible, active: widget.active, failed: widget.failed})
                 }
                 return JSON.stringify({
+                    config: {path: LiveConfig.snapshot.path, revision: LiveConfig.revision, error: LiveConfig.error},
                     screen: panel.screen.name, workspace: workspaces.current, widgets,
                     audio: audio.opened, output: audio.output.level, input: audio.input.level,
                     muted: audio.output.muted, outputs: audio.output.devices.length, inputs: audio.input.devices.length

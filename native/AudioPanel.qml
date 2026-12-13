@@ -99,7 +99,7 @@ Rectangle {
 
     Glyph {
         anchors.centerIn: parent
-        opacity: Math.max(0, 1 - root.fold * 2)
+        opacity: Math.max(0, 1 - root.fold * 2) * (root.spec.opacity ?? 1)
         icon: root.spec.icon ?? playback.icon
         size: root.spec.size ?? 18
         fallback: playback.muted ? "×" : root.spec.fallback ?? "Vol"

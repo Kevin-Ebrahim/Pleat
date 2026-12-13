@@ -1,40 +1,17 @@
-"""Resolve the prototype's small YAML vocabulary before creating a Wayland surface."""
+"""Build a validated snapshot and track the files needed for the next attempt."""
 
 import os
-import re
 import tomllib
 from pathlib import Path
 
-import yaml
+from .schema import COLOR, mapping, read, require
+from .widgets import WidgetCatalog
 
 
 DEFAULTS = Path(__file__).resolve().parents[1] / "config"
-COLOR = re.compile(r"#[0-9a-fA-F]{6}")
-WIDGET_FIELDS = {"source", "label", "icon", "fallback", "color", "active_color",
-                 "size", "status", "action", "interval"}
 
 
-def require(condition, message):
-    if not condition:
-        raise ValueError(message)
-
-
-def mapping(value, context, fields=None):
-    require(isinstance(value, dict), f"{context} must be a mapping")
-    if fields is not None:
-        for key in value:
-            require(key in fields, f"{context}: unknown option {key!r}")
-    return value
-
-
-def read(path):
-    try:
-        return mapping(yaml.safe_load(path.read_text()), path)
-    except yaml.YAMLError as error:
-        raise ValueError(f"{path}: {error}") from error
-
-
-def theme(options):
+def theme(options, files):
     colors = {"paper": "#161516", "ink": "#cabcae", "muted": "#b8a593",
               "line": "#383537", "accent": "#89a4ff"}
     mapping(options, "theme", {"source", "font", "icons", *colors})
@@ -44,8 +21,12 @@ def theme(options):
     if source == "omarchy":
         state = Path(os.getenv("XDG_STATE_HOME") or Path.home() / ".local/state")
         path = state / "omarchy/current/theme/colors.toml"
+        files.add(path)
         if path.is_file():
-            palette = tomllib.loads(path.read_text())
+            try:
+                palette = tomllib.loads(path.read_text())
+            except tomllib.TOMLDecodeError as error:
+                raise ValueError(f"{path}: {error}") from error
             tokens = {"paper": ("background",), "ink": ("bright_foreground", "foreground"),
                       "muted": ("foreground",), "line": ("selection", "color8"),
                       "accent": ("accent", "bright_blue", "color4")}
@@ -63,56 +44,46 @@ def theme(options):
     return {**colors, "font": "monospace" if font == "system" else font}
 
 
-def resolve_widget(name, definition, overrides):
-    mapping(definition, name, WIDGET_FIELDS)
-    mapping(overrides, name, WIDGET_FIELDS - {"source"})
-    widget = {**definition, **overrides, "id": name}
-    source = widget.setdefault("source", "command")
-    require(source in ("network", "battery", "audio", "command"), f"{name}: unknown source")
-    for key in ("label", "icon", "fallback"):
-        if key in widget:
-            require(isinstance(widget[key], str), f"{name}.{key} must be text")
-    for key in ("color", "active_color"):
-        if key in widget:
-            require(COLOR.fullmatch(str(widget[key])), f"{name}.{key} needs a #RRGGBB color")
-    size = widget.get("size", 18)
-    require(type(size) is int and 10 <= size <= 28, f"{name}.size must be 10–28")
-    if source == "command":
-        require(widget.get("icon") and "action" in widget, f"{name} needs an icon and action")
-        interval = widget.get("interval", 30)
-        require(type(interval) is int and 1 <= interval <= 86400, f"{name}: invalid interval")
-        for key in ("action", "status"):
-            if key in widget:
-                args = widget[key]
-                require(isinstance(args, list) and args and all(isinstance(s, str) and s for s in args),
-                        f"{name}.{key} must be a list of command arguments")
-    else:
-        require(not {"status", "action", "interval"}.intersection(widget),
-                f"{name}: only command widgets take commands")
-    return widget
-
-
-def load(path):
-    data = mapping(read(path), path, {"theme", "islands", "widgets", "reduced_motion"})
+def layout(path, files):
+    data = mapping(read(path), path, {"theme", "islands", "defaults", "widgets", "reduced_motion"})
     islands = data.get("islands")
     require(isinstance(islands, list) and len(islands) == 1, "expected one system island")
     island = mapping(islands[0], "island", {"id", "position", "widgets"})
     require(island.get("position", "right") == "right", "system island must be on the right")
     names = island.get("widgets")
     require(isinstance(names, list) and names, "island.widgets must be a nonempty list")
-    overrides = mapping(data.get("widgets", {}), "widgets")
-    widgets = []
+    seen = set()
     for name in names:
-        require(isinstance(name, str) and re.fullmatch("[a-z0-9][a-z0-9-]*", name),
-                f"invalid widget ID {name!r}")
-        require(names.count(name) == 1, f"duplicate widget {name}")
-        relative = Path("widgets") / f"{name}.yaml"
-        file = path.parent / relative
-        if not file.exists():
-            file = DEFAULTS / relative
-        require(file.is_file(), f"{name}: no definition at {relative}")
-        widgets.append(resolve_widget(name, read(file), overrides.get(name, {})))
+        require(isinstance(name, str), f"invalid widget ID {name!r}")
+        require(name not in seen, f"duplicate widget {name}")
+        seen.add(name)
+    return data, names, WidgetCatalog(path, DEFAULTS, data, files)
+
+
+def load(path, files=None):
+    files = set() if files is None else files
+    files.add(path)
+    data, names, catalog = layout(path, files)
+    widgets = [catalog.resolve(name)[1] for name in names]
     require(sum(w["source"] == "audio" for w in widgets) <= 1, "only one audio control is supported")
     reduced = data.get("reduced_motion", False)
     require(isinstance(reduced, bool), "reduced_motion must be true or false")
-    return {"theme": theme(data.get("theme", {})), "widgets": widgets, "reduced": reduced}
+    return {"theme": theme(data.get("theme", {}), files), "widgets": widgets, "reduced": reduced}
+
+
+def watch_path(path):
+    # FileView can watch a missing file if its immediate parent already exists.
+    while not path.parent.exists():
+        path = path.parent
+    return str(path)
+
+
+def snapshot(path):
+    files = set()
+    result = {"path": str(path)}
+    try:
+        result["config"] = load(path, files)
+    except (OSError, ValueError) as error:
+        result["error"] = str(error)
+    result["watch"] = sorted({watch_path(p) for p in files})
+    return result

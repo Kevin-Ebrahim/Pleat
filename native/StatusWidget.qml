@@ -18,6 +18,7 @@ Item {
     readonly property bool active: spec.source === "network" ? !!device : stateProvider?.active ?? false
     readonly property bool failed: stateProvider?.failed ?? false
 
+    opacity: spec.opacity ?? 1
     height: Style.diameter
     width: isAudio && split ? 0 : isBattery ? 34 + charge.implicitWidth : Style.diameter
     visible: !isBattery || !!battery?.isPresent
@@ -60,7 +61,7 @@ Item {
         icon: root.spec.icon ?? root.systemIcon()
         fallback: root.spec.fallback ?? "?"
         size: root.spec.size ?? 18
-        tint: root.active && command.item ? root.spec.active_color ?? Style.accent : root.spec.color ?? Style.ink
+        tint: root.active && (command.item || root.spec.active_color) ? root.spec.active_color ?? Style.accent : root.spec.color ?? Style.ink
         opacity: root.failed ? 0.4 : pointer.pressed ? 0.7 : 1
     }
     Text {

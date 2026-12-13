@@ -14,6 +14,7 @@ NetworkManager and UPower supply the network and battery indicators.
 
 ```sh
 ./pleat check
+./pleat widgets
 ./pleat start
 ./pleat status
 ./pleat stop
@@ -35,9 +36,15 @@ checkout alone. Nothing is installed or added to autostart.
 ### Configure the prototype
 
 Pleat reads [config/pleat.yaml](config/pleat.yaml) by default. A personal
-`~/.config/pleat/pleat.yaml` takes precedence. Pass `--config path/to/pleat.yaml`
-to try another file. Run `./pleat check` with the same option before restarting
-Pleat to pick up YAML, font or palette changes.
+`~/.config/pleat/pleat.yaml` takes precedence at startup. Pass
+`--config path/to/pleat.yaml` to select another file for a run or check.
+
+**Save to reload.** Try changing `night-light.active_color` under `widgets`
+while Night Light is active. Changes to the layout, placed widget definitions
+and Omarchy palette apply automatically. A bad save keeps the previous bar
+running. Fix the error and save again. Use `./pleat status` to see the active
+path, revision and last error. `./pleat reload` requests a fresh check of the
+running bar's file. Use `./pleat check` to validate a file without applying it.
 
 The first version supports one right-hand island. Order the IDs in
 `islands[0].widgets`. Set `reduced_motion: true` at the top level for a
@@ -45,13 +52,31 @@ stationary speaker and a fading panel. The theme reads Omarchy's current
 `colors.toml` when available. Override `paper`, `ink`, `muted`, `line`,
 `accent` or `font` inside `theme`. Quote hex colours in YAML.
 
+Widget definitions supply the initial values. Shared `defaults` override
+those values, then individual `widgets` entries take precedence. This example
+makes most status icons slightly quieter and keeps Audio at full opacity.
+
+```yaml
+defaults:
+  size: 18
+  opacity: 0.8
+widgets:
+  audio:
+    opacity: 1
+  night-light:
+    active_color: "#ffb47f"
+```
+
 ### Add a widget
 
 1. Put a file such as `widgets/reading.yaml` beside your layout file, using
    [Night Light](config/widgets/night-light.yaml) as a working example.
    Your definitions take precedence over the shipped files.
-2. Insert `reading` in the island's widget list and restart Pleat. The
-   filename supplies the ID. No registry or QML change is needed.
+2. Run `./pleat widgets` to see placed and available widgets. Use
+   `./pleat widgets --json` for the resolved settings, file paths and
+   errors. Both commands inspect the files without running widget commands.
+3. Insert `reading` in the island's widget list and save. The filename
+   supplies the ID. No registry or QML change is needed.
 
 ```yaml
 label: Reading
@@ -67,8 +92,9 @@ every `interval` seconds (default 30). Status checks time out after three
 seconds and actions after five. A failed widget dims, and `./pleat status`
 reports its ID and failure state.
 
-Use `widgets.<id>` in the main YAML to override `icon`, `fallback`, `size`,
-`color` or `active_color`. Command widgets can also override their commands.
+Shared style fields are `size` (10–28 pixels), `opacity` (0–1), `color`
+and `active_color`. Use `widgets.<id>` for individual styles, `icon`,
+`fallback` and `label`. Command widgets can also override their commands.
 The examples further down describe the longer-term configuration design.
 
 ## Compare the bar layouts

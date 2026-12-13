@@ -4,7 +4,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
-from native.config import DEFAULTS, load
+from native.config import DEFAULTS, layout, load, snapshot
 
 
 class ConfigTest(unittest.TestCase):
@@ -51,6 +51,43 @@ widgets:
         self.assertEqual(battery["source"], "battery")
         self.assertEqual(toggle["action"], ["my-toggle"])
         self.assertNotIn("status", toggle)
+
+    def test_catalogue_includes_unplaced_widgets_without_running_them(self):
+        self.file.write_text("islands: [{widgets: [audio]}]")
+        marker = self.root / "ran"
+        (self.root / "widgets/reading.yaml").write_text(
+            f'icon: R\nstatus: [touch, "{marker}"]\naction: ["true"]'
+        )
+        (self.root / "widgets/broken.yaml").write_text("icon: [")
+        _, names, catalog = layout(self.file, set())
+        entries = {entry["id"]: entry for entry in catalog.describe(names)}
+        self.assertEqual(entries["audio"]["settings"], load(self.file)["widgets"][0])
+        self.assertTrue(entries["audio"]["placed"])
+        self.assertFalse(entries["reading"]["placed"])
+        self.assertIn("broken.yaml", entries["broken"]["error"])
+        self.assertFalse(marker.exists())
+
+    def test_shared_style_then_individual_override(self):
+        (self.root / "widgets/reading.yaml").write_text('icon: R\nsize: 12\naction: ["true"]')
+        self.file.write_text("""
+defaults: {size: 18, opacity: 0.8}
+islands: [{widgets: [reading, audio]}]
+widgets:
+  audio: {size: 20}
+""")
+        reading, audio = load(self.file)["widgets"]
+        self.assertEqual((reading["size"], audio["size"]), (18, 20))
+        self.assertEqual(reading["opacity"], audio["opacity"])
+        self.assertEqual(reading["opacity"], 0.8)
+
+    def test_duplicate_keys_and_invalid_opacity_never_publish_a_partial_config(self):
+        for extra, message in [("defaults: {opacity: -1}", "opacity"),
+                               ("defaults: {size: 18, size: 16}", "duplicate key")]:
+            self.file.write_text(f"islands: [{{widgets: [audio]}}]\n{extra}")
+            result = snapshot(self.file)
+            self.assertIn(message, result["error"])
+            self.assertNotIn("config", result)
+            self.assertIn(str(self.file), result["watch"])
 
     def test_palette_and_explicit_override(self):
         theme = self.root / "omarchy/current/theme"

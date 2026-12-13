@@ -6,3 +6,5 @@ CommandState 1.0 CommandState.qml
 Glyph 1.0 Glyph.qml
 StatusWidget 1.0 StatusWidget.qml
 Workspaces 1.0 Workspaces.qml
+singleton LiveConfig 1.0 LiveConfig.qml
+WidgetModel 1.0 WidgetModel.qml
