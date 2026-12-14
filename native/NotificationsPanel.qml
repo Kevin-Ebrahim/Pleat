@@ -185,10 +185,10 @@ Column {
             Keys.onSpacePressed: toggle(currentIndex)
 
             function scroll(angle, pixels, phase) {
-                // Wayland supplies pixels even for wheel notches. Phased
-                // gestures and their momentum already have their own timing.
-                const precise = pixels !== 0 && (phase !== Qt.NoScrollPhase || !angle)
-                const delta = precise ? -pixels : -angle / 120 * 60
+                // Wayland supplies pixels for wheel notches too. A phased
+                // gesture can round to zero pixels between small movements.
+                const precise = phase !== Qt.NoScrollPhase || !angle
+                const delta = precise ? -pixels * (root.stateSource.spec.trackpad_speed ?? 2) : -angle / 120 * 60
                 if (!delta) return
                 readingTop = NaN
                 if (flicking) cancelFlick()

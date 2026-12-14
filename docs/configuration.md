@@ -113,6 +113,11 @@ A dot marks a live popup. **Dismiss popups** appears when Omarchy records
 a live popup. It closes the visible popups and leaves saved history intact.
 Omarchy decides which messages to save.
 
+Two-finger scrolling in the panel defaults to twice the trackpad's reported
+distance. Set `widgets.notifications.trackpad_speed` to a positive multiplier
+such as `1` for one-to-one movement or `2.5` for faster scrolling. Mouse
+wheel speed stays the same.
+
 While the panel is open, Pleat reads Omarchy's live and saved messages under
 `~/.local/state/omarchy/notifications/`. It supports both the current lists
 and the older per-message files. Pleat displays plain text, keeps no separate

@@ -521,6 +521,26 @@ fn notifications_detect_omarchy_and_expose_the_same_controls_to_custom_widgets()
 }
 
 #[test]
+fn trackpad_speed_is_a_positive_notifications_multiplier() {
+    let f = Fixture::new();
+    let layout = "islands: [{widgets: [notifications, media]}]";
+    let custom = f.load(&format!(
+        "{layout}\nwidgets: {{notifications: {{trackpad_speed: 1.5}}}}"
+    ));
+    assert_eq!(custom["widgets"][0]["trackpad_speed"], 1.5);
+    for (id, speed) in [
+        ("notifications", "0"),
+        ("notifications", "fast"),
+        ("media", "2"),
+    ] {
+        f.invalid(
+            &format!("{layout}\nwidgets: {{{id}: {{trackpad_speed: {speed}}}}}"),
+            "trackpad_speed",
+        );
+    }
+}
+
+#[test]
 fn brightness_supports_scroll_and_custom_indicators() {
     let f = Fixture::new();
     f.write("widgets/screen.yaml", "source: brightness");

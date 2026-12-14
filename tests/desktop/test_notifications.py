@@ -54,6 +54,7 @@ esac
                         for (const input of action.slice(7).split(",")) {
                             if (input === "wheel") item.scroll(-120, -15, Qt.NoScrollPhase)
                             if (input === "finger") item.scroll(24, 2, Qt.ScrollUpdate)
+                            if (input === "tiny") item.scroll(3, 0, Qt.ScrollUpdate)
                         }
                         return String(Math.round(item.contentY - item.originY))
                     }
@@ -191,5 +192,11 @@ esac
 
         self.assertEqual(offset("wheel,wheel,wheel"), "0")
         self.wait_for(lambda: offset("settled") == "180")
-        self.assertEqual(offset("wheel,finger,finger"), "176")
-        self.assertEqual(offset("settled"), "176")
+        self.assertEqual(offset("wheel,finger,finger,tiny"), "172")
+        self.assertEqual(offset("settled"), "172")
+
+        layout = self.home / "pleat.yaml"
+        layout.write_text("islands: [{widgets: [notifications], position: right}]\n"
+                          "widgets: {notifications: {popup: {duration: 0}, trackpad_speed: 1.5}}")
+        self.wait_for(lambda: json.loads(self.ipc("status").stdout)["config"]["revision"] > 1)
+        self.assertEqual(offset("finger"), "169")

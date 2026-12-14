@@ -136,6 +136,7 @@ impl<'a> Catalog<'a> {
                             | "selection"
                             | "display_device"
                             | "keyboard_device"
+                            | "trackpad_speed"
                     ),
                 "{name}: unknown option '{k}'"
             );
