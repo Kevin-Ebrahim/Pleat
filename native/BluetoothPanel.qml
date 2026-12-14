@@ -150,7 +150,7 @@ Item {
                 anchors.right: parent.right
                 label: root.scanning ? "Stop" : "Scan"
                 tones: root.tones
-                enabled: !root.stateSource.busy && (root.scanning || (!BluetoothService.scanner && !root.stateSource.discovering))
+                enabled: !root.stateSource.busy && (root.scanning || (!BluetoothService.busy && !root.stateSource.discovering))
                 onActivated: root.scanning ? root.stopScan() : root.startScan()
             }
         }

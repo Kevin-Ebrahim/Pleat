@@ -9,7 +9,17 @@ QtObject {
         property string dbusPath: "/org/bluez/hci3"
         property bool enabled: true
         property int state: enabled ? BluetoothAdapterState.Enabled : BluetoothAdapterState.Disabled
+        property bool delayedScan: false
+        property int scansStarted: 0
+        onDiscoveringChanged: if (discovering) ++scansStarted
         property bool discovering: false
+        Behavior on discovering {
+            enabled: root.radio.delayedScan && !root.radio.discovering
+            SequentialAnimation {
+                PauseAnimation { duration: 100 }
+                PropertyAction {}
+            }
+        }
         property var devices: ({values: [root.pad, root.speaker, root.headphones, root.keyboard]})
     }
     component Device: QtObject {

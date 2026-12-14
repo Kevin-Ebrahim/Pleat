@@ -18,8 +18,9 @@ QtObject {
     // across panel teardown so a late StartDiscovery can still be stopped.
     property var scanner: null
     property var owner: null
+    readonly property bool busy: !!owner || startup.running
     function start(panel) {
-        if (scanner || !panel.adapter || panel.adapter.discovering) return
+        if (busy || !panel.adapter || panel.adapter.discovering) return
         owner = panel
         scanner = panel.adapter
         deadline.restart()
@@ -29,6 +30,9 @@ QtObject {
     function stop(panel) {
         if (panel !== owner) return
         owner = null
+        // Quickshell ignores StopDiscovery before Discovering becomes true.
+        // Keep listening even after both timers expire. A rejected request
+        // emits no signal, so allow a retry once the startup timer expires.
         if (scanner?.discovering) release()
     }
     function release() {
@@ -50,11 +54,11 @@ QtObject {
         interval: 4000
         onTriggered: {
             if (root.owner) root.owner.stateSource.error = "Scan failed"
-            root.release()
+            root.stop(root.owner)
         }
     }
     property Timer deadline: Timer {
         interval: 20000
-        onTriggered: root.release()
+        onTriggered: root.stop(root.owner)
     }
 }

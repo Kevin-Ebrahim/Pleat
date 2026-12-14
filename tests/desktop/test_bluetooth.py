@@ -178,6 +178,23 @@ exit {int(reject)}
         self.assertEqual(results, [[False, "Device unavailable", None], [False, "", False]])
         self.assert_property("/org/bluez/hci3", "Adapter1 Powered", "false")
 
+    def test_power_is_disabled_until_adapters_are_known(self):
+        results = self.run_panel("""
+            provider.service = null
+            provider.spec = {id: "bluetooth", power_command: ["omarchy-bluetooth-power"]}
+            report(provider.canPower)
+            provider.togglePower()
+            mock.defaultAdapter = null
+            provider.service = mock
+            report(provider.canPower)
+            provider.togglePower()
+            mock.adapters = {values: [mock.radio, {dbusPath: "/org/bluez/hci1"}]}
+            mock.defaultAdapter = mock.radio
+            report(provider.canPower, provider.busy)
+        """)
+        self.assertEqual(results, [[False], [False], [True, False]])
+        self.assertFalse((self.home / "calls").exists())
+
     def test_multi_adapter_power_bypasses_global_helper(self):
         results = self.run_panel("""
             provider.spec = {id: "bluetooth", power_command: ["omarchy-bluetooth-power"]}
@@ -224,3 +241,16 @@ exit {int(reject)}
             report(page.item.scanning, mock.radio.discovering)
         """)
         self.assertEqual(results, [[False, True], [True, True], [False, False]])
+
+    def test_late_discovery_stops_after_panel_and_deadlines_are_gone(self):
+        results = self.run_panel("""
+            BluetoothService.startup.interval = 20
+            BluetoothService.deadline.interval = 60
+            mock.radio.delayedScan = true
+            page.item.startScan()
+            report(page.item.scanning, mock.radio.discovering)
+            page.active = false
+        """, """
+            report(mock.radio.scansStarted, mock.radio.discovering)
+        """)
+        self.assertEqual(results, [[True, False], [1, False]])

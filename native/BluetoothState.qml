@@ -13,8 +13,11 @@ WidgetState {
                                      || adapter?.state === BluetoothAdapterState.Disabling
     // Omarchy blocks all controllers together, so use it only for a
     // single radio or to bring back one that vanished after rfkill.
+    readonly property int adapterCount: service?.adapters.values.length ?? -1
+    property bool hadSingleAdapter: false
+    onAdapterCountChanged: if (adapterCount !== 0) hadSingleAdapter = adapterCount === 1
     readonly property bool useHelper: spec.power_command?.[0] === "omarchy-bluetooth-power"
-        && (service?.adapters.values.length ?? 0) <= 1
+        && (adapter ? adapterCount === 1 : adapterCount === 0 && hadSingleAdapter)
     readonly property bool canPower: !switching && (useHelper || (!!adapter && !blocked))
     readonly property var devices: adapter?.devices.values ?? []
     readonly property var connected: powered ? devices.filter(d => d.connected) : []
