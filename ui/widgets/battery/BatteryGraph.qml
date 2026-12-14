@@ -10,32 +10,38 @@ Rectangle {
     required property var samples
     required property real now
     required property bool loading
-    property int hours: 1
-    readonly property real span: hours * 3600
-    readonly property var points: samples.filter(p => p[0] >= now - span && p[0] <= now)
-    readonly property real peak: Math.max(5, Math.ceil(Math.max(...points.map(p => p[1])) / 5) * 5)
+    property Trace trace: shortTrace
+    readonly property real span: trace.span
+    readonly property int hours: span / 3600
+    readonly property var points: trace.points
+    property real blend: 0
     property int cursor: -1
     readonly property var sample: points[cursor]
     readonly property bool mixed: points.some(p => p[2] === 1) && points.some(p => p[2] === 2)
     height: 172
     radius: 13
     color: Qt.tint(tones.paper, Qt.alpha(tones.ink, 0.065))
-    onPointsChanged: {
-        cursor = -1
-        graph.requestPaint()
+    onPointsChanged: cursor = -1
+
+    function selectRange(value, pointer = false) {
+        if (value === hours && (pointer || !fade.running)) return
+        fade.stop()
+        trace = value === 6 ? longTrace : shortTrace
+        if (pointer && tones.motionEnabled) fade.start()
+        else blend = Number(hours === 6)
     }
-    onAccentChanged: graph.requestPaint()
+
+    NumberAnimation {
+        id: fade
+        target: root; property: "blend"; to: Number(root.hours === 6)
+        duration: Style.reduced ? Style.feedbackMs : Style.navigationMs
+        easing.type: Easing.BezierSpline
+        easing.bezierCurve: Style.feedbackEase
+    }
 
     function time(seconds) {
         return Qt.formatTime(new Date(seconds * 1000), "HH:mm")
     }
-    function xPos(point) {
-        return (1 - (now - point[0]) / span) * graph.width
-    }
-    function yPos(point) {
-        return graph.height - 3 - point[1] / peak * (graph.height - 6)
-    }
-
     component Label: Text {
         font.family: root.tones.family
         font.pixelSize: 11
@@ -47,7 +53,18 @@ Rectangle {
         text: root.mixed ? "Battery power" : root.info.discharging ? "Power draw"
             : root.info.charging ? "Charging power" : "Battery power"
     }
+    Rectangle {
+        id: indicator
+        x: ranges.x
+        y: ranges.y + (ranges.height - height) / 2
+        width: 32; height: 23; radius: 6
+        color: Qt.alpha(root.tones.ink, 0.1)
+        transform: Translate {
+            x: (ranges.width - indicator.width) * (Style.reduced ? Number(root.hours === 6) : root.blend)
+        }
+    }
     Row {
+        id: ranges
         anchors.right: parent.right
         anchors.rightMargin: 9
         y: 7
@@ -57,23 +74,27 @@ Rectangle {
             delegate: MouseArea {
                 id: range
                 required property int modelData
-                width: 32; height: 30
+                width: indicator.width; height: 30
                 activeFocusOnTab: true
                 hoverEnabled: true
                 cursorShape: Qt.PointingHandCursor
                 Accessible.role: Accessible.RadioButton
                 Accessible.name: modelData === 1 ? "Last hour" : "Last six hours"
                 Accessible.checked: root.hours === modelData
-                Accessible.onPressAction: root.hours = modelData
-                onClicked: root.hours = modelData
-                Keys.onReturnPressed: root.hours = modelData
-                Keys.onEnterPressed: root.hours = modelData
-                Keys.onSpacePressed: root.hours = modelData
+                Accessible.onPressAction: root.selectRange(modelData)
+                onClicked: root.selectRange(modelData, true)
+                Keys.onReturnPressed: root.selectRange(modelData)
+                Keys.onEnterPressed: root.selectRange(modelData)
+                Keys.onSpacePressed: root.selectRange(modelData)
                 Rectangle {
                     anchors.centerIn: parent
                     width: parent.width; height: 23; radius: 6
-                    color: range.modelData === root.hours ? Qt.alpha(root.tones.ink, 0.1)
-                         : range.containsMouse ? Qt.alpha(root.tones.ink, 0.06) : "transparent"
+                    color: range.containsMouse && range.modelData !== root.hours
+                         ? Qt.alpha(root.tones.ink, 0.06) : "transparent"
+                    Behavior on color {
+                        enabled: root.tones.motionEnabled && !range.activeFocus
+                        ColorAnimation { duration: Style.feedbackMs }
+                    }
                 }
                 Label {
                     anchors.centerIn: parent
@@ -85,11 +106,17 @@ Rectangle {
             }
         }
     }
+    TextMetrics {
+        id: readingSize
+        font: reading.font
+        text: Math.max(longTrace.peak, root.info.watts) >= 100 ? "999.9 W" : "99.9 W"
+    }
     Row {
         x: 13; y: 36
         spacing: 8
         Label {
             id: reading
+            width: Math.max(implicitWidth, Math.ceil(readingSize.advanceWidth))
             font.pixelSize: 18
             font.bold: true
             color: root.tones.ink
@@ -102,10 +129,23 @@ Rectangle {
                 + (root.sample[2] === 1 ? " in" : root.sample[2] === 2 ? " out" : "")
         }
     }
-    Canvas {
-        id: graph
-        x: 13; y: 68; width: parent.width - 26; height: 70
-        visible: root.points.length > 1
+    // Scrubbing and blending use the painted traces without redrawing the lines.
+    component Trace: Canvas {
+        id: plot
+        required property real span
+        readonly property var points: root.samples.filter(p => p[0] >= root.now - span && p[0] <= root.now)
+        readonly property real peak: Math.max(5, Math.ceil(Math.max(...points.map(p => p[1])) / 5) * 5)
+        readonly property color accent: root.accent
+        anchors.fill: parent
+        visible: points.length > 1 && opacity > 0
+        function xPos(point) {
+            return (1 - (root.now - point[0]) / span) * width
+        }
+        function yPos(point) {
+            return height - 3 - point[1] / peak * (height - 6)
+        }
+        onPointsChanged: if (visible) requestPaint()
+        onAccentChanged: if (visible) requestPaint()
         onVisibleChanged: if (visible) requestPaint()
         onPaint: {
             const ctx = getContext("2d")
@@ -122,39 +162,43 @@ Rectangle {
             ctx.lineWidth = 1.6
             ctx.lineJoin = "round"
             // Leave breaks in the trace when the machine was asleep.
-            const points = root.points
             for (let i = 0; i < points.length; ++i) {
-                const first = root.xPos(points[i])
+                const first = xPos(points[i])
                 ctx.beginPath()
-                ctx.moveTo(first, root.yPos(points[i]))
+                ctx.moveTo(first, yPos(points[i]))
                 while (i + 1 < points.length && points[i + 1][0] - points[i][0] <= 600) {
                     ++i
-                    ctx.lineTo(root.xPos(points[i]), root.yPos(points[i]))
+                    ctx.lineTo(xPos(points[i]), yPos(points[i]))
                 }
                 ctx.stroke()
-                ctx.lineTo(root.xPos(points[i]), height)
+                ctx.lineTo(xPos(points[i]), height)
                 ctx.lineTo(first, height)
                 ctx.fill()
             }
         }
+        Rectangle {
+            readonly property var point: (root.trace === plot && root.sample) || plot.points[plot.points.length - 1]
+            x: (point ? plot.xPos(point) : 0) - width / 2
+            y: (point ? plot.yPos(point) : 0) - height / 2
+            width: 7; height: 7; radius: 4
+            color: plot.accent
+            border.color: root.color
+        }
+    }
+    Item {
+        id: graph
+        x: 13; y: 68; width: parent.width - 26; height: 70
+        Trace { id: shortTrace; span: 3600; opacity: 1 - root.blend }
+        Trace { id: longTrace; span: 21600; opacity: root.blend }
     }
     Label {
         anchors.centerIn: graph
-        visible: !graph.visible
+        visible: root.points.length < 2
         text: root.loading ? "Loading history…" : "No history available"
-    }
-    Rectangle {
-        visible: graph.visible
-        readonly property var point: root.sample ?? root.points[root.points.length - 1]
-        x: graph.x + (point ? root.xPos(point) : 0) - width / 2
-        y: graph.y + (point ? root.yPos(point) : 0) - height / 2
-        width: 7; height: 7; radius: 4
-        color: root.accent
-        border.color: root.color
     }
     MouseArea {
         anchors.fill: graph
-        enabled: graph.visible
+        enabled: root.points.length > 1
         hoverEnabled: true
         cursorShape: Qt.CrossCursor
         activeFocusOnTab: enabled

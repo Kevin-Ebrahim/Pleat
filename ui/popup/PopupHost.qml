@@ -15,6 +15,7 @@ Surface {
     required property real maxHeight
     property StatusWidget owner: null
     property bool opened: false
+    property bool instantDismissal: false
     readonly property alias viewport: content
     readonly property WidgetState widget: owner?.provider ?? null
     readonly property var options: owner?.spec.popup ?? ({})
@@ -72,12 +73,17 @@ Surface {
             return
         }
         if (owner !== target) select(target)
+        instantDismissal = false
         opened = true
         forceActiveFocus()
         widget.refresh()
     }
 
-    function dismiss() { opened = false }
+    function dismiss(immediate = false) {
+        if (!opened) return
+        instantDismissal = immediate
+        opened = false
+    }
 
     function settle() {
         if (opened || (Style.reduced ? opacity > 0 : fold > 0 || dock > 0)) return
@@ -93,7 +99,7 @@ Surface {
     onOwnerChanged: if (!owner) opened = false
     visible: !!owner
     focus: opened
-    Keys.onEscapePressed: dismiss()
+    Keys.onEscapePressed: dismiss(true)
 
     x: interpolate(startX, (origin - triggerSize / 2) * (1 - fold) + targetX * fold)
     y: Style.top * barScale + (triggerSize + 10) * dock
@@ -102,7 +108,10 @@ Surface {
     radius: Math.min(height / 2, 48 * (1 - fold) + (options.radius ?? 21) * fold)
     clip: !Style.reduced
     opacity: Style.reduced && !opened ? 0 : 1
-    Behavior on opacity { NumberAnimation { duration: 180 * root.speed } }
+    Behavior on opacity {
+        enabled: !root.instantDismissal
+        NumberAnimation { duration: 180 * root.speed }
+    }
 
     states: State {
         name: "open"
@@ -115,7 +124,7 @@ Surface {
             NumberAnimation {
                 property: "fold"; duration: Math.round(285 * root.speed)
                 easing.type: Easing.BezierSpline
-                easing.bezierCurve: [0.34, 0.1, 0.28, 1, 1, 1]
+                easing.bezierCurve: root.widget instanceof BatteryState ? Style.feedbackEase : [0.34, 0.1, 0.28, 1, 1, 1]
             }
             NumberAnimation {
                 property: "dock"; duration: Math.round(215 * root.speed)
@@ -125,6 +134,7 @@ Surface {
         },
         Transition {
             from: "open"
+            enabled: !root.instantDismissal
             NumberAnimation {
                 property: "fold"; duration: Math.round(245 * root.speed)
                 easing.type: Easing.BezierSpline
@@ -153,7 +163,7 @@ Surface {
         width: root.fullWidth
         height: root.fullHeight
         anchors.centerIn: parent
-        opacity: Math.max(0, (root.fold - 0.38) / 0.62)
+        opacity: root.widget instanceof BatteryState ? root.fold : Math.max(0, (root.fold - 0.38) / 0.62)
         scale: root.width / root.fullWidth
         visible: opacity > 0
         enabled: root.opened && opacity * root.opacity >= 0.5
@@ -165,6 +175,6 @@ Surface {
         title: root.widget?.title ?? ""
         fold: root.fold
         opacity: content.opacity
-        onDismissed: root.toggle(root.owner)
+        onDismissed: immediate => root.dismiss(immediate)
     }
 }

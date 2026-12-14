@@ -9,6 +9,8 @@ Column {
     required property var info
     required property var tones
     required property color accent
+    property real graphOpacity: 1
+    property real metricsOpacity: 1
     spacing: 8
 
     // UPower records history on individual packs, not its aggregate display device.
@@ -65,6 +67,7 @@ Column {
     }
     BatteryGraph {
         width: parent.width
+        opacity: root.graphOpacity
         samples: root.samples
         now: root.now
         loading: history.running
@@ -77,6 +80,7 @@ Column {
         required property string value
         width: root.width
         height: 17
+        opacity: root.metricsOpacity
         Text {
             text: parent.label
             font.family: root.tones.family

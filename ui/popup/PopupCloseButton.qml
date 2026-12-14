@@ -6,21 +6,21 @@ MouseArea {
     required property string title
     required property var tones
     property real fold: 1
-    signal dismissed()
+    signal dismissed(bool immediate)
 
     width: 36; height: width
     x: parent.width - width - 12 * fold
     y: 12 * fold
     hoverEnabled: true
     activeFocusOnTab: true
-    Keys.onSpacePressed: dismissed()
-    Keys.onReturnPressed: dismissed()
-    Keys.onEnterPressed: dismissed()
+    Keys.onSpacePressed: dismissed(true)
+    Keys.onReturnPressed: dismissed(true)
+    Keys.onEnterPressed: dismissed(true)
     cursorShape: Qt.PointingHandCursor
-    onClicked: dismissed()
+    onClicked: dismissed(false)
     Accessible.role: Accessible.Button
     Accessible.name: "Close " + title
-    Accessible.onPressAction: dismissed()
+    Accessible.onPressAction: dismissed(true)
     FocusRing {
         tones: button.tones
         radius: width / 2

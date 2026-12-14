@@ -5,14 +5,16 @@ import "../.."
 PanelSelector {
     id: root
     required property PowerProfileState power
-    readonly property var profile: power.options[selectedIndex]
+    pending: !!power.requested
+    readonly property var profile: pending ? power.options.find(option => option.value === power.requested)
+                                           : power.options[selectedIndex]
     model: power.options
     textRole: "label"
     selectedIndex: power.options.findIndex(option => option.value === power.current)
     enabled: !!profile && !power.busy
     onActivated: index => power.choose(power.options[index].value)
     Accessible.name: "Power profile"
-    Accessible.description: power.message || profile?.label || ""
+    Accessible.description: pending && profile ? "Applying " + profile.label : power.message || profile?.label || ""
     height: 35
     padding: 5
     alignRight: true
@@ -26,7 +28,7 @@ PanelSelector {
             font.family: root.tones.family
             font.pixelSize: 12
             color: root.tones.muted
-            text: "Power profile"
+            text: root.power.failedProfile && !root.pending ? "Change failed" : "Power profile"
         }
         Row {
             id: value
@@ -35,7 +37,7 @@ PanelSelector {
             spacing: 6
             Glyph {
                 anchors.verticalCenter: parent.verticalCenter
-                visible: !!root.profile && !root.power.message
+                visible: !!root.profile
                 icon: root.profile?.icon ?? ""
                 fallback: root.profile?.fallback ?? ""
                 family: root.tones.family
@@ -45,8 +47,8 @@ PanelSelector {
             Text {
                 font.family: root.tones.family
                 font.pixelSize: root.width < 265 ? 12 : 13
-                color: root.power.message ? root.tones.muted : root.tones.ink
-                text: root.power.message || root.profile?.label || ""
+                color: root.profile && !root.pending ? root.tones.ink : root.tones.muted
+                text: root.profile?.label || root.power.message
             }
         }
     }

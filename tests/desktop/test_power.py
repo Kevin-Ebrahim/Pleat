@@ -180,9 +180,11 @@ fi
                 if (details.cycles !== 418 || !details.samples.length) return
                 for (const graph of details.children) {
                     if (!(graph instanceof BatteryGraph)) continue
-                    for (const hours of [1, 6]) {
-                        graph.hours = hours
-                        console.log("RESULT", JSON.stringify(graph.points.map(p => p[1])))
+                    for (const hours of [1, 6, 1]) {
+                        // A keyboard selection must settle even during a pointer transition.
+                        graph.selectRange(hours === 1 ? 6 : 1, true)
+                        graph.selectRange(hours)
+                        console.log("RESULT", JSON.stringify([graph.blend, graph.points.map(p => p[1])]))
                     }
                 }
                 Qt.quit()
@@ -190,7 +192,7 @@ fi
         }
     }
 """)
-        self.assertEqual(readings, [[11.3, 10.2], [12.4, 11.3, 10.2]])
+        self.assertEqual(readings, [[0, [11.3, 10.2]], [1, [12.4, 11.3, 10.2]], [0, [11.3, 10.2]]])
         calls = (home / "history-calls").read_text()
         self.assertEqual(calls.count("GetHistory suu rate 21600"), 1)
         self.assertEqual(calls.count("ChargeCycles"), 1)
@@ -303,6 +305,33 @@ fi
         self.assertEqual([r["profile"] for r in readings], ["balanced", "power-saver", "power-saver"])
         self.assertEqual(readings[-1]["profileMessage"], "Change failed")
         self.assertEqual((home / "calls").read_text().splitlines(), ["power-saver", "balanced"])
+
+    def test_selector_previews_request_and_returns_to_confirmed_profile_on_failure(self):
+        readings, _ = self.run_provider("""
+    PowerProfileSelector { id: selector; power: device.power; tones: Style; width: 280 }
+    function record() {
+        console.log("RESULT", JSON.stringify([selector.profile.label, selector.pending,
+                                               selector.enabled, device.power.current]))
+    }
+    Timer {
+        property int step: 0
+        interval: 25; running: true; repeat: true
+        onTriggered: {
+            if (device.power.busy) return
+            record()
+            if (step === 2) { Qt.quit(); return }
+            device.power.choose(step++ === 0 ? "power-saver" : "balanced")
+            record()
+        }
+    }
+""")
+        self.assertEqual(readings, [
+            ["Balanced", False, True, "balanced"],
+            ["Power saver", True, False, "balanced"],
+            ["Power saver", False, True, "power-saver"],
+            ["Balanced", True, False, "power-saver"],
+            ["Power saver", False, True, "power-saver"],
+        ])
 
     def test_retry_active_profile_after_save_failure(self):
         readings, home = self.run_provider("""

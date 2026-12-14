@@ -50,7 +50,7 @@ Loader {
                 tones: page.tones
                 title: page.widget?.title ?? ""
                 enabled: page.selected && page.blend >= 0.5
-                onDismissed: page.host.dismiss()
+                onDismissed: immediate => page.host.dismiss(immediate)
             }
         }
         Text {

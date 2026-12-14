@@ -20,21 +20,40 @@ Item {
                                     : info.discharging ? "On battery" : info.status
     property bool expanded: false
     property real reveal: 0
-    implicitHeight: disclosure.y + disclosure.height + details.height * (Style.reduced ? Number(expanded) : reveal)
+    property real graphOpacity: 0
+    property real metricsOpacity: 0
+    implicitHeight: disclosure.y + disclosure.height + details.height * (Style.reduced ? Number(details.active) : reveal)
 
     function toggle(pointer) {
-        expanded = !expanded
         unfold.stop()
+        expanded = !expanded
         if (pointer && tones.motionEnabled) unfold.start()
-        else reveal = Number(expanded)
+        else reveal = graphOpacity = metricsOpacity = Number(expanded)
     }
 
-    NumberAnimation {
+    ParallelAnimation {
         id: unfold
-        target: root; property: "reveal"; to: root.expanded ? 1 : 0
-        duration: Style.reduced ? Style.feedbackMs : root.expanded ? 180 : 150
-        easing.type: Easing.BezierSpline
-        easing.bezierCurve: Style.feedbackEase
+        NumberAnimation {
+            target: root; property: "reveal"; to: Number(root.expanded)
+            duration: Style.reduced ? 0 : root.expanded ? 200 : Style.navigationMs
+            easing.type: Easing.BezierSpline
+            easing.bezierCurve: [0.32, 0.72, 0, 1, 1, 1]
+        }
+        NumberAnimation {
+            target: root; property: "graphOpacity"; to: Number(root.expanded)
+            duration: !Style.reduced && root.expanded ? Style.navigationMs : Style.feedbackMs
+            easing.type: Easing.BezierSpline
+            easing.bezierCurve: Style.feedbackEase
+        }
+        SequentialAnimation {
+            PauseAnimation { duration: root.expanded && !Style.reduced ? 30 : 0 }
+            NumberAnimation {
+                target: root; property: "metricsOpacity"; to: Number(root.expanded)
+                duration: !Style.reduced && root.expanded ? Style.navigationMs : Style.feedbackMs
+                easing.type: Easing.BezierSpline
+                easing.bezierCurve: Style.feedbackEase
+            }
+        }
     }
 
     function estimate(seconds) {
@@ -152,6 +171,10 @@ Item {
             anchors.fill: parent
             radius: 9
             color: disclosure.containsMouse ? root.tones.line : "transparent"
+            Behavior on color {
+                enabled: root.tones.motionEnabled && !disclosure.activeFocus
+                ColorAnimation { duration: Style.feedbackMs }
+            }
         }
         FocusRing { tones: root.tones }
         Row {
@@ -174,10 +197,11 @@ Item {
         id: details
         y: disclosure.y + disclosure.height
         width: parent.width
-        active: root.expanded || root.reveal > 0
+        active: root.expanded || root.reveal > 0 || root.graphOpacity > 0
         enabled: root.expanded
-        opacity: root.reveal
         sourceComponent: BatteryDetails {
+            graphOpacity: root.graphOpacity
+            metricsOpacity: root.metricsOpacity
             device: root.device
             info: root.info
             tones: root.tones

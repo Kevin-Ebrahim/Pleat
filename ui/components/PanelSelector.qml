@@ -11,6 +11,7 @@ ComboBox {
     property var describe: option => option
     property bool alignRight: false
     property bool tintSelection: false
+    property bool pending: false
     property real menuWidth: width
     property real menuOffset: 0
     property bool pointerDismissal: false
@@ -24,6 +25,15 @@ ComboBox {
     padding: 4
     spacing: 5
     HoverHandler { cursorShape: Qt.PointingHandCursor }
+    // A second press on the trigger bypasses the overlay's outside-press handler.
+    TapHandler {
+        gesturePolicy: TapHandler.DragThreshold
+        onPressedChanged: {
+            if (pressed && menu.visible) root.pointerDismissal = true
+            else if (!pressed) Qt.callLater(menu.clearPress)
+        }
+        onCanceled: menu.clearPress()
+    }
     // ComboBox still considers the menu open during exit. Resume from the
     // visible frame if the user taps the selector again before it finishes.
     TapHandler {
@@ -38,6 +48,10 @@ ComboBox {
     background: Rectangle {
         radius: 8
         color: root.hovered || root.down ? root.tones.line : "transparent"
+        Behavior on color {
+            enabled: root.tones.motionEnabled && !root.visualFocus
+            ColorAnimation { duration: Style.feedbackMs }
+        }
         border.width: root.visualFocus && !root.down ? root.tones.focusWidth : 0
         border.color: root.tones.accent
     }
@@ -51,18 +65,22 @@ ComboBox {
         color: root.down ? root.tones.accent : root.tones.ink
     }
     indicator: Glyph {
-        visible: root.enabled
+        visible: root.enabled || root.pending
         x: root.width - width - 4
         anchors.verticalCenter: parent.verticalCenter
         family: root.tones.family
-        icon: "󰅀"
-        fallback: "v"
+        icon: root.pending ? "…" : "󰅀"
+        fallback: root.pending ? "…" : "v"
         size: 15
-        tint: root.tones.muted
-        rotation: root.down ? 180 : 0
+        tint: root.pending ? root.tones.accent : root.tones.muted
+        rotation: root.down && !root.pending ? 180 : 0
         Behavior on rotation {
-            enabled: root.tones.motionEnabled && !Style.reduced && !root.visualFocus
-            NumberAnimation { duration: 150; easing.type: Easing.OutCubic }
+            enabled: root.tones.motionEnabled && !Style.reduced && !root.visualFocus && !root.pending
+            NumberAnimation {
+                duration: Style.navigationMs
+                easing.type: Easing.BezierSpline
+                easing.bezierCurve: Style.feedbackEase
+            }
         }
     }
 
@@ -110,12 +128,14 @@ ComboBox {
             NumberAnimation {
                 property: "scale"; from: menu.initialScale; to: 1
                 duration: Style.reduced ? 0 : Style.navigationMs
-                easing.type: Easing.OutCubic
+                easing.type: Easing.BezierSpline
+                easing.bezierCurve: Style.feedbackEase
             }
             NumberAnimation {
                 property: "opacity"; from: menu.initialOpacity; to: 1
-                duration: Style.reduced ? Style.feedbackMs : 135
-                easing.type: Easing.OutCubic
+                duration: Style.reduced ? Style.feedbackMs : Style.navigationMs
+                easing.type: Easing.BezierSpline
+                easing.bezierCurve: Style.feedbackEase
             }
         }
         exit: (root.pointerDismissal || root.outsidePress) && root.enabled && root.tones.motionEnabled !== false
@@ -167,11 +187,21 @@ ComboBox {
         padding: 8
         text: details.label
         highlighted: root.highlightedIndex === index
-        HoverHandler { cursorShape: Qt.PointingHandCursor }
+        HoverHandler {
+            id: pointer
+            acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
+            cursorShape: Qt.PointingHandCursor
+        }
         background: Rectangle {
             radius: 8
-            color: option.selected && root.tintSelection ? Qt.alpha(root.tones.accent, 0.14)
-                 : option.highlighted ? Qt.alpha(root.tones.ink, 0.1) : "transparent"
+            color: option.selected && root.tintSelection
+                 ? Qt.alpha(root.tones.accent, pointer.hovered ? 0.26 : 0.14)
+                 : pointer.hovered || (option.highlighted && root.visualFocus)
+                     ? Qt.alpha(root.tones.ink, 0.12) : "transparent"
+            Behavior on color {
+                enabled: root.tones.motionEnabled && !root.visualFocus
+                ColorAnimation { duration: Style.feedbackMs }
+            }
             border.width: option.highlighted && root.visualFocus ? root.tones.focusWidth : 0
             border.color: root.tones.accent
         }
