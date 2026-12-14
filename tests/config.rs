@@ -101,9 +101,16 @@ fn shipped_layout_works_without_omarchy() {
             .iter()
             .map(|w| w["id"].as_str().unwrap())
             .collect::<Vec<_>>(),
-        ["bluetooth", "network", "night-light", "audio", "battery"]
+        [
+            "brightness",
+            "bluetooth",
+            "network",
+            "night-light",
+            "audio",
+            "battery"
+        ]
     );
-    let night = &widgets[2];
+    let night = &widgets[3];
     assert_eq!(night["source"], "command");
     let mut command = night["action"].as_array().unwrap().clone();
     command.push(json!("--status"));
@@ -460,6 +467,38 @@ fn malformed_icon_references_are_configuration_errors() {
             "audio.active_icon",
         );
     }
+}
+
+#[test]
+fn brightness_supports_scroll_and_custom_indicators() {
+    let f = Fixture::new();
+    f.write("widgets/screen.yaml", "source: brightness");
+    let layout = "islands: [{widgets: [brightness, screen]}]";
+    let config = f.load(layout);
+    let brightness = &config["widgets"][0];
+    assert_eq!(brightness["source"], "brightness");
+    assert_eq!(
+        brightness["interactions"],
+        json!({"left":"popup", "scroll":"adjust"})
+    );
+    assert_eq!(
+        config["widgets"][1]["interactions"],
+        json!({"scroll":"adjust"})
+    );
+    let custom = f.load(&format!(
+        "{layout}\nwidgets:\n  screen:\n    display_device: intel_backlight\n    keyboard_device: dell::kbd_backlight"
+    ));
+    assert_eq!(custom["widgets"][1]["display_device"], "intel_backlight");
+    assert_eq!(
+        custom["widgets"][1]["keyboard_device"],
+        "dell::kbd_backlight"
+    );
+    f.invalid(
+        &format!("{layout}\nwidgets: {{screen: {{display_device: '*'}}}}"),
+        "exact brightness device",
+    );
+    f.write("widgets/screen.yaml", "source: brightness\nstatus: [echo]");
+    f.invalid(layout, "only command widgets");
 }
 
 #[test]

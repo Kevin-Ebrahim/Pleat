@@ -5,6 +5,7 @@ Rectangle {
     required property var tones
     required property string label
     property bool primary: false
+    readonly property bool hovered: mouse.containsMouse
     signal activated()
 
     implicitWidth: title.implicitWidth + 20

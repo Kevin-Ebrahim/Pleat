@@ -1,0 +1,164 @@
+"""Drive the brightness panel and bar with private brightnessctl devices."""
+
+import json
+import shutil
+import subprocess
+
+from .pleat_cli import ROOT, snapshot
+from .sway import SwayTest
+
+
+class BrightnessTest(SwayTest):
+    def launch(self, devices, overrides="{}"):
+        self.devices = self.home / "devices"
+        self.devices.write_text(devices)
+        self.calls = self.home / "calls"
+        cli = self.home / "brightnessctl"
+        cli.write_text("""#!/bin/sh
+cd "$HOME" || exit 1
+if [ "$*" = "-m -l" ]; then
+    [ -f unreadable ] && exit 1
+    cat devices
+    exit
+fi
+echo "$*" >> calls
+[ -f reject ] && exit 1
+[ -f ignore ] && exit 0
+awk -F, -v OFS=, -v name="$4" -v kind="$2" -v level="$6" '
+    $1 == name && $2 == kind { $3 = level; $4 = int(100 * level / $5) "%" }
+    { print }
+' devices > new && mv new devices
+""")
+        cli.chmod(0o755)
+        selector = self.home / "omarchy-hw-display"
+        selector.write_text("#!/bin/sh\necho panel\n")
+        selector.chmod(0o755)
+        self.env["PATH"] = f"{self.home}:{self.env['PATH']}"
+        layout = self.home / "pleat.yaml"
+        layout.write_text("islands: [{widgets: [brightness, audio]}]\nwidgets:\n  brightness: " + overrides)
+        self.env["PLEAT_SNAPSHOT"] = json.dumps(snapshot(layout))
+        shell = shutil.copytree(ROOT / "native", self.home / "native")
+        source = shell / "shell.qml"
+        source.write_text(source.read_text().replace('target: "pleat"', """
+            target: "pleat"
+            function drive(action: string): void {
+                const light = bar.findWidget("brightness").provider
+                switch (action) {
+                case "open": togglePopup("brightness"); break
+                case "refresh": light.refresh(); break
+                case "up": light.scroll(60); light.scroll(60); break
+                case "down": light.scroll(-120); break
+                case "drag": for (let i = 1; i <= 90; ++i) light.display.setLevel(i); break
+                case "minimum": light.display.setLevel(0); break
+                case "off": light.keyboard.setLevel(0); break
+                case "high": light.keyboard.setLevel(2); break
+                }
+            }
+        """))
+        self.host = self.start("qs", "-n", "-p", shell)
+        self.wait_for(lambda: self.ipc("status").returncode == 0)
+
+    def ipc(self, *args):
+        return subprocess.run(["qs", "ipc", "--pid", str(self.host.pid), "call", "pleat", *args],
+                              env=self.env, capture_output=True, text=True, timeout=3)
+
+    def drive(self, action):
+        self.ipc("drive", action).check_returncode()
+
+    def expect(self, percent, keys=None, failed=False):
+        def matches():
+            state = json.loads(self.ipc("status").stdout)
+            widget = state["widgets"][0]
+            data = widget["brightness"]
+            if (data["percent"], data["keyboardLevel"], widget["failed"]) == (percent, keys, failed):
+                return state
+        return self.wait_for(matches)
+
+    def test_display_drag_and_keyboard_levels_do_not_move_the_bar(self):
+        self.launch("screen,backlight,40,40%,100\ndell::kbd_backlight,leds,1,50%,2\n",
+                    "{show_label: true, popup: {width: 240}}")
+        before = self.expect(40, 1)
+        self.drive("open")
+        self.drive("drag")
+        self.expect(90, 1)
+        self.drive("off")
+        self.expect(90, 0)
+        self.drive("high")
+        self.expect(90, 2)
+        self.drive("minimum")
+        after = self.expect(1, 2)
+        self.assertEqual(after["popup"], "brightness")
+        self.assertEqual(before["layout"], after["layout"])
+        self.assertEqual(self.calls.read_text().splitlines(), [
+            "-c backlight -d screen set 90", "-c leds -d dell::kbd_backlight set 0",
+            "-c leds -d dell::kbd_backlight set 2", "-c backlight -d screen set 1",
+        ])
+
+    def test_scroll_reads_current_hardware_and_respects_device_selection(self):
+        other = "other,backlight,32,32%,100\ninput3::capslock,leds,1,100%,1\n"
+        self.launch(other + "panel,backlight,140,70%,200\n")
+        self.expect(70)
+        self.devices.write_text(other + "panel,backlight,8,4%,200\n")
+        self.drive("up")
+        self.expect(5)
+        self.drive("up")
+        self.expect(10)
+        self.devices.write_text(other)
+        self.drive("down")
+        self.expect(32)
+        self.assertEqual(self.calls.read_text().splitlines(),
+                         ["-c backlight -d panel set 10", "-c backlight -d panel set 20"])
+
+    def test_explicit_devices_never_fall_back_to_other_lights(self):
+        other = "panel,backlight,10,10%,100\nother::kbd_backlight,leds,2,100%,2\n"
+        self.launch(other + "screen,backlight,40,40%,100\ndell::kbd_backlight,leds,1,50%,2\n",
+                    "{display_device: screen, keyboard_device: 'dell::kbd_backlight'}")
+        self.expect(40, 1)
+        self.devices.write_text(other)
+        self.drive("up")
+        state = self.expect(None)
+        self.assertFalse(state["widgets"][0]["visible"])
+        self.assertFalse(self.calls.exists())
+
+    def test_read_failure_blocks_adjustment_until_a_fresh_sample(self):
+        self.launch("screen,backlight,40,40%,100\n")
+        self.expect(40)
+        flag = self.home / "unreadable"
+        flag.touch()
+        self.drive("refresh")
+        self.expect(None, failed=True)
+        self.drive("up")
+        flag.unlink()
+        self.drive("refresh")
+        self.expect(40)
+        self.assertFalse(self.calls.exists())
+
+    def test_failed_and_ignored_adjustments_preserve_confirmed_value(self):
+        self.launch("screen,backlight,40,40%,100\n")
+        self.expect(40)
+        for failure in ("reject", "ignore"):
+            flag = self.home / failure
+            flag.touch()
+            self.drive("up")
+            self.expect(40, failed=True)
+            flag.unlink()
+            self.drive("drag")
+            self.expect(90)
+            self.devices.write_text("screen,backlight,40,40%,100\n")
+            self.drive("refresh")
+            self.expect(40)
+
+    def test_external_changes_and_keyboard_only_fallback(self):
+        self.launch("screen,backlight,50,50%,100\n")
+        self.expect(50)
+        self.drive("open")
+        self.devices.write_text("screen,backlight,75,75%,100\n")
+        self.expect(75)
+        self.devices.write_text("kbd_backlight,leds,32,25%,128\n")
+        self.drive("refresh")
+        state = self.expect(None, 32)
+        self.assertEqual(state["widgets"][0]["brightness"]["keyboardPercent"], 25)
+        self.drive("up")
+        self.drive("refresh")
+        self.expect(None, 32)
+        self.assertFalse(self.calls.exists())

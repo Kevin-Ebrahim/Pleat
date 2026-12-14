@@ -64,6 +64,8 @@ scale. Moving a widget keeps its open panel and current reading.
 ## Use the controls
 
 - Click a workspace number to switch workspaces.
+- Click Brightness to adjust the display and keyboard backlights. Scroll
+  over the bar icon to adjust the display.
 - Click the speaker to open Audio. Drag a meter, click a channel icon
   to mute it or click a device name to switch devices. On the bar, scroll
   over the speaker for volume or right-click to mute.
@@ -94,6 +96,34 @@ scale. Moving a widget keeps its open panel and current reading.
 Click the highlighted icon again, click the close button or press Escape
 while the panel has focus. On Hyprland you can also click outside.
 Set `reduced_motion: true` at the top of the layout to fade panels in place.
+
+### Adjust brightness
+
+Drag the display slider, use the arrow keys or choose a percentage.
+Scrolling changes the display by five percentage points, with finer steps
+near the bottom. Pleat keeps the display above zero. Keyboard backlights
+with up to four levels above Off get a button for each level. Keyboards
+with more levels get a slider.
+
+Pleat controls Linux backlights listed by `brightnessctl -m -l`. External
+monitors that require DDC/CI are outside this widget's scope. Missing
+controls disappear. If neither backlight is available, the widget hides.
+
+With multiple display drivers, Pleat asks `omarchy-hw-display` for a
+preference and falls back to the first backlight by name. For the keyboard
+it picks the first LED with `kbd_backlight` in its name. To pin either one,
+use the exact name from the first column of `brightnessctl -m -l`.
+
+```yaml
+widgets:
+  brightness:
+    display_device: intel_backlight
+    keyboard_device: "dell::kbd_backlight"
+    show_label: true
+```
+
+A pinned control stays hidden if that device is absent. `show_label`
+adds a fixed-width percentage beside the bar icon.
 
 ### Connect a Bluetooth device
 

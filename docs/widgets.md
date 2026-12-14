@@ -25,8 +25,12 @@ with an error. The active layout can still load. To change just part of
 a definition, use `widgets.<id>` in the layout. You can override settings
 such as `label`, `icon`, `fallback` and [styles](styling.md#inheritance).
 Set `source` in the definition only. It defaults to `command`. The built-in
-providers are `audio`, `battery`, `bluetooth` and `network`. Use at most one
-Audio control.
+providers are `audio`, `battery`, `bluetooth`, `brightness` and `network`.
+Use at most one Audio control.
+
+Use `source: brightness` for a [backlight widget](configuration.md#adjust-brightness).
+Add `popup: {}` for the built-in panel. Display scrolling works without
+the panel. Set `interactions: {scroll: none}` to disable it.
 
 For a custom Bluetooth or Network indicator, set `source: bluetooth` or
 `source: network`. Add `popup: {}` to include the corresponding built-in

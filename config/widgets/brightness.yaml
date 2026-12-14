@@ -1,0 +1,5 @@
+label: Brightness
+source: brightness
+fallback: B
+popup:
+  width: 322
