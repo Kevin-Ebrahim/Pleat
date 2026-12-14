@@ -40,3 +40,5 @@ Backlight 1.0 Backlight.qml
 BrightnessState 1.0 BrightnessState.qml
 BrightnessPanel 1.0 BrightnessPanel.qml
 SliderTrack 1.0 SliderTrack.qml
+MediaState 1.0 MediaState.qml
+MediaPanel 1.0 MediaPanel.qml

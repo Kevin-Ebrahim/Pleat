@@ -64,6 +64,8 @@ scale. Moving a widget keeps its open panel and current reading.
 ## Use the controls
 
 - Click a workspace number to switch workspaces.
+- Click the music icon to [control playback](#control-playback). Right-click
+  it to play or pause.
 - Click Brightness to adjust the display and keyboard backlights. Scroll
   over the bar icon to adjust the display.
 - Click the speaker to open Audio. Drag a meter, click a channel icon
@@ -96,6 +98,24 @@ scale. Moving a widget keeps its open panel and current reading.
 Click the highlighted icon again, click the close button or press Escape
 while the panel has focus. On Hyprland you can also click outside.
 Set `reduced_motion: true` at the top of the layout to fade panels in place.
+
+### Control playback
+
+Add `media` to an island in a personal layout. The bundled layouts include
+it already. The icon appears when a player connects through MPRIS and
+takes the accent colour during playback. For a fixed-width track title
+beside the icon, set `widgets.media.show_label` to `true`.
+
+The panel shows the current track, artist and album. It loads cover art
+from local files or HTTPS links supplied by the player. Use the previous,
+play or pause, and next buttons. Drag the timeline to preview a position
+and release to seek. The arrow keys move five seconds at a time when the
+timeline has focus. Available controls depend on the player.
+
+With several players open, click the player name to choose one. The choice
+lasts until that player disconnects, you select **Automatic**, or Pleat
+restarts. Automatic favours a playing app and remembers the last one you
+paused when nothing else is playing.
 
 ### Adjust brightness
 

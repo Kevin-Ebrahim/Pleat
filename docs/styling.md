@@ -113,6 +113,7 @@ never match. Conditions read the latest status without running commands.
 | Brightness | `percent`, `keyboardPercent`, `keyboardLevel`, `keyboardMax` |
 | Audio | `muted`, `output`, `input`, `outputs`, `inputs` |
 | Bluetooth | `available`, `powered`, `blocked`, `discovering`, `connected`, `connectedCount`, `pairedCount`, `battery` |
+| Media | `player`, `players`, `playing`, `title`, `artist`, `album`, `canSeek` |
 | Network | `connected`, `wifiEnabled`, `wifiConnected`, `ethernetConnected`, `strength`, `linkSpeed` |
 | Command widget | Top-level JSON fields from `status`, such as `enabled` and Night Light's `temperature` |
 
@@ -122,6 +123,9 @@ level and maximum use the hardware's own scale. Missing readings are null.
 Bluetooth reports the lowest `battery` percentage among connected devices,
 or null when none report a reading. Its active style applies while at least
 one device is connected.
+
+Media reports the selected player name in `player` and the number of
+connected players in `players`. Its active style applies during playback.
 
 Network reports Wi-Fi `strength` as a percentage from 0 to 100 and Ethernet
 `linkSpeed` in Mbps. Each is null when its link is disconnected.

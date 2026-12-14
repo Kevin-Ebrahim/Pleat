@@ -25,8 +25,13 @@ with an error. The active layout can still load. To change just part of
 a definition, use `widgets.<id>` in the layout. You can override settings
 such as `label`, `icon`, `fallback` and [styles](styling.md#inheritance).
 Set `source` in the definition only. It defaults to `command`. The built-in
-providers are `audio`, `battery`, `bluetooth`, `brightness` and `network`.
+providers are `audio`, `battery`, `bluetooth`, `brightness`, `media` and `network`.
 Use at most one Audio control.
+
+Use `source: media` for [playback controls](configuration.md#control-playback).
+The default left-click opens the panel and right-click runs `action`
+to play or pause. For a dedicated play button, use
+`interactions: {left: action, right: popup}`.
 
 Use `source: brightness` for a [backlight widget](configuration.md#adjust-brightness).
 Add `popup: {}` for the built-in panel. Display scrolling works without

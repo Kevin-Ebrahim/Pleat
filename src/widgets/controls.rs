@@ -16,6 +16,7 @@ pub(super) enum Source {
     Battery,
     Bluetooth,
     Brightness,
+    Media,
     Network,
 }
 
@@ -127,6 +128,7 @@ pub(super) fn resolve(name: &str, w: &mut Object) -> Result<Source> {
             Some("battery") => Source::Battery,
             Some("bluetooth") => Source::Bluetooth,
             Some("brightness") => Source::Brightness,
+            Some("media") => Source::Media,
             Some("network") => Source::Network,
             _ => anyhow::bail!("{name}: unknown source"),
         },
@@ -142,7 +144,7 @@ pub(super) fn resolve(name: &str, w: &mut Object) -> Result<Source> {
             );
         }
     }
-    let audio = source == Source::Audio;
+    let playback = matches!(source, Source::Audio | Source::Media);
     match source {
         Source::Command => {
             if w.contains_key("selection") {
@@ -165,6 +167,7 @@ pub(super) fn resolve(name: &str, w: &mut Object) -> Result<Source> {
             }
         }
         Source::Audio
+        | Source::Media
         | Source::Network
         | Source::Battery
         | Source::Bluetooth
@@ -215,7 +218,7 @@ pub(super) fn resolve(name: &str, w: &mut Object) -> Result<Source> {
     if source == Source::Bluetooth && has_helper("omarchy-bluetooth-power") {
         w.insert("power_command".into(), json!(["omarchy-bluetooth-power"]));
     }
-    if audio || source == Source::Battery {
+    if playback || source == Source::Battery {
         w.entry("popup").or_insert(json!({}));
     }
     let popup = section(w, "popup", &format!("{name}.popup"))?;
@@ -232,17 +235,17 @@ pub(super) fn resolve(name: &str, w: &mut Object) -> Result<Source> {
             "{name}.popup.qml must name a QML file"
         );
     }
-    let action = audio || w.contains_key("action");
+    let action = playback || w.contains_key("action");
     let popup = w.contains_key("popup");
-    let adjust = audio || source == Source::Brightness || w.contains_key("slider");
+    let adjust = matches!(source, Source::Audio | Source::Brightness) || w.contains_key("slider");
     let mut defaults = json!({});
     if action {
         defaults["left"] = "action".into();
     }
     if popup {
-        defaults[if action && !audio { "right" } else { "left" }] = "popup".into();
+        defaults[if action && !playback { "right" } else { "left" }] = "popup".into();
     }
-    if audio {
+    if playback {
         defaults["right"] = "action".into();
     }
     if adjust {
