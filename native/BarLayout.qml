@@ -25,7 +25,7 @@ Item {
 
     readonly property var plan: {
         const widths = Object.create(null)
-        widths["bar.clock"] = clock.width
+        widths["bar.clock"] = clock.restingWidth
         widths["bar.workspaces"] = workspaces.width
         for (const button of buttons) {
             if (button?.visible) widths[button.spec.id] = button.width
@@ -36,14 +36,24 @@ Item {
     function describe() {
         return {
             scale,
-            islands: plan.surfaces.map(group => ({
-                id: group.id, x: x + group.x * scale, width: group.width * scale, widgets: group.members
-            }))
+            islands: plan.surfaces.map((group, index) => {
+                const surface = islands.itemAt(index)
+                return {id: group.id, x: x + surface.x * scale, width: surface.width * scale, widgets: group.members}
+            })
         }
     }
 
     function findWidget(id) {
         return buttons.find(button => button?.spec.id === id) ?? null
+    }
+
+    // Keep the chosen player reachable after pausing, including from the
+    // resting clock. An open centre panel keeps its owner until it folds.
+    readonly property StatusWidget activity: {
+        const ids = plan.dynamic?.activities ?? []
+        if (host.trigger === clock && host.owner && ids.includes(host.owner.spec.id)) return host.owner
+        const candidates = ids.map(id => findWidget(id)).filter(button => button?.visible)
+        return candidates.find(button => button.active) ?? candidates[0] ?? null
     }
 
     // Region.item does not account for the bar's scale. Use the same
@@ -69,7 +79,8 @@ Item {
         const delegates = []
         for (let i = 0; i < repeater.count; ++i) delegates.push(repeater.itemAt(i))
         buttons = delegates
-        if (host.owner && (!buttons.includes(host.owner) || !host.owner.spec.popup))
+        if (host.owner && (!buttons.includes(host.owner) || !host.owner.spec.popup
+                           || (host.trigger === clock && host.owner !== activity)))
             host.dismiss()
     }
 
@@ -81,6 +92,7 @@ Item {
     }
 
     Repeater {
+        id: islands
         model: root.plan.surfaces.length
         onItemAdded: (index, item) => root.input.regions.push((item as Island).region)
         onItemRemoved: (index, item) => root.input.regions.splice(index, 1)
@@ -88,6 +100,7 @@ Item {
             bar: root
             required property int index
             group: root.plan.surfaces[index] ?? {}
+            extension: group.id === root.plan.dynamic?.surface.id ? clock.extension : 0
             region.regions: transparent && group.members ? group.members.map(root.memberRegion).filter(Boolean) : []
             shoulder: root.plan.surfaces.length === 1 ? 14 : Math.min(14, root.plan.gap / 2)
         }
@@ -102,27 +115,16 @@ Item {
         y: Style.top
     }
 
-    Item {
+    BarClock {
         id: clock
         readonly property Region hitRegion: MemberRegion { member: clock }
-        readonly property var skin: Style.bar.clock ?? ({})
+        activity: root.activity
+        dynamic: root.plan.dynamic
+        panelActive: root.host.trigger === clock && root.host.owner === activity
+        onPopupRequested: root.host.toggle(activity, clock)
         visible: root.plan.items["bar.clock"] !== undefined
-        x: root.plan.items["bar.clock"] ?? 0
+        x: (root.plan.items["bar.clock"] ?? 0) - extension
         y: Style.top
-        width: skin.padding === undefined ? Math.max(86, clockLabel.implicitWidth + 40)
-                                          : clockLabel.implicitWidth + 2 * skin.padding
-        height: Style.diameter
-        SystemClock { id: time; precision: SystemClock.Minutes }
-        Text {
-            id: clockLabel
-            anchors.centerIn: parent
-            text: Qt.formatTime(time.date, "HH:mm")
-            color: clock.skin.color ?? Style.ink
-            font.family: clock.skin.font ?? Style.family
-            font.pixelSize: clock.skin.font_size ?? 15
-            font.weight: clock.skin.font_weight ?? Font.Bold
-            font.letterSpacing: clock.skin.letter_spacing ?? 0
-        }
     }
 
     Repeater {
@@ -139,7 +141,7 @@ Item {
             }
             x: root.plan.items[spec.id] ?? 0
             y: Style.top
-            popupOpen: root.host.opened && root.host.owner === slot
+            popupOpen: root.host.opened && !root.host.trigger && root.host.owner === slot
             page: PopupPage {
                 parent: root.host.viewport
                 widget: slot.provider

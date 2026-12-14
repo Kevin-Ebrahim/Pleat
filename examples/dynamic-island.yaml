@@ -1,0 +1,16 @@
+# The clock shares the player and panel of the Media widget on the right.
+islands:
+  - id: now
+    position: center
+    padding: 0
+    widgets: [bar.clock]
+    dynamic:
+      mode: compact
+      activities: [media]
+  - id: system
+    position: right
+    widgets: [media, notifications, brightness, bluetooth, network, night-light, audio, battery]
+
+widgets:
+  night-light:
+    active_color: "#ffb47f"

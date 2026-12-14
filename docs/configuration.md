@@ -61,6 +61,39 @@ reduces gaps and finally scales the row. Unavailable widgets and empty
 islands take no space. Check `layout` in `./pleat status` for bounds and
 scale. Moving a widget keeps its open panel and current reading.
 
+## Show playback around the clock
+
+Try `./pleat --config examples/dynamic-island.yaml` or add the `now` entry
+below to your layout. Keep your existing Media widget in its usual place.
+
+```yaml
+islands:
+  - id: now
+    position: center
+    padding: 0
+    widgets: [bar.clock]
+    dynamic:
+      mode: compact
+      activities: [media]
+  - id: system
+    widgets: [media, audio]
+```
+
+During playback, the clock grows on both sides to show cover art and a
+playback indicator. The widget icon stands in for missing artwork. On
+narrow screens the clock stays small to leave room for other controls.
+
+Click the clock to open the [Media panel](#control-playback) beneath it,
+even when paused. The clock and side icon share the same player selection.
+Pausing leaves the controls in place until you close the panel. Click
+the clock again or press Escape to close it.
+
+Use a dedicated centre island containing only `bar.clock`. Both `capsule`
+and `notch` work. The only mode currently available is `compact`, the
+default. List the IDs of placed `source: media` widgets under `activities`.
+The first playing widget wins. If none are playing, clicking opens the
+first available one. Remove `dynamic` to restore the plain clock.
+
 ## Use the controls
 
 - Click a workspace number to switch workspaces.

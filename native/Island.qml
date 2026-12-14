@@ -8,11 +8,12 @@ Surface {
     required property var group
     required property Item bar
     required property real shoulder
+    property real extension: 0
     readonly property bool notch: group.shape === "notch"
     readonly property bool transparent: color.a === 0 && bottomColor.a === 0
-    x: group.x ?? 0
+    x: (group.x ?? 0) - extension
     y: notch ? 0 : Style.top
-    width: group.width ?? 0
+    width: (group.width ?? 0) + 2 * extension
     height: Style.top + Style.diameter - y
     skin: group.style ?? ({})
     topLeftRadius: notch ? 0 : radius

@@ -35,6 +35,10 @@ WidgetState {
 
     readonly property string playerName: nameOf(player)
     readonly property string track: titleOf(player)
+    readonly property string artUrl: {
+        const url = player?.trackArtUrl ?? ""
+        return /^(file:\/\/\/|https:\/\/)/i.test(url) ? url : ""
+    }
     readonly property real duration: player?.lengthSupported && player.length > 0 ? player.length : 0
     readonly property bool timed: duration > 0 && !!player?.positionSupported
     readonly property bool seekable: timed && player.canSeek && player.playbackState !== MprisPlaybackState.Stopped

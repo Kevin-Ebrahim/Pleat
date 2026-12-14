@@ -4,6 +4,7 @@ function arrange(islands, widths, available, spacing) {
     const lanes = { left: [], center: [], right: [] }
     const surfaces = []
     const items = Object.create(null)
+    let dynamic = null
     let total = 0
     for (const island of islands) {
         const members = island.widgets.filter(id => widths[id] > 0)
@@ -12,6 +13,7 @@ function arrange(islands, widths, available, spacing) {
         const gap = island.style.gap ?? 0
         const width = members.reduce((sum, id) => sum + widths[id], 2 * padding) + (members.length - 1) * gap
         const surface = { id: island.id, shape: island.shape, style: island.style, members, width }
+        if (island.dynamic) dynamic = { surface, activities: island.dynamic.activities }
         surfaces.push(surface)
         lanes[island.position].push(surface)
         total += width
@@ -45,5 +47,18 @@ function arrange(islands, widths, available, spacing) {
     place(lanes.left, 0)
     place(lanes.center, Math.max(start, Math.min(end, Math.round((width - center) / 2))))
     place(lanes.right, right)
-    return { surfaces, items, scale, gap }
+    // Expand symmetrically into unused space, without feeding the animated
+    // width back into placement or changing the scale of the row.
+    if (dynamic) {
+        const clock = dynamic.surface
+        let room = Math.min(clock.x, width - clock.x - clock.width)
+        for (const group of surfaces) {
+            if (group === clock) continue
+            const distance = group.x < clock.x ? clock.x - group.x - group.width
+                                               : group.x - clock.x - clock.width
+            room = Math.min(room, distance - gap)
+        }
+        dynamic.room = Math.max(0, room)
+    }
+    return { surfaces, items, scale, gap, dynamic }
 }

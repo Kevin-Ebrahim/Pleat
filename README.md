@@ -3,8 +3,9 @@
 Pleat is a status bar for Hyprland. Group controls into islands, click an
 icon to open its panel and edit the layout in YAML while the bar runs.
 This prototype supports one screen. It includes layouts for
-[split controls](examples/split.yaml), a [notch](examples/notch.yaml)
-and [individual pills](examples/pills.yaml).
+[split controls](examples/split.yaml), a [notch](examples/notch.yaml),
+[individual pills](examples/pills.yaml) and a
+[dynamic island for playback](examples/dynamic-island.yaml).
 
 ## Get started
 

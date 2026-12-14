@@ -57,8 +57,7 @@ Column {
             Image {
                 id: cover
                 anchors.fill: parent
-                readonly property string url: root.player?.trackArtUrl ?? ""
-                source: /^(file:\/\/\/|https:\/\/)/i.test(url) ? url : ""
+                source: root.media.artUrl
                 asynchronous: true
                 sourceSize: Qt.size(192, 192)
                 fillMode: Image.PreserveAspectCrop

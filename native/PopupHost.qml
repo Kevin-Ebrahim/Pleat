@@ -9,10 +9,13 @@ Surface {
     readonly property var tones: widget?.tones ?? Style
     required property real barScale
     readonly property real triggerSize: Style.diameter * barScale
+    readonly property real triggerWidth: trigger ? Math.min(trigger.width * barScale, fullWidth) : triggerSize
     required property real edge
     required property real origin
     required property real maxHeight
     property StatusWidget owner: null
+    // A second trigger can open the same widget's page from another position.
+    property Item trigger: null
     property bool opened: false
     readonly property alias viewport: content
     readonly property WidgetState widget: owner?.provider ?? null
@@ -45,7 +48,7 @@ Surface {
     }
 
     // Retarget from what is on screen, including a partially completed switch.
-    function select(target) {
+    function select(target, anchor) {
         exchange.stop()
         if (owner && target.spec.popup.duration !== 0) {
             startWidth = fullWidth
@@ -60,17 +63,18 @@ Surface {
         } else {
             transfer = 1
         }
+        trigger = anchor
         owner = target
         if (transfer < 1) exchange.start()
     }
 
-    function toggle(target) {
+    function toggle(target, anchor = null) {
         if (!target?.visible || !target.spec.popup) return
         if (owner === target && opened) {
             dismiss()
             return
         }
-        if (owner !== target) select(target)
+        if (owner !== target || trigger !== anchor) select(target, anchor)
         opened = true
         forceActiveFocus()
         widget.refresh()
@@ -83,6 +87,7 @@ Surface {
         exchange.stop()
         transfer = 1
         owner = null
+        trigger = null
     }
 
     onOpenedChanged: if (!opened) Qt.callLater(settle)
@@ -94,9 +99,9 @@ Surface {
     focus: opened
     Keys.onEscapePressed: dismiss()
 
-    x: interpolate(startX, (origin - triggerSize / 2) * (1 - fold) + targetX * fold)
+    x: interpolate(startX, (origin - triggerWidth / 2) * (1 - fold) + targetX * fold)
     y: Style.top * barScale + (triggerSize + 10) * dock
-    width: triggerSize + (fullWidth - triggerSize) * fold
+    width: triggerWidth + (fullWidth - triggerWidth) * fold
     height: triggerSize + (fullHeight - triggerSize) * fold
     radius: Math.min(height / 2, 48 * (1 - fold) + (options.radius ?? 21) * fold)
     clip: !Style.reduced

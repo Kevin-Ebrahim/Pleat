@@ -21,14 +21,22 @@ class MediaTest(SwayTest):
         layout.write_text("islands: [{widgets: [media, audio]}]\n"
                           "widgets: {media: {show_label: true, popup: {duration: 0, width: 240}}}")
         self.env["PLEAT_SNAPSHOT"] = json.dumps(snapshot(layout))
+        self.env["PLEAT_EXECUTABLE"] = str(ROOT / "pleat")
         shell = shutil.copytree(ROOT / "native", self.home / "native")
         source = shell / "shell.qml"
-        source.write_text(source.read_text().replace('target: "pleat"', """
+        source.write_text(source.read_text().replace("import QtQuick", "import QtQuick\nimport QtTest")
+                          .replace("id: panel", "id: panel; TestCase { id: pointer; when: false }")
+                          .replace('target: "pleat"', """
             target: "pleat"
             function drive(action: string): string {
                 const button = bar.findWidget("media")
                 if (action === "right") { button.click("right"); return "" }
                 if (action === "open") { button.click("left"); return "" }
+                if (action === "clock" || action === "art") {
+                    pointer.mouseClick(bar, bar.width / 2 - (action === "art" ? 50 : 0), bar.height / 2)
+                    return ""
+                }
+                if (action === "panelCenter") return String(popup.x + popup.width / 2)
                 const label = action.replace(/^(focus|caption) /, "")
                 function find(item) {
                     if (item.description === action || item.choose && item.label === label
@@ -77,6 +85,79 @@ class MediaTest(SwayTest):
             if all(media[k] == v for k, v in fields.items()):
                 return state
         return self.wait_for(matches)
+
+    def dynamic_layout(self):
+        path = self.home / "pleat.yaml"
+        path.write_text("""
+islands:
+  - id: now
+    position: center
+    widgets: [bar.clock]
+    padding: 0
+    dynamic: {activities: [media]}
+  - widgets: [media, audio]
+widgets: {media: {popup: {duration: 0}}}
+""")
+        self.wait_for(lambda: self.expect()["config"]["revision"] == 2)
+        return path
+
+    def test_clock_shares_media_panel_and_preserves_layout(self):
+        path = self.dynamic_layout()
+        self.drive("clock")
+        self.assertIsNone(self.expect()["popup"])
+        music = self.player("Music", "Paused")
+        left, idle, right = self.expect(player="Music")["layout"]["islands"]
+        self.drive("right")
+        self.expect(playing=True)
+
+        def expanded():
+            groups = self.expect()["layout"]["islands"]
+            return groups if groups[1]["width"] == idle["width"] + 56 else None
+
+        before = self.wait_for(expanded)
+        self.assertEqual([before[0], before[2]], [left, right])
+        self.assertEqual(before[1]["x"] + before[1]["width"] / 2, 640)
+        self.drive("art")
+        self.assertEqual(self.expect()["popup"], "media")
+        self.assertEqual(float(self.drive("panelCenter")), 640)
+        self.drive("Next track")
+        self.assertEqual(self.expect(title="Another Longer Song.wav")["layout"]["islands"], before)
+        self.drive("Pause")
+        self.expect(playing=False)
+        path.write_text(path.read_text().replace("[media]", "[audio]"))
+        self.wait_for(lambda: "placed media widget" in self.expect()["config"]["error"])
+        self.assertEqual(self.expect()["layout"]["islands"], before)
+        self.drive("clock")
+        self.wait_for(lambda: self.expect()["layout"]["islands"][1] == idle)
+        self.drive("open")
+        self.assertGreater(float(self.drive("panelCenter")), 1000)
+        self.drive("open")
+        self.drive("clock")
+        self.drive("Play")
+        self.expect(playing=True)
+        music.terminate()
+        self.assertIsNone(self.expect(players=0)["popup"])
+
+    def test_compact_notch_yields_to_neighbours(self):
+        path = self.dynamic_layout()
+        path.write_text("reduced_motion: true\n" + path.read_text().replace(
+            "position: center", "position: center\n    shape: notch"))
+        self.wait_for(lambda: self.expect()["config"]["revision"] == 3)
+        self.player("Music", "Playing")
+        self.expect(playing=True)
+        self.env["SWAYSOCK"] = str(next(self.home.glob("sway-ipc.*.sock")))
+        for width in (400, 1280):
+            subprocess.run(["swaymsg", "-q", f"output HEADLESS-1 mode {width}x720"],
+                           env=self.env, timeout=3, check=True)
+
+            def resized():
+                groups = self.expect()["layout"]["islands"]
+                return groups if groups[-1]["x"] + groups[-1]["width"] == width - 14 else None
+
+            left, clock, right = self.wait_for(resized)
+            self.assertLess(left["x"] + left["width"], clock["x"])
+            self.assertLess(clock["x"] + clock["width"], right["x"])
+            self.assertEqual(clock["width"], 86 if width == 400 else 142)
 
     def test_transport_and_seek_follow_current_track(self):
         self.assertFalse(self.expect(players=0)["widgets"][0]["visible"])
