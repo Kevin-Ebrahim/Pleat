@@ -58,4 +58,5 @@ WidgetState {
         album: player?.trackAlbum ?? "", canSeek: seekable
     })
     panel: Component { MediaPanel { media: root } }
+    compactPanel: Component { MediaPanel { media: root; island: true } }
 }

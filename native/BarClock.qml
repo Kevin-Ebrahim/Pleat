@@ -6,6 +6,7 @@ Item {
     id: root
     required property var dynamic
     required property StatusWidget activity
+    required property PopupHost host
     required property bool panelActive
     signal popupRequested()
     readonly property var skin: Style.bar.clock ?? ({})
@@ -16,9 +17,12 @@ Item {
     readonly property real room: dynamic?.room ?? 0
     readonly property real inset: (restingWidth - label.implicitWidth) / 2
     readonly property real needed: artSize + Math.max(6, 20 - inset)
-    readonly property bool expanded: !!media?.available && (media.active || panelActive) && room >= needed
+    readonly property bool expanded: !!media?.available && (media.active || (panelActive && host.opened)) && room >= needed
+    readonly property real reveal: panelActive ? host.reveal : 0
+    readonly property real padding: dynamic?.surface.style.padding ?? 9
+    readonly property real openExtension: (host.targetWidth - restingWidth) / 2 - padding
     // A resize can take space away faster than the close animation.
-    readonly property real extension: Math.min(room, Math.round(needed * fold))
+    readonly property real extension: Math.min(room, Math.round(needed * fold) * (1 - reveal) + openExtension * reveal)
     property real fold: expanded ? 1 : 0
     Behavior on fold {
         enabled: !Style.reduced
@@ -47,53 +51,35 @@ Item {
 
     Loader {
         anchors.fill: parent
-        active: root.expanded || root.fold > 0
+        active: root.expanded || root.fold > 0 || root.reveal > 0
         // Fade the two ends before either reaches the time.
-        opacity: Math.max(0, Math.min(1, root.fold * 2, (root.inset + root.extension - root.artSize - 10) / 10))
+        opacity: Math.max(0, Math.min(1, (root.fold + root.reveal) * 2, (root.inset + root.extension - root.artSize - 10) / 10))
         visible: opacity > 0 && root.room >= root.needed
         sourceComponent: Item {
             id: ends
             readonly property bool paused: !root.media?.active
+            // Keep one cover throughout the fold. Follow the page when the
+            // player chooser scrolls, clipping at the bottom of the header.
             Item {
-                x: 10
-                anchors.verticalCenter: parent.verticalCenter
-                width: root.artSize; height: width
-                Glyph {
-                    anchors.centerIn: parent
-                    choices: root.media?.iconChoices ?? []
-                    fallback: root.media?.fallback ?? "♪"
-                    family: root.activity?.spec.font ?? Style.family
-                    size: Math.round(root.artSize * 0.8)
-                    tint: label.color
-                    visible: cover.status !== Image.Ready
-                }
-                Image {
-                    id: cover
-                    anchors.fill: parent
-                    source: root.media ? root.media.artUrl : ""
-                    asynchronous: true
-                    sourceSize: Qt.size(192, 192)
-                    fillMode: Image.PreserveAspectCrop
-                    clip: true
-                    opacity: status === Image.Ready ? 1 : 0
-                    Behavior on opacity { enabled: !Style.reduced; NumberAnimation { duration: 150 } }
-                }
-                // Round the thumbnail on solid surfaces without a shader layer.
-                Rectangle {
-                    readonly property var fill: root.dynamic?.surface.style.background ?? Style.paper
-                    anchors.fill: parent
-                    anchors.margins: -3
-                    color: "transparent"
-                    radius: 8
-                    border.width: 3
-                    border.color: Array.isArray(fill) ? "transparent" : fill
-                    visible: cover.status === Image.Ready && border.color.a === 1
+                x: -root.padding
+                y: root.height * root.reveal
+                width: parent.width + 2 * root.padding
+                height: 72
+                clip: root.reveal > 0
+                MediaTile {
+                    media: root.media
+                    paper: root.dynamic?.surface.style.background ?? Style.paper
+                    x: (root.padding + 10) * (1 - root.reveal) + 21 * root.reveal
+                    y: (root.height - root.artSize) / 2 * (1 - root.reveal)
+                       + (8 - (root.activity?.page.scrollOffset ?? 0)) * root.reveal
+                    width: root.artSize + (58 - root.artSize) * root.reveal
                 }
             }
             Row {
                 anchors.verticalCenter: parent.verticalCenter
                 anchors.horizontalCenter: parent.right
                 anchors.horizontalCenterOffset: -10 - root.artSize / 2
+                opacity: Math.max(0, 1 - root.reveal * 3)
                 spacing: 2
                 height: root.artSize
                 Repeater {
@@ -113,10 +99,9 @@ Item {
 
     MouseArea {
         id: pointer
-        readonly property real padding: root.dynamic?.surface.style.padding ?? 9
         anchors.fill: parent
-        anchors.leftMargin: -padding
-        anchors.rightMargin: -padding
+        anchors.leftMargin: -root.padding
+        anchors.rightMargin: -root.padding
         anchors.topMargin: root.dynamic?.surface.shape === "notch" ? -Style.top : 0
         enabled: !!root.activity?.visible
         hoverEnabled: enabled
@@ -125,5 +110,39 @@ Item {
         Accessible.role: Accessible.Button
         Accessible.name: label.text + " " + (root.activity?.provider?.title ?? "")
         Accessible.onPressAction: root.popupRequested()
+    }
+
+    Row {
+        x: 16 - root.padding
+        anchors.verticalCenter: parent.verticalCenter
+        spacing: 7
+        opacity: Math.max(0, (root.reveal - 0.65) / 0.35)
+        visible: opacity > 0
+        Glyph {
+            anchors.verticalCenter: parent.verticalCenter
+            choices: root.media?.iconChoices ?? []
+            fallback: root.media?.fallback ?? "♪"
+            size: 16
+            tint: root.media?.tones.accent ?? Style.accent
+        }
+        Text {
+            width: Math.max(0, (root.width - label.width) / 2 + root.padding - 50)
+            text: root.media?.playerName ?? ""
+            textFormat: Text.PlainText
+            elide: Text.ElideRight
+            font.family: label.font.family
+            font.pixelSize: 12
+            color: root.media?.tones.accent ?? Style.accent
+        }
+    }
+    PopupCloseButton {
+        x: root.width + root.padding - width - 3
+        y: (root.height - height) / 2
+        opacity: Math.max(0, (root.reveal - 0.65) / 0.35)
+        visible: opacity > 0
+        enabled: root.host.opened
+        tones: root.media?.tones ?? Style
+        title: root.media?.title ?? ""
+        onDismissed: root.host.dismiss()
     }
 }

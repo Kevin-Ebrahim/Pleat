@@ -47,3 +47,4 @@ MediaPanel 1.0 MediaPanel.qml
 NotificationsState 1.0 NotificationsState.qml
 NotificationCard 1.0 NotificationCard.qml
 NotificationsPanel 1.0 NotificationsPanel.qml
+MediaTile 1.0 MediaTile.qml

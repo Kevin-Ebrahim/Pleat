@@ -30,12 +30,16 @@ ShellRoot {
         PopupShadow {
             options: popup.options
             anchors.fill: popup
-            visible: !Style.reduced && popup.visible && opacity > 0
+            visible: !Style.reduced && popup.visible && !popup.joined && opacity > 0
             opacity: popup.opacity * Math.max(0, popup.fold * 2 - 1)
             radius: popup.radius
         }
         PopupHost {
             id: popup
+            // When joined, the island paints the surface behind the controls.
+            z: joined ? 2 : 0
+            clockSpace: bar.clockSpace
+            clockWidth: bar.clockWidth
             maxHeight: Math.max(120, panel.screen.height - Style.top - Style.diameter - 40)
             edge: bar.x
             barScale: bar.scale

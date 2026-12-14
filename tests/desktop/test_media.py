@@ -37,6 +37,11 @@ class MediaTest(SwayTest):
                     return ""
                 }
                 if (action === "panelCenter") return String(popup.x + popup.width / 2)
+                if (action === "panelTop") return String(popup.y - bar.height)
+                if (action === "close") {
+                    pointer.mouseClick(bar, bar.width / 2 + popup.width / 2 - 20, bar.height / 2)
+                    return ""
+                }
                 const label = action.replace(/^(focus|caption) /, "")
                 function find(item) {
                     if (item.description === action || item.choose && item.label === label
@@ -118,25 +123,53 @@ widgets: {media: {popup: {duration: 0}}}
         self.assertEqual([before[0], before[2]], [left, right])
         self.assertEqual(before[1]["x"] + before[1]["width"] / 2, 640)
         self.drive("art")
-        self.assertEqual(self.expect()["popup"], "media")
+        state = self.expect()
+        self.assertEqual(state["popup"], "media")
+        opened = state["layout"]["islands"]
+        self.assertEqual([opened[0], opened[2]], [left, right])
+        self.assertEqual(opened[1]["width"], 360)
+        self.assertEqual(opened[1]["x"] + opened[1]["width"] / 2, 640)
         self.assertEqual(float(self.drive("panelCenter")), 640)
+        self.assertEqual(float(self.drive("panelTop")), 0)
         self.drive("Next track")
-        self.assertEqual(self.expect(title="Another Longer Song.wav")["layout"]["islands"], before)
+        self.assertEqual(self.expect(title="Another Longer Song.wav")["layout"]["islands"], opened)
         self.drive("Pause")
         self.expect(playing=False)
         path.write_text(path.read_text().replace("[media]", "[audio]"))
         self.wait_for(lambda: "placed media widget" in self.expect()["config"]["error"])
-        self.assertEqual(self.expect()["layout"]["islands"], before)
-        self.drive("clock")
+        self.assertEqual(self.expect()["layout"]["islands"], opened)
+        self.drive("close")
         self.wait_for(lambda: self.expect()["layout"]["islands"][1] == idle)
         self.drive("open")
         self.assertGreater(float(self.drive("panelCenter")), 1000)
+        self.assertGreater(float(self.drive("panelTop")), 0)
         self.drive("open")
         self.drive("clock")
         self.drive("Play")
         self.expect(playing=True)
         music.terminate()
         self.assertIsNone(self.expect(players=0)["popup"])
+
+    def test_clock_player_seeks_and_shares_selection_with_side_panel(self):
+        self.dynamic_layout()
+        self.player("Radio", "Paused")
+        self.expect(player="Radio")
+        self.player("Music", "Playing")
+        self.expect(player="Music", players=2)
+        self.drive("clock")
+        self.drive("seekStart")
+        self.drive("seekEnd")
+        self.drive("players")
+        self.drive("Radio · Live")
+        self.expect(player="Radio", playing=False)
+        self.ipc("toggleAudio").check_returncode()
+        self.assertEqual(self.expect()["popup"], "audio")
+        self.drive("open")
+        self.assertGreater(float(self.drive("panelTop")), 0)
+        self.drive("Play")
+        self.expect(player="Radio", playing=True)
+        self.assertEqual((self.home / "commands").read_text().splitlines(),
+                         ["Music SetPosition /track/Night 120000000", "Radio Play"])
 
     def test_compact_notch_yields_to_neighbours(self):
         path = self.dynamic_layout()
@@ -158,6 +191,10 @@ widgets: {media: {popup: {duration: 0}}}
             self.assertLess(left["x"] + left["width"], clock["x"])
             self.assertLess(clock["x"] + clock["width"], right["x"])
             self.assertEqual(clock["width"], 86 if width == 400 else 142)
+            self.drive("clock")
+            self.assertEqual(self.expect()["popup"], "media")
+            self.assertEqual(float(self.drive("panelTop")) == 0, width == 1280)
+            self.drive("clock")
 
     def test_transport_and_seek_follow_current_track(self):
         self.assertFalse(self.expect(players=0)["widgets"][0]["visible"])

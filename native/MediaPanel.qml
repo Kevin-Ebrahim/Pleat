@@ -5,6 +5,7 @@ import Quickshell.Services.Mpris
 Column {
     id: root
     required property var media
+    property bool island: false
     readonly property var tones: media.tones
     readonly property MprisPlayer player: media.player
     readonly property bool selectable: media.players.length > 1 || !!media.pinned
@@ -24,6 +25,7 @@ Column {
         width: parent.width; height: details.height + 4
         Rectangle {
             id: sleeve
+            visible: !root.island
             y: (details.height - height) / 2
             width: 76; height: width; radius: 12
             color: Qt.alpha(root.tones.accent, 0.12)
@@ -57,7 +59,7 @@ Column {
             Image {
                 id: cover
                 anchors.fill: parent
-                source: root.media.artUrl
+                source: root.island ? "" : root.media.artUrl
                 asynchronous: true
                 sourceSize: Qt.size(192, 192)
                 fillMode: Image.PreserveAspectCrop
@@ -70,17 +72,19 @@ Column {
         Item {
             id: details
             readonly property bool compact: width < 150
-            x: sleeve.width + 15
-            width: parent.width - x; height: compact ? 94 : 76
+            readonly property bool simple: root.island && !root.selectable
+            x: root.island ? 72 : sleeve.width + 15
+            width: parent.width - x; height: simple ? (compact ? 64 : 58) : compact ? 94 : 76
             Caption {
                 width: parent.width
-                font.pixelSize: 16
+                y: details.simple && !details.compact ? 7 : 0
+                font.pixelSize: root.island ? 15 : 16
                 font.bold: true
                 color: root.tones.ink
                 text: root.media.track || "Untitled"
             }
             Caption {
-                y: 25; width: parent.width
+                y: details.simple && !details.compact ? 32 : 25; width: parent.width
                 text: (details.compact ? root.media.data.artist || root.media.data.album
                     : [root.media.data.artist, root.media.data.album].filter(Boolean).join(" · "))
                     || (root.media.active ? "Playing" : root.player?.playbackState === MprisPlaybackState.Paused
@@ -93,6 +97,7 @@ Column {
             }
             MouseArea {
                 id: selector
+                visible: !details.simple
                 anchors.bottom: parent.bottom
                 width: parent.width; height: 30
                 enabled: root.selectable
@@ -142,7 +147,8 @@ Column {
         enabled: root.media.seekable
         label: "Playback position"
         tones: root.tones
-        thumbSize: 14
+        height: root.island ? 28 : 36
+        thumbSize: root.island ? 12 : 14
         filled: true
         readonly property real elapsed: Math.max(0, Math.min(root.media.duration, root.player?.position ?? 0))
         property real preview: -1
@@ -183,7 +189,7 @@ Column {
         label: ""
         tones: root.tones
         Accessible.name: description
-        width: primary ? 46 : 38; height: width; radius: width / 2
+        width: root.island ? (primary ? 38 : 32) : (primary ? 46 : 38); height: width; radius: width / 2
         anchors.verticalCenter: parent.verticalCenter
         scale: primary && hovered ? 1.05 : 1
         Behavior on scale { enabled: !Style.reduced; NumberAnimation { duration: 130; easing.type: Easing.OutCubic } }
@@ -201,7 +207,7 @@ Column {
         id: transport
         width: parent.width
         // Even hour-long timestamps must fit at the minimum popup width.
-        readonly property bool stacked: width < 276
+        readonly property bool stacked: width < (root.island ? 258 : 276)
         height: controls.height + (stacked ? 18 : 0) + (timeline.visible ? 0 : 36)
         Rectangle {
             visible: !timeline.visible

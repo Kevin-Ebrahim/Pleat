@@ -8,10 +8,19 @@ Item {
     required property PopupHost host
     required property var monitor
     readonly property alias workspace: workspaces.current
+    readonly property real clockWidth: clock.width + 2 * clock.padding
+    readonly property var clockFill: plan.dynamic?.surface.style.background ?? Style.paper
+    readonly property color clockColor: Array.isArray(clockFill) ? clockFill[0] : clockFill
+    readonly property real clockSpace: {
+        if (!plan.dynamic || scale !== 1 || !clockColor.a) return 0
+        const surface = plan.dynamic.surface
+        const width = Math.min(host.options.width ?? 322, surface.width + 2 * plan.dynamic.room)
+        return width >= surface.width + 2 * clock.needed ? width : 0
+    }
     readonly property Region input: Region {
         x: root.host.x
         y: root.host.y
-        width: root.host.visible && root.host.opacity > 0 ? root.host.width : 0
+        width: root.host.visible && !root.host.joined && root.host.opacity > 0 ? root.host.width : 0
         height: root.host.height
         radius: root.host.radius
     }
@@ -100,7 +109,9 @@ Item {
             bar: root
             required property int index
             group: root.plan.surfaces[index] ?? {}
-            extension: group.id === root.plan.dynamic?.surface.id ? clock.extension : 0
+            readonly property bool dynamic: group.id === root.plan.dynamic?.surface.id
+            extension: dynamic ? clock.extension : 0
+            drop: dynamic && root.host.joined ? root.host.height : 0
             region.regions: transparent && group.members ? group.members.map(root.memberRegion).filter(Boolean) : []
             shoulder: root.plan.surfaces.length === 1 ? 14 : Math.min(14, root.plan.gap / 2)
         }
@@ -119,6 +130,7 @@ Item {
         id: clock
         readonly property Region hitRegion: MemberRegion { member: clock }
         activity: root.activity
+        host: root.host
         dynamic: root.plan.dynamic
         panelActive: root.host.trigger === clock && root.host.owner === activity
         onPopupRequested: root.host.toggle(activity, clock)
@@ -147,7 +159,7 @@ Item {
                 widget: slot.provider
                 selected: root.host.owner === slot
                 host: root.host
-                width: Math.min(options.width ?? 322, root.host.maxWidth) - 42
+                width: (joined ? root.clockSpace : Math.min(options.width ?? 322, root.host.maxWidth)) - 42
                 height: Math.min(options.height ?? implicitHeight, root.host.maxHeight)
             }
             onPopupRequested: root.host.toggle(slot)

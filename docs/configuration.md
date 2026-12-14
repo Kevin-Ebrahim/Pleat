@@ -83,10 +83,17 @@ During playback, the clock grows on both sides to show cover art and a
 playback indicator. The widget icon stands in for missing artwork. On
 narrow screens the clock stays small to leave room for other controls.
 
-Click the clock to open the [Media panel](#control-playback) beneath it,
-even when paused. The clock and side icon share the same player selection.
-Pausing leaves the controls in place until you close the panel. Click
-the clock again or press Escape to close it.
+Click the clock or artwork to fold the player down from the island,
+even when paused. Seek, change tracks or switch players without moving
+the clock or side controls. Pausing keeps the player open. Click the
+clock, use the close button or press Escape to fold it back up.
+
+The side icon still opens the [Media panel](#control-playback) and shares
+the same player selection. The fold-down player uses the island background
+and fits the configured popup width into the available space. If the bar
+is scaled, the island is transparent, a custom QML panel is configured or
+there's too little room for a 240 px player, the clock opens a separate
+panel below it.
 
 Use a dedicated centre island containing only `bar.clock`. Both `capsule`
 and `notch` work. The only mode currently available is `compact`, the

@@ -9,6 +9,7 @@ QtObject {
     property string suffix: ""
     property var data: ({})
     property Component panel
+    property Component compactPanel
     readonly property string title: spec.label ?? spec.id
     readonly property string icon: (active ? spec.active_icon : null) ?? spec.icon ?? symbol
     readonly property var iconChoices: {

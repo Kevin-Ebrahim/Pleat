@@ -8,6 +8,8 @@ Loader {
     required property WidgetState widget
     required property bool selected
     required property PopupHost host
+    readonly property bool joined: selected && host.joined
+    property real scrollOffset: 0
     readonly property real transfer: host.transfer
     property real startX: 0
     property real startBlend: 0
@@ -26,13 +28,13 @@ Loader {
     scale: Style.reduced ? 1 : 0.95 + 0.05 * blend
 
     sourceComponent: Item {
-        implicitHeight: body.implicitHeight + 80
+        implicitHeight: body.implicitHeight + (page.joined ? 22 : 80)
         // Keep both shadows behind all pages, including their overlap.
         PopupShadow {
             options: page.options
             parent: page.host
             z: -1
-            visible: Style.reduced && page.visible
+            visible: Style.reduced && !page.joined && page.visible
             opacity: page.opacity
             x: page.x + surface.x
             width: surface.width
@@ -41,7 +43,7 @@ Loader {
         }
         Surface {
             id: surface
-            visible: Style.reduced
+            visible: Style.reduced && !page.joined
             skin: page.options
             x: -21; width: parent.width + 42; height: parent.height
             baseRadius: 21
@@ -53,6 +55,7 @@ Loader {
             }
         }
         Text {
+            visible: !page.joined
             y: 14; height: 32
             width: parent.width - 36
             verticalAlignment: Text.AlignVCenter
@@ -65,11 +68,13 @@ Loader {
             color: page.tones.ink
         }
         Flickable {
+            id: scroll
+            Binding { target: page; property: "scrollOffset"; value: scroll.contentY }
             PanelScroll on contentY { id: motion; widget: page.widget }
             readonly property alias panelScroll: motion
-            y: 59
+            y: page.joined ? 8 : 59
             width: parent.width
-            height: parent.height - 72
+            height: parent.height - y - (page.joined ? 6 : 13)
             contentWidth: width
             contentHeight: body.implicitHeight + 8
             boundsBehavior: Flickable.StopAtBounds
@@ -96,7 +101,7 @@ Loader {
             Loader {
                 id: body
                 width: parent.width
-                sourceComponent: !page.widget ? null : page.options.qml ? custom
+                sourceComponent: !page.widget ? null : page.options.qml ? custom : page.joined ? page.widget.compactPanel
                     : page.widget.panel ?? standard
             }
         }

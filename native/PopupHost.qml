@@ -4,7 +4,7 @@ import QtQuick
 Surface {
     id: root
     skin: options
-    painted: !Style.reduced
+    painted: !Style.reduced && !joined
     duration: transfer < 1 ? exchange.duration : 0
     readonly property var tones: widget?.tones ?? Style
     required property real barScale
@@ -16,6 +16,10 @@ Surface {
     property StatusWidget owner: null
     // A second trigger can open the same widget's page from another position.
     property Item trigger: null
+    required property real clockSpace
+    required property real clockWidth
+    readonly property bool joined: !!trigger && !!widget?.compactPanel && !options.qml && clockSpace >= 240
+    readonly property real reveal: joined ? (Style.reduced ? 1 : fold * transfer) : 0
     property bool opened: false
     readonly property alias viewport: content
     readonly property WidgetState widget: owner?.provider ?? null
@@ -57,7 +61,8 @@ Surface {
             for (const child of content.children) {
                 const page = child as PopupPage
                 if (page.selected) page.startX = x
-                page.startBlend = page.blend
+                // The clock and side buttons have different page layouts.
+                page.startBlend = joined || anchor ? 0 : page.blend
             }
             transfer = 0
         } else {
@@ -99,10 +104,10 @@ Surface {
     focus: opened
     Keys.onEscapePressed: dismiss()
 
-    x: interpolate(startX, (origin - triggerWidth / 2) * (1 - fold) + targetX * fold)
-    y: Style.top * barScale + (triggerSize + 10) * dock
-    width: triggerWidth + (fullWidth - triggerWidth) * fold
-    height: triggerSize + (fullHeight - triggerSize) * fold
+    x: joined ? origin - width / 2 : interpolate(startX, (origin - triggerWidth / 2) * (1 - fold) + targetX * fold)
+    y: Style.top * barScale + (joined ? triggerSize : (triggerSize + 10) * dock)
+    width: joined ? clockWidth : triggerWidth + (fullWidth - triggerWidth) * fold
+    height: joined ? targetHeight * reveal : triggerSize + (fullHeight - triggerSize) * fold
     radius: Math.min(height / 2, 48 * (1 - fold) + (options.radius ?? 21) * fold)
     clip: !Style.reduced
     opacity: Style.reduced && !opened ? 0 : 1
@@ -144,7 +149,7 @@ Surface {
 
     // Keep the shared area opaque as the two static surfaces crossfade.
     Rectangle {
-        visible: Style.reduced && root.transfer < 1
+        visible: Style.reduced && !root.joined && root.transfer < 1
         x: Math.max(0, root.startX - root.targetX)
         width: Math.max(0, Math.min(root.startX + root.startWidth - root.targetX, root.targetWidth) - x)
         height: Math.min(root.startHeight, root.targetHeight)
@@ -154,17 +159,19 @@ Surface {
 
     Item {
         id: content
-        width: root.fullWidth
-        height: root.fullHeight
-        anchors.centerIn: parent
-        opacity: Math.max(0, (root.fold - 0.38) / 0.62)
-        scale: root.width / root.fullWidth
+        width: root.joined ? root.targetWidth : root.fullWidth
+        height: root.joined ? root.targetHeight : root.fullHeight
+        x: (parent.width - width) / 2
+        y: root.joined ? 0 : (parent.height - height) / 2
+        opacity: root.joined ? Math.max(0, (root.reveal - 0.62) / 0.38) : Math.max(0, (root.fold - 0.38) / 0.62)
+        transformOrigin: root.joined ? Item.Top : Item.Center
+        scale: root.width / width
         visible: opacity > 0
         enabled: root.opened && opacity * root.opacity >= 0.5
     }
 
     PopupCloseButton {
-        visible: !Style.reduced
+        visible: !Style.reduced && !root.joined
         tones: root.tones
         title: root.widget?.title ?? ""
         fold: root.fold
