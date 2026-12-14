@@ -1,7 +1,7 @@
 # How Pleat works
 
 The Rust CLI reads the layout and starts one Quickshell process. Qt Quick
-draws the bar and its panels. See the [glossary](../GLOSSARY.md) for the
+draws the bar and its panels. See the [glossary](glossary.md) for the
 terms used in both parts.
 
 ## From YAML to the screen
@@ -46,7 +46,7 @@ types in the same folder. Quickshell can miss these at runtime even when
 
 ## Verify a change
 
-Follow the [contributor checks](../AGENTS.md). `scripts/verify` uses Git,
+Run `scripts/verify` from the repository root. The script uses Git,
 GNU tar and the pinned Rust toolchain. It needs Qt 6 `qmllint`, Quickshell,
 Python 3.11 or newer, Sway, `swaymsg`, `grim` and the Adwaita fonts.
 Run it as a regular user. It packs tracked files from the working tree,
@@ -56,7 +56,7 @@ The script extracts the archive in a temporary directory and runs the
 headless desktop tests against that copy. A successful run leaves the
 archive and SHA-256 checksum in `target/dist/`. The GitHub workflow runs
 on pull requests, pushes to main and version tags starting with `v`.
-The workflow only verifies the build. If a check fails, download the
+The workflow runs the same checks without publishing a release. If a check fails, download the
 verification log from the workflow run.
 
 ## Why Quickshell
@@ -72,28 +72,6 @@ with [Layer Shell][gtklayer] would suit an editor but need custom
 [animation][gtkframes]. [Iced][iced] with [iced_layershell][icedlayer]
 would put drawing in Rust and require a new way to load custom panels.
 
-## Earlier desktop experiments
-
-On Hyprland at 1.25 scale, starting the prototype beside Shibumi changed
-the top reservation from 38 to 92 logical pixels. Stopping it restored 38.
-The bar read the active workspace, Night Light status and PipeWire devices.
-A headless Sway session used virtual audio devices and a simulated Night
-Light command.
-
-A separate Sway 1.12 test used software rendering and Qt 6.12.1. Omarchy
-Quickshell `0.3.2.r7.g2b4501a-15` and Arch `0.3.2-1` gave the same results.
-
-- Expanding a 150 × 36 pill to 320 × 200 left the tiled app at (0, 36)
-  with a size of 1280 × 684. Clicks beside the panel reached the app.
-- A second loader reported malformed QML while the previous widget stayed
-  loaded. A valid replacement loaded successfully.
-- A fresh URL for the entry file left an imported child [cached][cache].
-  A fresh directory picked up both edits.
-
-Check focus, click targets and panel reversals at different scale factors
-on Hyprland. Measure idle power and [animation frame times][shape] on the
-same machine with and without Pleat. CLI timings answer a separate question.
-
 [hyprland]: https://quickshell.org/docs/v0.3.2/types/Quickshell.Hyprland/Hyprland/
 [pipewire]: https://quickshell.org/docs/v0.3.2/types/Quickshell.Services.Pipewire/Pipewire/
 [panel]: https://quickshell.org/docs/v0.3.2/types/Quickshell/PanelWindow/
@@ -104,5 +82,3 @@ same machine with and without Pleat. CLI timings answer a separate question.
 [gtkframes]: https://docs.gtk.org/gtk4/method.Widget.add_tick_callback.html
 [iced]: https://docs.rs/iced/latest/iced/widget/canvas/
 [icedlayer]: https://docs.rs/iced_layershell/latest/iced_layershell/
-[cache]: https://doc.qt.io/qt-6/qqmlengine.html
-[shape]: https://doc.qt.io/qt-6/qml-qtquick-shapes-shape.html

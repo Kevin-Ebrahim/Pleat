@@ -24,6 +24,22 @@ placed widget definitions, local assets and the current Omarchy palette.
 `./pleat check --config config/examples/split.yaml` to check another file without
 applying it. Add `--json` to inspect resolved settings and watched paths.
 
+## Preview a layout
+
+Stop the running bar with `./pleat stop` before trying another layout.
+Run one of these commands in the foreground. Press Ctrl+C to finish,
+then run `./pleat start` to return to your personal layout.
+
+| Layout | Command |
+| --- | --- |
+| Split controls | `./pleat --config config/examples/split.yaml` |
+| Top notch | `./pleat --config config/examples/notch.yaml` |
+| Individual pills | `./pleat --config config/examples/pills.yaml` |
+
+All three examples include [Night Light](installation.md#outside-omarchy).
+To customise an example, copy it to a new file and pass that path with
+`--config`. Save your changes to see them on the bar.
+
 ## Arrange the bar
 
 An island groups widgets at the `left`, `center` or `right` of the bar.
@@ -61,75 +77,27 @@ reduces gaps and finally scales the row. Unavailable widgets and empty
 islands take no space. Check `layout` in `./pleat status` for bounds and
 scale. Moving a widget keeps its open panel and current reading.
 
-## Use the controls
+## Widget definitions and overrides
 
-- Click a workspace number to switch workspaces.
-- Click the speaker to open Audio. Drag a meter, click a channel icon
-  to mute it or click a device name to switch devices. On the bar, scroll
-  over the speaker for volume or right-click to mute.
-- Click Bluetooth to switch the radio on or off and manage devices.
-  On Omarchy with one adapter, Pleat uses `omarchy-bluetooth-power` to
-  remember the setting across reboots. The switch can bring the adapter
-  back if turning it off removes it from BlueZ. With multiple adapters or
-  without the helper, Pleat changes only the displayed adapter via BlueZ.
-  If a saved block hides the radio at login, open Bluetooth. When rfkill
-  reports a single software-blocked Bluetooth switch, turn on Bluetooth
-  to unblock just that switch. Hardware blocks need to be cleared first.
-- Click Network to toggle Wi-Fi, join a network or disconnect. Plug in an
-  Ethernet cable to see its controls. Each connected adapter shows signal
-  strength or link speed and its first local IPv4 address when available.
-  Pleat refreshes the address every three seconds while the panel is open.
-- Click Battery to see charge, energy, capacity and health. Pleat uses
-  UPower's time estimate when available. Otherwise it estimates time to
-  full or empty from the remaining energy and power in watts.
-- Choose a power profile in Battery. The list comes from `powerprofilesctl`.
-  Omarchy remembers separate choices for AC and battery. Elsewhere Pleat
-  calls `powerprofilesctl set`. Battery readings work without profiles.
-- Left-click Night Light for Omarchy's toggle. Right-click for its panel.
-  Scroll up for warmer light and down for cooler light. Hyprsunset changes
-  the display temperature in steps of 100 K between 2500 and 5500 K.
-  Toggling it back on restores Omarchy's default. Outside Omarchy, remove
-  `night-light` from the island or [replace its commands](widgets.md).
+The [bundled definitions](../config/widgets/) supply each widget's icon,
+actions and default settings. To change just the speaker size, add
+`audio` under the top-level `widgets` key in your layout.
 
-Click the highlighted icon again, click the close button or press Escape
-while the panel has focus. On Hyprland you can also click outside.
-Set `reduced_motion: true` at the top of the layout to fade panels in place.
+```yaml
+widgets:
+  audio:
+    size: 20
+```
 
-### Connect a Bluetooth device
+Keep the existing entries under that key. The `widgets` list inside an
+island controls placement. An override alone won't put Audio on the bar.
 
-Bluetooth lists devices on the default adapter, starting with connected
-and paired devices. Choose **Scan** to look for nearby devices for up to
-20 seconds. New results appear at the end. Choose **Stop**, open a device
-or leave the panel to end the scan.
+To [write a new widget](widgets.md), save its definition in a `widgets/`
+directory beside your layout. Run `./pleat widgets` to see which files
+Pleat uses and which widgets appear in the layout.
 
-Type in **Search devices** and press Enter on a single match, or click a
-device. For a new device, choose **Pair**. Choose **Connect** if the device
-doesn't connect automatically. Connected devices show a battery percentage
-when available.
-
-**Before pairing a device that needs a PIN or passkey**, make an interactive
-Bluetooth agent the default. Omarchy's background `NoInputNoOutput` agent
-cannot display a code or ask you to enter or confirm one. Pleat relies on
-the default agent for those prompts.
-
-Use **Trust** or **Untrust** to change trust separately. **Disconnect**
-keeps the pairing. To remove it, choose **Forget…** and confirm.
-
-### Join a Wi-Fi network
-
-Network opens with saved networks first. New results appear at the end so
-the rows stay in place while you browse. Type in **Search Wi-Fi** to filter
-the list. Press Enter on a single result or select a row to review it, then
-choose **Connect**.
-
-Open and saved networks use NetworkManager directly. For new WPA/WPA2
-Personal and WPA3-SAE networks, enter the password in the masked field.
-Pleat passes it to NetworkManager. Set up hidden and enterprise networks
-in NetworkManager first.
-
-Pleat shows one adapter of each type, preferring connected adapters.
-When both are connected, the bar shows Ethernet. A connected link does
-not guarantee internet access.
+Set `reduced_motion: true` at the top level to fade panels in place.
+See [Use the bar](usage.md) for clicks, scrolling and keyboard controls.
 
 ## Recover from an edit
 
