@@ -6,7 +6,7 @@ theme:
 islands:
   - id: system
     position: right
-    widgets: [brightness, bluetooth, network, night-light, audio, battery]
+    widgets: [media, brightness, bluetooth, network, night-light, audio, battery]
 
 # Each widget can override its definition without changing the original.
 widgets:

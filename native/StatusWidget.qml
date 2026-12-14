@@ -32,6 +32,7 @@ Item {
             case "audio": return audio
             case "brightness": return brightness
             case "bluetooth": return bluetooth
+            case "media": return media
             case "network": return network
             case "battery": return battery
             default: return command
@@ -41,6 +42,7 @@ Item {
     Component { id: audio; AudioState { spec: root.spec } }
     Component { id: brightness; BrightnessState { spec: root.spec } }
     Component { id: bluetooth; BluetoothState { spec: root.spec } }
+    Component { id: media; MediaState { spec: root.spec } }
     Component { id: network; NetworkState { spec: root.spec } }
     Component { id: battery; BatteryState { spec: root.spec } }
     Component { id: command; CommandState { spec: root.spec } }
@@ -79,8 +81,12 @@ Item {
     }
     Text {
         id: label
-        width: labelSize.advanceWidth
-        horizontalAlignment: Text.AlignHCenter
+        // Reserve the same space across track changes, including short titles.
+        width: root.spec.source === "media" ? 10 * font.pixelSize : labelSize.advanceWidth
+        horizontalAlignment: root.spec.source === "media" ? Text.AlignLeft : Text.AlignHCenter
+        textFormat: Text.PlainText
+        elide: Text.ElideRight
+        maximumLineCount: 1
         anchors.verticalCenter: parent.verticalCenter
         x: glyph.x + (root.spec.padding === undefined ? Math.max(18, glyph.size) : glyph.size)
            + (root.spec.gap ?? 4)

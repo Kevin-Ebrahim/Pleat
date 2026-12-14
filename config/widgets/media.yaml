@@ -1,0 +1,5 @@
+label: Media
+source: media
+fallback: "♪"
+popup:
+  width: 360

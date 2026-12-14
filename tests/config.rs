@@ -102,6 +102,7 @@ fn shipped_layout_works_without_omarchy() {
             .map(|w| w["id"].as_str().unwrap())
             .collect::<Vec<_>>(),
         [
+            "media",
             "brightness",
             "bluetooth",
             "network",
@@ -110,7 +111,7 @@ fn shipped_layout_works_without_omarchy() {
             "battery"
         ]
     );
-    let night = &widgets[3];
+    let night = &widgets[4];
     assert_eq!(night["source"], "command");
     let mut command = night["action"].as_array().unwrap().clone();
     command.push(json!("--status"));
@@ -467,6 +468,29 @@ fn malformed_icon_references_are_configuration_errors() {
             "audio.active_icon",
         );
     }
+}
+
+#[test]
+fn media_exposes_playback_and_popup_bindings_to_custom_widgets() {
+    let f = Fixture::new();
+    f.write(
+        "widgets/music.yaml",
+        "source: media\ninteractions: {right: none, middle: action}",
+    );
+    let layout = "islands: [{widgets: [media, music]}]";
+    let config = f.load(layout);
+    let widgets = &config["widgets"];
+    assert_eq!(widgets[0]["source"], "media");
+    assert_eq!(
+        widgets[0]["interactions"],
+        json!({"left":"popup","right":"action"})
+    );
+    assert_eq!(
+        widgets[1]["interactions"],
+        json!({"left":"popup","right":"none","middle":"action"})
+    );
+    f.write("widgets/music.yaml", "source: media\naction: [echo]");
+    f.invalid(layout, "only command widgets");
 }
 
 #[test]
