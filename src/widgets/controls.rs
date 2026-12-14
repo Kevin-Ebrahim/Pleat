@@ -4,8 +4,9 @@ use crate::{
     fields, mapping, section,
 };
 use anyhow::{Context, Result, ensure};
+use rustix::fs::{Access, access};
 use serde_json::{Value, json};
-use std::{env, os::unix::fs::PermissionsExt};
+use std::env;
 
 #[derive(serde::Serialize, Clone, Copy, PartialEq)]
 #[serde(rename_all = "lowercase")]
@@ -109,9 +110,8 @@ fn slider(v: &Value, key: &str) -> Result<()> {
 
 fn has_profile_helper() -> bool {
     env::split_paths(&env::var_os("PATH").unwrap_or_default()).any(|dir| {
-        dir.join("omarchy-powerprofiles-set")
-            .metadata()
-            .is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)
+        let helper = dir.join("omarchy-powerprofiles-set");
+        helper.is_file() && access(&helper, Access::EXEC_OK).is_ok()
     })
 }
 

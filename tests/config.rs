@@ -865,3 +865,22 @@ defaults:
         })
     );
 }
+
+#[test]
+fn battery_profile_helper_must_be_executable_by_the_current_user() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let mut f = Fixture::new();
+    f.isolated_path = true;
+    let helper = f.write("omarchy-powerprofiles-set", "#!/bin/sh\nexit 0\n");
+    // Only other users have execute permission. Root can still run it.
+    fs::set_permissions(&helper, fs::Permissions::from_mode(0o601)).unwrap();
+    let executable = Command::new(&helper).status().is_ok();
+    let config = f.load("islands: [{widgets: [battery]}]");
+    let expected = if executable {
+        json!(["omarchy-powerprofiles-set", "autodetect"])
+    } else {
+        json!(["powerprofilesctl", "set"])
+    };
+    assert_eq!(config["widgets"][0]["profile_command"], expected);
+}
