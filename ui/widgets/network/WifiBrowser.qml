@@ -90,7 +90,7 @@ Column {
     SearchList {
         id: picker
         width: parent.width
-        tones: root.tones
+        widget: root.stateSource
         searchField: search
         hint: search.hint
         entries: root.saved ? root.info.profiles : root.nearby
@@ -98,6 +98,8 @@ Column {
             : root.stateSource.wireless ? "No other networks nearby" : "No networks found"
         onChosen: entry => root.chosen(entry, false)
         delegate: DeviceRow {
+            scrolling: picker.scrolling
+            onPressed: picker.stopScroll()
             tones: root.tones
             label: entry.name
             fallback: "W"

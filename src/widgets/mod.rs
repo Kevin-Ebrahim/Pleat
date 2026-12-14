@@ -134,6 +134,9 @@ impl<'a> Catalog<'a> {
                             | "interactions"
                             | "slider"
                             | "selection"
+                            | "display_device"
+                            | "keyboard_device"
+                            | "trackpad_speed"
                     ),
                 "{name}: unknown option '{k}'"
             );
@@ -225,6 +228,7 @@ impl<'a> Catalog<'a> {
             bar: layout.styles.bar,
             islands: layout.islands,
             widgets,
+            trackpad_speed: layout.trackpad_speed,
             reduced: layout
                 .reduced
                 .as_bool()

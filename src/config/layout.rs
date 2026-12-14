@@ -13,6 +13,7 @@ pub struct Layout {
     pub names: Vec<String>,
     pub overrides: Object,
     pub reduced: Value,
+    pub trackpad_speed: f64,
 }
 
 const ELEMENTS: [(&str, &str); 2] = [("bar.workspaces", "left"), ("bar.clock", "center")];
@@ -31,6 +32,7 @@ impl Layout {
                 "defaults",
                 "widgets",
                 "reduced_motion",
+                "trackpad_speed",
             ],
         )?;
         let mut styles = Styles::new(&data, files)?;
@@ -113,6 +115,11 @@ impl Layout {
             names,
             overrides: section(&data, "widgets", "widgets")?.clone(),
             reduced: data.get("reduced_motion").cloned().unwrap_or(false.into()),
+            trackpad_speed: data
+                .get("trackpad_speed")
+                .map(super::trackpad_speed)
+                .transpose()?
+                .unwrap_or(2.0),
         })
     }
 }

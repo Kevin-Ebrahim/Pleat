@@ -15,6 +15,8 @@ Rectangle {
     property bool connected: false
     property real contentOffset: 0
     property bool pointerActivation: false
+    property bool scrolling: false
+    signal pressed()
     signal activated()
 
     width: ListView.view.width; height: 38
@@ -36,7 +38,7 @@ Rectangle {
         anchors.fill: parent
         radius: root.radius
         color: root.tones.line
-        opacity: hover.hovered && !root.activeFocus ? 1 : 0
+        opacity: hover.hovered && !root.scrolling && !root.activeFocus ? 1 : 0
         Behavior on opacity {
             enabled: root.tones.motionEnabled && !root.activeFocus
             NumberAnimation {
@@ -104,6 +106,7 @@ Rectangle {
     MouseArea {
         id: mouse
         anchors.fill: parent
+        onPressed: root.pressed()
         onClicked: {
             root.pointerActivation = true
             try { root.activated() }

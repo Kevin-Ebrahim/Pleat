@@ -8,6 +8,7 @@ Column {
     property var tones: Style
     required property var options
     required property var current
+    property var labelFor: option => option.label
     property string title: ""
     property string message: ""
     property bool busy: false
@@ -43,6 +44,7 @@ Column {
             id: row
             required property var modelData
             required property int index
+            readonly property string label: root.labelFor(modelData)
             readonly property bool selected: root.current === modelData.value
             width: root.width; height: 34; radius: 9
             color: pointer.containsMouse || activeFocus ? root.tones.line : "transparent"
@@ -50,7 +52,7 @@ Column {
             border.color: root.accent
             activeFocusOnTab: enabled
             Accessible.role: Accessible.RadioButton
-            Accessible.name: modelData.label
+            Accessible.name: label
             Accessible.checked: selected
             Accessible.checkable: true
             Accessible.focusable: true
@@ -104,7 +106,7 @@ Column {
                     font.pixelSize: 14
                     textFormat: Text.PlainText
                     elide: Text.ElideRight
-                    text: row.modelData.label
+                    text: row.label
                     color: row.selected ? root.accent : root.tones.ink
                 }
                 Rectangle {

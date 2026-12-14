@@ -1,0 +1,363 @@
+"""Exercise the notification panel without touching the desktop service or history."""
+
+import json
+import shutil
+import subprocess
+import time
+
+from .pleat_cli import ROOT
+from .sway import SwayTest
+
+
+class NotificationsTest(SwayTest):
+    def setUp(self):
+        super().setUp()
+        self.store = self.home / ".local/state/omarchy/notifications"
+        self.store.mkdir(parents=True)
+        helper = self.home / "omarchy-shell"
+        helper.write_text("""#!/bin/sh
+cd "$HOME" || exit 1
+[ "$1" = notifications ] && [ ! -f offline ] || exit 1
+case "$2" in
+    isDnd) cat dnd ;;
+    count) cat popup-count ;;
+    setDnd|toggleDnd)
+        if [ "$2" = setDnd ]; then new=$3
+        elif [ "$(cat dnd)" = on ]; then new=off
+        else new=on; fi
+        [ -f reject ] || echo "$new" > dnd
+        echo "$new" ;;
+    dismissAll) touch dismissed; echo 0 > popup-count; echo ok ;;
+    *) exit 2 ;;
+esac
+""")
+        helper.chmod(0o755)
+        (self.home / "dnd").write_text("off")
+        layout = self.home / "pleat.yaml"
+        layout.write_text("islands: [{widgets: [notifications], position: right}]\n"
+                          "widgets: {notifications: {popup: {duration: 0}}}")
+        self.env["PATH"] = f"{self.home}:{self.env['PATH']}"
+        self.env["PLEAT_EXECUTABLE"] = str(ROOT / "pleat")
+        self.env["PLEAT_SNAPSHOT"] = subprocess.check_output(
+            [ROOT / "pleat", "check", "--json", "--config", layout], env=self.env, text=True)
+        shell = shutil.copytree(ROOT / "ui", self.home / "ui")
+        panel = shell / "widgets" / "notifications" / "NotificationsPanel.qml"
+        panel.write_text(panel.read_text().replace("id: list", "id: list; readonly property alias scrollMotion: motion"))
+        source = shell / "shell.qml"
+        source.write_text(source.read_text().replace("import QtQuick", "import QtQuick\nimport QtTest")
+                          .replace("id: panel", "id: panel; TestCase { id: pointer; when: false }")
+                          .replace('target: "pleat"', """
+            target: "pleat"
+            function drive(action: string): string {
+                const button = bar.findWidget("notifications")
+                if (action === "refresh") { button.provider.refresh(); return "ok" }
+                if (action === "left" || action === "right") { button.click(action); return "ok" }
+                function shown(text) {
+                    return find(button.page.item, text) === "ok"
+                }
+                function find(item, action) {
+                    if (!item || !item.visible) return ""
+                    if (item.currentItem && action === "hide newer") {
+                        item.hideKeys(Array.from({length: 101}, (_, i) => String(i)))
+                        return "ok"
+                    }
+                    if (item.panelScroll && action === "outer offset")
+                        return item.panelScroll.scrolling ? "moving" : String(Math.round(item.contentY))
+                    if (item.currentItem && action.startsWith("drag ")) {
+                        const [dx, dy] = action.slice(5).split(" ").map(Number)
+                        pointer.mouseDrag(item, item.width / 2, 40, dx, dy, Qt.LeftButton, Qt.NoModifier, 40)
+                        return "ok"
+                    }
+                    if (item.currentItem && action.startsWith("scroll ")) {
+                        if (action === "scroll settled" && item.scrollMotion.scrolling) return "moving"
+                        for (const input of action.slice(7).split(",")) {
+                            if (input === "bottom") item.positionViewAtEnd()
+                            if (input === "top") item.positionViewAtBeginning()
+                            if (input === "down") item.scrollMotion.scroll(-24, -2, Qt.ScrollUpdate)
+                            if (input === "wheel") item.scrollMotion.scroll(-120, -15, Qt.NoScrollPhase)
+                            if (input === "finger") item.scrollMotion.scroll(24, 2, Qt.ScrollUpdate)
+                            if (input === "tiny") item.scrollMotion.scroll(3, 0, Qt.ScrollUpdate)
+                        }
+                        return String(Math.round(item.contentY - item.originY))
+                    }
+                    if (item.currentItem && action === "expand") {
+                        item.forceActiveFocus()
+                        item.toggle(0)
+                        return "ok"
+                    }
+                    if (item.currentItem && action === "reverse") {
+                        item.toggle(2, true)
+                        item.toggle(2, true)
+                        item.toggle(2, true)
+                        return "ok"
+                    }
+                    if (item.currentItem && action === "revealed") {
+                        const card = item.currentItem
+                        if (card.reveal === 1 && card.y + card.height <= item.contentY + item.height + 1)
+                            return "ok"
+                    }
+                    if (item.currentItem && action === "collapse") {
+                        item.toggle(item.currentIndex, true)
+                        return "ok"
+                    }
+                    if (item.currentItem && action === "restored" && !item.currentItem.reveal &&
+                        item.atYBeginning) return "ok"
+                    if (action === "static " + item.summary && item.expandable === false) return "ok"
+                    if (item.activeFocus && item.currentItem?.expanded &&
+                        action === "reading " + item.currentItem.summary) return "ok"
+                    if (action === "reverse clear" && item.label === "Clear all") {
+                        pointer.mouseClick(item)
+                        if (item.label !== "Undo" || !item.enabled || !shown("Recent")) return "blocked"
+                        pointer.mouseClick(item)
+                        return item.label === "Clear all" && shown("Recent · 5") ? "ok" : "blocked"
+                    }
+                    if (action === "keyboard clear" && item.label === "Clear all") {
+                        item.forceActiveFocus()
+                        pointer.keyClick(Qt.Key_Space)
+                        if (item.label !== "Undo" || !shown("No recent notifications") || shown("Note 0"))
+                            return "pending"
+                        pointer.keyClick(Qt.Key_Return)
+                        return item.label === "Clear all" && shown("Note 0") ? "ok" : "pending"
+                    }
+                    if (item.label === action || (item.activated && item.Accessible.name === action)) {
+                        if (!item.enabled || item.busy) return "disabled"
+                        if (item.toggled) item.activate()
+                        else pointer.mouseClick(item)
+                        return "ok"
+                    }
+                    if (item.text === action) return "ok"
+                    for (const child of item.children) {
+                        const result = find(child, action)
+                        if (result) return result
+                    }
+                    return ""
+                }
+                return find(button.page.item, action)
+            }
+        """))
+        self.host = self.start("qs", "-n", "-p", shell)
+        self.wait_for(lambda: self.ipc("status").returncode == 0)
+        self.expect(False)
+
+    def ipc(self, *args):
+        return subprocess.run(["qs", "ipc", "--pid", str(self.host.pid), "call", "pleat", *args],
+                              env=self.env, capture_output=True, text=True, timeout=3, check=False)
+
+    def drive(self, action):
+        self.wait_for(lambda: self.ipc("drive", action).stdout.strip() == "ok")
+
+    def expect(self, dnd):
+        def matches():
+            widget = json.loads(self.ipc("status").stdout)["widgets"][0]
+            return widget["visible"] and widget["notifications"] == {"available": dnd is not None, "dnd": dnd}
+        self.wait_for(matches)
+
+    def write(self, name, data):
+        pending = self.store / "pending"
+        pending.write_text(json.dumps(data))
+        pending.replace(self.store / name)
+
+    def test_controls_verify_state_and_recover_from_service_loss(self):
+        self.drive("right")
+        self.expect(True)
+        self.drive("left")
+        (self.home / "reject").touch()
+        self.drive("Do Not Disturb")
+        self.drive("Do Not Disturb unchanged")
+        self.expect(True)
+        (self.home / "reject").unlink()
+        self.drive("Do Not Disturb")
+        self.expect(False)
+        (self.home / "offline").touch()
+        self.drive("refresh")
+        self.expect(None)
+        self.drive("Notifications unavailable")
+        (self.home / "offline").unlink()
+        self.drive("refresh")
+        self.expect(False)
+
+    def test_panel_follows_store_without_exposing_messages_in_status(self):
+        self.drive("left")
+        self.drive("No recent notifications")
+        self.assertEqual(self.ipc("drive", "Dismiss popups").stdout.strip(), "")
+        row = {"key": "one", "ts": time.time(), "app": "Mail", "summary": "Private message",
+               "body": "<b>Plain text</b>\nA second line to expand.", "urgency": 2}
+        self.write("live.json", [row])
+        self.drive("Private message")
+        self.drive(row["body"])
+        self.assertNotIn("Private message", self.ipc("status").stdout)
+        self.drive("expand")
+        self.drive("reading Private message")
+        self.drive("Dismiss popups")
+        self.wait_for((self.home / "dismissed").exists)
+        self.drive("Popups dismissed")
+        self.write("history.json", [dict(row, closed_ts=time.time(), summary="Archived")])
+        self.write("live.json", [dict(row, key="two", ts=time.time(), summary="Newer")])
+        self.drive("Newer")
+        self.drive("reading Archived")
+
+    def test_transient_popup_uses_service_count_even_without_live_files(self):
+        self.write("live.json", [])
+        (self.home / "popup-count").write_text("1")
+        self.drive("left")
+        self.drive("No recent notifications")
+        self.drive("Dismiss popups")
+        self.wait_for((self.home / "dismissed").exists)
+        self.drive("Popups dismissed")
+
+    def test_history_only_offers_expansion_for_truncated_cards(self):
+        now = time.time()
+        self.write("history.json", [
+            {"key": str(i), "ts": now - i, "closed_ts": now, "summary": f"Message {i}",
+             "body": "Short" if i != 2 else "A longer line of text. " * 5}
+            for i in range(5)
+        ])
+        self.drive("left")
+        self.drive("static Message 0")
+        self.assertEqual(self.ipc("drive", "Dismiss popups").stdout.strip(), "")
+        self.drive("expand")
+        self.assertEqual(self.ipc("drive", "reading Message 0").stdout.strip(), "")
+        self.drive("reverse")
+        self.drive("revealed")
+        self.drive("reading Message 2")
+        self.drive("collapse")
+        self.drive("restored")
+
+    def test_drag_dismisses_only_the_swiped_notification(self):
+        now = time.time()
+        first = {"key": "one", "ts": now, "summary": "Update", "body": "Details " * 12}
+        second = dict(first, key="two", ts=now - 1, closed_ts=now, body="Short")
+        self.write("live.json", [first])
+        self.write("history.json", [second])
+        self.drive("left")
+        self.drive("Recent · 2")
+        self.drive("expand")
+        self.drive("drag 35 0")
+        self.drive("reading Update")
+        self.drive("drag -145 0")
+        self.drive("Recent · 1")
+        self.drive("static Update")
+        self.assertFalse((self.home / "dismissed").exists())
+        self.drive("left")
+        self.write("live.json", [])
+        self.write("history.json", [dict(first, closed_ts=now), second])
+        self.drive("left")
+        self.drive("Recent · 1")
+        self.drive("static Update")
+        self.drive("drag 145 0")
+        self.drive("No recent notifications")
+        self.assertEqual(len(json.loads((self.store / "history.json").read_text())), 2)
+
+    def test_clear_all_and_undo_only_affect_the_current_batch(self):
+        now = time.time()
+        live = {"key": "live", "ts": now, "summary": "Live popup"}
+        history = [dict(live, key=str(i), ts=now - i, closed_ts=now, summary=f"Note {i}")
+                   for i in range(1, 7)]
+        self.write("live.json", [live])
+        self.write("history.json", history)
+        self.drive("left")
+        self.drive("Recent · 7")
+        self.drive("drag -145 0")
+        self.drive("Recent · 6")
+        self.drive("Clear all")
+        self.drive("No recent notifications")
+        self.assertFalse((self.home / "dismissed").exists())
+        self.assertEqual(json.loads((self.store / "history.json").read_text()), history)
+        self.write("live.json", [live, dict(live, key="new", ts=time.time(), summary="New arrival")])
+        self.drive("New arrival")
+        self.drive("Recent · 1")
+        self.drive("Undo")
+        self.drive("Recent · 7")
+        self.drive("New arrival")
+        self.assertEqual(self.ipc("drive", "Live popup").stdout.strip(), "")
+        self.drive("Clear all")
+        self.drive("No recent notifications")
+        self.drive("left")
+        self.drive("left")
+        self.drive("No recent notifications")
+        self.assertEqual(self.ipc("drive", "Clear all").stdout.strip(), "")
+        self.drive("Undo")
+        self.drive("Recent · 7")
+
+    def test_sticky_dismissal_survives_more_than_a_hundred_newer_hides(self):
+        self.write("live.json", [{"key": "sticky", "ts": time.time(), "summary": "Sticky"}])
+        self.drive("left")
+        self.drive("Sticky")
+        self.drive("Clear all")
+        self.drive("No recent notifications")
+        self.write("history.json", [dict(key="1", ts=time.time(), closed_ts=time.time(), summary="New")])
+        self.drive("New")
+        self.drive("hide newer")
+        self.write("history.json", [])
+        self.drive("left")
+        self.drive("left")
+        self.drive("No recent notifications")
+
+    def test_nested_scroll_hands_off_at_both_ends(self):
+        layout = self.home / "pleat.yaml"
+        layout.write_text(layout.read_text().replace("duration: 0", "duration: 0, height: 240"))
+        self.wait_for(lambda: json.loads(self.ipc("status").stdout)["config"]["revision"] == 2)
+        now = time.time()
+        self.write("history.json", [dict(key=str(i), ts=now - i, closed_ts=now, summary="Test")
+                                    for i in range(10)])
+        self.drive("left")
+        self.drive("Recent · 10")
+        self.ipc("drive", "scroll bottom,wheel")
+        self.wait_for(lambda: self.ipc("drive", "outer offset").stdout.strip() == "60")
+        self.ipc("drive", "scroll down")
+        self.wait_for(lambda: self.ipc("drive", "outer offset").stdout.strip() == "64")
+        self.ipc("drive", "scroll finger")
+        self.assertEqual(self.ipc("drive", "outer offset").stdout.strip(), "64")
+        self.ipc("drive", "scroll top,finger")
+        self.wait_for(lambda: self.ipc("drive", "outer offset").stdout.strip() == "60")
+
+    def test_clear_can_reverse_immediately_and_keyboard_skips_motion(self):
+        now = time.time()
+        self.write("history.json", [
+            {"key": str(i), "ts": now - i, "closed_ts": now, "summary": f"Note {i}"}
+            for i in range(5)
+        ])
+        self.drive("left")
+        self.drive("Recent · 5")
+        self.assertEqual(self.ipc("drive", "reverse clear").stdout.strip(), "ok")
+        self.assertEqual(self.ipc("drive", "keyboard clear").stdout.strip(), "ok")
+        self.drive("Recent · 5")
+
+    def test_vertical_drag_scrolls_without_dismissing_cards(self):
+        now = time.time()
+        self.write("history.json", [
+            {"key": str(i), "ts": now - i, "closed_ts": now, "summary": f"Note {i}", "body": "Text"}
+            for i in range(8)
+        ])
+        self.drive("left")
+        self.drive("Recent · 8")
+        self.drive("drag 0 -110")
+        self.wait_for(lambda: self.ipc("drive", "scroll settled").stdout.strip() not in ("", "0", "moving"))
+        self.drive("Recent · 8")
+
+    def test_wheel_accumulates_and_trackpad_takes_over_immediately(self):
+        now = time.time()
+        self.write("history.json", [
+            {"key": str(i), "ts": now - i, "closed_ts": now, "summary": f"Note {i}", "body": "Text"}
+            for i in range(8)
+        ])
+        self.drive("left")
+        self.drive("Note 0")
+
+        def offset(inputs):
+            return self.ipc("drive", "scroll " + inputs).stdout.strip()
+
+        self.assertEqual(offset("wheel,wheel,wheel"), "0")
+        self.wait_for(lambda: offset("settled") == "180")
+        self.assertEqual(offset("wheel,finger,finger,tiny"), "172")
+        self.assertEqual(offset("settled"), "172")
+
+        layout = self.home / "pleat.yaml"
+        original = layout.read_text()
+        layout.write_text("trackpad_speed: 3\n" + original)
+        self.wait_for(lambda: json.loads(self.ipc("status").stdout)["config"]["revision"] == 2)
+        self.assertEqual(offset("finger"), "166")
+
+        layout.write_text(layout.read_text().replace("popup:", "trackpad_speed: 1.5, popup:"))
+        self.wait_for(lambda: json.loads(self.ipc("status").stdout)["config"]["revision"] == 3)
+        self.assertEqual(offset("finger"), "163")

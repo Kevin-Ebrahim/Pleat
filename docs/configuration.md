@@ -99,6 +99,98 @@ Pleat uses and which widgets appear in the layout.
 Set `reduced_motion: true` at the top level to fade panels in place.
 See [Use the bar](usage.md) for clicks, scrolling and keyboard controls.
 
+### Adjust two-finger scrolling
+
+Set `trackpad_speed` at the top of the layout for all scrollable panels,
+including notifications, Wi-Fi, Bluetooth and audio device lists. The default
+is `2`. Use `1` for one-to-one movement or a larger number for faster scrolling.
+The multiplier must be positive. Mouse wheel speed and adjustments to values
+such as volume and brightness stay the same.
+
+An individual widget can override the shared speed. This example keeps
+notifications at twice the reported distance and slows other panels down.
+
+```yaml
+trackpad_speed: 1.5
+widgets:
+  notifications:
+    trackpad_speed: 2
+```
+
+### Review notifications
+
+Add `notifications` to an island in a personal layout. The bundled layouts
+include it already. The bell appears when Omarchy Shell responds. Right-click
+to toggle Do Not Disturb. The bell changes to a crossed-out bell when it's on.
+
+Left-click for up to 20 recent notifications, newest first. A chevron marks
+messages with more text. Click one to expand or collapse it, or tab into
+the list, use the arrow keys and press Enter.
+
+Drag a card about a third of the way left or right, give it a quick flick,
+or press Delete on the focused card to hide it from Recent. This hides the
+card in this widget for the current Pleat session. Omarchy's live popups
+and history stay untouched. **Clear all** hides every card in Recent at
+once. Choose **Undo** within five seconds to bring back just that batch,
+even if you closed and reopened the panel.
+
+A dot marks a saved live popup. The bell with an × (**Dismiss popups**) appears when Omarchy
+reports visible popups, including transient ones. Older plugins without
+a popup count use the saved live list. Dismissing popups leaves history intact.
+Omarchy decides which messages to save.
+
+While the panel is open, Pleat reads Omarchy's live and saved messages under
+`~/.local/state/omarchy/notifications/`. It supports both the current lists
+and the older per-message files. Pleat displays plain text, keeps no separate
+archive and leaves message contents out of `pleat status`. Use the original
+popup for app actions.
+
+### Control playback
+
+Add `media` to an island in a personal layout. The bundled layouts include
+it already. The icon appears when a player connects through MPRIS and
+takes the accent colour during playback. For a fixed-width track title
+beside the icon, set `widgets.media.show_label` to `true`.
+
+The panel shows the current track, artist and album. It loads cover art
+from local files or HTTPS links supplied by the player. Use the previous,
+play or pause, and next buttons. Drag the timeline to preview a position
+and release to seek. The arrow keys move five seconds at a time when the
+timeline has focus. Available controls depend on the player.
+
+With several players open, click the player name to choose one. The choice
+lasts until that player disconnects, you select **Automatic**, or Pleat
+restarts. Automatic favours a playing app and remembers the last one you
+paused when nothing else is playing.
+
+### Adjust brightness
+
+Drag the display slider, use the arrow keys or choose a percentage.
+Scrolling changes the display by five percentage points, with finer steps
+near the bottom. Pleat keeps the display above zero. Keyboard backlights
+with up to four levels above Off get a button for each level. Keyboards
+with more levels get a slider.
+
+Pleat controls Linux backlights listed by `brightnessctl -m -l`. External
+monitors that require DDC/CI are outside this widget's scope. Missing
+controls disappear. If neither backlight is available, the widget hides.
+
+With multiple display drivers, Pleat asks `omarchy-hw-display` for a
+preference and falls back to the first backlight by name. For the keyboard
+it picks the first LED with `kbd_backlight` in its name. To pin either one,
+use the exact name from the first column of `brightnessctl -m -l`.
+
+```yaml
+widgets:
+  brightness:
+    display_device: intel_backlight
+    keyboard_device: "dell::kbd_backlight"
+    show_label: true
+```
+
+A pinned control stays hidden if that device is absent. `show_label`
+adds a fixed-width percentage beside the bar icon.
+
 ## Recover from an edit
 
 If `./pleat status` shows an error, check the file it names. Fix the

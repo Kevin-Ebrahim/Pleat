@@ -31,17 +31,23 @@ Item {
         sourceComponent: {
             switch (root.spec.source) {
             case "audio": return audio
+            case "brightness": return brightness
             case "bluetooth": return bluetooth
+            case "media": return media
             case "network": return network
             case "night-light": return nightLight
+            case "notifications": return notifications
             case "battery": return battery
             default: return command
             }
         }
     }
     Component { id: audio; AudioState { spec: root.spec } }
+    Component { id: brightness; BrightnessState { spec: root.spec } }
     Component { id: bluetooth; BluetoothState { spec: root.spec } }
+    Component { id: media; MediaState { spec: root.spec } }
     Component { id: network; NetworkState { spec: root.spec } }
+    Component { id: notifications; NotificationsState { spec: root.spec } }
     Component { id: battery; BatteryState { spec: root.spec } }
     Component { id: nightLight; NightLightState { spec: root.spec } }
     Component { id: command; CommandState { spec: root.spec } }
@@ -76,12 +82,16 @@ Item {
     TextMetrics {
         id: labelSize
         font: label.font
-        text: label.text && root.spec.source === "battery" ? "100%" : label.text
+        text: label.text && (root.spec.source === "battery" || root.spec.source === "brightness") ? "100%" : label.text
     }
     Text {
         id: label
-        width: labelSize.advanceWidth
-        horizontalAlignment: Text.AlignHCenter
+        // Reserve the same space across track changes, including short titles.
+        width: root.spec.source === "media" ? 10 * font.pixelSize : labelSize.advanceWidth
+        horizontalAlignment: root.spec.source === "media" ? Text.AlignLeft : Text.AlignHCenter
+        textFormat: Text.PlainText
+        elide: Text.ElideRight
+        maximumLineCount: 1
         anchors.verticalCenter: parent.verticalCenter
         x: glyph.x + (root.spec.padding === undefined ? Math.max(18, glyph.size) : glyph.size)
            + (root.spec.gap ?? 4)

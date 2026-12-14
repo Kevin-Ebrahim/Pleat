@@ -5,6 +5,7 @@ import ".."
 
 ComboBox {
     id: root
+    property WidgetState widget: null
     required property var tones
     required property int selectedIndex
     currentIndex: selectedIndex
@@ -177,6 +178,7 @@ ComboBox {
             border.color: Qt.alpha(root.tones.ink, 0.15)
         }
         contentItem: ListView {
+            PanelScroll on contentY { id: motion; widget: root.widget }
             clip: true
             boundsBehavior: Flickable.StopAtBounds
             model: root.delegateModel
@@ -190,7 +192,7 @@ ComboBox {
         TapHandler {
             gesturePolicy: TapHandler.DragThreshold
             onPressedChanged: {
-                if (pressed) root.pointerDismissal = true
+                if (pressed) { motion.stop(); root.pointerDismissal = true }
                 else Qt.callLater(menu.clearPress)
             }
             onCanceled: menu.clearPress()
@@ -211,8 +213,8 @@ ComboBox {
         background: Rectangle {
             radius: 8
             color: option.selected && root.tintSelection
-                 ? Qt.alpha(root.tones.accent, pointer.hovered ? 0.26 : 0.14)
-                 : pointer.hovered || (option.highlighted && root.visualFocus)
+                 ? Qt.alpha(root.tones.accent, pointer.hovered && !motion.scrolling ? 0.26 : 0.14)
+                 : pointer.hovered && !motion.scrolling || (option.highlighted && root.visualFocus)
                      ? Qt.alpha(root.tones.ink, 0.12) : "transparent"
             Behavior on color {
                 enabled: root.tones.motionEnabled && !root.visualFocus

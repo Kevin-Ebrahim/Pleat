@@ -310,9 +310,11 @@ Item {
             hint: "Search devices"
             emptyMessage: !root.finding ? "No paired devices" : root.scanning || root.stateSource.discovering
                 ? "Looking for devices…" : "Put your device in pairing mode and scan again."
-            tones: root.tones
+            widget: root.stateSource
             onChosen: device => root.select(device)
             delegate: DeviceRow {
+                scrolling: picker.scrolling
+                onPressed: picker.stopScroll()
                 id: row
                 height: picker.rowHeight
                 tones: root.tones

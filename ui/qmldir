@@ -54,3 +54,13 @@ WifiInfo 1.0 widgets/network/WifiInfo.qml
 WifiTraffic 1.0 widgets/network/WifiTraffic.qml
 NightLightPanel 1.0 widgets/night-light/NightLightPanel.qml
 NightLightState 1.0 widgets/night-light/NightLightState.qml
+Backlight 1.0 widgets/brightness/Backlight.qml
+BrightnessPanel 1.0 widgets/brightness/BrightnessPanel.qml
+BrightnessState 1.0 widgets/brightness/BrightnessState.qml
+MediaPanel 1.0 widgets/media/MediaPanel.qml
+MediaState 1.0 widgets/media/MediaState.qml
+NotificationCard 1.0 widgets/notifications/NotificationCard.qml
+NotificationsPanel 1.0 widgets/notifications/NotificationsPanel.qml
+NotificationsState 1.0 widgets/notifications/NotificationsState.qml
+PanelScroll 1.0 components/PanelScroll.qml
+SliderTrack 1.0 components/SliderTrack.qml

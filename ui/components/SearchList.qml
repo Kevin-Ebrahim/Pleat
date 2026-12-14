@@ -6,7 +6,9 @@ import ".."
 // separate from activation so a changing list cannot initiate a connection.
 Column {
     id: root
-    required property var tones
+    property WidgetState widget: null
+    property var tones: widget?.tones ?? Style
+    readonly property alias scrolling: motion.scrolling
     required property var entries
     required property Component delegate
     required property string hint
@@ -31,6 +33,7 @@ Column {
     }
     spacing: 6
     function reset() { searchField.input.clear() }
+    function stopScroll() { motion.stop() }
     function focusResults() {
         if (list.count) list.forceActiveFocus()
         else if (searchField.visible) searchField.input.forceActiveFocus()
@@ -56,6 +59,8 @@ Column {
     }
     ListView {
         id: list
+        PanelScroll on contentY { id: motion; widget: root.widget }
+        onCurrentIndexChanged: motion.stop()
         visible: count > 0
         width: root.width
         spacing: root.rowSpacing

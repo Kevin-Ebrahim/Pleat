@@ -62,11 +62,17 @@ ShellRoot {
                     const command = widget.provider as CommandState
                     if (widget.spec.source === "audio") audio = widget.provider.data
                     const battery = widget.provider as BatteryState
+                    const brightness = widget.provider as BrightnessState
                     const bluetooth = widget.provider as BluetoothState
+                    const media = widget.provider as MediaState
                     const network = widget.provider as NetworkState
+                    const notifications = widget.provider as NotificationsState
                     widgets.push({id: widget.spec.id, visible: widget.visible, active: widget.active,
                                   icon: widget.displayedIcon, failed: widget.failed,
-                                  battery: battery?.data, bluetooth: bluetooth?.data, network: network?.data,
+                                  brightness: brightness?.data, battery: battery?.data,
+                                  bluetooth: bluetooth?.data, network: network?.data,
+                                  media: media?.data,
+                                  notifications: notifications?.data,
                                   selection: command?.selection ? command.selected : undefined,
                                   value: command?.hasValue ? command.value : undefined})
                 }

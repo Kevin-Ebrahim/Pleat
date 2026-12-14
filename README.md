@@ -13,6 +13,7 @@ current prototype supports one screen.
 - Arrange widgets in [separate groups](config/examples/split.yaml),
   [a notch](config/examples/notch.yaml) or [individual pills](config/examples/pills.yaml).
 - Control audio, Bluetooth, Wi-Fi, power profiles and Night Light from the bar.
+- Adjust brightness, control media playback and review notifications.
 - Follow your Omarchy theme or choose your own colours and fonts.
 - Add widgets with shell commands and build custom panels in QML.
 

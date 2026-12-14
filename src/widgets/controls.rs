@@ -15,8 +15,11 @@ pub(super) enum Source {
     Audio,
     Battery,
     Bluetooth,
+    Brightness,
+    Media,
     Network,
     NightLight,
+    Notifications,
 }
 
 enum Control {
@@ -126,12 +129,32 @@ pub(super) fn resolve(name: &str, w: &mut Object) -> Result<Source> {
             Some("audio") => Source::Audio,
             Some("battery") => Source::Battery,
             Some("bluetooth") => Source::Bluetooth,
+            Some("brightness") => Source::Brightness,
+            Some("media") => Source::Media,
             Some("network") => Source::Network,
             Some("night-light") => Source::NightLight,
+            Some("notifications") => Source::Notifications,
             _ => anyhow::bail!("{name}: unknown source"),
         },
     };
-    let audio = source == Source::Audio;
+    for key in ["display_device", "keyboard_device"] {
+        if let Some(device) = w.get(key) {
+            ensure!(
+                source == Source::Brightness
+                    && device.as_str().is_some_and(|s| !s.is_empty()
+                        && s.bytes()
+                            .all(|b| b.is_ascii_alphanumeric() || b"_.:-".contains(&b))),
+                "{name}.{key} requires an exact brightness device name on a brightness widget"
+            );
+        }
+    }
+    if let Some(speed) = w.get("trackpad_speed") {
+        crate::config::trackpad_speed(speed).with_context(|| name.to_owned())?;
+    }
+    let builtin_action = matches!(
+        source,
+        Source::Audio | Source::Media | Source::Notifications
+    );
     match source {
         Source::Command | Source::NightLight => {
             if source == Source::NightLight {
@@ -161,7 +184,13 @@ pub(super) fn resolve(name: &str, w: &mut Object) -> Result<Source> {
                 }
             }
         }
-        Source::Audio | Source::Network | Source::Battery | Source::Bluetooth => {
+        Source::Audio
+        | Source::Media
+        | Source::Notifications
+        | Source::Network
+        | Source::Battery
+        | Source::Bluetooth
+        | Source::Brightness => {
             ensure!(
                 !["action", "status", "interval"]
                     .iter()
@@ -208,7 +237,10 @@ pub(super) fn resolve(name: &str, w: &mut Object) -> Result<Source> {
     if source == Source::Bluetooth && has_helper("omarchy-bluetooth-power") {
         w.insert("power_command".into(), json!(["omarchy-bluetooth-power"]));
     }
-    if audio || source == Source::Battery {
+    if source == Source::Notifications {
+        w.insert("omarchy_shell".into(), json!(has_helper("omarchy-shell")));
+    }
+    if builtin_action || source == Source::Battery {
         w.entry("popup").or_insert(json!({}));
     }
     let popup = section(w, "popup", &format!("{name}.popup"))?;
@@ -225,17 +257,21 @@ pub(super) fn resolve(name: &str, w: &mut Object) -> Result<Source> {
             "{name}.popup.qml must name a QML file"
         );
     }
-    let action = audio || w.contains_key("action");
+    let action = builtin_action || w.contains_key("action");
     let popup = w.contains_key("popup");
-    let adjust = audio || w.contains_key("slider");
+    let adjust = matches!(source, Source::Audio | Source::Brightness) || w.contains_key("slider");
     let mut defaults = json!({});
     if action {
         defaults["left"] = "action".into();
     }
     if popup {
-        defaults[if action && !audio { "right" } else { "left" }] = "popup".into();
+        defaults[if action && !builtin_action {
+            "right"
+        } else {
+            "left"
+        }] = "popup".into();
     }
-    if audio {
+    if builtin_action {
         defaults["right"] = "action".into();
     }
     if adjust {

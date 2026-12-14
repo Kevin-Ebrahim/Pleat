@@ -4,7 +4,8 @@ import "../.."
 
 Item {
     id: root
-    property var tones: Style
+    property WidgetState widget: null
+    property var tones: widget?.tones ?? Style
     required property AudioDevice channel
     readonly property string title: channel.output ? "Output" : "Input"
     readonly property color warning: Style.config.theme.palette.yellow
@@ -58,6 +59,7 @@ Item {
         color: root.tones.muted
     }
     AudioSelector {
+        widget: root.widget
         x: 41; y: 14
         width: parent.width - 94; height: 30
         tones: root.tones

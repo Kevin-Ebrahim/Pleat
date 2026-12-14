@@ -9,6 +9,7 @@ Rectangle {
     property int fontSize: 12
     property real labelOpacity: 1
     property bool pointerActivation: false
+    readonly property bool hovered: mouse.containsMouse
     signal activated()
 
     implicitWidth: title.implicitWidth + 20

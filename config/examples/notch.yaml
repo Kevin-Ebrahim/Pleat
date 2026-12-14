@@ -11,7 +11,7 @@ islands:
     shape: notch
     radius: 16
     padding: 12
-    widgets: [bar.workspaces, bar.clock, bluetooth, network, night-light, audio, battery]
+    widgets: [bar.workspaces, bar.clock, media, notifications, brightness, bluetooth, network, night-light, audio, battery]
     defaults:
       padding: 4
       show_label: false
