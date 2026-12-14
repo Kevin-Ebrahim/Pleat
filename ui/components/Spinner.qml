@@ -6,11 +6,24 @@ import ".."
 Shape {
     id: root
     required property var tones
+    property bool active: true
+    property bool animated: tones.motionEnabled
     property real size: 14
     implicitWidth: size
     implicitHeight: size
     readonly property real diameter: Math.min(width, height)
     preferredRendererType: Shape.CurveRenderer
+    visible: opacity > 0
+    opacity: active ? 1 : 0
+    scale: Style.reduced ? 1 : 0.9 + 0.1 * opacity
+    Behavior on opacity {
+        enabled: root.animated
+        NumberAnimation {
+            duration: Style.reduced ? Style.feedbackMs : Style.confirmationMs
+            easing.type: Easing.BezierSpline
+            easing.bezierCurve: Style.feedbackEase
+        }
+    }
 
     component Ring: ShapePath {
         id: ring
@@ -31,7 +44,7 @@ Shape {
     Ring { sweep: 120; strokeColor: root.tones.accent }
 
     NumberAnimation on rotation {
-        running: root.visible && root.tones.motionEnabled && !Style.reduced
+        running: root.visible && root.animated && !Style.reduced
         from: 0; to: 360
         duration: 800
         loops: Animation.Infinite

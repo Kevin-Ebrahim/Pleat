@@ -12,6 +12,8 @@ ComboBox {
     property bool alignRight: false
     property bool tintSelection: false
     property bool pending: false
+    property bool pointerRequest: false
+    onPendingChanged: if (pending) pointerRequest = pointerDismissal
     property real menuWidth: width
     property real menuOffset: 0
     property bool pointerDismissal: false
@@ -67,16 +69,19 @@ ComboBox {
     indicator: Item {
         implicitWidth: 15
         implicitHeight: 15
-        visible: root.enabled || root.pending
+        visible: root.enabled || root.pending || spinner.opacity > 0
         x: root.width - width - 4
         anchors.verticalCenter: parent.verticalCenter
         Spinner {
+            id: spinner
             anchors.centerIn: parent
-            visible: root.pending
+            active: root.pending
+            animated: root.tones.motionEnabled && root.pointerRequest
             tones: root.tones
         }
         Glyph {
-            visible: !root.pending
+            opacity: 1 - spinner.opacity
+            scale: Style.reduced ? 1 : 0.9 + 0.1 * opacity
             family: root.tones.family
             icon: "󰅀"
             fallback: "v"
