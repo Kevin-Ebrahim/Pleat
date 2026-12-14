@@ -150,6 +150,8 @@ Column {
         height: root.island ? 28 : 36
         thumbSize: root.island ? 12 : 14
         filled: true
+        // A half-second playback tick often advances less than one pixel.
+        minimumAnimationDistance: 1
         readonly property real elapsed: Math.max(0, Math.min(root.media.duration, root.player?.position ?? 0))
         property real preview: -1
         property MprisPlayer origin: null

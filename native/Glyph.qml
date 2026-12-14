@@ -16,9 +16,16 @@ Item {
     // the choices change, including when a watched file is replaced.
     property var rejected: []
     onChoicesChanged: if (rejected.length) rejected = []
+    // Test font coverage at one size. Probing the missing character at each
+    // new display size can stall the first frame that uses it.
+    FontMetrics {
+        id: probe
+        font.family: root.family
+        font.pixelSize: 18
+    }
     TextMetrics {
         id: missing
-        font: metrics.font
+        font: probe.font
         text: "\u{10fffd}"
     }
     readonly property string selected: {
@@ -30,7 +37,7 @@ Item {
                 continue
             }
             // At small sizes letters like R can match the missing glyph's bounds.
-            if (/^[ -~]+$/.test(choice) || metrics.tightBoundingRect(choice) !== missing.tightBoundingRect) return choice
+            if (/^[ -~]+$/.test(choice) || probe.tightBoundingRect(choice) !== missing.tightBoundingRect) return choice
         }
         return ""
     }

@@ -18,7 +18,7 @@ Loader {
     readonly property var tones: widget?.tones ?? Style
     readonly property var options: widget?.spec.popup ?? ({})
 
-    active: selected || blend > 0
+    active: !host.changingSurface && (selected || blend > 0)
     visible: blend > 0
     enabled: selected
     // Dim overlapping labels faster than the panel changes shape.

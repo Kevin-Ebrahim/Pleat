@@ -7,14 +7,19 @@ Item {
     required property var paper
     height: width
 
-    Glyph {
+    Loader {
         anchors.centerIn: parent
-        choices: root.media?.iconChoices ?? []
-        fallback: root.media?.fallback ?? "♪"
-        family: root.media?.spec.font ?? Style.family
-        size: Math.round(root.width * 0.8)
-        tint: root.media?.tones.ink ?? Style.ink
-        visible: cover.status !== Image.Ready
+        active: cover.status !== Image.Ready
+        sourceComponent: Glyph {
+            choices: root.media?.iconChoices ?? []
+            fallback: root.media?.fallback ?? "♪"
+            family: root.media?.spec.font ?? Style.family
+            tint: root.media?.tones.ink ?? Style.ink
+            // Render once at the open size, keeping text fallbacks readable.
+            size: 46
+            scale: selected ? root.width * 0.8 / size : 1
+            width: selected ? size : root.width * 0.8
+        }
     }
     Image {
         id: cover

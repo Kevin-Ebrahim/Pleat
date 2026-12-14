@@ -16,6 +16,7 @@ Surface {
     property StatusWidget owner: null
     // A second trigger can open the same widget's page from another position.
     property Item trigger: null
+    property bool changingSurface: false
     required property real clockSpace
     required property real clockWidth
     readonly property bool joined: !!trigger && !!widget?.compactPanel && !options.qml && clockSpace >= 240
@@ -51,9 +52,19 @@ Surface {
         easing.bezierCurve: [0.77, 0, 0.175, 1, 1, 1]
     }
 
+    // Drop an island page before changing its anchor or owner. Otherwise
+    // the loader briefly constructs the standalone panel as joined clears.
+    function setPage(target, anchor, switchLayout) {
+        changingSurface = switchLayout
+        trigger = anchor
+        owner = target
+        changingSurface = false
+    }
+
     // Retarget from what is on screen, including a partially completed switch.
     function select(target, anchor) {
         exchange.stop()
+        const switchLayout = !!owner && (joined || !!anchor)
         if (owner && target.spec.popup.duration !== 0) {
             startWidth = fullWidth
             startHeight = fullHeight
@@ -62,14 +73,13 @@ Surface {
                 const page = child as PopupPage
                 if (page.selected) page.startX = x
                 // The clock and side buttons have different page layouts.
-                page.startBlend = joined || anchor ? 0 : page.blend
+                page.startBlend = switchLayout ? 0 : page.blend
             }
             transfer = 0
         } else {
             transfer = 1
         }
-        trigger = anchor
-        owner = target
+        setPage(target, anchor, switchLayout)
         if (transfer < 1) exchange.start()
     }
 
@@ -91,8 +101,7 @@ Surface {
         if (opened || (Style.reduced ? opacity > 0 : fold > 0 || dock > 0)) return
         exchange.stop()
         transfer = 1
-        owner = null
-        trigger = null
+        setPage(null, null, joined)
     }
 
     onOpenedChanged: if (!opened) Qt.callLater(settle)

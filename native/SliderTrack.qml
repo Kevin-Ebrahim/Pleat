@@ -7,6 +7,7 @@ MouseArea {
     required property string label
     property var colors
     property bool filled: false
+    property real minimumAnimationDistance: 0
     property int thumbSize: 18
     signal seek(real ratio)
     signal scroll(int delta)
@@ -57,7 +58,11 @@ MouseArea {
         Behavior on scale { enabled: !Style.reduced; NumberAnimation { duration: 95 } }
         Behavior on x {
             enabled: track.filled && track.visible && !track.pressed && !Style.reduced
-            NumberAnimation { duration: 120; easing.type: Easing.OutCubic }
+            onTargetValueChanged: {
+                const distance = Math.abs(targetValue - thumb.x)
+                glide.duration = distance < track.minimumAnimationDistance ? 0 : 120
+            }
+            NumberAnimation { id: glide; easing.type: Easing.OutCubic }
         }
     }
 }

@@ -25,11 +25,19 @@ class MediaTest(SwayTest):
         shell = shutil.copytree(ROOT / "native", self.home / "native")
         source = shell / "shell.qml"
         source.write_text(source.read_text().replace("import QtQuick", "import QtQuick\nimport QtTest")
-                          .replace("id: panel", "id: panel; TestCase { id: pointer; when: false }")
+                          .replace("id: panel", """
+            id: panel
+            TestCase { id: pointer; when: false }
+            property int standaloneLoads: 0
+            Component { id: standalone; Item { Component.onCompleted: panel.standaloneLoads++ } }
+        """)
                           .replace('target: "pleat"', """
             target: "pleat"
             function drive(action: string): string {
                 const button = bar.findWidget("media")
+                if (action === "watchSide") { button.provider.panel = standalone; return "" }
+                if (action === "sideLoads") return String(panel.standaloneLoads)
+                if (action === "settled") return String(!popup.owner)
                 if (action === "right") { button.click("right"); return "" }
                 if (action === "open") { button.click("left"); return "" }
                 if (action === "mute") { bar.findWidget("audio").provider.feedback(60, true); return "" }
@@ -64,6 +72,16 @@ class MediaTest(SwayTest):
                 if (!item.enabled) return "disabled"
                 if (action.startsWith("caption ")) return String(item.mapToItem(button.page.item, 0, 0).y)
                 if (action.startsWith("focus ")) { item.forceActiveFocus(); return "" }
+                if (action === "seekMotion" || action === "seekSettled") {
+                    const span = item.width - item.thumbSize
+                    const handle = item.children.find(child => child.width === item.thumbSize)
+                    if (action === "seekSettled") return String(Math.abs(handle.x - item.fraction * span) < 0.001)
+                    const start = handle.x
+                    item.seek((start + 0.5) / span)
+                    const small = handle.x - start
+                    item.seek((start + 20) / span)
+                    return JSON.stringify([small, handle.x - start])
+                }
                 if (action === "players") item.toggle()
                 else if (action === "seekStart") item.seek(0.5)
                 else if (action === "seekEnd") item.released(null)
@@ -154,6 +172,34 @@ widgets: {media: {popup: {duration: 0}}}
         self.expect(playing=True)
         music.terminate()
         self.assertIsNone(self.expect(players=0)["popup"])
+
+    def test_folding_up_does_not_load_the_side_panel(self):
+        self.dynamic_layout()
+        self.player("Music", "Playing")
+        self.expect(playing=True)
+        self.drive("watchSide")
+        self.drive("clock")
+        self.assertEqual(self.expect()["popup"], "media")
+        self.drive("clock")
+        self.wait_for(lambda: self.drive("settled") == "true")
+        self.assertEqual(self.drive("sideLoads"), "0")
+        self.drive("clock")
+        self.ipc("toggleAudio").check_returncode()
+        self.assertEqual(self.expect()["popup"], "audio")
+        self.assertEqual(self.drive("sideLoads"), "0")
+        self.drive("open")
+        self.assertEqual(self.drive("sideLoads"), "1")
+
+    def test_subpixel_progress_is_immediate_but_larger_seeks_animate(self):
+        self.dynamic_layout()
+        self.player("Music", "Paused")
+        self.expect(player="Music", canSeek=True)
+        self.drive("clock")
+        # Read both positions in one event, before animation time advances.
+        small, large = json.loads(self.drive("seekMotion"))
+        self.assertAlmostEqual(small, 0.5)
+        self.assertAlmostEqual(large, small)
+        self.wait_for(lambda: self.drive("seekSettled") == "true")
 
     def test_clock_player_seeks_and_shares_selection_with_side_panel(self):
         self.dynamic_layout()
