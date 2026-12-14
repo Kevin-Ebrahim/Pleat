@@ -21,9 +21,10 @@ Column {
     }
 
     Item {
-        width: parent.width; height: 80
+        width: parent.width; height: details.height + 4
         Rectangle {
             id: sleeve
+            y: (details.height - height) / 2
             width: 76; height: width; radius: 12
             color: Qt.alpha(root.tones.accent, 0.12)
             // Keep a record in the same space for streams without artwork.
@@ -68,8 +69,10 @@ Column {
         }
 
         Item {
+            id: details
+            readonly property bool compact: width < 150
             x: sleeve.width + 15
-            width: parent.width - x; height: sleeve.height
+            width: parent.width - x; height: compact ? 94 : 76
             Caption {
                 width: parent.width
                 font.pixelSize: 16
@@ -79,14 +82,20 @@ Column {
             }
             Caption {
                 y: 25; width: parent.width
-                text: (width < 150 ? root.media.data.artist || root.media.data.album
+                text: (details.compact ? root.media.data.artist || root.media.data.album
                     : [root.media.data.artist, root.media.data.album].filter(Boolean).join(" · "))
                     || (root.media.active ? "Playing" : root.player?.playbackState === MprisPlaybackState.Paused
                         ? "Paused" : "Stopped")
             }
+            Caption {
+                visible: details.compact && !!root.media.data.artist && !!text
+                y: 43; width: parent.width
+                text: root.media.data.album
+            }
             MouseArea {
                 id: selector
-                y: 46; width: parent.width; height: 30
+                anchors.bottom: parent.bottom
+                width: parent.width; height: 30
                 enabled: root.selectable
                 hoverEnabled: true
                 activeFocusOnTab: enabled
@@ -248,10 +257,11 @@ Column {
         topPadding: 14
         tones: root.tones
         current: root.media.pinned?.dbusName ?? ""
-        options: !visible ? [] : [{label: "Automatic", value: ""}, ...root.media.players.map(p => ({
-            value: p.dbusName,
-            label: [root.media.nameOf(p), root.media.titleOf(p)].filter(Boolean).join(" · ")
-        }))]
+        // Read changing metadata in the row's binding so the model stays intact.
+        options: !visible ? [] : [{value: ""}, ...root.media.players.map(p => ({value: p.dbusName, player: p}))]
+        labelFor: option => option.player
+            ? [root.media.nameOf(option.player), root.media.titleOf(option.player)].filter(Boolean).join(" · ")
+            : "Automatic"
         onChosen: value => {
             root.media.pinned = root.media.players.find(p => p.dbusName === value) ?? null
             root.choosing = false

@@ -18,7 +18,8 @@ class MediaTest(SwayTest):
         self.start("dbus-daemon", "--session", "--nofork", "--address=" + address)
         self.wait_for((self.home / "bus").is_socket)
         layout = self.home / "pleat.yaml"
-        layout.write_text("islands: [{widgets: [media, audio]}]\nwidgets: {media: {show_label: true, popup: {duration: 0}}}")
+        layout.write_text("islands: [{widgets: [media, audio]}]\n"
+                          "widgets: {media: {show_label: true, popup: {duration: 0, width: 240}}}")
         self.env["PLEAT_SNAPSHOT"] = json.dumps(snapshot(layout))
         shell = shutil.copytree(ROOT / "native", self.home / "native")
         source = shell / "shell.qml"
@@ -28,8 +29,11 @@ class MediaTest(SwayTest):
                 const button = bar.findWidget("media")
                 if (action === "right") { button.click("right"); return "" }
                 if (action === "open") { button.click("left"); return "" }
+                const label = action.replace(/^(focus|caption) /, "")
                 function find(item) {
-                    if (item.description === action || item.modelData?.label === action
+                    if (item.description === action || item.choose && item.label === label
+                        || item.visible && item.text === label && action.startsWith("caption ")
+                        || item.choose && item.focus && action === "confirm"
                         || item.label === "Playback position" && action.startsWith("seek")
                         || item.toggle && action === "players") return item
                     for (const child of item.children) {
@@ -40,6 +44,8 @@ class MediaTest(SwayTest):
                 const item = find(button.page.item)
                 if (!item) return "missing"
                 if (!item.enabled) return "disabled"
+                if (action.startsWith("caption ")) return String(item.mapToItem(button.page.item, 0, 0).y)
+                if (action.startsWith("focus ")) { item.forceActiveFocus(); return "" }
                 if (action === "players") item.toggle()
                 else if (action === "seekStart") item.seek(0.5)
                 else if (action === "seekEnd") item.released(null)
@@ -98,6 +104,28 @@ class MediaTest(SwayTest):
         state = self.expect(players=0)
         self.assertFalse(state["widgets"][0]["visible"])
         self.assertIsNone(state["popup"])
+
+    def test_compact_panel_shows_album_below_artist(self):
+        self.player("Music", "Playing")
+        self.expect(artist="June Lake", album="After Hours")
+        self.drive("open")
+        artist = float(self.drive("caption June Lake"))
+        album = float(self.drive("caption After Hours"))
+        self.assertGreater(album, artist)
+
+    def test_track_update_preserves_focused_choice(self):
+        self.player("Radio", "Paused")
+        self.expect(player="Radio")
+        self.player("Music", "Playing")
+        self.expect(player="Music", players=2)
+        self.drive("open")
+        self.drive("players")
+        self.drive("focus Radio · Live")
+        self.drive("Next track")
+        self.expect(title="Another Longer Song.wav")
+        self.drive("caption Music · Another Longer Song.wav")
+        self.drive("confirm")
+        self.expect(player="Radio")
 
     def test_automatic_and_manual_player_selection(self):
         radio = self.player("Radio", "Paused")
