@@ -89,13 +89,18 @@ Loader {
             onContentHeightChanged: returnToBounds()
 
             function revealFocus() {
-                const item = focusedControl
+                let item = focusedControl
                 if (!item || item.height > height) return
+                // A list positions its own rows. Their coordinates can be far
+                // outside its viewport while keyboard focus changes.
+                for (let node = item.parent; node && node !== contentItem; node = node.parent) {
+                    if (node instanceof ListView && node.height <= height) item = node
+                }
                 const top = item.mapToItem(contentItem, 0, 0).y
                 const bottom = top + item.height
                 motion.stop()
                 cancelFlick()
-                if (top < contentY) contentY = top
+                if (top < contentY) contentY = Math.max(0, top)
                 // Focus can reach the final row while the page is still growing.
                 // Scrolling past the current bounds would make the header jump.
                 else if (bottom > contentY + height)

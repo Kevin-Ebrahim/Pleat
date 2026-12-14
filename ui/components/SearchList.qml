@@ -60,7 +60,20 @@ Column {
     ListView {
         id: list
         PanelScroll on contentY { id: motion; widget: root.widget }
-        onCurrentIndexChanged: motion.stop()
+        // Key repeat must never outrun the visible selection.
+        function revealCurrent() {
+            motion.stop()
+            if (activeFocus && currentIndex >= 0) positionViewAtIndex(currentIndex, ListView.Contain)
+        }
+        onCurrentIndexChanged: revealCurrent()
+        onActiveFocusChanged: if (activeFocus) revealCurrent()
+        Keys.onPressed: event => {
+            // A wheel gesture can leave the first or last row offscreen.
+            // At the boundary the arrow key won't change currentIndex.
+            event.accepted = (event.key === Qt.Key_Up && currentIndex === 0)
+                || (event.key === Qt.Key_Down && currentIndex === count - 1)
+            if (event.accepted) revealCurrent()
+        }
         visible: count > 0
         width: root.width
         spacing: root.rowSpacing

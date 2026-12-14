@@ -77,6 +77,21 @@ defaults: {popup: {duration: 0}}
                     keys.keyClick(Qt.Key_Return)
                     return "ok"
                 }
+                if (op === "navigate") {
+                    const list = find(page, item => item instanceof ListView)
+                    const outer = find(page, item => item.panelScroll)
+                    if (id === "wheel") {
+                        keys.mouseWheel(list, 40, 40, 0, -960, Qt.NoButton)
+                        return "ok"
+                    }
+                    const steps = Number(id)
+                    for (let i = 0; i < Math.abs(steps); ++i)
+                        keys.keyClick(steps > 0 ? Qt.Key_Down : Qt.Key_Up)
+                    const row = list.currentItem
+                    const y = row.mapToItem(list, 0, 0).y
+                    return JSON.stringify([list.currentIndex, outer.contentY,
+                                           row.activeFocus && y >= 0 && y + row.height <= list.height])
+                }
                 if (op === "search") {
                     const input = find(page, item => item.hint?.startsWith("Search cities") && item.input).input
                     input.text = id
@@ -159,6 +174,18 @@ bar:
         self.drive("Time zone")
         self.drive("search:UTC")
         self.wait_for(lambda: matches(0, "%H:%M:%S"))
+
+    def test_time_zone_search_stays_in_place_during_rapid_keyboard_navigation(self):
+        self.drive("click:bar.clock")
+        self.drive("Time zone")
+        self.wait_for(lambda: self.drive("text:Abidjan") == "yes")
+        # The first Down moves focus from the search field to Automatic.
+        for steps, index in [(1, 0), (35, 35), (-22, 13), (-13, 0), (7, 7), (-7, 0)]:
+            with self.subTest(steps=steps):
+                self.assertEqual(json.loads(self.drive(f"navigate:{steps}")), [index, 0, True])
+        self.drive("navigate:wheel")
+        self.wait_for(lambda: json.loads(self.drive("navigate:0")) == [0, 0, False])
+        self.assertEqual(json.loads(self.drive("navigate:-1")), [0, 0, True])
 
     def test_clock_shortcut_keeps_custom_format_and_calendar_in_sync(self):
         self.layout.write_text(self.layout.read_text().replace("HH:mm:ss", "ddd 'at' h:mm ap"))
