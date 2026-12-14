@@ -4,6 +4,10 @@ import Quickshell
 import Quickshell.Hyprland
 import Quickshell.Io
 import Quickshell.Wayland
+// Quickshell watches imported directories but doesn't follow paths in qmldir.
+import "bar"
+import "popup"
+import "widgets"
 
 ShellRoot {
     // Quickshell creates this window even though its Qt metadata marks it abstract.

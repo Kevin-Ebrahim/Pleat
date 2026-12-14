@@ -2,6 +2,16 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls.Basic
 import ".."
+import "../components"
+import "audio"
+import "battery"
+import "bluetooth"
+import "brightness"
+import "media"
+import "network"
+import "nightlight"
+import "notifications"
+import "time"
 
 Item {
     id: root
