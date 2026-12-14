@@ -57,4 +57,4 @@ stays usable during a failed edit.
 - [Style the bar and its panels](docs/styling.md)
 - [Add a widget or write a QML panel](docs/widgets.md)
 - [Follow an edit through the code](docs/architecture.md) or [run the release checks](AGENTS.md)
-- [Read the design goals](PRODUCT.md) or [try the offline browser studies](docs/visuals/README.md)
+- [Read the design goals](PRODUCT.md)

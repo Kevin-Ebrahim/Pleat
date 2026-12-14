@@ -1,5 +1,6 @@
 # Pleat
 
+- Use `$unslop` when writing or editing documentation.
 - Keep verification proportional to the change.
 - Let CI run in the background.
 - Run `scripts/verify` before shipping.
