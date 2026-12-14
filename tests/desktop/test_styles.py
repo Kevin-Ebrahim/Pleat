@@ -23,7 +23,7 @@ islands: [{widgets: [audio]}]
 bar:
   workspaces: {font: Adwaita Sans, font_size: 22, letter_spacing: 3}
 """)
-        shell = shutil.copytree(ROOT / "native", self.root / "native")
+        shell = shutil.copytree(ROOT / "ui", self.root / "ui")
         (shell / "shell.qml").write_text("""
 import QtQuick
 import Quickshell

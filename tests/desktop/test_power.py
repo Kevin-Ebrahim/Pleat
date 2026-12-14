@@ -19,7 +19,7 @@ class BatteryTest(unittest.TestCase):
             (home / "down").touch()
         if fail_save_once:
             (home / "fail-save").touch()
-        shell = shutil.copytree(ROOT / "native", home / "native")
+        shell = shutil.copytree(ROOT / "ui", home / "ui")
         (shell / "shell.qml").write_text("""
 import QtQuick
 import Quickshell

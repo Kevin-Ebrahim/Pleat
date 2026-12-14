@@ -6,9 +6,9 @@ terms used in both parts.
 
 ## From YAML to the screen
 
-1. `src/launcher.rs` looks beside the executable for `config/` and `native/`.
+1. `src/launcher.rs` looks beside the executable for `config/` and `ui/`.
    For a checkout build in `target/<profile>/` it looks beside `Cargo.toml`.
-   Keep `native/shell.qml` and `native/qmldir` together.
+   Keep `ui/shell.qml` and `ui/qmldir` together.
 2. `src/config/` reads YAML, resolves the theme and styles and checks island
    placement. The catalogue in `src/widgets/` resolves definitions and local
    overrides. It checks control fields after merging. `src/assets.rs` tracks
@@ -17,13 +17,13 @@ terms used in both parts.
    a configuration or an error. The launch environment holds the first
    valid snapshot and the executable path. Later checks use the same
    executable with `check --json --config`.
-4. `native/LiveConfig.qml` waits for 120 ms without a save before starting
+4. `ui/LiveConfig.qml` waits for 120 ms without a save before starting
    a check. A later save supersedes an in-flight result. On failure the
    bar keeps the last valid layout and watches both sets of paths. Creating
    a missing definition can repair the layout without another edit.
    Reordering ordinary keys leaves the revision unchanged. List order
    and the order of selection options affect the result.
-5. `native/WidgetModel.qml` moves existing widgets and applies appearance
+5. `ui/WidgetModel.qml` moves existing widgets and applies appearance
    changes in place. Changes to a source, command, control field or polling
    interval replace that provider. The panel and icon share one provider.
    `PopupHost.qml` owns focus, animation and dismissal.

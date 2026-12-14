@@ -24,7 +24,7 @@ cargo build --release --locked --target-dir target
 The checkout launcher runs `target/release/pleat`. Rebuild it after changing
 Rust code. YAML and QML edits need no build.
 
-If you have a Linux x86_64 archive, keep the executable, `native/` and
+If you have a Linux x86_64 archive, keep the executable, `ui/` and
 `config/` together. Check the download and extract it in an empty directory.
 
 ```sh

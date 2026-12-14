@@ -11,7 +11,7 @@ from .sway import SwayTest
 
 class BluetoothTest(SwayTest):
     def run_panel(self, scenario, after="", *, reject=False, rfkill=None, next_rfkill=None):
-        shell = shutil.copytree(ROOT / "native", self.home / "native")
+        shell = shutil.copytree(ROOT / "ui", self.home / "ui")
         shutil.copy(Path(__file__).with_name("bluetooth_fixture.qml"), shell / "MockService.qml")
         with (shell / "qmldir").open("a") as f:
             print("MockService 1.0 MockService.qml", file=f)

@@ -18,22 +18,22 @@ impl Installation {
         // target/<profile> layout when the manifest travelled with it.
         let root = parent
             .parent()
-            .filter(|target| target.ends_with("target") && !parent.join("native").exists())
+            .filter(|target| target.ends_with("target") && !parent.join("ui").exists())
             .and_then(|target| target.parent())
             .filter(|root| root.join("Cargo.toml").is_file())
             .unwrap_or(parent);
-        for name in ["native/shell.qml", "native/qmldir"] {
+        for name in ["ui/shell.qml", "ui/qmldir"] {
             let file = root.join(name);
             ensure!(
                 file.is_file(),
-                "missing {}. Keep native/ and config/ beside the Pleat executable",
+                "missing {}. Keep ui/ and config/ beside the Pleat executable",
                 file.display()
             );
         }
         // The validator must report missing layouts and definitions in
         // the snapshot so the running shell can watch for their return.
         Ok(Self {
-            shell: root.join("native"),
+            shell: root.join("ui"),
             defaults: root.join("config"),
             executable,
         })

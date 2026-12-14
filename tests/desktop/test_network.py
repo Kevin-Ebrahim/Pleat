@@ -15,7 +15,7 @@ from .pleat_cli import DEFAULTS, ROOT, snapshot
 class NetworkTest(unittest.TestCase):
     def run_panel(self, scenario, after="", setup="", *, delay=100, reject_radio=False):
         home = Path(self.enterContext(tempfile.TemporaryDirectory()))
-        shell = shutil.copytree(ROOT / "native", home / "native")
+        shell = shutil.copytree(ROOT / "ui", home / "ui")
         shutil.copy(Path(__file__).with_name("network_fixture.qml"), shell / "MockService.qml")
         with (shell / "qmldir").open("a") as f:
             print("MockService 1.0 MockService.qml", file=f)

@@ -48,7 +48,7 @@ class ReloadTest(SwayTest):
         config["island"] = config.pop("islands")[-1]["style"]
         self.env["PLEAT_SNAPSHOT"] = json.dumps(saved)
         self.layout.write_text("islands: [")
-        self.host = self.start("qs", "-n", "-p", ROOT / "native")
+        self.host = self.start("qs", "-n", "-p", ROOT / "ui")
         self.wait_for(lambda: self.ipc("status").stdout.lstrip().startswith("{"))
         self.ipc("reload").check_returncode()
         self.expect(1, ["audio", "network"], False, "pleat.yaml")
