@@ -6,7 +6,7 @@ bar:
 islands:
   - id: controls
     position: right
-    widgets: [night-light, audio]
+    widgets: [brightness, night-light, audio]
     defaults:
       active_color: yellow
       popup: {radius: 16}

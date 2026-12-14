@@ -15,6 +15,7 @@ pub(super) enum Source {
     Audio,
     Battery,
     Bluetooth,
+    Brightness,
     Network,
 }
 
@@ -125,10 +126,22 @@ pub(super) fn resolve(name: &str, w: &mut Object) -> Result<Source> {
             Some("audio") => Source::Audio,
             Some("battery") => Source::Battery,
             Some("bluetooth") => Source::Bluetooth,
+            Some("brightness") => Source::Brightness,
             Some("network") => Source::Network,
             _ => anyhow::bail!("{name}: unknown source"),
         },
     };
+    for key in ["display_device", "keyboard_device"] {
+        if let Some(device) = w.get(key) {
+            ensure!(
+                source == Source::Brightness
+                    && device.as_str().is_some_and(|s| !s.is_empty()
+                        && s.bytes()
+                            .all(|b| b.is_ascii_alphanumeric() || b"_.:-".contains(&b))),
+                "{name}.{key} requires an exact brightness device name on a brightness widget"
+            );
+        }
+    }
     let audio = source == Source::Audio;
     match source {
         Source::Command => {
@@ -151,7 +164,11 @@ pub(super) fn resolve(name: &str, w: &mut Object) -> Result<Source> {
                 }
             }
         }
-        Source::Audio | Source::Network | Source::Battery | Source::Bluetooth => {
+        Source::Audio
+        | Source::Network
+        | Source::Battery
+        | Source::Bluetooth
+        | Source::Brightness => {
             ensure!(
                 !["action", "status", "interval"]
                     .iter()
@@ -217,7 +234,7 @@ pub(super) fn resolve(name: &str, w: &mut Object) -> Result<Source> {
     }
     let action = audio || w.contains_key("action");
     let popup = w.contains_key("popup");
-    let adjust = audio || w.contains_key("slider");
+    let adjust = audio || source == Source::Brightness || w.contains_key("slider");
     let mut defaults = json!({});
     if action {
         defaults["left"] = "action".into();

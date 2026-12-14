@@ -30,6 +30,7 @@ Item {
         sourceComponent: {
             switch (root.spec.source) {
             case "audio": return audio
+            case "brightness": return brightness
             case "bluetooth": return bluetooth
             case "network": return network
             case "battery": return battery
@@ -38,6 +39,7 @@ Item {
         }
     }
     Component { id: audio; AudioState { spec: root.spec } }
+    Component { id: brightness; BrightnessState { spec: root.spec } }
     Component { id: bluetooth; BluetoothState { spec: root.spec } }
     Component { id: network; NetworkState { spec: root.spec } }
     Component { id: battery; BatteryState { spec: root.spec } }
@@ -73,7 +75,7 @@ Item {
     TextMetrics {
         id: labelSize
         font: label.font
-        text: label.text && root.spec.source === "battery" ? "100%" : label.text
+        text: label.text && (root.spec.source === "battery" || root.spec.source === "brightness") ? "100%" : label.text
     }
     Text {
         id: label

@@ -134,6 +134,8 @@ impl<'a> Catalog<'a> {
                             | "interactions"
                             | "slider"
                             | "selection"
+                            | "display_device"
+                            | "keyboard_device"
                     ),
                 "{name}: unknown option '{k}'"
             );
