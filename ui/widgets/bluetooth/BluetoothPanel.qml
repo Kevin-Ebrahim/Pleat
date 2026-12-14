@@ -313,7 +313,7 @@ Item {
             widget: root.stateSource
             onChosen: device => root.select(device)
             delegate: DeviceRow {
-                scrolling: picker.scrolling
+                hoverEnabled: picker.hoverEnabled
                 onPressed: picker.stopScroll()
                 id: row
                 height: picker.rowHeight

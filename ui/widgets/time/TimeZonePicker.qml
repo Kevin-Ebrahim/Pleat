@@ -53,7 +53,7 @@ SearchList {
         highlighted: connected
         icon: !root.clockMode ? "󰐕" : connected ? "󰄬" : "󰇧"
         fallback: !root.clockMode ? "+" : connected ? "✓" : "○"
-        scrolling: root.scrolling
+        hoverEnabled: root.hoverEnabled
         onPressed: root.stopScroll()
         onActivated: root.picked(entry, pointerActivation)
     }

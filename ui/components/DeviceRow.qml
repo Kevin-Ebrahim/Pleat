@@ -15,7 +15,8 @@ Rectangle {
     property bool connected: false
     property real contentOffset: 0
     property bool pointerActivation: false
-    property bool scrolling: false
+    property bool hoverEnabled: true
+    readonly property bool hovered: hoverEnabled && hover.hovered && !activeFocus
     signal pressed()
     signal activated()
 
@@ -38,9 +39,9 @@ Rectangle {
         anchors.fill: parent
         radius: root.radius
         color: root.tones.line
-        opacity: hover.hovered && !root.scrolling && !root.activeFocus ? 1 : 0
+        opacity: root.hovered ? 1 : 0
         Behavior on opacity {
-            enabled: root.tones.motionEnabled && !root.activeFocus
+            enabled: root.tones.motionEnabled && root.hoverEnabled && !root.activeFocus
             NumberAnimation {
                 duration: Style.feedbackMs
                 easing.type: Easing.BezierSpline

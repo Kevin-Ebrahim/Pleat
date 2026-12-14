@@ -8,7 +8,7 @@ Column {
     id: root
     property WidgetState widget: null
     property var tones: widget?.tones ?? Style
-    readonly property alias scrolling: motion.scrolling
+    readonly property bool hoverEnabled: !motion.scrolling && !list.keyboardNavigation
     required property var entries
     required property Component delegate
     required property string hint
@@ -59,15 +59,31 @@ Column {
     }
     ListView {
         id: list
-        PanelScroll on contentY { id: motion; widget: root.widget }
+        property bool keyboardNavigation: false
+        PanelScroll on contentY {
+            id: motion
+            widget: root.widget
+            onScrolled: list.keyboardNavigation = false
+        }
+        // Rows can move beneath a stationary pointer during key repeat.
+        HoverHandler {
+            parent: list
+            acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
+            readonly property point cursorPosition: point.scenePosition
+            onCursorPositionChanged: list.keyboardNavigation = false
+        }
         // Key repeat must never outrun the visible selection.
         function revealCurrent() {
             motion.stop()
             if (activeFocus && currentIndex >= 0) positionViewAtIndex(currentIndex, ListView.Contain)
         }
         onCurrentIndexChanged: revealCurrent()
-        onActiveFocusChanged: if (activeFocus) revealCurrent()
+        onActiveFocusChanged: {
+            keyboardNavigation = activeFocus
+            if (activeFocus) revealCurrent()
+        }
         Keys.onPressed: event => {
+            if (event.key === Qt.Key_Up || event.key === Qt.Key_Down) keyboardNavigation = true
             // A wheel gesture can leave the first or last row offscreen.
             // At the boundary the arrow key won't change currentIndex.
             event.accepted = (event.key === Qt.Key_Up && currentIndex === 0)

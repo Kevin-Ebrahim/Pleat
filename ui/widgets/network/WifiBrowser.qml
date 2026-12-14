@@ -97,7 +97,7 @@ Column {
             : root.stateSource.wireless ? "No other networks nearby" : "No networks found"
         onChosen: entry => root.chosen(entry, false)
         delegate: DeviceRow {
-            scrolling: picker.scrolling
+            hoverEnabled: picker.hoverEnabled
             onPressed: picker.stopScroll()
             tones: root.tones
             label: entry.name

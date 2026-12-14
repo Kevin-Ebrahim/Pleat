@@ -80,6 +80,10 @@ defaults: {popup: {duration: 0}}
                 if (op === "navigate") {
                     const list = find(page, item => item instanceof ListView)
                     const outer = find(page, item => item.panelScroll)
+                    if (id === "hover") {
+                        if (arg) keys.mouseMove(list, Number(arg), 90)
+                        return find(list, item => item instanceof DeviceRow && item.hovered) ? "yes" : "no"
+                    }
                     if (id === "wheel") {
                         keys.mouseWheel(list, 40, 40, 0, -960, Qt.NoButton)
                         return "ok"
@@ -179,10 +183,13 @@ bar:
         self.drive("click:bar.clock")
         self.drive("Time zone")
         self.wait_for(lambda: self.drive("text:Abidjan") == "yes")
+        self.assertEqual(self.drive("navigate:hover:40"), "yes")
         # The first Down moves focus from the search field to Automatic.
         for steps, index in [(1, 0), (35, 35), (-22, 13), (-13, 0), (7, 7), (-7, 0)]:
             with self.subTest(steps=steps):
                 self.assertEqual(json.loads(self.drive(f"navigate:{steps}")), [index, 0, True])
+                self.assertEqual(self.drive("navigate:hover"), "no")
+        self.assertEqual(self.drive("navigate:hover:43"), "yes")
         self.drive("navigate:wheel")
         self.wait_for(lambda: json.loads(self.drive("navigate:0")) == [0, 0, False])
         self.assertEqual(json.loads(self.drive("navigate:-1")), [0, 0, True])
