@@ -1,161 +1,141 @@
 pragma ComponentBehavior: Bound
 import QtQuick
-import Quickshell.Services.Pipewire
 import "../.."
 
 Item {
     id: root
     property var tones: Style
     required property AudioDevice channel
-    property bool choosing: false
-    implicitHeight: 80 + choices.height
-
-    Text {
-        text: root.channel.output ? "Output" : "Input"
-        font.family: root.tones.family
-        font.pixelSize: 12
-        color: root.tones.muted
-    }
+    readonly property string title: channel.output ? "Output" : "Input"
+    readonly property color warning: Style.config.theme.palette.yellow
+    implicitHeight: 80
 
     Rectangle {
-        x: -6; y: 17
-        width: 30; height: 30; radius: 15
-        color: mute.containsMouse ? root.tones.line : "transparent"
+        id: mute
+        y: 5
+        width: 34; height: width; radius: width / 2
+        enabled: !!root.channel.audio
+        opacity: enabled ? 1 : 0.45
+        color: root.channel.muted ? Qt.alpha(root.warning, pointer.containsMouse ? 0.24 : 0.13)
+            : pointer.containsMouse ? Qt.alpha(root.tones.ink, 0.22) : root.tones.line
+        border.width: enabled && activeFocus ? 1 : 0
+        border.color: root.tones.accent
+        scale: pointer.pressed ? 0.96 : 1
+        Behavior on scale {
+            enabled: !Style.reduced
+            NumberAnimation { duration: 110; easing.type: Easing.OutCubic }
+        }
+        Behavior on color { enabled: !Style.reduced && !mute.activeFocus; ColorAnimation { duration: 120 } }
+        activeFocusOnTab: true
+        Keys.onSpacePressed: root.channel.toggleMute()
+        Keys.onReturnPressed: root.channel.toggleMute()
+        Keys.onEnterPressed: root.channel.toggleMute()
+        Accessible.role: Accessible.Button
+        Accessible.name: (root.channel.muted ? "Unmute " : "Mute ") + root.title.toLowerCase()
+        Accessible.onPressAction: root.channel.toggleMute()
         Glyph {
             anchors.centerIn: parent
             family: root.tones.family
             icon: root.channel.icon
             fallback: root.channel.muted ? "×" : root.channel.output ? "Vol" : "Mic"
-            tint: root.channel.muted ? root.tones.accent : root.tones.ink
+            tint: root.channel.muted ? root.warning : root.tones.ink
         }
         MouseArea {
-            id: mute
+            id: pointer
             anchors.fill: parent
-            enabled: !!root.channel.audio
             cursorShape: Qt.PointingHandCursor
             hoverEnabled: true
             onClicked: root.channel.toggleMute()
-            Accessible.role: Accessible.Button
-            Accessible.name: (root.channel.muted ? "Unmute " : "Mute ") + (root.channel.output ? "output" : "input")
-            Accessible.onPressAction: root.channel.toggleMute()
         }
     }
 
-    Item {
-        x: 31; y: 17; height: 30
-        width: parent.width - 85
-        Text {
-            id: label
-            anchors.verticalCenter: parent.verticalCenter
-            width: Math.min(implicitWidth, parent.width - 18)
-            font.family: root.tones.family
-            font.pixelSize: 14
-            textFormat: Text.PlainText
-            text: root.channel.title(root.channel.node)
-            elide: Text.ElideRight
-            color: select.containsMouse ? root.tones.accent : root.tones.ink
-        }
-        Glyph {
-            anchors.verticalCenter: parent.verticalCenter
-            x: label.width + 3
-            visible: select.enabled
-            family: root.tones.family
-            icon: "󰅀"
-            fallback: "v"
-            size: 15
-            rotation: root.choosing ? 180 : 0
-            tint: root.tones.muted
-        }
-        MouseArea {
-            id: select
-            anchors.fill: parent
-            enabled: root.channel.devices.length > 1 || (!root.channel.node && root.channel.devices.length > 0)
-            onEnabledChanged: if (!enabled) root.choosing = false
-            hoverEnabled: true
-            cursorShape: Qt.PointingHandCursor
-            onClicked: root.choosing = !root.choosing
-        }
+    Text {
+        x: 45; height: 14
+        verticalAlignment: Text.AlignVCenter
+        text: root.title
+        font.family: root.tones.family
+        font.pixelSize: 11
+        color: root.tones.muted
+    }
+    AudioSelector {
+        x: 41; y: 14
+        width: parent.width - 94; height: 30
+        tones: root.tones
+        channel: root.channel
+        Accessible.name: root.title + " device, " + displayText
     }
     Text {
         anchors.right: parent.right
-        y: 17; height: 30
+        visible: root.channel.muted
+        height: 16
+        verticalAlignment: Text.AlignVCenter
+        text: "Muted"
+        font.family: root.tones.family
+        font.pixelSize: 10
+        color: root.warning
+    }
+    Text {
+        anchors.right: parent.right
+        y: root.channel.muted ? 10 : 14
+        height: 30
         verticalAlignment: Text.AlignVCenter
         font.family: root.tones.family
         font.pixelSize: 14
         font.bold: true
-        color: root.tones.accent
-        text: !root.channel.audio ? "—" : root.channel.muted ? "Muted" : root.channel.level + "%"
+        color: root.channel.muted ? root.tones.muted : root.tones.accent
+        text: root.channel.audio ? root.channel.level + "%" : "—"
     }
 
-    Flickable {
-        id: choices
-        y: 48
-        width: parent.width
-        height: Math.min(150, contentHeight)
-        contentHeight: list.height
-        boundsBehavior: Flickable.StopAtBounds
-        clip: true
-        Column {
-            id: list
-            Repeater {
-                model: root.choosing ? root.channel.devices : []
-                delegate: Rectangle {
-                    id: option
-                    required property var modelData
-                    width: choices.width
-                    height: 30
-                    radius: 7
-                    color: pointer.containsMouse ? root.tones.line : "transparent"
-                    Text {
-                        x: 7; width: parent.width - 14
-                        anchors.verticalCenter: parent.verticalCenter
-                        font.family: root.tones.family
-                        font.pixelSize: 13
-                        color: option.modelData === root.channel.node ? root.tones.accent : root.tones.ink
-                        elide: Text.ElideRight
-                        textFormat: Text.PlainText
-                        text: root.channel.title(option.modelData)
-                    }
-                    MouseArea {
-                        id: pointer
-                        anchors.fill: parent
-                        hoverEnabled: true
-                        cursorShape: Qt.PointingHandCursor
-                        onClicked: {
-                            if (root.channel.output) Pipewire.preferredDefaultAudioSink = option.modelData
-                            else Pipewire.preferredDefaultAudioSource = option.modelData
-                            root.choosing = false
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-    Item {
+    MouseArea {
+        id: track
         anchors.bottom: parent.bottom
-        width: parent.width; height: 30
-        opacity: !root.channel.audio || root.channel.muted ? 0.45 : 1
+        width: parent.width; height: 32
+        enabled: !!root.channel.audio
+        opacity: enabled ? 1 : 0.45
+        hoverEnabled: true
+        preventStealing: true
+        cursorShape: Qt.PointingHandCursor
+        activeFocusOnTab: true
+        readonly property int hot: containsMouse ? Math.floor(mouseX / width * bars.count) : -1
+        readonly property int filled: root.channel.level > 0 ? Math.max(1, Math.round(root.channel.level * bars.count / 100)) : 0
+        function adjust(delta) { root.channel.setVolume((root.channel.level + delta) / 100) }
+        onPressed: mouse => { forceActiveFocus(); root.channel.setVolume(mouse.x / width) }
+        onPositionChanged: mouse => { if (pressed) root.channel.setVolume(mouse.x / width) }
+        onWheel: wheel => { if (wheel.angleDelta.y) adjust(wheel.angleDelta.y / 24) }
+        Keys.onRightPressed: adjust(1)
+        Keys.onLeftPressed: adjust(-1)
+        Keys.onUpPressed: adjust(1)
+        Keys.onDownPressed: adjust(-1)
+        Accessible.role: Accessible.Slider
+        Accessible.name: root.title + " volume"
+        Accessible.description: root.channel.level + "%" + (root.channel.muted ? ", muted" : "")
+        Accessible.onIncreaseAction: adjust(1)
+        Accessible.onDecreaseAction: adjust(-1)
+
+        Rectangle {
+            anchors.fill: parent
+            visible: track.enabled && track.activeFocus && !track.pressed && !track.containsMouse
+            color: "transparent"
+            border.color: root.tones.accent
+            radius: 7
+        }
         Repeater {
+            id: bars
             model: 40
             delegate: Rectangle {
                 required property int index
-                x: Math.round(index * (parent.width - width) / 39)
+                x: Math.round(index * (track.width - width) / (bars.count - 1))
                 anchors.verticalCenter: parent.verticalCenter
                 width: 4; height: 7 + index * 0.35
                 radius: 2
-                color: index < Math.round(root.channel.level * 0.4) ? root.tones.accent : root.tones.line
-            }
-        }
-        MouseArea {
-            anchors.fill: parent
-            enabled: !!root.channel.audio
-            cursorShape: Qt.PointingHandCursor
-            onPressed: mouse => root.channel.setVolume(mouse.x / width)
-            onPositionChanged: mouse => { if (pressed) root.channel.setVolume(mouse.x / width) }
-            onWheel: wheel => {
-                if (wheel.angleDelta.y !== 0)
-                    root.channel.setVolume(root.channel.level / 100 + wheel.angleDelta.y / 2400)
+                color: index < track.filled
+                    ? (root.channel.muted ? Qt.alpha(root.tones.muted, 0.65) : root.tones.accent)
+                    : (track.containsMouse ? Qt.alpha(root.tones.ink, 0.25) : root.tones.line)
+                scale: index === track.hot && !Style.reduced ? 1.22 : 1
+                Behavior on scale {
+                    enabled: !Style.reduced
+                    NumberAnimation { duration: 100; easing.type: Easing.OutCubic }
+                }
             }
         }
     }

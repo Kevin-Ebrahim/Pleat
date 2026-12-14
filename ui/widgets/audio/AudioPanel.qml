@@ -13,11 +13,10 @@ Item {
         id: outputRow
         width: parent.width
         channel: root.playback
-        onChoosingChanged: if (choosing) inputRow.choosing = false
     }
     Rectangle {
         id: divider
-        y: outputRow.height + 16
+        y: outputRow.height + 12
         width: parent.width; height: 1
         color: root.tones.line
     }
@@ -26,6 +25,5 @@ Item {
         id: inputRow
         y: divider.y + 17; width: parent.width
         channel: root.capture
-        onChoosingChanged: if (choosing) outputRow.choosing = false
     }
 }

@@ -13,7 +13,7 @@ QtObject {
     readonly property string icon: {
         if (!output) return muted || !audio ? "󰍭" : "󰍬"
         if (!audio || muted || !level) return ""
-        if (/head(phone|set)|earbuds/i.test(title(node))) return "󰋋"
+        if (headphones(node)) return "󰋋"
         return level >= 67 ? "" : level >= 34 ? "" : ""
     }
 
@@ -23,10 +23,19 @@ QtObject {
         return device?.description || device?.nickname || device?.name || "Unavailable"
     }
 
+    function headphones(device) {
+        return /head(phone|set)|earbuds/i.test(title(device))
+    }
+
+    function select(device) {
+        if (output) Pipewire.preferredDefaultAudioSink = device
+        else Pipewire.preferredDefaultAudioSource = device
+    }
+
     function setVolume(value) {
         if (!audio) return
         audio.volume = Math.max(0, Math.min(1, value))
-        if (audio.muted && value > 0) audio.muted = false
+        if (output && audio.muted && value > 0) audio.muted = false
     }
 
     function toggleMute() {

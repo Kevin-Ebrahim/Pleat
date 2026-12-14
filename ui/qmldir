@@ -26,6 +26,7 @@ WidgetState 1.0 widgets/WidgetState.qml
 AudioChannel 1.0 widgets/audio/AudioChannel.qml
 AudioDevice 1.0 widgets/audio/AudioDevice.qml
 AudioPanel 1.0 widgets/audio/AudioPanel.qml
+AudioSelector 1.0 widgets/audio/AudioSelector.qml
 AudioState 1.0 widgets/audio/AudioState.qml
 BatteryPanel 1.0 widgets/battery/BatteryPanel.qml
 BatteryState 1.0 widgets/battery/BatteryState.qml
