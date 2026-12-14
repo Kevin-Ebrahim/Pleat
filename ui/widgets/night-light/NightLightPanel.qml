@@ -190,10 +190,9 @@ Item {
         SegmentedControl {
             width: parent.width
             tones: root.tones
-            first: "Off"
-            second: "Daily"
-            selected: root.prefs.daily
-            onChosen: value => root.light.schedule(value, root.prefs.start, root.prefs.end)
+            labels: ["Off", "Daily"]
+            selectedIndex: Number(root.prefs.daily)
+            onChosen: value => root.light.schedule(!!value, root.prefs.start, root.prefs.end)
         }
         TimeField { y: 46; start: true }
         TimeField { y: 46; start: false; anchors.right: parent.right }

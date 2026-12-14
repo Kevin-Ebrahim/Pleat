@@ -28,11 +28,16 @@ QtObject {
     signal adjust(int steps)
 
     // Accumulate high-resolution touchpad events until a whole step is available.
+    property bool fineScroll: false
     property real wheelRemainder: 0
-    function scroll(delta) {
+    function scroll(delta, fine = false) {
         wheelRemainder += delta / 120
         const steps = Math.trunc(wheelRemainder)
         wheelRemainder -= steps
-        if (steps) adjust(steps)
+        if (steps) {
+            fineScroll = fine
+            adjust(steps)
+            fineScroll = false
+        }
     }
 }

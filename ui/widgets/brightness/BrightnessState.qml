@@ -5,8 +5,36 @@ import Quickshell.Io
 
 WidgetState {
     id: root
-    readonly property Backlight display: Backlight { keyboard: false; onRefresh: root.refresh() }
-    readonly property Backlight keyboard: Backlight { keyboard: true; onRefresh: root.refresh() }
+    component Light: Backlight {
+        id: light
+        onRefresh: root.refresh()
+        onInvalidated: if (root.undoLight === light) root.undoLight = null
+        onAdjusting: (previous, gesture) => {
+            const continuing = gesture && gesture === root.lastGesture && root.undoLight === light
+                && (gesture !== "step" || root.stepWindow.running)
+            if (!continuing) root.previousLevel = previous
+            root.lastGesture = gesture
+            root.undoLight = light
+            if (gesture === "step") root.stepWindow.restart()
+        }
+    }
+    readonly property Backlight display: Light { keyboard: false }
+    readonly property Backlight keyboard: Light { keyboard: true }
+    readonly property BrightnessAutomation automation: BrightnessAutomation {
+        widgetId: root.spec.id
+        display: root.display
+        onRefresh: root.refresh()
+    }
+    property Backlight undoLight: null
+    property int previousLevel: 0
+    property var lastGesture: null
+    property Timer stepWindow: Timer { interval: 500 }
+    readonly property bool canUndo: !!undoLight && undoLight.value !== previousLevel && !readFailed
+    function undo() {
+        if (!canUndo) return
+        undoLight.setLevel(previousLevel, "automatic")
+        undoLight = null
+    }
     readonly property Backlight primary: display.available ? display : keyboard
     property bool again: false
     property bool readFailed: false
@@ -26,7 +54,7 @@ WidgetState {
     panel: Component { BrightnessPanel { stateSource: root } }
 
     onAdjust: steps => {
-        if (!readFailed) display.nudge(steps)
+        if (!readFailed) display.nudge(steps, fineScroll)
     }
     onRefresh: {
         if (selector.running) return
@@ -73,6 +101,7 @@ WidgetState {
         const keys = devices.find(d => d.kind === "leds" && d.name.includes("kbd_backlight")
             && (!spec.keyboard_device || d.name === spec.keyboard_device))
         display.observe(screen)
+        automation.observe()
         keyboard.observe(keys)
     }
 

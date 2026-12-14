@@ -9,6 +9,13 @@ MouseArea {
     property var colors
     property bool filled: false
     property int thumbSize: 18
+    property bool fineControl: false
+    property bool animateSeek: filled
+    property bool fine: false
+    property real lastX: 0
+    property real dragRatio: 0
+    property real dragOffset: 0
+    signal dragStarted()
     signal seek(real ratio)
     signal scroll(int delta)
     signal nudge(int steps)
@@ -25,14 +32,38 @@ MouseArea {
     preventStealing: true
     opacity: enabled ? 1 : 0.4
     cursorShape: Qt.PointingHandCursor
-    function move(position) {
-        seek(Math.max(0, Math.min(1, (position - thumbSize / 2) / (width - thumbSize))))
+    function move(mouse) {
+        const travel = Math.max(1, width - thumbSize)
+        const position = (mouse.x - thumbSize / 2) / travel
+        const precise = fineControl && (mouse.modifiers & Qt.ShiftModifier)
+        const next = precise ? dragRatio + (mouse.x - lastX) / (travel * 5) : position + dragOffset
+        dragRatio = Math.max(0, Math.min(1, next))
+        // Releasing Shift mid-drag must not jump to the pointer.
+        if (precise) dragOffset = dragRatio - position
+        lastX = mouse.x
+        seek(dragRatio)
     }
-    onPressed: mouse => { forceActiveFocus(); move(mouse.x) }
-    onPositionChanged: mouse => { if (pressed) move(mouse.x) }
-    onWheel: wheel => scroll(wheel.angleDelta.y)
-    Keys.onRightPressed: nudge(1)
-    Keys.onLeftPressed: nudge(-1)
+    onPressed: mouse => {
+        forceActiveFocus()
+        dragStarted()
+        lastX = mouse.x
+        dragOffset = 0
+        dragRatio = fraction
+        move(mouse)
+    }
+    onPositionChanged: mouse => { if (pressed) move(mouse) }
+    onWheel: wheel => {
+        fine = fineControl && !!(wheel.modifiers & Qt.ShiftModifier)
+        scroll(wheel.angleDelta.y)
+        fine = false
+    }
+    Keys.onRightPressed: event => step(1, event.modifiers)
+    Keys.onLeftPressed: event => step(-1, event.modifiers)
+    function step(direction, modifiers) {
+        fine = fineControl && !!(modifiers & Qt.ShiftModifier)
+        nudge(direction)
+        fine = false
+    }
     Accessible.role: Accessible.Slider
     Accessible.name: label
     Accessible.onIncreaseAction: nudge(1)
@@ -62,10 +93,14 @@ MouseArea {
         border.width: 2; border.color: track.tones.paper
         color: track.tones.ink
         scale: track.pressed ? 1.13 : 1
-        Behavior on scale { enabled: !Style.reduced; NumberAnimation { duration: 95 } }
+        Behavior on scale { enabled: track.tones.motionEnabled && !Style.reduced; NumberAnimation { duration: 95 } }
         Behavior on x {
-            enabled: track.filled && track.visible && !track.pressed && !Style.reduced
-            NumberAnimation { duration: 120; easing.type: Easing.OutCubic }
+            enabled: track.animateSeek && track.tones.motionEnabled && track.visible && !track.pressed && !Style.reduced
+            NumberAnimation {
+                duration: track.fineControl ? 160 : 120
+                easing.type: Easing.BezierSpline
+                easing.bezierCurve: Style.feedbackEase
+            }
         }
     }
 }

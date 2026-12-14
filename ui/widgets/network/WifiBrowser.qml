@@ -38,11 +38,10 @@ Column {
             visible: !root.searching
             width: find.x - 5
             tones: root.tones
-            first: "Nearby"
-            second: root.info.profilesFailed || width < 170 ? "Saved" : "Saved (" + root.info.profiles.length + ")"
-            selected: root.saved
+            labels: ["Nearby", root.info.profilesFailed || width < 170 ? "Saved" : "Saved (" + root.info.profiles.length + ")"]
+            selectedIndex: Number(root.saved)
             onChosen: value => {
-                root.saved = value
+                root.saved = !!value
                 root.stateSource.error = ""
                 if (value) root.info.refreshProfiles()
             }

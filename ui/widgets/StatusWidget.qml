@@ -112,7 +112,7 @@ Item {
         onClicked: mouse => root.click(mouse.button === Qt.LeftButton ? "left"
             : mouse.button === Qt.RightButton ? "right" : "middle")
         onWheel: wheel => {
-            if (root.spec.interactions.scroll === "adjust") root.provider.scroll(wheel.angleDelta.y)
+            if (root.spec.interactions.scroll === "adjust") root.provider.scroll(wheel.angleDelta.y, !!(wheel.modifiers & Qt.ShiftModifier))
         }
         Accessible.name: root.provider?.title ?? root.spec.id
         Accessible.role: Accessible.Button

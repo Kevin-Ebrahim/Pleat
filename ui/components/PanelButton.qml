@@ -6,6 +6,7 @@ Rectangle {
     required property string label
     property bool primary: false
     property color backgroundColor: "transparent"
+    property color labelColor: primary ? tones.paper : tones.ink
     property int fontSize: 12
     property real labelOpacity: 1
     property bool pointerActivation: false
@@ -35,7 +36,7 @@ Rectangle {
         textFormat: Text.PlainText
         font.family: root.tones.family
         font.pixelSize: root.fontSize
-        color: root.primary ? root.tones.paper : root.tones.ink
+        color: root.labelColor
     }
     MouseArea {
         id: mouse

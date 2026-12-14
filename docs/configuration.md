@@ -165,11 +165,27 @@ paused when nothing else is playing.
 
 ### Adjust brightness
 
-Drag the display slider, use the arrow keys or choose a percentage.
-Scrolling changes the display by five percentage points, with finer steps
-near the bottom. Pleat keeps the display above zero. Keyboard backlights
-with up to four levels above Off get a button for each level. Keyboards
-with more levels get a slider.
+Drag the slider or click **Min**, **25%**, **50%**, **75%** or **Max**.
+For an exact value, click the percentage next to Display, type a number
+and press Enter. Escape cancels the edit. Pleat rounds to a level the
+display supports and keeps the backlight above zero.
+
+Scroll over the bar icon or slider, or use the arrow keys on the slider.
+Hold Shift for smaller steps or a finer drag. **Undo** reverses the last
+adjustment, including an entire drag or a burst of scrolling.
+
+Click the keyboard icon to switch the backlight off or restore its last
+level. Keyboards with up to four levels above Off show a button for each
+level. Other keyboards get a slider.
+
+Open the gear in Brightness to set up automation. Both options start off.
+
+- **Remember brightness** saves separate display levels for battery and
+  AC power. Adjust the display once on each power source. Pleat restores
+  its saved level when you switch back.
+- **Dim when idle** lowers the display to 10% after 1, 2, 5 or 10 minutes.
+  A dimmer screen stays as it is. Activity restores the previous level
+  unless you changed it while idle. Apps that inhibit idle prevent dimming.
 
 Pleat controls Linux backlights listed by `brightnessctl -m -l`. External
 monitors that require DDC/CI are outside this widget's scope. Missing
