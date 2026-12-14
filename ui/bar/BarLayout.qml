@@ -116,6 +116,8 @@ Item {
             id: slot
             required property string definition
             spec: JSON.parse(definition)
+            twelveHour: spec.source === "world-clock"
+                && ((root.providers.find(button => button?.spec.source === "clock")?.provider as ClockState)?.twelveHour ?? false)
             visible: !!provider?.available && (spec.id === "bar.clock" || root.buttons.includes(slot))
             readonly property Region hitRegion: MemberRegion {
                 member: slot

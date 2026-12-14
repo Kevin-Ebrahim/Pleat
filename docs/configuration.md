@@ -129,8 +129,8 @@ widgets:
 
 Calendar starts the week on Monday by default. World Clock uses time zone
 IDs from `/usr/share/zoneinfo/zone.tab`. The `cities` list sets the initial
-selection. Changing the list replaces the selection you saved in the
-panel. See [Use the bar](usage.md#clock-and-calendar) for controls.
+selection. Changing the list resets the saved cities, their order and
+the home city. See [World clock](usage.md#world-clock) for controls.
 
 ## Widget definitions and overrides
 

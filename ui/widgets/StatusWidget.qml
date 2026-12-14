@@ -16,6 +16,7 @@ import "time"
 Item {
     id: root
     required property var spec
+    property bool twelveHour: false
     required property bool popupOpen
     required property PopupPage page
     signal popupRequested(string id)
@@ -75,7 +76,7 @@ Item {
     }
     Component { id: timer; TimerState { spec: root.spec } }
     Component { id: stopwatch; StopwatchState { spec: root.spec } }
-    Component { id: world; WorldClockState { spec: root.spec } }
+    Component { id: world; WorldClockState { spec: root.spec; twelveHour: root.twelveHour } }
     Component { id: audio; AudioState { spec: root.spec } }
     Component { id: brightness; BrightnessState { spec: root.spec } }
     Component { id: bluetooth; BluetoothState { spec: root.spec } }

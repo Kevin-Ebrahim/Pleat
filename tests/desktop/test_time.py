@@ -63,7 +63,45 @@ defaults: {popup: {duration: 0}}
                     keys.mouseClick(item, item.width / 2, item.height / 2, Qt.RightButton)
                     return "ok"
                 }
-                if (op === "text") return find(page, item => item.text === id) ? "yes" : "no"
+                if (op === "text") return find(page, item => item.text === action.slice(5)) ? "yes" : "no"
+                if (op === "world") {
+                    const clock = find(page, item => item.world && item.order)
+                    if (id === "order") return clock.order.join(",")
+                    if (id === "preview") return String(clock.preview)
+                    if (id === "shared") return clock.shared
+                    if (id === "right") keys.keyClick(Qt.Key_Right, arg ? Qt.ShiftModifier : Qt.NoModifier)
+                    if (id === "escape") keys.keyClick(Qt.Key_Escape)
+                    if (id === "drag" || id === "scrub") {
+                        const row = find(page, item => item.name === arg && item.focusTime)
+                        const track = id === "scrub"
+                        const x = row.width / 2, y = track ? 58 : 10
+                        const endX = track ? 7 + (row.width - 14) / 4 : x
+                        const endY = track ? y : y - row.height
+                        keys.mousePress(row, x, y)
+                        keys.mouseMove(row, endX, endY)
+                        keys.mouseRelease(row, endX, y)
+                    }
+                    if (id === "rotate" || id === "pin" || id === "hover") {
+                        const globe = find(page, item => item.project && item.points)
+                        const disk = find(globe, item => item instanceof Canvas)
+                        if (id !== "rotate") {
+                            const pin = globe.points.find(p => p.id === arg)
+                            if (id === "hover") {
+                                keys.mouseMove(disk, 40, 40)
+                                keys.mouseMove(disk, disk.width / 2 + pin.x, disk.height / 2 + pin.y)
+                                return globe.hovered
+                            }
+                            keys.mouseClick(disk, disk.width / 2 + pin.x, disk.height / 2 + pin.y)
+                            return globe.selected
+                        }
+                        const before = globe.longitude
+                        keys.mousePress(disk, 100, 100)
+                        keys.mouseMove(disk, 160, 110)
+                        keys.mouseRelease(disk, 160, 110)
+                        return String(globe.longitude - before)
+                    }
+                    return "ok"
+                }
                 if (op === "day") {
                     const grid = find(page, item => item.browse)
                     if (id) keys.keyClick(id === "next" ? Qt.Key_Right : Qt.Key_Home)
@@ -99,7 +137,7 @@ defaults: {popup: {duration: 0}}
                 }
                 if (op === "search") {
                     const input = find(page, item => item.hint?.startsWith("Search cities") && item.input).input
-                    input.text = id
+                    input.text = action.slice(7)
                     input.accepted()
                     return "ok"
                 }
@@ -313,14 +351,70 @@ bar:
 
     def test_world_clock_city_search_and_removal(self):
         self.drive("click:world-clock")
-        self.assertEqual(self.drive("text:Tokyo"), "yes")
+        self.wait_for(lambda: self.drive("text:Tokyo") == "yes")
         self.drive("+ Add city")
         self.drive("search:Kathmandu")
         self.wait_for(lambda: self.drive("text:Kathmandu") == "yes")
         self.drive("Remove Tokyo")
         self.restart()
         self.drive("click:world-clock")
+        self.wait_for(lambda: self.drive("text:Kathmandu") == "yes")
         self.assertEqual(self.drive("text:Tokyo"), "no")
-        self.assertEqual(self.drive("text:Kathmandu"), "yes")
         self.wait_for(lambda: self.drive("text:5h 45m ahead") == "yes"
                       or self.drive("text:Tomorrow · 5h 45m ahead") == "yes")
+
+    def test_world_clock_preview_and_format(self):
+        self.drive("click:world-clock")
+        self.wait_for(lambda: self.drive("text:Tokyo") == "yes")
+        self.drive("world:right")
+        self.assertEqual(self.drive("text:Preview +15m"), "yes")
+        self.drive("world:scrub:Tokyo")
+        instant = int(self.drive("world:preview"))
+        self.assertEqual(instant % 1440, 21 * 60)
+        self.assertEqual(self.drive("world:shared"), "No shared hours")
+        self.drive("world:right:shift")
+        self.assertEqual(int(self.drive("world:preview")), instant + 60)
+        self.drive("world:escape")
+        self.assertEqual(self.drive("world:preview"), "-1")
+        self.drive("right:bar.clock")
+        if not self.drive("popup"):
+            self.drive("click:world-clock")
+        self.wait_for(lambda: self.drive("text:Tokyo") == "yes")
+        self.drive("world:scrub:Tokyo")
+        self.assertEqual(self.drive("text:6:00 AM"), "yes")
+        self.assertEqual(self.drive("text:9:00 PM"), "yes")
+        self.drive("Now")
+        self.assertEqual(self.drive("world:preview"), "-1")
+
+    def test_world_clock_globe_order_and_home(self):
+        self.drive("click:world-clock")
+        self.wait_for(lambda: self.drive("text:Tokyo") == "yes")
+        self.drive("Globe")
+        self.assertEqual(self.drive("world:hover:Asia/Seoul"), "Asia/Seoul")
+        self.assertEqual(self.drive("text:Tokyo"), "yes")
+        self.assertEqual(self.drive("world:pin:Asia/Seoul"), "Asia/Seoul")
+        self.assertLess(float(self.drive("world:rotate")), -10)
+        self.drive("Jump to city")
+        self.drive("search:Nepal")
+        self.wait_for(lambda: self.drive("text:Kathmandu") == "yes")
+        self.drive("+ Add city")
+        self.drive("Back")
+        self.drive("world:drag:Kathmandu")
+        order = "UTC,Asia/Kathmandu,Asia/Tokyo"
+        self.assertEqual(self.drive("world:order"), order)
+        self.drive("Set Tokyo as home")
+        self.drive("Remove Tokyo")
+        self.assertEqual(self.drive("world:order"), "UTC,Asia/Kathmandu")
+        self.drive("Undo")
+        self.restart()
+        self.drive("click:world-clock")
+        self.wait_for(lambda: self.drive("world:order") == "Asia/Tokyo,UTC,Asia/Kathmandu")
+        self.drive("Set UTC as home")
+        self.assertEqual(self.drive("world:order"), order)
+        self.drive("Remove Tokyo")
+        self.drive("world:right")
+        self.assertEqual(self.drive("world:shared"), "Shared 09:00–11:15")
+        self.drive("Remove Kathmandu")
+        self.drive("+ Add city")
+        self.drive("search:UTC+05:45")
+        self.wait_for(lambda: self.drive("world:order") == "UTC,Asia/Kathmandu")

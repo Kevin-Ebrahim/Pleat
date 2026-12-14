@@ -1,5 +1,6 @@
 mod launcher;
 mod notifications;
+mod world_zones;
 
 use anyhow::{Result, bail};
 use clap::{CommandFactory, Parser, ValueEnum, error::ErrorKind};
@@ -17,6 +18,8 @@ enum Action {
     Stop,
     #[value(hide = true)]
     NotificationFeed,
+    #[value(hide = true)]
+    WorldZones,
 }
 
 /// Run Pleat independently of any other Quickshell configuration.
@@ -43,6 +46,7 @@ fn run(args: Args) -> Result<ExitCode> {
     }
     let installation = launcher::Installation::locate()?;
     match args.command {
+        WorldZones => return world_zones::print_catalog(),
         NotificationFeed => return notifications::print_feed(),
         Stop => return Err(installation.stop().into()),
         Status => return Err(installation.call("status").into()),

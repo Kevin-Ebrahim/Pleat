@@ -81,4 +81,6 @@ StopwatchState 1.0 widgets/time/StopwatchState.qml
 StopwatchPanel 1.0 widgets/time/StopwatchPanel.qml
 WorldClockState 1.0 widgets/time/WorldClockState.qml
 WorldClockPanel 1.0 widgets/time/WorldClockPanel.qml
+WorldCity 1.0 widgets/time/WorldCity.qml
+WorldGlobe 1.0 widgets/time/WorldGlobe.qml
 TimeStore 1.0 widgets/time/TimeStore.qml

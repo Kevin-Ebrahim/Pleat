@@ -41,9 +41,30 @@ arrives the next time Pleat loads that timer.
 
 ## World clock
 
-Click **Add city** and type a city or region. Select a result or press
-Enter when only one matches. Click the × beside a city to remove it.
-Times and differences from local time follow the system time zone database.
+Choose **Add city** and search by city, country, time zone or UTC offset
+such as `UTC+05:45`. Press Enter when only one result matches. World clock
+uses the bar clock's 12-hour or 24-hour format.
+
+Your system time zone starts at the top. Hover over a city or tab to it
+and choose the house to compare times against that city instead. Home
+and your system zone stay pinned. Drag the other city names to reorder
+them, or focus a timeline and press Ctrl+Up or Ctrl+Down. Choose × to
+remove a city. **Undo** stays available for five seconds.
+
+The gold part of each line shows daylight. Hover over it for estimated
+sunrise and sunset. Drag anywhere on a line to preview that time across
+all cities. Left and Right move by 15 minutes, or by an hour with Shift.
+**Shared** shows when all cities are between 09:00 and 17:00, expressed
+in home time. Choose **Now** or press Escape to return to live time.
+
+Open the globe in the header to explore the same instant. Drag to rotate
+it or use the arrow keys. Click a dot or choose **Jump to city** to
+select a location, then **Add city** to keep it.
+
+The globe works offline. It uses [Natural Earth land data](https://www.naturalearthdata.com/downloads/110m-physical-vectors/110m-land/)
+and [NOAA's solar equations](https://gml.noaa.gov/grad/solcalc/solareqns.PDF).
+Locations come from the system time zone database. Zones without
+coordinates, such as UTC, have no daylight estimate or map pin.
 
 ## Audio
 

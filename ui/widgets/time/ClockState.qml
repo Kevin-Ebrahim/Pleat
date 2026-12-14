@@ -10,6 +10,7 @@ WidgetState {
     readonly property string configured: spec.format ?? (calendar ? "dd" : "HH:mm")
     readonly property string format: swappedFor === configured ? alternate(configured) : configured
     readonly property string dateFormat: spec.date_format ?? "dddd, d MMMM yyyy"
+    readonly property bool twelveHour: /[aA]/.test(format.replace(/'(?:[^']|'')*'/g, ""))
     property string swappedFor: ""
     property string zone: ""
     property TimeStore store: TimeStore { spec: root.spec }
