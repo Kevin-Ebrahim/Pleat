@@ -70,6 +70,7 @@ scale. Moving a widget keeps its open panel and current reading.
 - Click Network to toggle Wi-Fi, join a network or disconnect. Plug in an
   Ethernet cable to see its controls. Each connected adapter shows signal
   strength or link speed and its first local IPv4 address when available.
+  Pleat refreshes the address every three seconds while the panel is open.
 - Click Battery to see charge, energy, capacity and health. Pleat uses
   UPower's time estimate when available. Otherwise it estimates time to
   full or empty from the remaining energy and power in watts.

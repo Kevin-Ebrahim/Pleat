@@ -13,7 +13,7 @@ from .pleat_cli import DEFAULTS, ROOT, snapshot
 
 @unittest.skipUnless(shutil.which("qs"), "requires Quickshell")
 class NetworkTest(unittest.TestCase):
-    def run_panel(self, scenario, after="", setup=""):
+    def run_panel(self, scenario, after="", setup="", *, delay=100, reject_radio=False):
         home = Path(self.enterContext(tempfile.TemporaryDirectory()))
         shell = shutil.copytree(ROOT / "native", home / "native")
         shutil.copy(Path(__file__).with_name("network_fixture.qml"), shell / "MockService.qml")
@@ -27,6 +27,7 @@ import Quickshell.Networking
 ShellRoot {
     MockService { id: mock }
     NetworkState { id: provider; service: mock; spec: ({id: "network"}) }
+    NetworkState { id: other; service: mock; spec: ({id: "second"}) }
     Window {
         visible: true
         width: 360; height: 600
@@ -34,6 +35,12 @@ ShellRoot {
             id: page
             width: 318
             sourceComponent: provider.panel
+        }
+        Loader {
+            id: second
+            active: false
+            width: 318
+            sourceComponent: other.panel
         }
     }
     function report(...values) { console.log("RESULT", JSON.stringify(values)) }
@@ -56,7 +63,7 @@ ShellRoot {
     }
     Timer {
         id: finish
-        interval: 50
+        interval: """ + str(delay) + """
         onTriggered: {
 """ + after + """
             Qt.quit()
@@ -65,12 +72,21 @@ ShellRoot {
 }
 """)
         nmcli = home / "nmcli"
-        nmcli.write_text('#!/bin/sh\necho 192.0.2.37/24\n')
+        nmcli.write_text(f"""#!/bin/sh
+case "$*" in
+    'radio wifi off') exit {int(reject_radio)} ;;
+    '-g IP4.ADDRESS device show test-wifi')
+        if [ -f "$HOME/seen" ]; then echo 192.0.2.38/24
+        else touch "$HOME/seen"; echo 192.0.2.37/24; fi ;;
+    *) exit 2 ;;
+esac
+""")
         nmcli.chmod(0o755)
         env = dict(HOME=str(home), XDG_RUNTIME_DIR=str(home), QT_QPA_PLATFORM="offscreen",
                    PLEAT_SNAPSHOT=json.dumps(snapshot(DEFAULTS / "pleat.yaml")),
                    PATH=f"{home}:{os.environ['PATH']}", LANG="C.UTF-8")
-        result = subprocess.run(["qs", "-n", "-p", shell], env=env, capture_output=True, text=True, timeout=5)
+        result = subprocess.run(["qs", "-n", "-p", shell], env=env, capture_output=True, text=True,
+                                timeout=5 + delay / 1000)
         output = result.stdout + result.stderr
         self.assertEqual(result.returncode, 0, output)
         self.assertNotRegex(output, r"TypeError|ReferenceError|Binding loop|Cannot assign|Unable to assign")
@@ -90,7 +106,7 @@ ShellRoot {
             provider.leave(mock.wired)
             provider.leave(mock.wifi)
             report(provider.active, provider.busy)
-            provider.toggleWifi()
+            mock.wifiEnabled = false
             report(provider.radio, provider.busy, mock.wifi.scannerEnabled)
             mock.wifiHardwareEnabled = false
             provider.toggleWifi()
@@ -103,6 +119,59 @@ ShellRoot {
             [1, True, False], [1000, False, True], [False, False], [False, False, False],
             [False, False], [False, 0],
         ])
+
+    def test_rejected_radio_request_keeps_networks_visible(self):
+        results = self.run_panel("""
+            provider.toggleWifi()
+""", after="""
+            report(provider.radio, provider.busy, !!provider.error, mock.wifi.scannerEnabled,
+                   page.item.nearby.length)
+""", reject_radio=True, delay=250)
+        self.assertEqual(results, [[True, False, True, True, 4]])
+
+    def test_radio_request_waits_for_network_manager(self):
+        results = self.run_panel("""
+            provider.toggleWifi()
+""", after="""
+            report(provider.radio, provider.busy)
+            mock.wifiEnabled = false
+            report(provider.radio, provider.busy, !!provider.error, mock.wifi.scannerEnabled)
+""", delay=250)
+        self.assertEqual(results, [[True, True], [False, False, False, False]])
+
+    def test_link_loss_releases_controls_without_removing_the_adapter(self):
+        results = self.run_panel("""
+            mock.wired.hasLink = true
+            provider.join(mock.cable)
+            report(provider.busy)
+            mock.wired.hasLink = false
+            report(provider.busy, !!provider.error)
+            provider.join(mock.guest)
+            report(mock.guest.attempts)
+""")
+        self.assertEqual(results, [[True], [False, True], [1]])
+
+    def test_overlapping_network_panels_share_scanner(self):
+        results = self.run_panel("""
+            second.active = true
+            page.enabled = false
+            report(mock.wifi.scannerEnabled)
+            page.enabled = true
+            second.active = false
+""", after="""
+            report(mock.wifi.scannerEnabled)
+            page.enabled = false
+            report(mock.wifi.scannerEnabled)
+""")
+        self.assertEqual(results, [[True], [True], [False]])
+
+    def test_same_connection_refreshes_its_address(self):
+        results = self.run_panel("""
+            report(labelY(page.item, "192.0.2.37") !== undefined)
+""", after="""
+            report(labelY(page.item, "192.0.2.38") !== undefined)
+""", delay=3400)
+        self.assertEqual(results, [[True], [True]])
 
     def test_scanner_released_when_loader_destroys_the_panel(self):
         results = self.run_panel("""

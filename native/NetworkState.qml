@@ -1,5 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import Quickshell.Io
 import Quickshell.Networking
 
 WidgetState {
@@ -78,10 +79,21 @@ WidgetState {
         timeout.restart()
     }
 
+    // The Quickshell setter updates its cache before NetworkManager replies.
+    // Write separately so radio remains an observation of the daemon.
     function toggleWifi() {
-        if (busy || !canToggle) return
+        if (busy || !canToggle || radioRequest.running) return
         begin(radio ? "disable" : "enable", wifi)
-        service.wifiEnabled = !radio
+        radioRequest.command = ["timeout", "8", "nmcli", "radio", "wifi", radio ? "off" : "on"]
+        radioRequest.running = true
+    }
+
+    property Process radioRequest: Process {
+        onExited: code => {
+            if (root.operation !== "enable" && root.operation !== "disable") return
+            if (code !== 0) root.finish("Wi-Fi toggle failed")
+            else if (root.radio === (root.operation === "enable")) root.finish("")
+        }
     }
 
     function join(network, password = "") {
@@ -107,7 +119,14 @@ WidgetState {
     }
 
     onRadioChanged: {
-        if (operation === (radio ? "enable" : "disable")) finish("")
+        if (!radioRequest.running && operation === (radio ? "enable" : "disable")) finish("")
+    }
+    property Connections carrier: Connections {
+        target: root.operation === "connect" && root.adapterInUse?.type === DeviceType.Wired
+                ? root.adapterInUse : null
+        function onHasLinkChanged() {
+            if (!root.adapterInUse?.hasLink) root.finish("Ethernet cable unplugged")
+        }
     }
     property Connections confirmation: Connections {
         target: root.target

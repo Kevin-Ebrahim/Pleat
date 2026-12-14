@@ -20,6 +20,13 @@ Rectangle {
         address = ""
         Qt.callLater(probe.read)
     }
+    // A DHCP renewal can change the address without changing the connection.
+    Timer {
+        interval: 3000
+        repeat: true
+        running: root.enabled && !!root.interfaceName
+        onTriggered: if (!probe.running) probe.read()
+    }
     // Only ask for an address while the popup exists. Discard answers for
     // a previous interface or association, even when its name is reused.
     Process {
@@ -38,7 +45,7 @@ Rectangle {
         stdout: StdioCollector { id: result }
         onExited: code => {
             if (again) Qt.callLater(read)
-            else if (code === 0) root.address = result.text.split("/")[0].trim()
+            else root.address = code === 0 ? result.text.split("/")[0].trim() : ""
         }
     }
 

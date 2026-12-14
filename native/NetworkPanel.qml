@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import Quickshell.Networking
+import "WifiScanner.js" as WifiScanner
 
 Item {
     id: root
@@ -34,17 +35,13 @@ Item {
         NumberAnimation { duration: 165; easing.type: Easing.OutCubic }
     }
 
-    // Release the scanner when this page loses ownership, including during a crossfade.
-    Binding {
-        id: scanner
-        target: root.wifi
-        property: "scannerEnabled"
-        value: true
-        when: root.enabled && root.stateSource.canBrowse
+    readonly property var scanDevice: enabled && stateSource.canBrowse ? wifi : null
+    property var releaseScan: null
+    onScanDeviceChanged: {
+        if (releaseScan) releaseScan()
+        releaseScan = scanDevice ? WifiScanner.acquire(scanDevice) : null
     }
-
-    // A loader may destroy the panel without first disabling it.
-    Component.onDestruction: scanner.when = false
+    Component.onDestruction: if (releaseScan) releaseScan()
 
     function select(network, retry = false) {
         if (stateSource.busy || !nearby.includes(network)) return
@@ -112,7 +109,7 @@ Item {
             }
         }
         Note {
-            visible: !!root.wired && !root.wired.hasLink && !root.stateSource.ethernet && !root.wifi
+            visible: !!root.wired && !root.wired.hasLink && !root.stateSource.ethernet && !root.wifi && !root.message
             text: "Ethernet cable unplugged"
         }
         Rectangle {

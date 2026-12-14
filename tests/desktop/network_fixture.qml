@@ -45,7 +45,8 @@ QtObject {
         property int type: DeviceType.Wired
         property bool nmManaged: true
         property bool hasLink: false
-        property var network: hasLink ? root.cable : null
+        // Quickshell can keep the wired network object alive without a cable.
+        property var network: root.cable
         property bool connected: root.cable.connected
         property int linkSpeed: 1000
         function disconnect() { root.cable.connected = false }
