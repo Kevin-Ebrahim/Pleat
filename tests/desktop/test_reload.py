@@ -6,7 +6,7 @@ import shutil
 import subprocess
 import unittest
 
-from .pleat_cli import ROOT
+from .pleat_cli import ROOT, snapshot
 from .sway import SwayTest
 
 
@@ -25,7 +25,7 @@ class ReloadTest(SwayTest):
     def expect(self, revision, ids, opened, error=None):
         def matches():
             result = self.ipc("status")
-            if result.returncode:
+            if result.returncode or not result.stdout.lstrip().startswith("{"):
                 return False
             state = json.loads(result.stdout)
             config = state["config"]
@@ -37,13 +37,29 @@ class ReloadTest(SwayTest):
                     and [w["id"] for w in state["widgets"]] == ids)
         self.wait_for(matches)
 
+    def test_editing_audio_channel_reloads_the_shell(self):
+        self.host.terminate()
+        self.host.wait(5)
+        shell = shutil.copytree(ROOT / "ui", self.home / "ui")
+        self.env["PLEAT_EXECUTABLE"] = str(ROOT / "pleat")
+        self.env["PLEAT_SNAPSHOT"] = json.dumps(snapshot(self.layout, self.env))
+        self.host = self.start("qs", "-n", "-p", shell)
+        self.expect(1, ["audio", "network"], False)
+        self.ipc("toggleAudio").check_returncode()
+        self.expect(1, ["audio", "network"], True)
+
+        channel = shell / "widgets/audio/AudioChannel.qml"
+        channel.write_text(channel.read_text().replace(
+            "id: root", 'id: root\n    Component.onCompleted: console.log("EDIT_SEEN")', 1))
+        self.expect(1, ["audio", "network"], False)
+        self.ipc("toggleAudio").check_returncode()
+        self.wait_for(lambda: (self.home / "test.log").read_text().count("EDIT_SEEN") == 2)
+
     def test_upgrade_preserves_previous_layout_while_yaml_is_invalid(self):
         self.host.terminate()
         self.host.wait(5)
         self.layout.write_text("islands: [{widgets: [audio, network], gap: 12, padding: 4}]")
-        saved = json.loads(subprocess.check_output(
-            ["./pleat", "check", "--json", "--config", self.layout], cwd=ROOT, env=self.env
-        ))
+        saved = snapshot(self.layout, self.env)
         config = saved["config"]
         config["island"] = config.pop("islands")[-1]["style"]
         self.env["PLEAT_SNAPSHOT"] = json.dumps(saved)

@@ -9,7 +9,7 @@ ROOT = Path(os.environ.get("PLEAT_TEST_ROOT", Path(__file__).resolve().parents[2
 DEFAULTS = ROOT / "config"
 
 
-def snapshot(path):
+def snapshot(path, env=None):
     output = subprocess.check_output([ROOT / "pleat", "check", "--json", "--config", path],
-                                     text=True, timeout=5)
+                                     env=env, text=True, timeout=5)
     return json.loads(output)
