@@ -16,6 +16,7 @@ Rectangle {
     required property bool expanded
     required property bool animate
     required property bool scrolling
+    property real presence: 1
     readonly property bool hovered: expandable && pointer.containsMouse && !scrolling
     readonly property bool expandable: title.truncated || (detail.visible && detail.truncated)
     property real reveal: expanded ? 1 : 0
@@ -29,8 +30,11 @@ Rectangle {
     border.width: ListView.view.activeFocus && ListView.isCurrentItem ? 1 : 0
     border.color: tones.accent
     scale: expandable && pointer.pressed && !Style.reduced ? 0.985 : 1
-    transform: Translate { id: offset }
-    opacity: Math.max(0, 1 - Math.pow(offset.x / Math.max(1, width), 2))
+    transform: Translate {
+        id: offset
+        y: Style.reduced ? 0 : (card.presence - 1) * 8
+    }
+    opacity: presence * presence * Math.max(0, 1 - Math.pow(offset.x / Math.max(1, width), 2))
     ListView.delayRemove: exit.running
     Accessible.role: expandable ? Accessible.Button : Accessible.StaticText
     Accessible.name: [app, summary, body].filter(Boolean).join(". ")

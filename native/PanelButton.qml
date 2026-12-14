@@ -5,6 +5,7 @@ Rectangle {
     required property var tones
     required property string label
     property bool primary: false
+    property bool pointerActivation: false
     readonly property bool hovered: mouse.containsMouse
     signal activated()
 
@@ -37,6 +38,10 @@ Rectangle {
         anchors.fill: parent
         hoverEnabled: true
         cursorShape: Qt.PointingHandCursor
-        onClicked: root.activated()
+        onClicked: {
+            root.pointerActivation = true
+            root.activated()
+            root.pointerActivation = false
+        }
     }
 }

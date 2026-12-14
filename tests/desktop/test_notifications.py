@@ -51,7 +51,10 @@ esac
                 const button = bar.findWidget("notifications")
                 if (action === "refresh") { button.provider.refresh(); return "ok" }
                 if (action === "left" || action === "right") { button.click(action); return "ok" }
-                function find(item) {
+                function shown(text) {
+                    return find(button.page.item, text) === "ok"
+                }
+                function find(item, action) {
                     if (!item || !item.visible) return ""
                     if (item.currentItem && action.startsWith("drag ")) {
                         const [dx, dy] = action.slice(5).split(" ").map(Number)
@@ -92,20 +95,34 @@ esac
                     if (action === "static " + item.summary && item.expandable === false) return "ok"
                     if (item.activeFocus && item.currentItem?.expanded &&
                         action === "reading " + item.currentItem.summary) return "ok"
+                    if (action === "reverse clear" && item.label === "Clear all") {
+                        pointer.mouseClick(item)
+                        if (item.label !== "Undo" || !item.enabled || !shown("Recent")) return "blocked"
+                        pointer.mouseClick(item)
+                        return item.label === "Clear all" && shown("Recent · 5") ? "ok" : "blocked"
+                    }
+                    if (action === "keyboard clear" && item.label === "Clear all") {
+                        item.forceActiveFocus()
+                        pointer.keyClick(Qt.Key_Space)
+                        if (item.label !== "Undo" || !shown("No recent notifications") || shown("Note 0"))
+                            return "pending"
+                        pointer.keyClick(Qt.Key_Return)
+                        return item.label === "Clear all" && shown("Note 0") ? "ok" : "pending"
+                    }
                     if (item.label === action) {
                         if (!item.enabled || item.busy) return "disabled"
                         if (item.toggled) item.activate()
-                        else item.activated()
+                        else pointer.mouseClick(item)
                         return "ok"
                     }
                     if (item.text === action) return "ok"
                     for (const child of item.children) {
-                        const result = find(child)
+                        const result = find(child, action)
                         if (result) return result
                     }
                     return ""
                 }
-                return find(button.page.item)
+                return find(button.page.item, action)
             }
         """))
         self.host = self.start("qs", "-n", "-p", shell)
@@ -240,6 +257,18 @@ esac
         self.drive("left")
         self.drive("No recent notifications")
         self.assertEqual(self.ipc("drive", "Clear all").stdout.strip(), "")
+
+    def test_clear_can_reverse_immediately_and_keyboard_skips_motion(self):
+        now = time.time()
+        self.write("history.json", [
+            {"key": str(i), "ts": now - i, "closed_ts": now, "summary": f"Note {i}"}
+            for i in range(5)
+        ])
+        self.drive("left")
+        self.drive("Recent · 5")
+        self.assertEqual(self.ipc("drive", "reverse clear").stdout.strip(), "ok")
+        self.assertEqual(self.ipc("drive", "keyboard clear").stdout.strip(), "ok")
+        self.drive("Recent · 5")
 
     def test_vertical_drag_scrolls_without_dismissing_cards(self):
         now = time.time()

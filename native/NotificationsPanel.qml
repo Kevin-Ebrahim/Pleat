@@ -62,21 +62,71 @@ Column {
         property var keys: []
         onTriggered: keys = []
     }
-    NumberAnimation {
-        id: batchMotion
-        target: stack; property: "opacity"
-        duration: 160; easing.type: Easing.OutCubic
-        onFinished: {
-            // Include any arrivals from a poll that finished mid-transition.
-            rows.refresh()
-            stack.opacity = 1
+    // The list crossfades with the empty caption. On Undo the cards follow
+    // in reading order, except when reversing a transition already in flight.
+    component CardFade: SequentialAnimation {
+        id: fade
+        required property int delay
+        property real value: 1
+        PauseAnimation { duration: batchMotion.stagger ? fade.delay : 0 }
+        NumberAnimation {
+            target: fade; property: "value"
+            to: batchMotion.restoring ? 1 : 0
+            duration: batchMotion.restoring ? 180 : 125
+            easing.type: Easing.BezierSpline
+            easing.bezierCurve: [0.23, 1, 0.32, 1, 1, 1]
         }
-        function run(restoring) {
-            if (restoring || Style.reduced) rows.refresh()
-            if (Style.reduced) return
-            from = restoring ? 0 : 1
-            to = 1 - from
+    }
+    ParallelAnimation {
+        id: batchMotion
+        property bool restoring: false
+        property bool stagger: false
+        property real panelHeight
+        property int firstIndex: 0
+        property var arrivals: []
+        CardFade { id: contentFade; delay: 0 }
+        CardFade { id: first; delay: 0 }
+        CardFade { id: second; delay: 35 }
+        CardFade { id: rest; delay: 80 }
+        NumberAnimation {
+            target: batchMotion; property: "panelHeight"
+            to: batchMotion.restoring ? list.height : empty.height
+            duration: Style.reduced ? 0 : batchMotion.restoring ? 245 : 180
+            easing.type: Easing.BezierSpline
+            easing.bezierCurve: batchMotion.restoring ? [0.23, 1, 0.32, 1, 1, 1] : [0.77, 0, 0.175, 1, 1, 1]
+        }
+        onFinished: rows.refresh()
+
+        function run(restore, animate) {
+            const reversing = running
+            const currentHeight = stack.height
+            stop()
+            if (!animate) {
+                rows.refresh()
+                list.forceLayout()
+                return
+            }
+            restoring = restore
+            stagger = restore && !reversing && !Style.reduced
+            if (!reversing) {
+                first.value = second.value = rest.value = restore ? 0 : 1
+                // Notifications received after Clear stay visible during Undo.
+                arrivals = restore ? rows.keys() : []
+                contentFade.value = arrivals.length ? 1 : first.value
+            }
+            if (restore) {
+                rows.refresh()
+                list.forceLayout()
+            }
+            firstIndex = Math.max(0, list.indexAt(1, list.contentY + list.spacing))
+            panelHeight = currentHeight
             start()
+        }
+        function presence(index, key) {
+            if (!running) return 1
+            if (arrivals.includes(key)) return contentFade.value
+            if (index <= firstIndex) return first.value
+            return index === firstIndex + 1 ? second.value : rest.value
         }
     }
     // Allow Omarchy to finish moving live files into history.
@@ -87,6 +137,9 @@ Column {
     }
     ListModel {
         id: rows
+        function keys() {
+            return Array.from({length: count}, (_, i) => get(i).key)
+        }
         function refresh() {
             sync(root.latest.filter(item => !root.stateSource.dismissedKeys.includes(item.key)))
         }
@@ -134,6 +187,7 @@ Column {
     Rectangle { width: parent.width; height: 1; color: root.tones.line }
     Item {
         id: header
+        readonly property int count: batchMotion.running && !batchMotion.restoring ? 0 : rows.count
         readonly property bool showPopups: dismiss.visible || receipt.visible
         readonly property real popupWidth: Math.max(dismiss.width, receipt.implicitWidth)
         readonly property bool wrap: showPopups && width < clearAll.width + popupWidth + 100
@@ -141,7 +195,7 @@ Column {
         Caption {
             anchors.verticalCenter: clearAll.verticalCenter
             width: clearAll.x - 8 - (header.showPopups && !header.wrap ? header.popupWidth + 4 : 0)
-            text: rows.count && width >= 88 ? "Recent · " + rows.count : "Recent"
+            text: header.count && width >= 88 ? "Recent · " + header.count : "Recent"
         }
         Caption {
             id: receipt
@@ -168,7 +222,6 @@ Column {
             id: clearAll
             anchors.right: parent.right
             visible: rows.count > 0 || undo.running
-            enabled: !batchMotion.running
             tones: root.tones
             label: undo.running ? "Undo" : "Clear all"
             width: 88
@@ -178,25 +231,16 @@ Column {
                 if (undo.running) {
                     undo.stop()
                     root.stateSource.dismissedKeys = root.stateSource.dismissedKeys.filter(key => !undo.keys.includes(key))
-                    batchMotion.run(true)
+                    batchMotion.run(true, pointerActivation)
                     return
                 }
-                undo.keys = Array.from({length: rows.count}, (_, i) => rows.get(i).key)
+                undo.keys = rows.keys()
                 list.hideKeys(undo.keys)
                 undo.restart()
-                batchMotion.run(false)
+                batchMotion.run(false, pointerActivation)
             }
         }
     }
-    Caption {
-        visible: !stack.visible
-        width: parent.width; height: 86
-        horizontalAlignment: Text.AlignHCenter
-        verticalAlignment: Text.AlignVCenter
-        font.pixelSize: 13
-        text: !root.loaded ? "Loading…" : root.readFailed ? "History unavailable" : "No recent notifications"
-    }
-
     function age(time) {
         const minutes = Math.floor((now - time) / 60000)
         if (minutes < 1) return "Now"
@@ -208,12 +252,24 @@ Column {
     Item {
         id: stack
         width: parent.width
-        height: 86 + (list.height - 86) * opacity
+        height: batchMotion.running && !Style.reduced ? batchMotion.panelHeight : list.height
         clip: batchMotion.running
-        enabled: !batchMotion.running
-        visible: list.count > 0 || list.contentHeight > 0
+        Caption {
+            id: empty
+            width: parent.width; height: 86
+            readonly property real blend: batchMotion.running ? 1 - contentFade.value : list.visible ? 0 : 1
+            y: Style.reduced ? 0 : (1 - blend) * 8
+            opacity: blend * blend
+            visible: opacity > 0
+            horizontalAlignment: Text.AlignHCenter
+            verticalAlignment: Text.AlignVCenter
+            font.pixelSize: 13
+            text: !root.loaded ? "Loading…" : root.readFailed ? "History unavailable" : "No recent notifications"
+        }
         ListView {
             id: list
+            visible: count > 0 || contentHeight > 0
+            enabled: !batchMotion.running || batchMotion.restoring
             property bool animate: false
             // Undo only the scrolling needed to reveal the expanded message.
             property real readingTop: NaN
@@ -229,7 +285,7 @@ Column {
             // Keep the text measure stable when expansion adds a scrollbar.
             width: parent.width - 8
             // Three regular cards and two gaps at the default font size.
-            height: Math.min(267, Math.max(86, contentHeight))
+            height: Math.min(267, Math.max(empty.height, contentHeight))
             model: rows
             spacing: 6
             clip: true
@@ -270,6 +326,7 @@ Column {
                 expanded: expandable && key === root.expandedKey
                 animate: list.animate
                 scrolling: motion.scrolling
+                presence: batchMotion.presence(index, key)
                 onPressed: motion.stop()
                 onDismissed: list.dismissCard(index)
                 onToggle: mouse => list.toggle(index, mouse)
@@ -289,8 +346,9 @@ Column {
             height: list.visibleArea.heightRatio * list.height
             radius: 1.5
             color: root.tones.muted
-            opacity: motion.scrolling ? 0.75 : 0.3
-            Behavior on opacity { NumberAnimation { duration: 120 } }
+            property real strength: motion.scrolling ? 0.75 : 0.3
+            Behavior on strength { NumberAnimation { duration: 120 } }
+            opacity: batchMotion.running ? contentFade.value * strength : strength
         }
     }
 }
