@@ -101,9 +101,9 @@ fn shipped_layout_works_without_omarchy() {
             .iter()
             .map(|w| w["id"].as_str().unwrap())
             .collect::<Vec<_>>(),
-        ["network", "night-light", "audio", "battery"]
+        ["bluetooth", "network", "night-light", "audio", "battery"]
     );
-    let night = &widgets[1];
+    let night = &widgets[2];
     assert_eq!(night["source"], "command");
     let mut command = night["action"].as_array().unwrap().clone();
     command.push(json!("--status"));
@@ -460,6 +460,27 @@ fn malformed_icon_references_are_configuration_errors() {
             "audio.active_icon",
         );
     }
+}
+
+#[test]
+fn bluetooth_uses_host_power_control_and_supports_custom_indicators() {
+    let mut f = Fixture::new();
+    f.isolated_path = true;
+    f.write("widgets/radio.yaml", "source: bluetooth");
+    let layout = "islands: [{widgets: [bluetooth, radio]}]";
+    let config = f.load(layout);
+    let bluetooth = &config["widgets"][0];
+    assert_eq!(bluetooth["source"], "bluetooth");
+    assert!(bluetooth.get("power_command").is_none());
+    assert_eq!(bluetooth["interactions"], json!({"left":"popup"}));
+    assert_eq!(config["widgets"][1]["interactions"], json!({}));
+    symlink("/bin/true", f.path("omarchy-bluetooth-power")).unwrap();
+    assert_eq!(
+        f.load(layout)["widgets"][0]["power_command"],
+        json!(["omarchy-bluetooth-power"])
+    );
+    f.write("widgets/radio.yaml", "source: bluetooth\naction: [echo]");
+    f.invalid(layout, "only command widgets");
 }
 
 #[test]

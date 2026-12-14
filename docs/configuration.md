@@ -67,6 +67,14 @@ scale. Moving a widget keeps its open panel and current reading.
 - Click the speaker to open Audio. Drag a meter, click a channel icon
   to mute it or click a device name to switch devices. On the bar, scroll
   over the speaker for volume or right-click to mute.
+- Click Bluetooth to switch the radio on or off and manage devices.
+  On Omarchy with one adapter, Pleat uses `omarchy-bluetooth-power` to
+  remember the setting across reboots. The switch can bring the adapter
+  back if turning it off removes it from BlueZ. With multiple adapters or
+  without the helper, Pleat changes only the displayed adapter via BlueZ.
+  If a saved block hides the radio at login, open Bluetooth. When rfkill
+  reports a single software-blocked Bluetooth switch, turn on Bluetooth
+  to unblock just that switch. Hardware blocks need to be cleared first.
 - Click Network to toggle Wi-Fi, join a network or disconnect. Plug in an
   Ethernet cable to see its controls. Each connected adapter shows signal
   strength or link speed and its first local IPv4 address when available.
@@ -86,6 +94,26 @@ scale. Moving a widget keeps its open panel and current reading.
 Click the highlighted icon again, click the close button or press Escape
 while the panel has focus. On Hyprland you can also click outside.
 Set `reduced_motion: true` at the top of the layout to fade panels in place.
+
+### Connect a Bluetooth device
+
+Bluetooth lists devices on the default adapter, starting with connected
+and paired devices. Choose **Scan** to look for nearby devices for up to
+20 seconds. New results appear at the end. Choose **Stop**, open a device
+or leave the panel to end the scan.
+
+Type in **Search devices** and press Enter on a single match, or click a
+device. For a new device, choose **Pair**. Choose **Connect** if the device
+doesn't connect automatically. Connected devices show a battery percentage
+when available.
+
+**Before pairing a device that needs a PIN or passkey**, make an interactive
+Bluetooth agent the default. Omarchy's background `NoInputNoOutput` agent
+cannot display a code or ask you to enter or confirm one. Pleat relies on
+the default agent for those prompts.
+
+Use **Trust** or **Untrust** to change trust separately. **Disconnect**
+keeps the pairing. To remove it, choose **Forget…** and confirm.
 
 ### Join a Wi-Fi network
 

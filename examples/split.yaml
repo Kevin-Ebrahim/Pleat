@@ -12,7 +12,7 @@ islands:
       popup: {radius: 16}
   - id: status
     position: right
-    widgets: [network, battery]
+    widgets: [bluetooth, network, battery]
     gap: 4
     defaults:
       color: muted

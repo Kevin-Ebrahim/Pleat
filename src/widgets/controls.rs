@@ -14,6 +14,7 @@ pub(super) enum Source {
     Command,
     Audio,
     Battery,
+    Bluetooth,
     Network,
 }
 
@@ -108,9 +109,9 @@ fn slider(v: &Value, key: &str) -> Result<()> {
     Ok(())
 }
 
-fn has_profile_helper() -> bool {
+fn has_helper(name: &str) -> bool {
     env::split_paths(&env::var_os("PATH").unwrap_or_default()).any(|dir| {
-        let helper = dir.join("omarchy-powerprofiles-set");
+        let helper = dir.join(name);
         helper.is_file() && access(&helper, Access::EXEC_OK).is_ok()
     })
 }
@@ -123,6 +124,7 @@ pub(super) fn resolve(name: &str, w: &mut Object) -> Result<Source> {
             Some("command") => Source::Command,
             Some("audio") => Source::Audio,
             Some("battery") => Source::Battery,
+            Some("bluetooth") => Source::Bluetooth,
             Some("network") => Source::Network,
             _ => anyhow::bail!("{name}: unknown source"),
         },
@@ -149,7 +151,7 @@ pub(super) fn resolve(name: &str, w: &mut Object) -> Result<Source> {
                 }
             }
         }
-        Source::Audio | Source::Network | Source::Battery => {
+        Source::Audio | Source::Network | Source::Battery | Source::Bluetooth => {
             ensure!(
                 !["action", "status", "interval"]
                     .iter()
@@ -186,12 +188,15 @@ pub(super) fn resolve(name: &str, w: &mut Object) -> Result<Source> {
     if source == Source::Battery {
         w.insert(
             "profile_command".into(),
-            if has_profile_helper() {
+            if has_helper("omarchy-powerprofiles-set") {
                 json!(["omarchy-powerprofiles-set", "autodetect"])
             } else {
                 json!(["powerprofilesctl", "set"])
             },
         );
+    }
+    if source == Source::Bluetooth && has_helper("omarchy-bluetooth-power") {
+        w.insert("power_command".into(), json!(["omarchy-bluetooth-power"]));
     }
     if audio || source == Source::Battery {
         w.entry("popup").or_insert(json!({}));

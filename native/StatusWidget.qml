@@ -30,6 +30,7 @@ Item {
         sourceComponent: {
             switch (root.spec.source) {
             case "audio": return audio
+            case "bluetooth": return bluetooth
             case "network": return network
             case "battery": return battery
             default: return command
@@ -37,6 +38,7 @@ Item {
         }
     }
     Component { id: audio; AudioState { spec: root.spec } }
+    Component { id: bluetooth; BluetoothState { spec: root.spec } }
     Component { id: network; NetworkState { spec: root.spec } }
     Component { id: battery; BatteryState { spec: root.spec } }
     Component { id: command; CommandState { spec: root.spec } }
