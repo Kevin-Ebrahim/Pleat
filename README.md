@@ -14,6 +14,7 @@ and WirePlumber. NetworkManager handles Wi-Fi and Ethernet. Pleat uses
 and `gdbus` (Arch's `glib2` package). UPower supplies battery readings.
 Install `brightnessctl` for [display and keyboard backlights](docs/configuration.md#adjust-brightness).
 [Media controls](docs/configuration.md#control-playback) use Quickshell's built-in MPRIS support.
+The [notification panel](docs/configuration.md#review-notifications) uses Omarchy's running notification service.
 Outside Omarchy, [replace or remove Night Light](docs/configuration.md#use-the-controls)
 before starting.
 

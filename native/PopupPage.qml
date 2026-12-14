@@ -65,6 +65,8 @@ Loader {
             color: page.tones.ink
         }
         Flickable {
+            PanelScroll on contentY { id: motion; widget: page.widget }
+            readonly property alias panelScroll: motion
             y: 59
             width: parent.width
             height: parent.height - 72
@@ -82,6 +84,7 @@ Loader {
                 if (!item || item.height > height) return
                 const top = item.mapToItem(contentItem, 0, 0).y
                 const bottom = top + item.height
+                motion.stop()
                 cancelFlick()
                 if (top < contentY) contentY = top
                 // Focus can reach the final row while the page is still growing.

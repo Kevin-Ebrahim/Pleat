@@ -25,8 +25,13 @@ with an error. The active layout can still load. To change just part of
 a definition, use `widgets.<id>` in the layout. You can override settings
 such as `label`, `icon`, `fallback` and [styles](styling.md#inheritance).
 Set `source` in the definition only. It defaults to `command`. The built-in
-providers are `audio`, `battery`, `bluetooth`, `brightness`, `media` and `network`.
+providers are `audio`, `battery`, `bluetooth`, `brightness`, `media`, `network`
+and `notifications`.
 Use at most one Audio control.
+
+Use `source: notifications` for the [Omarchy notification panel](configuration.md#review-notifications).
+Left-click opens the panel and right-click runs `action` to toggle Do Not
+Disturb. Set `active_icon` to customise the bell when Do Not Disturb is on.
 
 Use `source: media` for [playback controls](configuration.md#control-playback).
 The default left-click opens the panel and right-click runs `action`
@@ -170,3 +175,31 @@ A QML syntax error appears in the panel when it loads. Imported child
 components can stay cached. Restart after changing those files if the
 old view persists. Keep slow work in a separate process. Custom QML runs
 on the bar's UI thread and can freeze the entire bar.
+
+### Scrolling in a custom panel
+
+Pleat scrolls a tall popup body automatically. For a separate vertical
+`ListView` or `Flickable` inside it, import `qs` and attach `PanelScroll`
+to `contentY`. Pass the widget to honour its override of the
+[shared trackpad speed](configuration.md#adjust-two-finger-scrolling).
+
+```qml
+import QtQuick
+import qs
+
+ListView {
+    id: list
+    required property var widget
+    implicitHeight: 160
+    clip: true
+    boundsBehavior: Flickable.StopAtBounds
+    PanelScroll on contentY { widget: list.widget }
+    model: 20
+    delegate: Text {
+        required property int index
+        height: 32
+        text: "Item " + (index + 1)
+        color: list.widget.tones.ink
+    }
+}
+```

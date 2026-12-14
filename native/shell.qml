@@ -66,11 +66,13 @@ ShellRoot {
                     const bluetooth = widget.provider as BluetoothState
                     const media = widget.provider as MediaState
                     const network = widget.provider as NetworkState
+                    const notifications = widget.provider as NotificationsState
                     widgets.push({id: widget.spec.id, visible: widget.visible, active: widget.active,
                                   icon: widget.displayedIcon, failed: widget.failed,
                                   brightness: brightness?.data, battery: battery?.data,
                                   bluetooth: bluetooth?.data, network: network?.data,
                                   media: media?.data,
+                                  notifications: notifications?.data,
                                   selection: command?.selection ? command.selected : undefined,
                                   value: command?.hasValue ? command.value : undefined})
                 }

@@ -9,7 +9,7 @@ ListModel {
             const identity = JSON.stringify([spec.id, spec.source, spec.status, spec.action,
                                              spec.interval, spec.slider?.field, spec.slider?.set,
                                              spec.selection?.field, spec.selection?.set,
-                                             spec.display_device, spec.keyboard_device])
+                                             spec.display_device, spec.keyboard_device, spec.omarchy_shell])
             // Keep argv arrays intact instead of converting them to nested ListModels.
             const definition = JSON.stringify(spec)
             let j = i

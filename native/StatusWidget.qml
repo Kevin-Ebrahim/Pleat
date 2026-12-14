@@ -34,6 +34,7 @@ Item {
             case "bluetooth": return bluetooth
             case "media": return media
             case "network": return network
+            case "notifications": return notifications
             case "battery": return battery
             default: return command
             }
@@ -44,6 +45,7 @@ Item {
     Component { id: bluetooth; BluetoothState { spec: root.spec } }
     Component { id: media; MediaState { spec: root.spec } }
     Component { id: network; NetworkState { spec: root.spec } }
+    Component { id: notifications; NotificationsState { spec: root.spec } }
     Component { id: battery; BatteryState { spec: root.spec } }
     Component { id: command; CommandState { spec: root.spec } }
 

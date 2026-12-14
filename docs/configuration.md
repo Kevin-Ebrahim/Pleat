@@ -99,6 +99,52 @@ Click the highlighted icon again, click the close button or press Escape
 while the panel has focus. On Hyprland you can also click outside.
 Set `reduced_motion: true` at the top of the layout to fade panels in place.
 
+### Adjust two-finger scrolling
+
+Set `trackpad_speed` at the top of the layout for all scrollable panels,
+including notifications, Wi-Fi, Bluetooth and audio device lists. The default
+is `2`. Use `1` for one-to-one movement or a larger number for faster scrolling.
+The multiplier must be positive. Mouse wheel speed and adjustments to values
+such as volume and brightness stay the same.
+
+An individual widget can override the shared speed. This example keeps
+notifications at twice the reported distance and slows other panels down.
+
+```yaml
+trackpad_speed: 1.5
+widgets:
+  notifications:
+    trackpad_speed: 2
+```
+
+### Review notifications
+
+Add `notifications` to an island in a personal layout. The bundled layouts
+include it already. The bell appears when Omarchy Shell responds. Right-click
+to toggle Do Not Disturb. The bell changes to a crossed-out bell when it's on.
+
+Left-click for up to 20 recent notifications, newest first. A chevron marks
+messages with more text. Click one to expand or collapse it, or tab into
+the list, use the arrow keys and press Enter.
+
+Drag a card about a third of the way left or right, give it a quick flick,
+or press Delete on the focused card to hide it from Recent. This hides the
+card in this widget for the current Pleat session. Omarchy's live popups
+and history stay untouched. **Clear all** hides every card in Recent at
+once. Choose **Undo** within five seconds to bring back just that batch,
+even if you closed and reopened the panel.
+
+A dot marks a saved live popup. The bell with an × (**Dismiss popups**) appears when Omarchy
+reports visible popups, including transient ones. Older plugins without
+a popup count use the saved live list. Dismissing popups leaves history intact.
+Omarchy decides which messages to save.
+
+While the panel is open, Pleat reads Omarchy's live and saved messages under
+`~/.local/state/omarchy/notifications/`. It supports both the current lists
+and the older per-message files. Pleat displays plain text, keeps no separate
+archive and leaves message contents out of `pleat status`. Use the original
+popup for app actions.
+
 ### Control playback
 
 Add `media` to an island in a personal layout. The bundled layouts include

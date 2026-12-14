@@ -1,0 +1,5 @@
+label: Notifications
+source: notifications
+fallback: N
+popup:
+  width: 380

@@ -103,6 +103,7 @@ fn shipped_layout_works_without_omarchy() {
             .collect::<Vec<_>>(),
         [
             "media",
+            "notifications",
             "brightness",
             "bluetooth",
             "network",
@@ -111,7 +112,7 @@ fn shipped_layout_works_without_omarchy() {
             "battery"
         ]
     );
-    let night = &widgets[4];
+    let night = &widgets[5];
     assert_eq!(night["source"], "command");
     let mut command = night["action"].as_array().unwrap().clone();
     command.push(json!("--status"));
@@ -491,6 +492,55 @@ fn media_exposes_playback_and_popup_bindings_to_custom_widgets() {
     );
     f.write("widgets/music.yaml", "source: media\naction: [echo]");
     f.invalid(layout, "only command widgets");
+}
+
+#[test]
+fn notifications_detect_omarchy_and_expose_the_same_controls_to_custom_widgets() {
+    let mut f = Fixture::new();
+    f.isolated_path = true;
+    f.write(
+        "widgets/bell.yaml",
+        "source: notifications\ninteractions: {middle: action, right: none}",
+    );
+    let layout = "islands: [{widgets: [notifications, bell]}]";
+    assert_eq!(f.load(layout)["widgets"][0]["omarchy_shell"], false);
+    symlink("/bin/true", f.path("omarchy-shell")).unwrap();
+    let config = f.load(layout);
+    let widgets = &config["widgets"];
+    assert_eq!(
+        widgets[0]["interactions"],
+        json!({"left":"popup","right":"action"})
+    );
+    assert_eq!(widgets[1]["omarchy_shell"], true);
+    assert_eq!(
+        widgets[1]["interactions"],
+        json!({"left":"popup","middle":"action","right":"none"})
+    );
+    f.write("widgets/bell.yaml", "source: notifications\naction: [echo]");
+    f.invalid(layout, "only command widgets");
+}
+
+#[test]
+fn trackpad_speed_supports_a_shared_default_and_widget_overrides() {
+    let f = Fixture::new();
+    let layout = "islands: [{widgets: [notifications, network, media]}]";
+    assert_eq!(f.load(layout)["trackpad_speed"], 2.0);
+    let custom = f.load(&format!(
+        "{layout}\ntrackpad_speed: 2.5\nwidgets: {{notifications: {{trackpad_speed: 1.5}}, network: {{trackpad_speed: 1}}}}"
+    ));
+    assert_eq!(custom["trackpad_speed"], 2.5);
+    assert_eq!(custom["widgets"][0]["trackpad_speed"], 1.5);
+    assert_eq!(custom["widgets"][1]["trackpad_speed"], 1);
+    for speed in ["0", "-1", "fast", "null"] {
+        f.invalid(
+            &format!("{layout}\ntrackpad_speed: {speed}"),
+            "trackpad_speed",
+        );
+        f.invalid(
+            &format!("{layout}\nwidgets: {{network: {{trackpad_speed: {speed}}}}}"),
+            "trackpad_speed",
+        );
+    }
 }
 
 #[test]
