@@ -22,6 +22,27 @@ Item {
                                   ? "Sign in via browser" : "")
     property var selected: null
     property bool needsPassword: false
+    property real progress: 1
+    readonly property real slide: (Style.reduced ? 0 : selected ? 6 : -6) * (1 - progress)
+    NumberAnimation {
+        id: navigation
+        target: root; property: "progress"; to: 1
+        duration: !root.enabled || root.tones.motionEnabled === false ? 0
+            : Style.reduced ? Style.feedbackMs : Style.navigationMs
+        onDurationChanged: complete()
+        easing.type: Easing.BezierSpline
+        easing.bezierCurve: Style.feedbackEase
+    }
+    function navigate(byPointer) {
+        if (!byPointer || !navigation.duration) {
+            navigation.complete()
+            return
+        }
+        if (navigation.running) navigation.stop()
+        else progress = 0
+        navigation.start()
+    }
+
     implicitHeight: content.implicitHeight
     Behavior on implicitHeight {
         enabled: root.visible && root.enabled && !Style.reduced && root.stateSource.spec.popup?.duration !== 0
@@ -36,10 +57,11 @@ Item {
     }
     Component.onDestruction: if (releaseScan) releaseScan()
 
-    function select(network, retry = false) {
+    function select(network, retry = false, byPointer = false) {
         if (stateSource.busy || !nearby.includes(network)) return
         if (!retry) stateSource.error = ""
         selected = network
+        navigate(byPointer)
         needsPassword = retry || (!network.known && stateSource.personal(network))
         password.input.clear()
         if (needsPassword) password.input.forceActiveFocus()
@@ -51,13 +73,15 @@ Item {
         password.input.clear()
         needsPassword = false
     }
-    function goBack() {
+    function goBack(byPointer = false) {
         stateSource.error = ""
         clearSelection()
+        navigate(byPointer)
         picker.focusResults()
     }
     onNearbyChanged: {
         if (selected && !nearby.includes(selected)) {
+            navigation.complete()
             picker.reset()
             clearSelection()
         }
@@ -145,11 +169,13 @@ Item {
         }
         Note {
             visible: picker.visible
+            opacity: root.progress
             color: root.message ? root.tones.accent : root.tones.muted
             text: root.message || "Available networks"
         }
         SearchList {
             id: picker
+            opacity: root.progress
             width: parent.width
             visible: root.stateSource.canBrowse && !root.selected
             enabled: !root.stateSource.busy
@@ -159,27 +185,31 @@ Item {
             tones: root.tones
             onChosen: network => root.select(network)
             delegate: DeviceRow {
+                contentOffset: root.slide
                 tones: root.tones
                 icon: root.stateSource.wifiIcon(entry.signalStrength)
                 fallback: "W"
                 label: entry.name
                 status: root.stateSource.securityLabel(entry)
                 highlighted: entry.known
-                onActivated: picker.chosen(entry)
+                onActivated: pointerActivation ? root.select(entry, false, true) : picker.chosen(entry)
             }
         }
         Column {
             width: parent.width
             visible: !!root.selected
+            opacity: root.progress
             spacing: 9
             Keys.onEscapePressed: root.goBack()
             Note {
+                transform: Translate { x: root.slide }
                 text: root.selected?.name ?? ""
                 font.bold: true
                 font.pixelSize: 15
                 color: root.tones.ink
             }
             Note {
+                transform: Translate { x: root.slide }
                 color: root.message ? root.tones.accent : root.tones.muted
                 text: {
                     if (!root.selected) return ""
@@ -206,7 +236,7 @@ Item {
                     id: back
                     label: "Back"
                     tones: root.tones
-                    onActivated: root.goBack()
+                    onActivated: root.goBack(back.pointerActivation)
                 }
                 PanelButton {
                     id: join

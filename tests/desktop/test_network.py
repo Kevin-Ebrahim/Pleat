@@ -193,6 +193,30 @@ esac
         self.assertIsNotNone(results[0][0])
         self.assertEqual(results[0], results[1])
 
+    def test_back_and_non_pointer_selection_settle_an_interrupted_transition(self):
+        results = self.run_panel("""
+            page.item.select(mock.secure, false, true)
+            report(page.item.needsPassword, page.item.slide > 0)
+            page.item.goBack(true)
+            report(page.item.selected, page.item.slide < 0)
+            page.item.select(mock.guest)
+            report(page.item.progress, page.item.slide)
+            page.item.goBack(true)
+""", after="""
+            report(page.item.progress, page.item.selected, labelY(page.item, "Guest") !== undefined)
+""", delay=300)
+        self.assertEqual(results, [[True, True], [None, True], [1, 0], [1, None, True]])
+
+    def test_zero_duration_keeps_pointer_navigation_instant(self):
+        results = self.run_panel("""
+            provider.spec = {id: "network", popup: {duration: 0}}
+            page.item.select(mock.guest, false, true)
+            report(page.item.progress, page.item.slide)
+            page.item.goBack(true)
+            report(page.item.progress, page.item.slide)
+""")
+        self.assertEqual(results, [[1, 0], [1, 0]])
+
     def test_feedback_does_not_move_connection_controls(self):
         results = self.run_panel("""
             report(labelY(page.item, "Connect"))

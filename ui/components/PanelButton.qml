@@ -5,6 +5,8 @@ Rectangle {
     required property var tones
     required property string label
     property bool primary: false
+    property real labelOpacity: 1
+    property bool pointerActivation: false
     signal activated()
 
     implicitWidth: title.implicitWidth + 20
@@ -26,6 +28,7 @@ Rectangle {
         id: title
         anchors.centerIn: parent
         text: root.label
+        opacity: root.labelOpacity
         textFormat: Text.PlainText
         font.family: root.tones.family
         font.pixelSize: 12
@@ -36,6 +39,10 @@ Rectangle {
         anchors.fill: parent
         hoverEnabled: true
         cursorShape: Qt.PointingHandCursor
-        onClicked: root.activated()
+        onClicked: {
+            root.pointerActivation = true
+            try { root.activated() }
+            finally { root.pointerActivation = false }
+        }
     }
 }

@@ -174,6 +174,30 @@ fi
             self.assertGreaterEqual(top, 59, name)
             self.assertLessEqual(bottom, 120 - 13, name)
 
+    def test_busy_choice_ignores_activation_until_ready(self):
+        readings, _ = self.run_provider("""
+    Window {
+        visible: true
+        width: 320; height: 200
+        ChoiceList {
+            id: choices
+            width: parent.width
+            options: [{label: "Power saver", value: "power-saver"}]
+            current: "balanced"
+            busy: true
+            onChosen: value => console.log("RESULT", JSON.stringify(value))
+        }
+        Component.onCompleted: Qt.callLater(() => {
+            const row = choices.nextItemInFocusChain(true)
+            row.choose()
+            choices.busy = false
+            row.choose()
+            Qt.quit()
+        })
+    }
+""")
+        self.assertEqual(readings, ["power-saver"])
+
     def test_missing_service_leaves_profiles_unavailable(self):
         readings, home = self.run_provider("""
     Timer {

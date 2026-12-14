@@ -11,6 +11,11 @@ QtObject {
     readonly property color accent: config.theme.accent
     readonly property real focusWidth: 1.5
     readonly property bool reduced: config.reduced
+    readonly property bool motionEnabled: true
+    readonly property var feedbackEase: [0.23, 1, 0.32, 1, 1, 1]
+    readonly property int feedbackMs: 100
+    readonly property int navigationMs: 150
+    readonly property int confirmationMs: 140
     readonly property var bar: config.bar ?? ({})
     readonly property int diameter: bar.height ?? 36
     readonly property int edge: bar.edge ?? 14
@@ -25,6 +30,7 @@ QtObject {
             muted: options.muted ?? muted,
             line: options.line ?? line,
             focusWidth: focusWidth,
+            motionEnabled: options.duration !== 0,
             family: options.font ?? spec.font ?? family
         }
     }

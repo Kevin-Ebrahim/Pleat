@@ -22,9 +22,40 @@ Item {
     property var devices: []
     property var selected: null
     property bool confirming: false
+    property real confirmationOpacity: 1
+    onConfirmingChanged: if (!confirming) confirmation.complete()
+    NumberAnimation {
+        id: confirmation
+        target: root; property: "confirmationOpacity"; from: 0; to: 1
+        duration: Style.reduced ? Style.feedbackMs : Style.confirmationMs
+        onDurationChanged: complete()
+        easing.type: Easing.BezierSpline
+        easing.bezierCurve: Style.feedbackEase
+    }
     readonly property bool saved: !!selected && stateSource.saved(selected)
     readonly property bool pairing: stateSource.operation === "pair" && selected === stateSource.target
     readonly property string message: stateSource.error || stateSource.progress
+    property real progress: 1
+    readonly property real slide: (Style.reduced ? 0 : selected ? 6 : -6) * (1 - progress)
+    NumberAnimation {
+        id: navigation
+        target: root; property: "progress"; to: 1
+        duration: !root.enabled || root.tones.motionEnabled === false ? 0
+            : Style.reduced ? Style.feedbackMs : Style.navigationMs
+        onDurationChanged: complete()
+        easing.type: Easing.BezierSpline
+        easing.bezierCurve: Style.feedbackEase
+    }
+    function navigate(byPointer) {
+        if (!byPointer || !navigation.duration) {
+            navigation.complete()
+            return
+        }
+        if (navigation.running) navigation.stop()
+        else progress = 0
+        navigation.start()
+    }
+
     implicitHeight: content.implicitHeight
     Behavior on implicitHeight {
         enabled: root.visible && root.enabled && !Style.reduced && root.stateSource.spec.popup?.duration !== 0
@@ -65,27 +96,31 @@ Item {
         devices = DeviceList.update(devices, available, (a, b) =>
             rank(a) - rank(b) || deviceName(a).localeCompare(deviceName(b)))
         if (selected && !devices.includes(selected)) {
+            navigation.complete()
             selected = null
             picker.reset()
         }
     }
     onSelectedChanged: confirming = false
+    onTonesChanged: if (tones.motionEnabled === false) confirmation.complete()
     Component.onCompleted: if (stateSource.target) selected = stateSource.target
-    function select(device) {
+    function select(device, byPointer = false) {
         if ((stateSource.busy && device !== stateSource.target) || !devices.includes(device)) return
         stopScan()
         stateSource.error = ""
         selected = device
+        navigate(byPointer)
         if (primary.enabled) primary.forceActiveFocus()
         else back.forceActiveFocus()
     }
-    function goBack() {
+    function goBack(byPointer = false) {
         if (confirming) {
             confirming = false
             forget.forceActiveFocus()
         } else {
             stateSource.error = ""
             selected = null
+            navigate(byPointer)
             picker.focusResults()
         }
     }
@@ -146,6 +181,7 @@ Item {
         }
         Item {
             visible: picker.visible
+            opacity: root.progress
             width: parent.width; height: 30
             Note {
                 width: scanButton.x - 6
@@ -164,6 +200,7 @@ Item {
         }
         SearchList {
             id: picker
+            opacity: root.progress
             width: parent.width
             visible: root.ready && !root.selected
             enabled: !root.stateSource.busy || !!root.stateSource.target
@@ -174,6 +211,7 @@ Item {
             tones: root.tones
             onChosen: device => root.select(device)
             delegate: DeviceRow {
+                contentOffset: root.slide
                 tones: root.tones
                 icon: root.deviceIcon(entry)
                 fallback: "BT"
@@ -182,11 +220,12 @@ Item {
                 enabled: !root.stateSource.busy || entry === root.stateSource.target
                 highlighted: connected
                 connected: entry.connected
-                onActivated: picker.chosen(entry)
+                onActivated: pointerActivation ? root.select(entry, true) : picker.chosen(entry)
             }
         }
         Column {
             visible: root.ready && !!root.selected
+            opacity: root.progress
             width: parent.width
             spacing: 10
             Keys.onEscapePressed: root.goBack()
@@ -197,6 +236,7 @@ Item {
                 color: Qt.alpha(root.tones.accent, 0.12)
                 Column {
                     id: info
+                    transform: Translate { x: root.slide }
                     x: 12; y: 12
                     width: parent.width - 24
                     spacing: 6
@@ -213,6 +253,7 @@ Item {
                         font.pixelSize: 12
                     }
                     Note {
+                        opacity: root.confirmationOpacity
                         text: root.confirming ? "Forget this device?" : root.message || (root.selected ? root.status(root.selected) : "")
                         color: root.tones.accent
                     }
@@ -227,7 +268,10 @@ Item {
                     tones: root.tones
                     enabled: !root.stateSource.busy
                     onActivated: {
+                        navigation.complete()
                         root.confirming = true
+                        if (forget.pointerActivation && root.tones.motionEnabled !== false)
+                            confirmation.start()
                         back.forceActiveFocus()
                     }
                 }
@@ -243,12 +287,14 @@ Item {
                 width: parent.width; height: 30
                 PanelButton {
                     id: back
+                    labelOpacity: root.confirmationOpacity
                     label: root.confirming ? "Keep" : "Back"
                     tones: root.tones
-                    onActivated: root.goBack()
+                    onActivated: root.goBack(back.pointerActivation)
                 }
                 PanelButton {
                     id: primary
+                    labelOpacity: root.confirmationOpacity
                     anchors.right: parent.right
                     tones: root.tones
                     primary: true

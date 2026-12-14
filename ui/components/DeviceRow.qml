@@ -11,6 +11,8 @@ Rectangle {
     required property string status
     required property bool highlighted
     property bool connected: false
+    property real contentOffset: 0
+    property bool pointerActivation: false
     signal activated()
 
     width: ListView.view.width; height: 38
@@ -23,42 +25,59 @@ Rectangle {
     Accessible.description: status
     Accessible.role: Accessible.Button
     Accessible.onPressAction: if (enabled) activated()
-    Glyph {
-        x: 9
-        anchors.verticalCenter: parent.verticalCenter
-        icon: root.icon
-        family: root.tones.family
-        fallback: root.fallback
-        tint: root.connected ? root.tones.accent : root.tones.muted
-        size: 16
-    }
-    Text {
-        x: 36
-        width: Math.max(0, tag.x - x - 8)
-        anchors.verticalCenter: parent.verticalCenter
-        text: root.label
-        textFormat: Text.PlainText
-        elide: Text.ElideRight
-        font.family: root.tones.family
-        font.pixelSize: 14
-        color: root.tones.ink
-    }
-    Text {
-        id: tag
-        anchors.right: parent.right
-        anchors.rightMargin: 9
-        anchors.verticalCenter: parent.verticalCenter
-        text: root.status
-        textFormat: Text.PlainText
-        color: root.highlighted ? root.tones.accent : root.tones.muted
-        font.family: root.tones.family
-        font.pixelSize: 12
+    Item {
+        anchors.fill: parent
+        transform: Translate { x: root.contentOffset }
+        opacity: visible && enabled && mouse.pressed && mouse.containsMouse ? 0.75 : 1
+        Behavior on opacity {
+            enabled: root.tones.motionEnabled !== false && root.visible
+            NumberAnimation {
+                duration: Style.feedbackMs
+                easing.type: Easing.BezierSpline
+                easing.bezierCurve: Style.feedbackEase
+            }
+        }
+        Glyph {
+            x: 9
+            anchors.verticalCenter: parent.verticalCenter
+            icon: root.icon
+            family: root.tones.family
+            fallback: root.fallback
+            tint: root.connected ? root.tones.accent : root.tones.muted
+            size: 16
+        }
+        Text {
+            x: 36
+            width: Math.max(0, tag.x - x - 8)
+            anchors.verticalCenter: parent.verticalCenter
+            text: root.label
+            textFormat: Text.PlainText
+            elide: Text.ElideRight
+            font.family: root.tones.family
+            font.pixelSize: 14
+            color: root.tones.ink
+        }
+        Text {
+            id: tag
+            anchors.right: parent.right
+            anchors.rightMargin: 9
+            anchors.verticalCenter: parent.verticalCenter
+            text: root.status
+            textFormat: Text.PlainText
+            color: root.highlighted ? root.tones.accent : root.tones.muted
+            font.family: root.tones.family
+            font.pixelSize: 12
+        }
     }
     MouseArea {
         id: mouse
         anchors.fill: parent
         hoverEnabled: true
         cursorShape: Qt.PointingHandCursor
-        onClicked: root.activated()
+        onClicked: {
+            root.pointerActivation = true
+            try { root.activated() }
+            finally { root.pointerActivation = false }
+        }
     }
 }

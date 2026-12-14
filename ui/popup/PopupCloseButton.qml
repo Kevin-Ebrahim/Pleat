@@ -27,6 +27,25 @@ MouseArea {
     }
     Glyph {
         anchors.centerIn: parent
+        readonly property bool down: button.enabled && button.pressed && button.containsMouse
+        scale: down && !Style.reduced ? 0.96 : 1
+        opacity: down && Style.reduced ? 0.75 : 1
+        Behavior on scale {
+            enabled: !Style.reduced && button.tones.motionEnabled !== false
+            NumberAnimation {
+                duration: Style.feedbackMs
+                easing.type: Easing.BezierSpline
+                easing.bezierCurve: Style.feedbackEase
+            }
+        }
+        Behavior on opacity {
+            enabled: Style.reduced && button.tones.motionEnabled !== false
+            NumberAnimation {
+                duration: Style.feedbackMs
+                easing.type: Easing.BezierSpline
+                easing.bezierCurve: Style.feedbackEase
+            }
+        }
         icon: "󰅖"
         fallback: "×"
         family: button.tones.family

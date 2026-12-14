@@ -147,6 +147,24 @@ exit {int(reject)}
         self.assertEqual(results, [["connect", "", True], ["Connection failed", False],
                                    [2, "", False], ["disconnect", False, None], [False, None]])
 
+    def test_keep_cancels_confirmation_during_navigation(self):
+        results = self.run_panel("""
+            page.item.select(mock.keyboard, true)
+            report(page.item.slide > 0)
+            const forget = button("Forget…")
+            forget.pointerActivation = true
+            forget.activated()
+            forget.pointerActivation = false
+            report(page.item.progress, button("Keep").labelOpacity, button("Forget").labelOpacity)
+            button("Keep").activated()
+            report(mock.keyboard.lastAction, button("Back").labelOpacity)
+            forget.activated()
+            report(button("Keep").labelOpacity)
+            button("Forget").activated()
+            report(mock.keyboard.lastAction)
+        """)
+        self.assertEqual(results, [[True], [1, 0, 0], ["", 1], [1], ["forget"]])
+
     def test_pair_cancel_and_confirm_forget(self):
         results = self.run_panel("""
             page.item.select(mock.pad)
