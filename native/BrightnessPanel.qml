@@ -97,7 +97,7 @@ Column {
                     primary: modelData.level === row.light.value
                     color: primary ? root.tones.accent : activeFocus || hovered ? root.tones.line : Qt.alpha(root.tones.ink, 0.06)
                     Accessible.name: row.title + " " + label
-                    onActivated: row.light.selectPreset(modelData.level)
+                    onActivated: row.light.setLevel(modelData.level)
                 }
             }
         }

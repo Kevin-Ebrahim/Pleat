@@ -53,20 +53,16 @@ QtObject {
         pending = []
         const target = clamp(raw)
         failed = false
-        if (target === value) return
-        preview = target
-        if (!writer.running) flush.start()
-    }
-
-    function selectPreset(target) {
-        if (target !== value || preview >= 0) {
-            setLevel(target)
+        if (target === value) {
+            // A slider or preset can match the cached level after a hardware change.
+            if (preview < 0) {
+                pending = [{level: target}]
+                refresh()
+            }
             return
         }
-        // Check the hardware before treating a selected preset as a no-op.
-        failed = false
-        pending = [{level: target}]
-        refresh()
+        preview = target
+        if (!writer.running) flush.start()
     }
 
     function nudge(steps) {

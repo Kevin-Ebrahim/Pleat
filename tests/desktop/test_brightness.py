@@ -9,9 +9,14 @@ from .sway import SwayTest
 
 
 class BrightnessTest(SwayTest):
+    def set_devices(self, devices):
+        # A concurrent popup refresh must never see a truncated list.
+        staging = self.home / "devices.tmp"
+        staging.write_text(devices)
+        staging.replace(self.home / "devices")
+
     def launch(self, devices, overrides="{}"):
-        self.devices = self.home / "devices"
-        self.devices.write_text(devices)
+        self.set_devices(devices)
         self.calls = self.home / "calls"
         cli = self.home / "brightnessctl"
         cli.write_text("""#!/bin/sh
@@ -59,6 +64,7 @@ awk -F, -v OFS=, -v name="$4" -v kind="$2" -v level="$6" '
                 case "open": togglePopup("brightness"); break
                 case "arrow": control("Display").nudge(1); break
                 case "wheel": control("Keyboard").scroll(120); break
+                case "midpoint": control("Display").seek(0.5); break
                 case "presets": return JSON.stringify(control("50%").parent.children
                     .filter(item => item.label).map(item => [item.label, item.primary]))
                 case "selected": return String(control("10%").primary)
@@ -121,12 +127,12 @@ awk -F, -v OFS=, -v name="$4" -v kind="$2" -v level="$6" '
         other = "other,backlight,32,32%,100\ninput3::capslock,leds,1,100%,1\n"
         self.launch(other + "panel,backlight,140,70%,200\n")
         self.expect(70)
-        self.devices.write_text(other + "panel,backlight,8,4%,200\n")
+        self.set_devices(other + "panel,backlight,8,4%,200\n")
         self.drive("up")
         self.expect(5)
         self.drive("up")
         self.expect(10)
-        self.devices.write_text(other)
+        self.set_devices(other)
         self.drive("down")
         self.expect(32)
         self.assertEqual(self.calls.read_text().splitlines(),
@@ -135,13 +141,13 @@ awk -F, -v OFS=, -v name="$4" -v kind="$2" -v level="$6" '
     def test_panel_adjustments_read_each_light_before_stepping(self):
         self.launch("screen,backlight,40,40%,100\nkbd_backlight,leds,20,20%,100\n")
         self.expect(40, 20)
-        self.devices.write_text("screen,backlight,50,50%,100\nkbd_backlight,leds,20,20%,100\n")
+        self.set_devices("screen,backlight,50,50%,100\nkbd_backlight,leds,20,20%,100\n")
         self.drive("open")
         self.expect(50, 20)
-        self.devices.write_text("screen,backlight,90,90%,100\nkbd_backlight,leds,20,20%,100\n")
+        self.set_devices("screen,backlight,90,90%,100\nkbd_backlight,leds,20,20%,100\n")
         self.drive("arrow")
         self.expect(95, 20)
-        self.devices.write_text("screen,backlight,95,95%,100\nkbd_backlight,leds,60,60%,100\n")
+        self.set_devices("screen,backlight,95,95%,100\nkbd_backlight,leds,60,60%,100\n")
         self.drive("wheel")
         self.expect(95, 70)
         self.assertEqual(self.calls.read_text().splitlines(), [
@@ -153,7 +159,7 @@ awk -F, -v OFS=, -v name="$4" -v kind="$2" -v level="$6" '
         self.expect(100)
         self.drive("reverse")
         self.expect(95)
-        self.devices.write_text("screen,backlight,1,1%,100\n")
+        self.set_devices("screen,backlight,1,1%,100\n")
         self.drive("reverseLow")
         self.expect(2)
 
@@ -169,17 +175,29 @@ awk -F, -v OFS=, -v name="$4" -v kind="$2" -v level="$6" '
     def test_clicking_selected_preset_restores_level_after_hardware_change(self):
         self.launch("screen,backlight,40,40%,100\n")
         self.expect(40)
-        self.devices.write_text("screen,backlight,50,50%,100\n")
+        self.set_devices("screen,backlight,50,50%,100\n")
         self.drive("open")
         self.expect(50)
-        self.devices.write_text("screen,backlight,90,90%,100\n")
+        self.set_devices("screen,backlight,90,90%,100\n")
         self.drive("50%")
         self.wait_for(self.calls.exists)
         self.expect(50)
         # A second click confirms the current level without writing it again.
-        self.devices.write_text("screen,backlight,50,50%,100\nkbd_backlight,leds,1,50%,2\n")
+        self.set_devices("screen,backlight,50,50%,100\nkbd_backlight,leds,1,50%,2\n")
         self.drive("50%")
         self.expect(50, 1)
+        self.assertEqual(self.calls.read_text().splitlines(), ["-c backlight -d screen set 50"])
+
+    def test_slider_midpoint_restores_level_after_hardware_change(self):
+        self.launch("screen,backlight,40,40%,100\n")
+        self.expect(40)
+        self.set_devices("screen,backlight,50,50%,100\n")
+        self.drive("open")
+        self.expect(50)
+        self.set_devices("screen,backlight,75,75%,100\n")
+        self.drive("midpoint")
+        self.wait_for(self.calls.exists)
+        self.expect(50)
         self.assertEqual(self.calls.read_text().splitlines(), ["-c backlight -d screen set 50"])
 
     def test_coarse_display_has_one_button_per_level(self):
@@ -197,7 +215,7 @@ awk -F, -v OFS=, -v name="$4" -v kind="$2" -v level="$6" '
         self.expect(50)
         self.drive("open")
         self.assertEqual(self.expect(50)["popup"], "brightness")
-        self.devices.write_text("")
+        self.set_devices("")
         self.drive("refresh")
         state = self.expect(None)
         self.assertFalse(state["widgets"][0]["visible"])
@@ -208,7 +226,7 @@ awk -F, -v OFS=, -v name="$4" -v kind="$2" -v level="$6" '
         self.launch(other + "screen,backlight,40,40%,100\ndell::kbd_backlight,leds,1,50%,2\n",
                     "{display_device: screen, keyboard_device: 'dell::kbd_backlight'}")
         self.expect(40, 1)
-        self.devices.write_text(other)
+        self.set_devices(other)
         self.drive("up")
         state = self.expect(None)
         self.assertFalse(state["widgets"][0]["visible"])
@@ -238,7 +256,7 @@ awk -F, -v OFS=, -v name="$4" -v kind="$2" -v level="$6" '
             flag.unlink()
             self.drive("drag")
             self.expect(90)
-            self.devices.write_text("screen,backlight,40,40%,100\n")
+            self.set_devices("screen,backlight,40,40%,100\n")
             self.drive("refresh")
             self.expect(40)
 
@@ -246,9 +264,9 @@ awk -F, -v OFS=, -v name="$4" -v kind="$2" -v level="$6" '
         self.launch("screen,backlight,50,50%,100\n")
         self.expect(50)
         self.drive("open")
-        self.devices.write_text("screen,backlight,75,75%,100\n")
+        self.set_devices("screen,backlight,75,75%,100\n")
         self.expect(75)
-        self.devices.write_text("kbd_backlight,leds,32,25%,128\n")
+        self.set_devices("kbd_backlight,leds,32,25%,128\n")
         self.drive("refresh")
         state = self.expect(None, 32)
         self.assertEqual(state["widgets"][0]["brightness"]["keyboardPercent"], 25)
