@@ -120,6 +120,38 @@ fn shipped_layout_works_without_omarchy() {
 }
 
 #[test]
+fn dynamic_islands_reference_existing_media_widgets() {
+    let f = Fixture::new();
+    f.write("widgets/music.yaml", "source: media");
+    let layout = "islands:
+  - position: center
+    widgets: [bar.clock]
+    dynamic: {activities: [music]}
+  - widgets: [music, audio]";
+    let config = f.load(layout);
+    assert_eq!(config["widgets"].as_array().unwrap().len(), 2);
+    assert_eq!(
+        config["islands"][1]["dynamic"],
+        json!({"mode": "compact", "activities": ["music"]})
+    );
+    for (options, error) in [
+        ("activities: [media]", "placed media widget"),
+        ("activities: [audio]", "placed media widget"),
+        ("activities: []", "nonempty list"),
+        ("activities: [music, music]", "duplicate activity"),
+        ("mode: wide", "mode must be compact"),
+        ("activity: music", "unknown option"),
+    ] {
+        f.invalid(&layout.replace("activities: [music]", options), error);
+    }
+    f.invalid(&layout.replace("center", "left"), "center island");
+    f.invalid(
+        &layout.replace("[bar.clock]", "[bar.clock, bar.workspaces]"),
+        "only bar.clock",
+    );
+}
+
+#[test]
 fn local_widget_has_same_overrides_as_audio() {
     let f = Fixture::new();
     f.write(

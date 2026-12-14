@@ -223,6 +223,19 @@ impl<'a> Catalog<'a> {
             "only one audio control is supported"
         );
         let layout = self.layout;
+        for island in &layout.islands {
+            if let Some(ids) = island["dynamic"]["activities"].as_array() {
+                for id in ids {
+                    ensure!(
+                        widgets
+                            .iter()
+                            .any(|w| w.id == *id && w.source == Source::Media),
+                        "island {}: dynamic activity {id} must reference a placed media widget",
+                        island["id"]
+                    );
+                }
+            }
+        }
         Ok(Configuration {
             theme: layout.styles.theme,
             bar: layout.styles.bar,

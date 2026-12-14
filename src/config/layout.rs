@@ -18,6 +18,28 @@ pub struct Layout {
 
 const ELEMENTS: [(&str, &str); 2] = [("bar.workspaces", "left"), ("bar.clock", "center")];
 
+fn dynamic(value: &Value, path: &str) -> Result<Value> {
+    let options = mapping(value, path)?;
+    crate::fields(options, path, &["mode", "activities"])?;
+    ensure!(
+        options.get("mode").is_none_or(|mode| mode == "compact"),
+        "{path}.mode must be compact"
+    );
+    let activities = value["activities"]
+        .as_array()
+        .filter(|ids| !ids.is_empty())
+        .with_context(|| format!("{path}.activities needs a nonempty list of widget IDs"))?;
+    let mut seen = HashSet::new();
+    for id in activities {
+        let name = id
+            .as_str()
+            .filter(|name| !name.trim().is_empty())
+            .with_context(|| format!("{path}.activities needs widget IDs"))?;
+        ensure!(seen.insert(name), "{path}: duplicate activity '{name}'");
+    }
+    Ok(json!({"mode":"compact", "activities":activities}))
+}
+
 impl Layout {
     pub fn read(path: &Path, files: &mut Files) -> Result<Self> {
         let data = read(path)?;
@@ -51,7 +73,7 @@ impl Layout {
                 ensure!(
                     matches!(
                         k.as_str(),
-                        "id" | "position" | "shape" | "widgets" | "defaults"
+                        "id" | "position" | "shape" | "widgets" | "defaults" | "dynamic"
                     ) || Scope::Island.allows(k),
                     "{at}: unknown option '{k}'"
                 );
@@ -86,9 +108,16 @@ impl Layout {
                 members.push(name.to_owned());
             }
             let style = styles.island(island, &at, &members)?;
-            islands.push(
-                json!({"id":id,"position":position,"shape":shape,"widgets":widgets,"style":style}),
-            );
+            let mut group =
+                json!({"id":id,"position":position,"shape":shape,"widgets":widgets,"style":style});
+            if let Some(options) = island.get("dynamic") {
+                ensure!(
+                    position == "center" && members == ["bar.clock"],
+                    "{at}.dynamic requires a center island containing only bar.clock"
+                );
+                group["dynamic"] = dynamic(options, &format!("{at}.dynamic"))?;
+            }
+            islands.push(group);
         }
         let mut implicit = vec![];
         for (name, position) in ELEMENTS {
