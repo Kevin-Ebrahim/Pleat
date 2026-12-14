@@ -131,10 +131,12 @@ Drag a card about a third of the way left or right, give it a quick flick,
 or press Delete on the focused card to hide it from Recent. This hides the
 card in this widget for the current Pleat session. Omarchy's live popups
 and history stay untouched. **Clear all** hides every card in Recent at
-once. Choose **Undo** within five seconds to bring back just that batch.
+once. Choose **Undo** within five seconds to bring back just that batch,
+even if you closed and reopened the panel.
 
-A dot marks a live popup. **Dismiss popups** appears when Omarchy records
-a live popup. It closes the visible popups and leaves saved history intact.
+A dot marks a saved live popup. **Dismiss popups** appears when Omarchy
+reports visible popups, including transient ones. Older plugins without
+a popup count use the saved live list. Dismissing popups leaves history intact.
 Omarchy decides which messages to save.
 
 While the panel is open, Pleat reads Omarchy's live and saved messages under

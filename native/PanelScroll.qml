@@ -6,6 +6,12 @@ Behavior {
     id: root
     property WidgetState widget: null
     readonly property Flickable view: targetProperty.object as Flickable
+    readonly property var outer: {
+        for (let item = view?.parent; item; item = item.parent) {
+            if (item.panelScroll) return item.panelScroll
+        }
+        return null
+    }
     readonly property real speed: widget?.spec.trackpad_speed ?? LiveConfig.config.trackpad_speed ?? 2
     readonly property bool scrolling: view.moving || wheel.active || glide.running
     readonly property real bottomY: view.originY + Math.max(0, view.contentHeight - view.height)
@@ -39,13 +45,20 @@ Behavior {
         const precise = phase !== Qt.NoScrollPhase || !angle
         const delta = precise ? -pixels * speed : -angle / 120 * 60
         if (!delta) return
+        // Accumulate wheel ticks. Reverse from the visible position.
+        const animate = !precise && !Style.reduced
+        const continuing = animate && glide.running && (destination - view.contentY) * delta > 0
+        const start = continuing ? destination : view.contentY
+        if (delta > 0 ? start >= bottomY : start <= view.originY) {
+            if (!continuing) stop()
+            if (outer?.view.interactive) outer.scroll(angle, pixels, phase)
+            return
+        }
+        outer?.stop()
         scrolled()
         if (view.flicking) view.cancelFlick()
-        // Accumulate wheel ticks. Reverse from the visible position.
-        enabled = !precise && !Style.reduced
-        const continuing = enabled && glide.running && (destination - view.contentY) * delta > 0
-        const start = continuing ? destination : view.contentY
         destination = Math.max(view.originY, Math.min(bottomY, start + delta))
+        enabled = animate
         view.contentY = destination
         enabled = false
     }

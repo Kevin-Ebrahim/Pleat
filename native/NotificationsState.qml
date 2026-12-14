@@ -12,7 +12,26 @@ WidgetState {
     property bool expanded: false
     // Keep only identifiers across panel openings. Omarchy's dismiss-by-title
     // command can close unrelated popups with the same summary.
-    property var dismissedKeys: []
+    readonly property var dismissedKeys: new Set()
+    readonly property bool canUndo: undo.running
+    property Timer undoWindow: Timer {
+        id: undo
+        interval: 5000
+        property var keys: []
+        onTriggered: keys = []
+    }
+    function hideKeys(keys, batch) {
+        for (const key of keys) dismissedKeys.add(key)
+        if (batch) {
+            undo.keys = keys
+            undo.restart()
+        }
+    }
+    function undoClear() {
+        undo.stop()
+        for (const key of undo.keys) dismissedKeys.delete(key)
+        undo.keys = []
+    }
     signal popupsDismissed()
     readonly property bool busy: action.running || expected !== ""
 

@@ -20,13 +20,14 @@ cd "$HOME" || exit 1
 [ "$1" = notifications ] && [ ! -f offline ] || exit 1
 case "$2" in
     isDnd) cat dnd ;;
+    count) cat popup-count ;;
     setDnd|toggleDnd)
         if [ "$2" = setDnd ]; then new=$3
         elif [ "$(cat dnd)" = on ]; then new=off
         else new=on; fi
         [ -f reject ] || echo "$new" > dnd
         echo "$new" ;;
-    dismissAll) touch dismissed; echo ok ;;
+    dismissAll) touch dismissed; echo 0 > popup-count; echo ok ;;
     *) exit 2 ;;
 esac
 """)
@@ -56,6 +57,12 @@ esac
                 }
                 function find(item, action) {
                     if (!item || !item.visible) return ""
+                    if (item.currentItem && action === "hide newer") {
+                        item.hideKeys(Array.from({length: 101}, (_, i) => String(i)))
+                        return "ok"
+                    }
+                    if (item.panelScroll && action === "outer offset")
+                        return item.panelScroll.scrolling ? "moving" : String(Math.round(item.contentY))
                     if (item.currentItem && action.startsWith("drag ")) {
                         const [dx, dy] = action.slice(5).split(" ").map(Number)
                         pointer.mouseDrag(item, item.width / 2, 40, dx, dy, Qt.LeftButton, Qt.NoModifier, 40)
@@ -64,6 +71,9 @@ esac
                     if (item.currentItem && action.startsWith("scroll ")) {
                         if (action === "scroll settled" && item.scrollMotion.scrolling) return "moving"
                         for (const input of action.slice(7).split(",")) {
+                            if (input === "bottom") item.positionViewAtEnd()
+                            if (input === "top") item.positionViewAtBeginning()
+                            if (input === "down") item.scrollMotion.scroll(-24, -2, Qt.ScrollUpdate)
                             if (input === "wheel") item.scrollMotion.scroll(-120, -15, Qt.NoScrollPhase)
                             if (input === "finger") item.scrollMotion.scroll(24, 2, Qt.ScrollUpdate)
                             if (input === "tiny") item.scrollMotion.scroll(3, 0, Qt.ScrollUpdate)
@@ -186,6 +196,15 @@ esac
         self.drive("Newer")
         self.drive("reading Archived")
 
+    def test_transient_popup_uses_service_count_even_without_live_files(self):
+        self.write("live.json", [])
+        (self.home / "popup-count").write_text("1")
+        self.drive("left")
+        self.drive("No recent notifications")
+        self.drive("Dismiss popups")
+        self.wait_for((self.home / "dismissed").exists)
+        self.drive("Popups dismissed")
+
     def test_history_only_offers_expansion_for_truncated_cards(self):
         now = time.time()
         self.write("history.json", [
@@ -257,6 +276,40 @@ esac
         self.drive("left")
         self.drive("No recent notifications")
         self.assertEqual(self.ipc("drive", "Clear all").stdout.strip(), "")
+        self.drive("Undo")
+        self.drive("Recent · 7")
+
+    def test_sticky_dismissal_survives_more_than_a_hundred_newer_hides(self):
+        self.write("live.json", [{"key": "sticky", "ts": time.time(), "summary": "Sticky"}])
+        self.drive("left")
+        self.drive("Sticky")
+        self.drive("Clear all")
+        self.drive("No recent notifications")
+        self.write("history.json", [dict(key="1", ts=time.time(), closed_ts=time.time(), summary="New")])
+        self.drive("New")
+        self.drive("hide newer")
+        self.write("history.json", [])
+        self.drive("left")
+        self.drive("left")
+        self.drive("No recent notifications")
+
+    def test_nested_scroll_hands_off_at_both_ends(self):
+        layout = self.home / "pleat.yaml"
+        layout.write_text(layout.read_text().replace("duration: 0", "duration: 0, height: 240"))
+        self.wait_for(lambda: json.loads(self.ipc("status").stdout)["config"]["revision"] == 2)
+        now = time.time()
+        self.write("history.json", [dict(key=str(i), ts=now - i, closed_ts=now, summary="Test")
+                                    for i in range(10)])
+        self.drive("left")
+        self.drive("Recent · 10")
+        self.ipc("drive", "scroll bottom,wheel")
+        self.wait_for(lambda: self.ipc("drive", "outer offset").stdout.strip() == "60")
+        self.ipc("drive", "scroll down")
+        self.wait_for(lambda: self.ipc("drive", "outer offset").stdout.strip() == "64")
+        self.ipc("drive", "scroll finger")
+        self.assertEqual(self.ipc("drive", "outer offset").stdout.strip(), "64")
+        self.ipc("drive", "scroll top,finger")
+        self.wait_for(lambda: self.ipc("drive", "outer offset").stdout.strip() == "60")
 
     def test_clear_can_reverse_immediately_and_keyboard_skips_motion(self):
         now = time.time()

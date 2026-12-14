@@ -66,6 +66,7 @@ Loader {
         }
         Flickable {
             PanelScroll on contentY { id: motion; widget: page.widget }
+            readonly property alias panelScroll: motion
             y: 59
             width: parent.width
             height: parent.height - 72

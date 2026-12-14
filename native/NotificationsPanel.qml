@@ -9,7 +9,9 @@ Column {
     readonly property var tones: stateSource.tones
     property bool loaded: false
     property bool readFailed: false
-    property bool hasLive: false
+    property bool storedLive: false
+    property int popupCount: 0
+    readonly property bool hasLive: popupCount < 0 ? storedLive : popupCount > 0
     property var latest: []
     property string expandedKey: ""
     property double now: Date.now()
@@ -17,10 +19,24 @@ Column {
 
     Component.onCompleted: {
         stateSource.expanded = true
-        feed.running = true
+        refresh()
     }
     Component.onDestruction: if (stateSource) stateSource.expanded = false
 
+    function refresh() {
+        if (!feed.running) feed.running = true
+        if (!popups.running) popups.running = true
+    }
+    // Transient popups never reach the store. Older plugins lack count.
+    Process {
+        id: popups
+        command: ["timeout", "-k", "1", "3", "omarchy-shell", "notifications", "count"]
+        stdout: StdioCollector { id: countOutput }
+        onExited: code => {
+            const value = countOutput.text.trim()
+            root.popupCount = code === 0 && /^\d+$/.test(value) ? Number(value) : -1
+        }
+    }
     // Keep message text in the popup, outside the provider and status IPC.
     Process {
         id: feed
@@ -34,7 +50,7 @@ Column {
             }
             root.readFailed = !Array.isArray(data?.items)
             root.loaded = true
-            root.hasLive = !root.readFailed && data.hasLive
+            root.storedLive = !root.readFailed && data.hasLive
             root.latest = root.readFailed ? [] : data.items
             if (!batchMotion.running) rows.refresh()
         }
@@ -45,7 +61,7 @@ Column {
         repeat: true
         onTriggered: {
             root.now = Date.now()
-            if (!feed.running) feed.running = true
+            root.refresh()
         }
     }
     Connections {
@@ -56,12 +72,6 @@ Column {
         }
     }
     Timer { id: confirmation; interval: 1400 }
-    Timer {
-        id: undo
-        interval: 5000
-        property var keys: []
-        onTriggered: keys = []
-    }
     // The list crossfades with the empty caption. On Undo the cards follow
     // in reading order, except when reversing a transition already in flight.
     component CardFade: SequentialAnimation {
@@ -133,7 +143,7 @@ Column {
     Timer {
         id: refreshFeed
         interval: 180
-        onTriggered: if (!feed.running) feed.running = true
+        onTriggered: root.refresh()
     }
     ListModel {
         id: rows
@@ -141,7 +151,7 @@ Column {
             return Array.from({length: count}, (_, i) => get(i).key)
         }
         function refresh() {
-            sync(root.latest.filter(item => !root.stateSource.dismissedKeys.includes(item.key)))
+            sync(root.latest.filter(item => !root.stateSource.dismissedKeys.has(item.key)))
         }
         // A popup moving into history retains its focus and expansion.
         function sync(items) {
@@ -221,22 +231,19 @@ Column {
         PanelButton {
             id: clearAll
             anchors.right: parent.right
-            visible: rows.count > 0 || undo.running
+            visible: rows.count > 0 || root.stateSource.canUndo
             tones: root.tones
-            label: undo.running ? "Undo" : "Clear all"
+            label: root.stateSource.canUndo ? "Undo" : "Clear all"
             width: 88
             color: hovered || activeFocus ? tones.line : Qt.alpha(tones.ink, 0.07)
             Behavior on color { ColorAnimation { duration: 100 } }
             onActivated: {
-                if (undo.running) {
-                    undo.stop()
-                    root.stateSource.dismissedKeys = root.stateSource.dismissedKeys.filter(key => !undo.keys.includes(key))
+                if (root.stateSource.canUndo) {
+                    root.stateSource.undoClear()
                     batchMotion.run(true, pointerActivation)
                     return
                 }
-                undo.keys = rows.keys()
-                list.hideKeys(undo.keys)
-                undo.restart()
+                list.hideKeys(rows.keys(), true)
                 batchMotion.run(false, pointerActivation)
             }
         }
@@ -296,10 +303,10 @@ Column {
             Keys.onSpacePressed: toggle(currentIndex)
             Keys.onDeletePressed: dismissCard(currentIndex)
 
-            function hideKeys(keys) {
+            function hideKeys(keys, batch = false) {
                 motion.stop()
                 readingTop = NaN
-                root.stateSource.dismissedKeys = [...root.stateSource.dismissedKeys, ...keys].slice(-100)
+                root.stateSource.hideKeys(keys, batch)
             }
 
             function dismissCard(index) {
