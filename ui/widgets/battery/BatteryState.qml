@@ -62,6 +62,8 @@ WidgetState {
     panel: Component {
         BatteryPanel {
             info: root.data
+            symbol: root.symbol
+            device: root.packs.length === 1 ? root.packs[0].nativePath ?? "" : ""
             power: root.power
             tones: root.tones
         }

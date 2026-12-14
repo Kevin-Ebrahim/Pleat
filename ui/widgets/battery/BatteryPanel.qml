@@ -1,5 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import Quickshell
 import "../.."
 
 Item {
@@ -7,107 +8,180 @@ Item {
     property var tones: Style
     required property var info
     required property PowerProfileState power
-    readonly property color accent: tones.accent
-    readonly property bool flowing: info.charging || info.discharging
-    readonly property string rate: flowing && info.watts >= 0.1 ? info.watts.toFixed(1) + " W" : ""
-    readonly property string statusLine: rate ? info.status + " · " + rate : info.status
+    required property string device
+    required property string symbol
     readonly property bool narrow: width < 265
-    implicitHeight: profiles.y + Math.max(48, profiles.implicitHeight)
+    readonly property bool flowing: info.charging || info.discharging
+    readonly property bool estimated: flowing && info.seconds > 0
+    readonly property bool low: info.discharging && info.percent <= 15
+    readonly property color accent: !low ? tones.accent : info.percent <= 5
+                                   ? Style.config.theme.palette.red : Style.config.theme.palette.yellow
+    readonly property string status: low ? (info.percent <= 5 ? "Critical" : "Low battery")
+                                    : info.discharging ? "On battery" : info.status
+    property bool expanded: false
+    property real reveal: 0
+    implicitHeight: disclosure.y + disclosure.height + details.height * (Style.reduced ? Number(expanded) : reveal)
+
+    function toggle(pointer) {
+        expanded = !expanded
+        unfold.stop()
+        if (pointer && tones.motionEnabled) unfold.start()
+        else reveal = Number(expanded)
+    }
+
+    NumberAnimation {
+        id: unfold
+        target: root; property: "reveal"; to: root.expanded ? 1 : 0
+        duration: Style.reduced ? Style.feedbackMs : root.expanded ? 180 : 150
+        easing.type: Easing.BezierSpline
+        easing.bezierCurve: Style.feedbackEase
+    }
 
     function estimate(seconds) {
         if (!seconds) return "Estimating…"
         const minutes = Math.max(1, Math.round(seconds / 60))
         const hours = Math.floor(minutes / 60)
         const rest = minutes % 60
-        const time = hours ? hours + "h" + (rest ? " " + rest + "m" : "") : rest + "m"
+        const time = hours ? hours + "h" + (rest ? " " + rest + "m" : "") : rest + " min"
         return time + (info.charging ? " to full" : " left")
     }
 
-    Text {
-        id: charge
+    component Label: Text {
         font.family: root.tones.family
-        font.pixelSize: root.narrow ? 25 : 32
+        font.pixelSize: root.narrow ? 11 : 12
+        color: root.tones.muted
+    }
+
+    SystemClock { id: clock; precision: SystemClock.Minutes }
+    Label {
+        id: charge
+        anchors.verticalCenter: summary.verticalCenter
+        font.pixelSize: root.narrow ? 25 : 33
         font.bold: true
         color: root.accent
         text: root.info.percent + "%"
     }
-    TextMetrics {
-        id: combined
-        font.family: root.tones.family
-        font.pixelSize: root.narrow ? 12 : 14
-        text: root.statusLine
-    }
     Column {
         id: summary
         anchors.right: parent.right
-        width: parent.width - charge.implicitWidth - 6
         spacing: 2
-        Text {
-            width: parent.width
-            horizontalAlignment: Text.AlignRight
-            font: combined.font
-            color: root.tones.ink
-            text: root.rate && combined.advanceWidth > summary.width
-                  ? root.info.status + "\n" + root.rate : root.statusLine
+        Row {
+            anchors.right: parent.right
+            spacing: 4
+            Glyph {
+                anchors.verticalCenter: parent.verticalCenter
+                family: root.tones.family
+                icon: root.symbol
+                fallback: "B"
+                tint: root.accent
+                size: 14
+            }
+            Label { text: root.status }
         }
-        Text {
-            width: parent.width
-            horizontalAlignment: Text.AlignRight
-            font.family: root.tones.family
-            font.pixelSize: root.narrow ? 11 : 12
-            color: root.tones.muted
+        Label {
+            anchors.right: parent.right
+            font.pixelSize: root.narrow ? 13 : 15
+            color: root.tones.ink
             text: root.flowing ? root.estimate(root.info.seconds)
                                : root.info.onBattery ? "On battery" : "Plugged in"
         }
     }
     Item {
         id: meter
-        y: Math.max(54, summary.height + 8)
-        width: parent.width; height: 13
+        y: summary.height + 15
+        width: parent.width; height: 12
         Repeater {
             model: 40
             delegate: Rectangle {
                 required property int index
                 x: Math.round(index * meter.width / 40)
-                width: Math.round((index + 1) * meter.width / 40) - x - 2
+                width: Math.round((index + 1) * meter.width / 40) - x - (root.narrow ? 2 : 3)
                 height: meter.height
-                radius: 2
+                radius: width / 2
                 color: index < Math.round(root.info.percent * 0.4) ? root.accent : root.tones.line
             }
         }
     }
-    Text {
-        id: energy
-        y: meter.y + meter.height + 11
-        font.family: root.tones.family
-        font.pixelSize: 12
-        color: root.tones.muted
-        text: root.info.capacity > 0
-              ? root.info.energy.toFixed(1) + " / " + root.info.capacity.toFixed(1) + " Wh" : ""
-    }
-    Text {
-        anchors.right: parent.right
-        y: energy.y
-        font.family: root.tones.family
-        font.pixelSize: 12
-        color: root.tones.muted
-        text: root.info.health !== null ? "Health " + root.info.health + "%" : ""
+    Item {
+        id: metrics
+        width: parent.width
+        y: meter.y + meter.height
+        height: root.flowing ? 26 : 0
+        Label {
+            anchors.bottom: parent.bottom
+            text: root.estimated ? (root.info.charging ? "Full by " : "Until ")
+                + Qt.formatTime(new Date(clock.date.getTime() + root.info.seconds * 1000), "HH:mm") : ""
+        }
+        Label {
+            anchors.bottom: parent.bottom
+            anchors.right: parent.right
+            text: root.flowing && root.info.watts >= 0.1
+                ? root.info.watts.toFixed(1) + (root.info.charging ? " W in" : " W out") : ""
+        }
     }
     Rectangle {
         id: divider
-        width: parent.width; height: 1; y: energy.y + 33
+        width: parent.width; height: 1; y: metrics.y + metrics.height + 15
         color: root.tones.line
     }
-    ChoiceList {
+    PowerProfileSelector {
         id: profiles
-        y: divider.y + 17
+        y: divider.y + 9
         width: parent.width
-        title: "Power profile"
         tones: root.tones
-        options: root.power.options
-        current: root.power.current
-        message: root.power.message
-        busy: root.power.busy
-        onChosen: value => root.power.choose(value)
+        power: root.power
+    }
+    MouseArea {
+        id: disclosure
+        y: profiles.y + profiles.height + 3
+        width: parent.width; height: 34
+        hoverEnabled: true
+        cursorShape: Qt.PointingHandCursor
+        activeFocusOnTab: true
+        Accessible.role: Accessible.Button
+        Accessible.name: "Battery details"
+        Accessible.expandable: true
+        Accessible.expanded: root.expanded
+        Accessible.onPressAction: root.toggle(false)
+        Keys.onReturnPressed: root.toggle(false)
+        Keys.onEnterPressed: root.toggle(false)
+        Keys.onSpacePressed: root.toggle(false)
+        onClicked: root.toggle(true)
+
+        Rectangle {
+            anchors.fill: parent
+            radius: 9
+            color: disclosure.containsMouse ? root.tones.line : "transparent"
+        }
+        FocusRing { tones: root.tones }
+        Row {
+            anchors.centerIn: parent
+            spacing: 5
+            opacity: disclosure.pressed ? 0.75 : 1
+            Label { text: root.expanded ? "Hide details" : "Show details" }
+            Glyph {
+                anchors.verticalCenter: parent.verticalCenter
+                family: root.tones.family
+                icon: "󰅀"
+                fallback: "v"
+                size: 15
+                tint: root.tones.muted
+                rotation: 180 * (Style.reduced ? Number(root.expanded) : root.reveal)
+            }
+        }
+    }
+    Loader {
+        id: details
+        y: disclosure.y + disclosure.height
+        width: parent.width
+        active: root.expanded || root.reveal > 0
+        enabled: root.expanded
+        opacity: root.reveal
+        sourceComponent: BatteryDetails {
+            device: root.device
+            info: root.info
+            tones: root.tones
+            accent: root.accent
+        }
     }
 }

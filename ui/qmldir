@@ -10,6 +10,7 @@ FocusRing 1.0 components/FocusRing.qml
 Glyph 1.0 components/Glyph.qml
 PanelButton 1.0 components/PanelButton.qml
 PanelField 1.0 components/PanelField.qml
+PanelSelector 1.0 components/PanelSelector.qml
 RadioToggle 1.0 components/RadioToggle.qml
 SearchList 1.0 components/SearchList.qml
 SliderControl 1.0 components/SliderControl.qml
@@ -29,8 +30,11 @@ AudioDevice 1.0 widgets/audio/AudioDevice.qml
 AudioPanel 1.0 widgets/audio/AudioPanel.qml
 AudioSelector 1.0 widgets/audio/AudioSelector.qml
 AudioState 1.0 widgets/audio/AudioState.qml
+BatteryDetails 1.0 widgets/battery/BatteryDetails.qml
+BatteryGraph 1.0 widgets/battery/BatteryGraph.qml
 BatteryPanel 1.0 widgets/battery/BatteryPanel.qml
 BatteryState 1.0 widgets/battery/BatteryState.qml
+PowerProfileSelector 1.0 widgets/battery/PowerProfileSelector.qml
 PowerProfileState 1.0 widgets/battery/PowerProfileState.qml
 BluetoothPanel 1.0 widgets/bluetooth/BluetoothPanel.qml
 singleton BluetoothService 1.0 widgets/bluetooth/BluetoothService.qml
