@@ -46,7 +46,7 @@ Column {
             readonly property bool selected: root.current === modelData.value
             width: root.width; height: 34; radius: 9
             color: pointer.containsMouse || activeFocus ? root.tones.line : "transparent"
-            border.width: activeFocus ? 1 : 0
+            border.width: enabled && activeFocus ? root.tones.focusWidth : 0
             border.color: root.accent
             activeFocusOnTab: enabled
             Accessible.role: Accessible.RadioButton

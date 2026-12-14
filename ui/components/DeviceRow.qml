@@ -17,6 +17,8 @@ Rectangle {
     radius: 9
     color: mouse.containsMouse || activeFocus ? tones.line
         : connected ? Qt.alpha(tones.accent, 0.12) : "transparent"
+    border.width: enabled && activeFocus ? tones.focusWidth : 0
+    border.color: tones.accent
     Accessible.name: label
     Accessible.description: status
     Accessible.role: Accessible.Button

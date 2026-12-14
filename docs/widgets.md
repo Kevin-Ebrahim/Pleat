@@ -154,7 +154,8 @@ Item {
 `widget.spec` holds resolved settings and `widget.data` holds the latest
 reading. `widget.refresh()` asks for a new reading. A slider exposes
 `hasValue`, `value` and `setValue(number)`. Use `widget.tones` for the
-[panel palette and font](styling.md#popups).
+[panel palette and font](styling.md#popups). Use `widget.tones.focusWidth`
+for focus outlines so custom controls match Pleat's built-in widgets.
 
 Pleat reloads the named file in place. A missing file fails validation.
 A QML syntax error appears in the panel when it loads. Imported child

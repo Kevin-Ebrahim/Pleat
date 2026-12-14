@@ -20,7 +20,7 @@ ComboBox {
     background: Rectangle {
         radius: 8
         color: root.hovered || root.down ? root.tones.line : "transparent"
-        border.width: root.visualFocus ? 1 : 0
+        border.width: root.visualFocus && !root.down ? root.tones.focusWidth : 0
         border.color: root.tones.accent
     }
     contentItem: Text {
@@ -99,6 +99,8 @@ ComboBox {
         background: Rectangle {
             radius: 8
             color: option.highlighted ? Qt.alpha(root.tones.ink, 0.1) : "transparent"
+            border.width: option.highlighted && root.visualFocus ? root.tones.focusWidth : 0
+            border.color: root.tones.accent
         }
         contentItem: Text {
             text: option.text

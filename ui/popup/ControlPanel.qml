@@ -19,6 +19,10 @@ Item {
         visible: root.showToggle
         width: parent.width; height: 36
         enabled: !!root.widget?.spec.action
+        activeFocusOnTab: true
+        Keys.onSpacePressed: root.widget.trigger()
+        Keys.onReturnPressed: root.widget.trigger()
+        Keys.onEnterPressed: root.widget.trigger()
         hoverEnabled: enabled
         cursorShape: Qt.PointingHandCursor
         onClicked: root.widget.trigger()
@@ -26,10 +30,11 @@ Item {
         Accessible.role: Accessible.CheckBox
         Accessible.checked: !!root.widget?.active
         Accessible.onPressAction: root.widget.trigger()
+        FocusRing { tones: root.tones }
         Glyph {
             id: glyph
             anchors.verticalCenter: parent.verticalCenter
-            x: 2
+            x: 4
             choices: root.widget?.iconChoices ?? []
             size: root.widget?.spec.size ?? 18
             fallback: root.widget?.fallback ?? ""
@@ -49,6 +54,7 @@ Item {
         SwitchMark {
             visible: toggle.enabled
             anchors.right: parent.right
+            anchors.rightMargin: 4
             anchors.verticalCenter: parent.verticalCenter
             tones: root.tones
             checked: !!root.widget?.active

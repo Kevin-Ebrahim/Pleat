@@ -34,12 +34,15 @@ Item {
         id: track
         width: parent.width; height: 36; y: 24
         enabled: root.adjustable
+        activeFocusOnTab: true
+        hoverEnabled: true
         preventStealing: true
         opacity: enabled ? 1 : 0.4
         cursorShape: Qt.PointingHandCursor
         function seek(position) {
             const slider = root.settings
-            const ratio = Math.max(0, Math.min(1, (position - 9) / (width - 18)))
+            const travel = rail.width - handle.width
+            const ratio = Math.max(0, Math.min(1, (position - rail.x - handle.width / 2) / travel))
             root.command.setValue(slider.min + ratio * (slider.max - slider.min))
         }
         onPressed: mouse => { forceActiveFocus(); seek(mouse.x) }
@@ -51,9 +54,16 @@ Item {
         Accessible.name: root.settings.label ?? root.settings.field ?? ""
         Accessible.onIncreaseAction: root.command.nudge(1)
         Accessible.onDecreaseAction: root.command.nudge(-1)
+        FocusRing {
+            tones: root.tones
+            enabled: !track.pressed && !track.containsMouse
+            radius: 10
+            color: Qt.alpha(root.accent, 0.05)
+        }
         Rectangle {
+            id: rail
             anchors.centerIn: parent
-            width: parent.width; height: 9; radius: height / 2
+            width: parent.width - 16; height: 9; radius: height / 2
             gradient: Gradient {
                 orientation: Gradient.Horizontal
                 GradientStop { position: 0; color: root.settings.colors?.[0] ?? root.tones.line }
@@ -62,8 +72,9 @@ Item {
             }
         }
         Rectangle {
+            id: handle
             visible: root.adjustable
-            x: (parent.width - width) * root.fraction
+            x: rail.x + (rail.width - width) * root.fraction
             anchors.verticalCenter: parent.verticalCenter
             width: 18; height: width; radius: width / 2
             border.width: 2; border.color: root.tones.paper

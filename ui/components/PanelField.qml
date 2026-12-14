@@ -11,7 +11,7 @@ Rectangle {
     height: 34
     radius: 9
     color: "transparent"
-    border.width: 1
+    border.width: field.activeFocus ? tones.focusWidth : 1
     border.color: field.activeFocus ? tones.accent : tones.line
     TextInput {
         id: field

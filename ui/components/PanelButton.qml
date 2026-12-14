@@ -11,7 +11,7 @@ Rectangle {
     implicitHeight: 29
     radius: 8
     color: primary ? tones.accent : mouse.containsMouse || activeFocus ? tones.line : "transparent"
-    border.width: activeFocus ? 1 : 0
+    border.width: enabled && activeFocus ? tones.focusWidth : 0
     border.color: primary ? tones.ink : tones.accent
     opacity: !enabled ? 0.45 : mouse.pressed ? 0.7 : 1
     activeFocusOnTab: enabled

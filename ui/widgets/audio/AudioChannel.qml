@@ -18,7 +18,7 @@ Item {
         opacity: enabled ? 1 : 0.45
         color: root.channel.muted ? Qt.alpha(root.warning, pointer.containsMouse ? 0.24 : 0.13)
             : pointer.containsMouse ? Qt.alpha(root.tones.ink, 0.22) : root.tones.line
-        border.width: enabled && activeFocus ? 1 : 0
+        border.width: enabled && activeFocus ? root.tones.focusWidth : 0
         border.color: root.tones.accent
         scale: pointer.pressed ? 0.96 : 1
         Behavior on scale {
@@ -116,14 +116,12 @@ Item {
         Accessible.onIncreaseAction: adjust(1)
         Accessible.onDecreaseAction: adjust(-1)
 
-        Rectangle {
-            anchors.fill: parent
+        FocusRing {
+            tones: root.tones
+            enabled: !track.pressed && !track.containsMouse
             anchors.topMargin: -2
             anchors.bottomMargin: -2
-            visible: track.enabled && track.activeFocus && !track.pressed && !track.containsMouse
             color: Qt.alpha(root.tones.accent, 0.05)
-            border.width: 2
-            border.color: root.tones.accent
             radius: 10
         }
         Repeater {

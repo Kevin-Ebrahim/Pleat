@@ -15,6 +15,8 @@ Rectangle {
     radius: 9
     activeFocusOnTab: toggle.enabled
     color: activeFocus || toggle.containsMouse ? tones.line : "transparent"
+    border.width: toggle.enabled && activeFocus ? tones.focusWidth : 0
+    border.color: tones.accent
     Accessible.role: Accessible.CheckBox
     Accessible.name: label
     Accessible.checked: checked

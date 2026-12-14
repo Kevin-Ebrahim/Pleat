@@ -6,6 +6,7 @@ Island 1.0 bar/Island.qml
 Workspaces 1.0 bar/Workspaces.qml
 ChoiceList 1.0 components/ChoiceList.qml
 DeviceRow 1.0 components/DeviceRow.qml
+FocusRing 1.0 components/FocusRing.qml
 Glyph 1.0 components/Glyph.qml
 PanelButton 1.0 components/PanelButton.qml
 PanelField 1.0 components/PanelField.qml

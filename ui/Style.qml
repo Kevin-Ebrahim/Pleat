@@ -9,6 +9,7 @@ QtObject {
     readonly property color muted: config.theme.muted
     readonly property color line: config.theme.line
     readonly property color accent: config.theme.accent
+    readonly property real focusWidth: 1.5
     readonly property bool reduced: config.reduced
     readonly property var bar: config.bar ?? ({})
     readonly property int diameter: bar.height ?? 36
@@ -23,6 +24,7 @@ QtObject {
             accent: options.accent ?? spec.active_color ?? accent,
             muted: options.muted ?? muted,
             line: options.line ?? line,
+            focusWidth: focusWidth,
             family: options.font ?? spec.font ?? family
         }
     }
