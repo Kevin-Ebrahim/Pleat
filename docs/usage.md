@@ -20,8 +20,9 @@ to follow the system time zone. Pleat saves these choices per clock.
 Scroll over the dates or click the arrows to change months. The heading
 shows the selected date. **Copy date** includes the year by default.
 Select another day and **Today** appears to take you back.
-You can also Tab to the grid and use the arrow keys to move by day or
-week, Page Up and Page Down to change months and Home to return to today.
+The date grid has focus when Calendar opens. Use Left and Right to move
+by day, Up and Down to move by week, Page Up and Page Down to change
+months and Home to return to today.
 
 ## Timer and stopwatch
 

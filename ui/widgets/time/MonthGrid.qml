@@ -21,9 +21,10 @@ Column {
     function sameDay(a, b) {
         return a.getDate() === b.getDate() && a.getMonth() === b.getMonth() && a.getFullYear() === b.getFullYear()
     }
+    function focusDates() { grid.forceActiveFocus() }
     function reset(pointer) {
         choose(today, pointer)
-        if (!pointer) grid.forceActiveFocus()
+        if (!pointer) focusDates()
     }
     function choose(day, pointer) {
         grid.keyboardNavigation = !pointer

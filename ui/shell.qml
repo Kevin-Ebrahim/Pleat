@@ -15,7 +15,14 @@ ShellRoot {
         id: panel
         anchors { top: true; left: true; right: true }
         WlrLayershell.namespace: "pleat"
-        WlrLayershell.keyboardFocus: popup.opened ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None
+        // Ask for keyboard focus once, then let the compositor handle focus changes.
+        readonly property bool calendarOpen: popup.opened && popup.widget?.spec.source === "calendar"
+        readonly property bool windowActive: bar.Window.active
+        property bool requestKeyboard: false
+        onCalendarOpenChanged: requestKeyboard = calendarOpen && !windowActive
+        onWindowActiveChanged: if (windowActive) requestKeyboard = false
+        WlrLayershell.keyboardFocus: !popup.opened ? WlrKeyboardFocus.None
+            : requestKeyboard ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.OnDemand
         color: "transparent"
         exclusiveZone: Style.top + Style.diameter + 8
         // Resizing the layer makes Hyprland scale the entire bar between frames.

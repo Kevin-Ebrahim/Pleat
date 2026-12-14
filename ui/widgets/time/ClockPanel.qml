@@ -17,6 +17,13 @@ Column {
     readonly property string dateText: Qt.formatDate(day, source.dateFormat)
     spacing: 12
 
+    Connections {
+        target: root.source
+        function onRefresh() {
+            if (root.grid && !root.searching) root.grid.focusDates()
+        }
+    }
+
     function openSearch() {
         searching = true
         picker.searchField.input.forceActiveFocus()

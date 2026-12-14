@@ -62,10 +62,7 @@ defaults: {popup: {duration: 0}}
                 if (op === "text") return find(page, item => item.text === id) ? "yes" : "no"
                 if (op === "day") {
                     const grid = find(page, item => item.browse)
-                    if (id) {
-                        find(grid, item => item.Accessible.role === Accessible.Table).forceActiveFocus()
-                        keys.keyClick(id === "next" ? Qt.Key_Right : Qt.Key_Home)
-                    }
+                    if (id) keys.keyClick(id === "next" ? Qt.Key_Right : Qt.Key_Home)
                     return Qt.formatDate(grid.selected, "yyyy-MM-dd") + "," + grid.offset
                 }
                 if (op === "field") {
@@ -223,6 +220,7 @@ bar:
         self.assertEqual(self.drive("text:Copy time"), "no")
         self.assertEqual(self.drive("text:Time zone"), "no")
         selected = date.fromisoformat(self.drive("day:next").split(",")[0])
+        self.assertEqual(selected, date.fromisoformat(today.split(",")[0]) + timedelta(days=1))
         heading = selected.strftime("%A, %-d %B")
         self.assertEqual(self.drive("text:" + heading), "yes")
         self.assertEqual(self.drive("text:Today"), "yes")
@@ -233,6 +231,9 @@ bar:
         self.assertEqual(self.drive("day"), today)
         self.assertEqual(self.drive("text:Today"), "no")
         self.assertEqual(self.drive("text:Copy date"), "yes")
+        self.drive("click:calendar")
+        self.drive("click:calendar")
+        self.assertNotEqual(self.drive("day:next"), today)
 
     def test_calendar_and_timer_share_the_clock_trigger(self):
         self.assertRegex(self.drive("bar:bar.clock"), r"^\d\d:\d\d:\d\d$")
