@@ -93,3 +93,43 @@ fn oversized_launch_snapshot_explains_the_environment_limit() {
         "{result:?}"
     );
 }
+
+#[test]
+fn missing_defaults_preserve_recovery_commands_and_the_error_snapshot() {
+    let dir = fixture();
+    let root = dir.path();
+    let shell = root.join("native");
+    fs::create_dir(&shell).unwrap();
+    for name in ["shell.qml", "qmldir"] {
+        fs::write(shell.join(name), "").unwrap();
+    }
+    let binary = root.join("pleat");
+    fs::hard_link(BINARY, &binary).unwrap();
+    symlink("/bin/echo", root.join("qs")).unwrap();
+    let run = |args: &[&str]| isolated(&binary, root).args(args).output().unwrap();
+    let shell = shell.display();
+    for (command, expected) in [
+        ("status", format!("ipc -p {shell} call pleat status")),
+        ("reload", format!("ipc -p {shell} call pleat reload")),
+        ("stop", format!("kill -p {shell}")),
+    ] {
+        let out = run(&[command]);
+        assert!(out.status.success(), "{out:?}");
+        assert_eq!(String::from_utf8_lossy(&out.stdout).trim(), expected);
+    }
+    fs::create_dir(root.join("config")).unwrap();
+    let layout = root.join("config/pleat.yaml");
+    let out = run(&["check", "--json"]);
+    assert!(!out.status.success());
+    let snapshot: Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(snapshot["path"], layout.to_str().unwrap());
+    assert!(snapshot["error"].as_str().unwrap().contains("pleat.yaml"));
+    assert!(
+        snapshot["watch"]
+            .as_array()
+            .unwrap()
+            .contains(&snapshot["path"])
+    );
+    fs::write(layout, "islands: []").unwrap();
+    assert!(run(&["check"]).status.success());
+}

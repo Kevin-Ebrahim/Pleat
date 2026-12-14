@@ -22,7 +22,7 @@ impl Installation {
             .and_then(|target| target.parent())
             .filter(|root| root.join("Cargo.toml").is_file())
             .unwrap_or(parent);
-        for name in ["native/shell.qml", "native/qmldir", "config/pleat.yaml"] {
+        for name in ["native/shell.qml", "native/qmldir"] {
             let file = root.join(name);
             ensure!(
                 file.is_file(),
@@ -30,15 +30,11 @@ impl Installation {
                 file.display()
             );
         }
-        let defaults = root.join("config");
-        ensure!(
-            defaults.join("widgets").is_dir(),
-            "missing {}/widgets. Restore the bundled widget definitions",
-            defaults.display()
-        );
+        // The validator must report missing layouts and definitions in
+        // the snapshot so the running shell can watch for their return.
         Ok(Self {
             shell: root.join("native"),
-            defaults,
+            defaults: root.join("config"),
             executable,
         })
     }
