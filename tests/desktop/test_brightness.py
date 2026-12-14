@@ -55,7 +55,7 @@ awk -F, -v OFS=, -v name="$4" -v kind="$2" -v level="$6" '
                 const widget = bar.findWidget("brightness")
                 const light = widget.provider
                 function control(label, item = widget.page.item) {
-                    if (item.label === label) return item
+                    if (item.visible && item.label === label) return item
                     for (const child of item.children) {
                         const match = control(label, child)
                         if (match) return match
@@ -67,7 +67,6 @@ awk -F, -v OFS=, -v name="$4" -v kind="$2" -v level="$6" '
                 case "fine": light.scroll(120, true); break
                 case "fine drag": {
                     const track = control("Display")
-                    track.dragStarted()
                     track.dragRatio = track.fraction
                     track.lastX = 0
                     for (const x of [0.25, 0.5, 1])
@@ -81,7 +80,7 @@ awk -F, -v OFS=, -v name="$4" -v kind="$2" -v level="$6" '
                     input.accepted()
                     break
                 }
-                case "undoable": return String(light.canUndo)
+                case "delay": return String(prefs.idleMinutes)
                 case "remember":
                     automation.power = "ac"
                     prefs.remember = true
@@ -93,6 +92,7 @@ awk -F, -v OFS=, -v name="$4" -v kind="$2" -v level="$6" '
                 case "levels": return JSON.stringify([automation.source, prefs.ac, prefs.battery, prefs.restore])
 
                 case "open": togglePopup("brightness"); break
+                case "visible": return String(widget.page.visible)
                 case "arrow": control("Display").nudge(1); break
                 case "wheel": control("Keyboard").scroll(120); break
                 case "midpoint": control("Display").seek(0.5); break
@@ -126,6 +126,8 @@ awk -F, -v OFS=, -v name="$4" -v kind="$2" -v level="$6" '
     def drive(self, action):
         result = self.ipc("drive", action)
         result.check_returncode()
+        if action == "open":
+            self.wait_for(lambda: self.drive("visible") == "true")
         return result.stdout.strip()
 
     def expect(self, percent, keys=None, failed=False):
@@ -309,7 +311,7 @@ awk -F, -v OFS=, -v name="$4" -v kind="$2" -v level="$6" '
         self.expect(None, 32)
         self.assertFalse(self.calls.exists())
 
-    def test_scale_numeric_entry_and_undo(self):
+    def test_scale_and_numeric_entry(self):
         self.launch("screen,backlight,50,50%,100\n", "{popup: {duration: 0}}")
         self.expect(50)
         self.drive("open")
@@ -318,18 +320,13 @@ awk -F, -v OFS=, -v name="$4" -v kind="$2" -v level="$6" '
         ])
         self.drive("Min")
         self.expect(1)
-        self.drive("Undo")
-        self.expect(50)
-        self.assertEqual(self.drive("undoable"), "false")
         self.drive("Max")
         self.expect(100)
         self.drive("editable")
         self.drive("type")
         self.expect(37)
-        self.drive("Undo")
-        self.expect(100)
 
-    def test_fine_adjustment_and_one_undo_per_drag(self):
+    def test_fine_scroll_and_drag(self):
         self.launch("screen,backlight,40,40%,100\n")
         self.expect(40)
         self.drive("open")
@@ -337,14 +334,11 @@ awk -F, -v OFS=, -v name="$4" -v kind="$2" -v level="$6" '
         self.expect(41)
         self.drive("fine drag")
         self.expect(61)
-        self.drive("Undo")
-        self.expect(41)
         self.set_devices("screen,backlight,32,32%,100\n")
         self.drive("refresh")
         self.expect(32)
-        self.assertEqual(self.drive("undoable"), "false")
 
-    def test_toggle_restores_keyboard_level_and_undo_tracks_last_channel(self):
+    def test_toggle_restores_keyboard_level(self):
         self.launch("screen,backlight,50,50%,100\nkbd_backlight,leds,1,33%,3\n")
         self.expect(50, 1)
         self.drive("open")
@@ -354,8 +348,16 @@ awk -F, -v OFS=, -v name="$4" -v kind="$2" -v level="$6" '
         self.expect(50, 1)
         self.drive("High")
         self.expect(50, 3)
-        self.drive("Undo")
-        self.expect(50, 1)
+
+    def test_idle_delay_is_selectable_inline(self):
+        self.launch("screen,backlight,50,50%,100\n", "{popup: {duration: 0}}")
+        self.expect(50)
+        self.drive("open")
+        self.drive("Brightness automation")
+        for label, minutes in [("1 min", 1), ("2 min", 2), ("5 min", 5), ("10 min", 10), ("Off", 0)]:
+            self.drive(label)
+            self.assertEqual(self.drive("delay"), str(minutes))
+        self.assertFalse(self.calls.exists())
 
     def levels(self, source, ac, battery, restore=-1):
         self.wait_for(lambda: json.loads(self.drive("levels")) == [source, ac, battery, restore])
@@ -379,7 +381,6 @@ awk -F, -v OFS=, -v name="$4" -v kind="$2" -v level="$6" '
         self.expect(80)
         self.drive("battery")
         self.expect(25)
-        self.assertEqual(self.drive("undoable"), "false")
         self.assertEqual([line.split()[-1] for line in self.calls.read_text().splitlines()],
                          ["25", "10", "80", "25"])
 

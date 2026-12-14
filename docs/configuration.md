@@ -171,8 +171,7 @@ and press Enter. Escape cancels the edit. Pleat rounds to a level the
 display supports and keeps the backlight above zero.
 
 Scroll over the bar icon or slider, or use the arrow keys on the slider.
-Hold Shift for smaller steps or a finer drag. **Undo** reverses the last
-adjustment, including an entire drag or a burst of scrolling.
+Hold Shift for smaller steps or a finer drag.
 
 Click the keyboard icon to switch the backlight off or restore its last
 level. Keyboards with up to four levels above Off show a button for each

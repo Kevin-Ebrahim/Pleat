@@ -40,7 +40,7 @@ Column {
             }
             Text {
                 x: root.settings ? 29 : 0
-                width: (undo.visible ? undo.x : gear.visible ? gear.x : parent.width) - x
+                width: (gear.visible ? gear.x : parent.width) - x
                 height: parent.height
                 verticalAlignment: Text.AlignVCenter
                 elide: Text.ElideRight
@@ -49,40 +49,6 @@ Column {
                 font.bold: true
                 color: root.tones.ink
                 text: root.settings ? "Automation" : root.stateSource.title
-            }
-            PanelButton {
-                id: undo
-                anchors.right: gear.visible ? gear.left : parent.right
-                anchors.rightMargin: 3
-                anchors.verticalCenter: parent.verticalCenter
-                width: parent.width < 205 ? 30 : 65
-                height: 28
-                enabled: !root.settings && root.stateSource.canUndo
-                visible: opacity > 0
-                opacity: enabled ? 1 : 0
-                Behavior on opacity {
-                    enabled: root.tones.motionEnabled && !root.settings
-                    NumberAnimation { duration: Style.feedbackMs }
-                }
-                tones: root.tones
-                label: "Undo"
-                labelOpacity: 0
-                backgroundColor: Qt.alpha(tones.ink, 0.07)
-                Glyph {
-                    x: 7; anchors.verticalCenter: parent.verticalCenter
-                    family: root.tones.family
-                    icon: "󰕌"; fallback: "↶"; size: 16
-                    tint: root.tones.ink
-                }
-                Text {
-                    x: 29; anchors.verticalCenter: parent.verticalCenter
-                    visible: undo.width > 40
-                    font.family: root.tones.family
-                    font.pixelSize: 12
-                    color: root.tones.ink
-                    text: undo.label
-                }
-                onActivated: root.stateSource.undo()
             }
             PanelIconButton {
                 id: gear
@@ -186,7 +152,6 @@ Column {
         }
         SliderTrack {
             id: slider
-            property var gesture: null
             visible: !row.stepped
             width: parent.width
             tones: root.tones
@@ -195,8 +160,7 @@ Column {
             fineControl: true
             animateSeek: scaleBar.animate
             fraction: row.light.available ? row.light.value / row.light.maximum : 0
-            onDragStarted: gesture = ({})
-            onSeek: ratio => row.light.setLevel(ratio * row.light.maximum, gesture)
+            onSeek: ratio => row.light.setLevel(ratio * row.light.maximum)
             onScroll: delta => {
                 row.remainder += delta / 120
                 const steps = Math.trunc(row.remainder)
@@ -218,25 +182,15 @@ Column {
                     required property int index
                     readonly property real ratio: scaleBar.coarse ? (index + 1) / row.light.maximum : index / 4
                     readonly property int level: row.light.clamp(ratio * row.light.maximum)
-                    readonly property real tick: slider.thumbSize / 2 + (slider.width - slider.thumbSize) * ratio
-                    readonly property real interval: (slider.width - slider.thumbSize) / (scaleBar.coarse ? row.light.maximum : 4)
-                    readonly property bool endpoint: ratio === 0 || ratio === 1
-                    width: endpoint ? Math.min(36, interval / 2 + slider.thumbSize / 2) : Math.min(48, interval)
+                    width: Math.min(40, slider.width / (scaleBar.coarse ? row.light.maximum + 1 : 5))
                     height: 29
-                    x: ratio === 0 ? 0 : ratio === 1 ? slider.width - width : tick - width / 2
+                    x: (slider.width - width) * ratio
                     label: !scaleBar.coarse && index === 0 ? "Min" : !scaleBar.coarse && index === 4 ? "Max"
                         : Math.round(ratio * 100) + "%"
                     tones: root.tones
                     primary: level === row.light.value
-                    labelOpacity: 0
-                    Text {
-                        x: Math.max(1, Math.min(preset.tick - preset.x - width / 2, preset.width - width - 1))
-                        anchors.verticalCenter: parent.verticalCenter
-                        text: preset.label
-                        font.family: root.tones.family
-                        font.pixelSize: preset.width < 32 && text.length > 3 ? 11 : 12
-                        color: preset.primary ? root.tones.accent : root.tones.muted
-                    }
+                    fontSize: width < 32 && label.length > 3 ? 11 : 12
+                    labelColor: primary ? tones.accent : tones.muted
                     color: hovered || activeFocus ? tones.line : "transparent"
                     Behavior on color {
                         enabled: root.tones.motionEnabled && !preset.activeFocus
@@ -245,7 +199,8 @@ Column {
                     border.color: tones.accent
                     Accessible.name: "Display " + label
                     Rectangle {
-                        x: preset.tick - preset.x - 1; y: -5
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        y: -5
                         width: 2; height: 4; radius: 1
                         color: preset.primary ? root.tones.accent : Qt.alpha(root.tones.ink, 0.23)
                     }

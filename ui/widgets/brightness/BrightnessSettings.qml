@@ -46,34 +46,20 @@ Column {
         }
     }
     Rectangle { width: parent.width; height: 1; color: root.tones.line }
-    PanelSelector {
-        id: delay
-        width: parent.width; height: 34
+    Note {
+        text: "Dim when idle"
+        font.pixelSize: 14
+        color: root.tones.ink
+    }
+    SegmentedControl {
+        readonly property var minutes: [0, 1, 2, 5, 10]
+        width: parent.width
         tones: root.tones
         Accessible.name: "Dim when idle"
-        model: [0, 1, 2, 5, 10]
-        selectedIndex: model.indexOf(root.prefs.idleMinutes)
-        describe: minutes => ({label: minutes ? minutes + " min" : "Off", icon: minutes ? "󰥔" : "󰅖", fallback: ""})
-        alignRight: true
-        menuWidth: Math.min(width, 155)
-        tintSelection: true
-        contentItem: Item {
-            Note {
-                anchors.verticalCenter: parent.verticalCenter
-                text: "Dim when idle"
-                font.pixelSize: 14
-                color: root.tones.ink
-            }
-            Note {
-                anchors.right: parent.right
-                anchors.verticalCenter: parent.verticalCenter
-                width: implicitWidth
-                text: delay.describe(root.prefs.idleMinutes).label
-                color: root.tones.accent
-                font.pixelSize: 13
-            }
-        }
-        onActivated: index => root.prefs.idleMinutes = model[index]
+        labels: minutes.map(value => value ? value + (width < 270 ? "m" : " min") : "Off")
+        selectedIndex: Math.max(0, minutes.indexOf(root.prefs.idleMinutes))
+        accented: true
+        onChosen: index => root.prefs.idleMinutes = minutes[index]
     }
     Note { text: "Lower the display to 10% while idle. Resume at the previous level." }
 }

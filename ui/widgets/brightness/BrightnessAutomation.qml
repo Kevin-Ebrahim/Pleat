@@ -62,7 +62,6 @@ QtObject {
             if (source && !display.failed) prefs[source] = target
             source = next
             if (saved >= 0) target = saved
-            display.invalidated()
         }
         if (source && !display.failed && prefs[source] !== target) prefs[source] = target
 
@@ -73,9 +72,6 @@ QtObject {
             prefs.restore = -1
         }
         wasIdle = inactive
-        if (target !== display.level && !display.failed) {
-            display.invalidated()
-            display.setLevel(target, "automatic")
-        }
+        if (target !== display.level && !display.failed) display.setLevel(target)
     }
 }

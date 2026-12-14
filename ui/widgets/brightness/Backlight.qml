@@ -19,9 +19,6 @@ QtObject {
     property int lastLit: 0
     readonly property bool settled: !writer.running && !flush.running && preview < 0 && !pending.length
     signal refresh()
-    signal adjusting(int previous, var gesture)
-    signal invalidated()
-    onFailedChanged: if (failed) invalidated()
 
     function toggle() {
         setLevel(value > 0 ? 0 : lastLit || maximum)
@@ -29,7 +26,6 @@ QtObject {
 
     function observe(device) {
         if (name !== (device?.name ?? "") || maximum !== (device?.maximum ?? 0)) {
-            invalidated()
             flush.stop()
             pending = []
             preview = -1
@@ -42,10 +38,7 @@ QtObject {
             return
         }
         if (writer.running || flush.running) return
-        if (level !== device?.level) {
-            if (preview < 0) invalidated()
-            failed = false
-        }
+        if (level !== device?.level) failed = false
         level = device?.level ?? 0
         if (level > 0) lastLit = level
         if (preview >= 0) failed = preview !== level
@@ -54,9 +47,8 @@ QtObject {
             // Clamp each direction separately so a reversal at a limit still moves.
             let target = level
             for (const input of pending) target = input.level ?? stepped(target, input.steps, input.fine)
-            const gesture = pending[0].gesture
             pending = []
-            if (target !== level) setLevel(target, gesture)
+            if (target !== level) setLevel(target)
         }
     }
 
@@ -64,7 +56,7 @@ QtObject {
         return Math.max(minimum, Math.min(maximum, Math.round(raw)))
     }
 
-    function setLevel(raw, gesture = null) {
+    function setLevel(raw) {
         if (!available || !Number.isFinite(raw)) return
         pending = []
         const target = clamp(raw)
@@ -72,12 +64,11 @@ QtObject {
         if (target === value) {
             // A slider or preset can match the cached level after a hardware change.
             if (preview < 0) {
-                pending = [{level: target, gesture}]
+                pending = [{level: target}]
                 refresh()
             }
             return
         }
-        if (gesture !== "automatic") adjusting(value, gesture)
         preview = target
         if (!writer.running) flush.start()
     }
@@ -85,11 +76,11 @@ QtObject {
     function nudge(steps, fine = false) {
         if (!available || !steps) return
         if (preview >= 0) {
-            setLevel(stepped(preview, steps, fine), "step")
+            setLevel(stepped(preview, steps, fine))
             return
         }
         // Hardware keys may have changed either light since the last poll.
-        pending.push({steps, fine, gesture: "step"})
+        pending.push({steps, fine})
         if (pending.length === 1) refresh()
     }
 

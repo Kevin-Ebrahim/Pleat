@@ -15,7 +15,6 @@ MouseArea {
     property real lastX: 0
     property real dragRatio: 0
     property real dragOffset: 0
-    signal dragStarted()
     signal seek(real ratio)
     signal scroll(int delta)
     signal nudge(int steps)
@@ -45,7 +44,6 @@ MouseArea {
     }
     onPressed: mouse => {
         forceActiveFocus()
-        dragStarted()
         lastX = mouse.x
         dragOffset = 0
         dragRatio = fraction
