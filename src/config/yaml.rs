@@ -51,22 +51,71 @@ fn legacy_text(s: &str) -> bool {
     (!mantissa.contains('.') || !exponent.starts_with(['+', '-'])) && s.parse::<f64>().is_ok()
 }
 
-// YAML 1.1 interprets plain base-60 integers such as 12:30 as 750.
-fn sexagesimal(s: &str) -> Option<i64> {
-    let (first, rest) = s.split_once(':')?;
-    let digits = first.strip_prefix(['+', '-']).unwrap_or(first);
-    if digits.starts_with('0') || !digits.bytes().all(|b| b.is_ascii_digit()) {
+fn decimal_digits(s: &str) -> bool {
+    s.bytes().all(|b| b.is_ascii_digit() || b == b'_')
+}
+
+fn starts_with_digit(s: &str) -> bool {
+    s.starts_with(|c: char| c.is_ascii_digit())
+}
+
+// Strip separators only inside a YAML decimal. An exponent, if present,
+// needs a sign in the original loader and cannot contain separators.
+fn decimal_with_separators(s: &str) -> Option<String> {
+    if !s.contains('_') {
         return None;
     }
-    let mut value = first.parse::<i64>().ok()?;
-    for part in rest.split(':') {
+    let (whole, tail) = s.split_once('.')?;
+    let fraction = if let Some((fraction, exponent)) = tail.split_once(['e', 'E']) {
+        let power = exponent.strip_prefix(['+', '-'])?;
+        if power.is_empty() || !power.bytes().all(|b| b.is_ascii_digit()) {
+            return None;
+        }
+        fraction
+    } else {
+        tail
+    };
+    let digits = whole.strip_prefix(['+', '-']).unwrap_or(whole);
+    let valid_start = if whole.is_empty() {
+        starts_with_digit(fraction)
+    } else {
+        starts_with_digit(digits) && decimal_digits(digits)
+    };
+    (valid_start && decimal_digits(fraction)).then(|| s.replace('_', ""))
+}
+
+// YAML 1.1 treats 12:30 as 750 and 12:30.5 as 750.5. Only the final
+// component may have a fraction. Keep the sign even when the first is zero.
+fn sexagesimal(s: &str) -> Option<String> {
+    let (first, rest) = s.split_once(':')?;
+    let leading = first.strip_prefix(['+', '-']).unwrap_or(first);
+    let (parts, fraction) = rest
+        .split_once('.')
+        .map_or((rest, None), |(n, f)| (n, Some(f)));
+    if !starts_with_digit(leading)
+        || !decimal_digits(leading)
+        || (fraction.is_none() && leading.starts_with('0'))
+    {
+        return None;
+    }
+    let mut value = leading.replace('_', "").parse::<i64>().ok()?;
+    for part in parts.split(':') {
         if part.len() > 2 || !part.bytes().all(|b| b.is_ascii_digit()) {
             return None;
         }
         let next = part.parse::<i64>().ok().filter(|n| *n < 60)?;
-        value = value.checked_mul(60)?.checked_add(next * value.signum())?;
+        value = value.checked_mul(60)?.checked_add(next)?;
     }
-    Some(value)
+    let sign = if s.starts_with('-') { "-" } else { "" };
+    let mut result = format!("{sign}{value}");
+    if let Some(fraction) = fraction {
+        if !decimal_digits(fraction) {
+            return None;
+        }
+        result.push('.');
+        result.push_str(&fraction.replace('_', ""));
+    }
+    Some(result)
 }
 
 // Give each plain << its own key until expansion. Quoted "<<" is literal.
@@ -151,7 +200,8 @@ fn normalize(source: &str) -> Result<Cow<'_, str>> {
                     && tag.suffix == "float" =>
             {
                 ensure!(!key, "line {}: expected a text key", span.start.line());
-                let number = s.parse::<f64>().context("invalid !!float")?;
+                let decimal = sexagesimal(&s).unwrap_or_else(|| s.replace('_', ""));
+                let number = decimal.parse::<f64>().context("invalid !!float")?;
                 ensure!(number.is_finite(), "expected a finite !!float");
                 let tag = span
                     .tag_start
@@ -173,9 +223,10 @@ fn normalize(source: &str) -> Result<Cow<'_, str>> {
                     serde_json::to_string(&format!("{MERGE_PREFIX}{merges}"))?
                 } else if legacy_text(&s) {
                     format!("'{s}'")
-                } else if let Some(number) = sexagesimal(&s) {
+                } else if let Some(number) = sexagesimal(&s).or_else(|| decimal_with_separators(&s))
+                {
                     ensure!(!key, "line {}: expected a text key", span.start.line());
-                    number.to_string()
+                    number
                 } else {
                     ensure!(
                         !key || text_key(&s),

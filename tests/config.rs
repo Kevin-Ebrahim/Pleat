@@ -902,3 +902,41 @@ fn battery_profile_helper_must_be_executable_by_the_current_user() {
     };
     assert_eq!(config["widgets"][0]["profile_command"], expected);
 }
+
+#[test]
+fn yaml_numeric_rules_preserve_fractional_readings_and_quoted_text() {
+    let f = Fixture::new();
+    let layout = r#"
+islands: [{widgets: [audio]}]
+defaults:
+  rules:
+    - when:
+        level: 1.0_1
+        elapsed: 12:30.5
+        negative: -1:02:03.4_5
+        subminute: 0:01.5
+        scaled: 1_0.2_5e+1
+        tagged: !!float 1:10.0_5
+        unsigned_exponent: 1.0_1e3
+        label: "1.0_1"
+        timestamp: "12:30.5"
+        invalid: 12:60.5
+        name: cpu_1.0
+      set: {color: red}
+"#;
+    let config = f.load(layout);
+    let expected = json!({
+        "level":1.01, "elapsed":750.5, "negative":-3723.45,
+        "subminute":1.5, "scaled":102.5, "label":"1.0_1",
+        "tagged":70.05, "unsigned_exponent":"1.0_1e3",
+        "timestamp":"12:30.5", "invalid":"12:60.5", "name":"cpu_1.0"
+    });
+    assert_eq!(config["widgets"][0]["rules"][0]["when"], expected);
+    assert_eq!(
+        f.run("widgets")[0]["settings"]["rules"][0]["when"],
+        expected
+    );
+    for key in ["1.0_1", "12:30.5"] {
+        f.invalid(&format!("islands: []\nstyles: {{{key}: {{}}}}"), "text key");
+    }
+}
