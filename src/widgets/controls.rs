@@ -195,15 +195,8 @@ pub(super) fn resolve(name: &str, w: &mut Object) -> Result<Source> {
             },
         );
     }
-    if source == Source::Bluetooth {
-        w.insert(
-            "power_command".into(),
-            if has_helper("omarchy-bluetooth-power") {
-                json!(["omarchy-bluetooth-power"])
-            } else {
-                json!(["bluetoothctl", "power"])
-            },
-        );
+    if source == Source::Bluetooth && has_helper("omarchy-bluetooth-power") {
+        w.insert("power_command".into(), json!(["omarchy-bluetooth-power"]));
     }
     if audio || source == Source::Battery {
         w.entry("popup").or_insert(json!({}));

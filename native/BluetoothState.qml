@@ -5,14 +5,17 @@ import Quickshell.Io
 
 WidgetState {
     id: root
-    property var service: Bluetooth
-    readonly property var adapter: service.defaultAdapter
+    property var service: BluetoothService.backend
+    readonly property var adapter: service?.defaultAdapter ?? null
     readonly property bool powered: !!adapter?.enabled
     readonly property bool blocked: adapter?.state === BluetoothAdapterState.Blocked
     readonly property bool switching: adapter?.state === BluetoothAdapterState.Enabling
                                      || adapter?.state === BluetoothAdapterState.Disabling
-    readonly property bool canPower: !!adapter && !switching
-        && (!blocked || spec.power_command?.[0] === "omarchy-bluetooth-power")
+    // Omarchy blocks all controllers together, so use it only for a
+    // single radio or to bring back one that vanished after rfkill.
+    readonly property bool useHelper: spec.power_command?.[0] === "omarchy-bluetooth-power"
+        && (service?.adapters.values.length ?? 0) <= 1
+    readonly property bool canPower: !switching && (useHelper || (!!adapter && !blocked))
     readonly property var devices: adapter?.devices.values ?? []
     readonly property var connected: powered ? devices.filter(d => d.connected) : []
     readonly property bool discovering: powered && !!adapter?.discovering
@@ -71,10 +74,19 @@ WidgetState {
 
     // BlueZ owns the reported state. Quickshell's writable enabled and trusted
     // properties change locally even if the D-Bus write is later refused.
+    function setProperty(path, iface, key, value) {
+        command.exec(["gdbus", "call", "--system", "--timeout", "8", "--dest", "org.bluez",
+                      "--object-path", path, "--method", "org.freedesktop.DBus.Properties.Set",
+                      "org.bluez." + iface, key, value ? "<true>" : "<false>"])
+    }
+
+    property bool helperPower: false
     function togglePower() {
         if (busy || !canPower || command.running) return
         begin(powered ? "off" : "on")
-        command.exec(["timeout", "-k", "1", "12"].concat(spec.power_command, operation))
+        helperPower = useHelper
+        if (helperPower) command.exec(["timeout", "-k", "1", "12"].concat(spec.power_command, operation))
+        else setProperty(adapter.dbusPath, "Adapter1", "Powered", !powered)
     }
 
     function request(device, action) {
@@ -102,7 +114,7 @@ WidgetState {
             device.pair()
         } else if (saved(device) && action === (device.trusted ? "untrust" : "trust")) {
             begin(action, device)
-            command.exec(["timeout", "8", "bluetoothctl", action, device.address])
+            setProperty(device.dbusPath, "Device1", "Trusted", action === "trust")
         }
     }
 
@@ -121,7 +133,10 @@ WidgetState {
         }
     }
     onRefresh: if (!busy) error = ""
-    onAdapterChanged: if (busy) finish("Adapter changed")
+    onAdapterChanged: {
+        if (powering && helperPower) checkCommand()
+        else if (busy) finish("Adapter changed")
+    }
     onPoweredChanged: {
         if (powering) checkCommand()
         else if (busy && !powered) finish("Bluetooth turned off")

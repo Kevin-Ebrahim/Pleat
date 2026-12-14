@@ -68,8 +68,10 @@ scale. Moving a widget keeps its open panel and current reading.
   to mute it or click a device name to switch devices. On the bar, scroll
   over the speaker for volume or right-click to mute.
 - Click Bluetooth to switch the radio on or off and manage devices.
-  Pleat uses Omarchy's `omarchy-bluetooth-power` to remember the setting
-  across reboots. On other systems it calls `bluetoothctl power`.
+  On Omarchy with one adapter, Pleat uses `omarchy-bluetooth-power` to
+  remember the setting across reboots. The switch can bring the adapter
+  back if turning it off removes it from BlueZ. With multiple adapters or
+  without the helper, Pleat changes only the displayed adapter via BlueZ.
 - Click Network to toggle Wi-Fi, join a network or disconnect. Plug in an
   Ethernet cable to see its controls. Each connected adapter shows signal
   strength or link speed and its first local IPv4 address when available.
@@ -98,10 +100,14 @@ and paired devices. Choose **Scan** to look for nearby devices for up to
 or leave the panel to end the scan.
 
 Type in **Search devices** and press Enter on a single match, or click a
-device. For a new device, choose **Pair**. Your desktop's Bluetooth pairing
-agent handles PIN and passkey prompts. Choose **Connect** if the device
+device. For a new device, choose **Pair**. Choose **Connect** if the device
 doesn't connect automatically. Connected devices show a battery percentage
 when available.
+
+**Before pairing a device that needs a PIN or passkey**, make an interactive
+Bluetooth agent the default. Omarchy's background `NoInputNoOutput` agent
+cannot display a code or ask you to enter or confirm one. Pleat relies on
+the default agent for those prompts.
 
 Use **Trust** or **Untrust** to change trust separately. **Disconnect**
 keeps the pairing. To remove it, choose **Forget…** and confirm.

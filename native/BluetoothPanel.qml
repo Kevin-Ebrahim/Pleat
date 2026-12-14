@@ -1,7 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import Quickshell.Bluetooth
-import Quickshell.Io
 import "DeviceList.js" as DeviceList
 
 Item {
@@ -82,21 +81,13 @@ Item {
         }
     }
 
-    // A separate, time-limited BlueZ client owns this scan. Closing the
-    // panel drops only this client's session, even during scan startup.
-    property bool scanning: false
+    readonly property bool scanning: BluetoothService.owner === root
     function startScan() {
-        if (!enabled || !ready || stateSource.busy || scan.running || stateSource.discovering) return
+        if (!enabled || !ready || stateSource.busy) return
         stateSource.error = ""
-        scanning = true
-        scan.running = true
-        startup.restart()
+        BluetoothService.start(root)
     }
-    function stopScan() {
-        scanning = false
-        startup.stop()
-        scan.running = false
-    }
+    function stopScan() { BluetoothService.stop(root) }
     onEnabledChanged: if (!enabled) {
         stopScan()
         confirming = false
@@ -104,25 +95,6 @@ Item {
     onAdapterChanged: if (scanning) stopScan()
     onReadyChanged: if (!ready && scanning) stopScan()
     Component.onDestruction: if (scanning) stopScan()
-    Process {
-        id: scan
-        command: ["bluetoothctl", "--timeout", "20", "scan", "on"]
-        onExited: code => {
-            if (root.scanning && (code !== 0 || (startup.running && !root.stateSource.discovering)))
-                root.stateSource.error = "Scan failed"
-            root.scanning = false
-            startup.stop()
-        }
-    }
-    Timer {
-        id: startup
-        interval: 4000
-        onTriggered: if (!root.stateSource.discovering) {
-            root.stopScan()
-            root.stateSource.error = "Scan failed"
-        }
-    }
-
     component Note: Text {
         width: parent.width
         textFormat: Text.PlainText
@@ -144,7 +116,7 @@ Item {
             checked: root.stateSource.powered
             enabled: root.stateSource.canPower
             busy: root.stateSource.busy
-            label: !root.adapter ? "Unavailable" : root.stateSource.powering ? root.stateSource.progress
+            label: !root.adapter && !root.stateSource.canPower ? "Unavailable" : root.stateSource.powering ? root.stateSource.progress
                 : root.stateSource.switching ? "Switching…" : !checked ? "Off"
                 : root.stateSource.active ? root.stateSource.connected.length + " connected" : "On"
             Accessible.name: "Bluetooth"
@@ -155,7 +127,7 @@ Item {
         }
         Note {
             visible: !root.ready
-            text: !root.adapter ? "No Bluetooth adapter found." : root.stateSource.error
+            text: !root.adapter && !root.stateSource.canPower ? "No Bluetooth adapter found." : root.stateSource.error
                 || (root.stateSource.blocked && !root.stateSource.canPower ? "Bluetooth is blocked by rfkill."
                 : root.stateSource.switching || root.stateSource.powering ? "" : "Turn on Bluetooth to see devices.")
         }
@@ -178,7 +150,7 @@ Item {
                 anchors.right: parent.right
                 label: root.scanning ? "Stop" : "Scan"
                 tones: root.tones
-                enabled: !root.stateSource.busy && (root.scanning || (!scan.running && !root.stateSource.discovering))
+                enabled: !root.stateSource.busy && (root.scanning || (!BluetoothService.scanner && !root.stateSource.discovering))
                 onActivated: root.scanning ? root.stopScan() : root.startScan()
             }
         }

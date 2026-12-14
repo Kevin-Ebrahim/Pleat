@@ -35,3 +35,4 @@ DeviceRow 1.0 DeviceRow.qml
 RadioToggle 1.0 RadioToggle.qml
 BluetoothState 1.0 BluetoothState.qml
 BluetoothPanel 1.0 BluetoothPanel.qml
+singleton BluetoothService 1.0 BluetoothService.qml

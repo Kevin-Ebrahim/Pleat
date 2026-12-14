@@ -471,7 +471,7 @@ fn bluetooth_uses_host_power_control_and_supports_custom_indicators() {
     let config = f.load(layout);
     let bluetooth = &config["widgets"][0];
     assert_eq!(bluetooth["source"], "bluetooth");
-    assert_eq!(bluetooth["power_command"], json!(["bluetoothctl", "power"]));
+    assert!(bluetooth.get("power_command").is_none());
     assert_eq!(bluetooth["interactions"], json!({"left":"popup"}));
     assert_eq!(config["widgets"][1]["interactions"], json!({}));
     symlink("/bin/true", f.path("omarchy-bluetooth-power")).unwrap();

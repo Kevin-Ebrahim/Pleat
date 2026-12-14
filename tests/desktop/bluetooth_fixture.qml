@@ -4,13 +4,16 @@ import Quickshell.Bluetooth
 QtObject {
     id: root
     property var defaultAdapter: radio
+    property var adapters: ({values: defaultAdapter ? [defaultAdapter] : []})
     property QtObject radio: QtObject {
+        property string dbusPath: "/org/bluez/hci3"
         property bool enabled: true
         property int state: enabled ? BluetoothAdapterState.Enabled : BluetoothAdapterState.Disabled
         property bool discovering: false
         property var devices: ({values: [root.pad, root.speaker, root.headphones, root.keyboard]})
     }
     component Device: QtObject {
+        readonly property string dbusPath: root.radio.dbusPath + "/dev_" + address.replace(/:/g, "_")
         property string name
         property string address: "00:00:00:00:00:01"
         property string icon
