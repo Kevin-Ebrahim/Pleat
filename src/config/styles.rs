@@ -27,13 +27,15 @@ impl Scope {
             "color" => matches!(self, Clock | Workspaces | Widget | Paint | Popup),
             "opacity" => matches!(self, Widget | Paint),
             "visible" => matches!(self, Clock | Workspaces),
+            "format" | "date_format" | "interactions" => self == Clock,
+            "popup" => matches!(self, Widget | Clock),
             "indicator" => self == Workspaces,
             "active_color" => matches!(self, Widget | Workspaces),
             "gap" => matches!(self, Bar | Workspaces | Island | Widget),
             "padding" => matches!(self, Clock | Workspaces | Island | Widget),
             "height" => matches!(self, Bar | Popup),
             "edge" | "top" | "clock" | "workspaces" => self == Bar,
-            "size" | "show_label" | "states" | "rules" | "popup" => self == Widget,
+            "size" | "show_label" | "states" | "rules" => self == Widget,
             "accent" | "muted" | "line" | "shadow_color" | "shadow_blur" | "shadow_offset"
             | "width" | "duration" => self == Popup,
             _ => false,
@@ -175,6 +177,7 @@ impl Styles {
             let at = format!("{path}.{key}");
             match key.as_str() {
                 "visible" | "show_label" => ensure!(v.is_boolean(), "{at} must be true or false"),
+                "format" | "date_format" | "interactions" => {}
                 "indicator" => ensure!(
                     matches!(v.as_str(), Some("numbers" | "dots" | "bars")),
                     "{at} needs numbers, dots or bars"

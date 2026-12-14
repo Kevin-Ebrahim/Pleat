@@ -69,3 +69,13 @@ NotificationsPanel 1.0 widgets/notifications/NotificationsPanel.qml
 NotificationsState 1.0 widgets/notifications/NotificationsState.qml
 PanelScroll 1.0 components/PanelScroll.qml
 SliderTrack 1.0 components/SliderTrack.qml
+ClockState 1.0 widgets/time/ClockState.qml
+ClockPanel 1.0 widgets/time/ClockPanel.qml
+MonthGrid 1.0 widgets/time/MonthGrid.qml
+TimerState 1.0 widgets/time/TimerState.qml
+TimerPanel 1.0 widgets/time/TimerPanel.qml
+StopwatchState 1.0 widgets/time/StopwatchState.qml
+StopwatchPanel 1.0 widgets/time/StopwatchPanel.qml
+WorldClockState 1.0 widgets/time/WorldClockState.qml
+WorldClockPanel 1.0 widgets/time/WorldClockPanel.qml
+TimeStore 1.0 widgets/time/TimeStore.qml

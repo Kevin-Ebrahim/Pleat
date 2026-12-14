@@ -1,0 +1,192 @@
+"""Drive the clock widgets on a private display with a local notification sink."""
+
+import json
+import shutil
+import subprocess
+import time
+from datetime import date
+
+from .pleat_cli import ROOT, snapshot
+from .sway import SwayTest
+
+
+class TimeTest(SwayTest):
+    def setUp(self):
+        super().setUp()
+        self.env.update(XDG_STATE_HOME=str(self.home / "state"), TZ="UTC",
+                        PATH=f"{self.home}:{self.env['PATH']}", PLEAT_EXECUTABLE=str(ROOT / "pleat"))
+        notify = self.home / "notify-send"
+        notify.write_text('#!/bin/sh\necho "$*" >> "$HOME/notices"\n')
+        notify.chmod(0o755)
+        self.layout = self.home / "pleat.yaml"
+        self.layout.write_text("""
+bar:
+  clock:
+    format: "HH:mm:ss"
+    interactions: {left: "popup:calendar", middle: "popup:timer"}
+islands:
+  - position: center
+    widgets: [bar.clock, timer, stopwatch, world-clock]
+widgets:
+  world-clock: {cities: [Asia/Tokyo]}
+  calendar: {week_start: sunday, date_format: yyyy-MM-dd}
+defaults: {popup: {duration: 0}}
+""")
+        self.shell = shutil.copytree(ROOT / "ui", self.home / "ui")
+        source = self.shell / "shell.qml"
+        source.write_text(source.read_text().replace("import QtQuick", "import QtQuick\nimport QtTest")
+                          .replace("id: panel", "id: panel; TestCase { id: keys; when: false }")
+                          .replace('target: "pleat"', """
+            target: "pleat"
+            function drive(action: string): string {
+                const [op, id, arg] = action.split(":")
+                const widget = bar.findWidget(id)
+                if (op === "click") { widget.click(arg ?? "left"); return "ok" }
+                if (op === "bar") return widget.provider.suffix
+                if (op === "clipboard") return Quickshell.clipboardText
+                if (op === "popup") return popup.opened ? popup.owner.spec.id + "@" + popup.anchor.spec.id : ""
+                function find(item, match) {
+                    if (!item?.visible) return null
+                    if (match(item)) return item
+                    for (const child of item.children) {
+                        const hit = find(child, match)
+                        if (hit) return hit
+                    }
+                }
+                const page = popup.owner?.page.item
+                if (op === "text") return find(page, item => item.text === id) ? "yes" : "no"
+                if (op === "day") {
+                    const grid = find(page, item => item.browse)
+                    if (id) {
+                        find(grid, item => item.Accessible.role === Accessible.Table).forceActiveFocus()
+                        keys.keyClick(id === "next" ? Qt.Key_Right : Qt.Key_Home)
+                    }
+                    return Qt.formatDate(grid.selected, "yyyy-MM-dd") + "," + grid.offset
+                }
+                if (op === "field") {
+                    const field = find(page, item => item.unit === id)
+                    const input = find(field, item => item.selectAll)
+                    input.forceActiveFocus()
+                    input.selectAll()
+                    for (const digit of arg) keys.keyClick(digit)
+                    keys.keyClick(Qt.Key_Return)
+                    return "ok"
+                }
+                if (op === "search") {
+                    const input = find(page, item => item.hint === "Search cities" && item.input).input
+                    input.text = id
+                    input.accepted()
+                    return "ok"
+                }
+                const button = find(page, item => item.label === action && item.activated)
+                if (!button?.enabled) return "missing"
+                button.activated()
+                return "ok"
+            }
+        """))
+        self.launch()
+
+    def launch(self):
+        self.env["PLEAT_SNAPSHOT"] = json.dumps(snapshot(self.layout))
+        self.host = self.start("qs", "-n", "-p", self.shell)
+        self.wait_for(lambda: self.ipc("status").returncode == 0)
+
+    def ipc(self, *args):
+        return subprocess.run(["qs", "ipc", "--pid", str(self.host.pid), "call", "pleat", *args],
+                              env=self.env, capture_output=True, text=True, timeout=3)
+
+    def drive(self, action):
+        result = self.ipc("drive", action)
+        self.assertEqual(result.returncode, 0, result.stderr + (self.home / "test.log").read_text())
+        value = result.stdout.strip()
+        self.assertNotEqual(value, "missing", action + (self.home / "test.log").read_text())
+        return value
+
+    def restart(self):
+        self.host.terminate()
+        self.host.wait(5)
+        self.launch()
+
+    def tearDown(self):
+        self.assertNotRegex((self.home / "test.log").read_text(),
+                            r"TypeError|ReferenceError|Binding loop|Unable to assign|Cannot assign")
+
+    def test_calendar_and_timer_share_the_clock_trigger(self):
+        self.assertRegex(self.drive("bar:bar.clock"), r"^\d\d:\d\d:\d\d$")
+        self.drive("click:bar.clock")
+        self.assertEqual(self.drive("popup"), "calendar@bar.clock")
+        day = self.drive("day")
+        selected, offset = day.split(",")
+        self.assertEqual(int(offset), date.fromisoformat(selected).replace(day=1).isoweekday() % 7)
+        self.assertNotEqual(self.drive("day:next"), day)
+        self.assertEqual(self.drive("day:home"), day)
+        self.drive("Next month")
+        self.assertNotEqual(self.drive("day"), day)
+        self.drive("Today")
+        self.assertEqual(self.drive("day"), day)
+        self.drive("click:bar.clock:middle")
+        self.assertEqual(self.drive("popup"), "timer@bar.clock")
+        self.drive("5m")
+        self.drive("Start")
+        self.assertEqual(self.drive("bar:timer"), "05:00")
+        self.drive("Pause")
+        self.drive("+1 min")
+        self.drive("click:timer")
+        self.assertEqual(self.drive("popup"), "timer@timer")
+        self.assertEqual(self.drive("bar:timer"), "06:00")
+        self.drive("Cancel")
+        self.assertEqual(self.drive("bar:timer"), "")
+
+    def test_move_calendar_into_the_bar_without_replacing_its_open_panel(self):
+        self.drive("click:bar.clock")
+        self.drive("Next month")
+        selected = self.drive("day")
+        self.layout.write_text(self.layout.read_text().replace("[bar.clock,", "[calendar, bar.clock,"))
+        self.wait_for(lambda: json.loads(self.ipc("status").stdout)["config"]["revision"] == 2)
+        self.assertEqual(self.drive("popup"), "calendar@bar.clock")
+        self.assertEqual(self.drive("day"), selected)
+        self.drive("Copy date")
+        self.assertEqual(self.drive("clipboard"), selected.split(",")[0])
+
+    def test_timer_finishes_once_after_restart(self):
+        self.drive("click:timer")
+        self.drive("field:min:0")
+        self.drive("field:sec:2")
+        self.drive("Start")
+        self.drive("click:timer")
+        self.restart()
+        notices = self.home / "notices"
+        self.wait_for(notices.exists)
+        self.restart()
+        self.assertEqual(self.drive("bar:timer"), "")
+        self.assertEqual(notices.read_text().count("Timer finished"), 1)
+
+    def test_stopwatch_laps_and_pause_survive_restart(self):
+        self.drive("click:stopwatch")
+        self.drive("Start")
+        time.sleep(0.1)
+        self.drive("Lap")
+        self.drive("Pause")
+        self.restart()
+        self.drive("click:stopwatch")
+        self.assertEqual(self.drive("text:Lap 1"), "yes")
+        self.drive("Resume")
+        self.drive("Lap")
+        self.drive("Pause")
+        self.assertEqual(self.drive("text:Lap 2"), "yes")
+        self.drive("Reset")
+        self.assertEqual(self.drive("bar:stopwatch"), "")
+
+    def test_world_clock_city_search_and_removal(self):
+        self.drive("click:world-clock")
+        self.assertEqual(self.drive("text:Tokyo"), "yes")
+        self.drive("+ Add city")
+        self.drive("search:Kathmandu")
+        self.wait_for(lambda: self.drive("text:Kathmandu") == "yes")
+        self.drive("Remove Tokyo")
+        self.restart()
+        self.drive("click:world-clock")
+        self.assertEqual(self.drive("text:Tokyo"), "no")
+        self.assertEqual(self.drive("text:Kathmandu"), "yes")
+        self.wait_for(lambda: self.drive("text:5h 45m ahead") == "yes"
+                      or self.drive("text:Tomorrow · 5h 45m ahead") == "yes")

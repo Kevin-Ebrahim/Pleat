@@ -1,5 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import QtQuick.Controls.Basic
 import ".."
 
 Item {
@@ -7,7 +8,9 @@ Item {
     required property var spec
     required property bool popupOpen
     required property PopupPage page
-    signal popupRequested()
+    signal popupRequested(string id)
+    readonly property bool clock: spec.source === "clock"
+    readonly property bool counter: spec.source === "timer" || spec.source === "stopwatch"
 
     readonly property WidgetState provider: backend.item as WidgetState
     readonly property bool active: provider?.active ?? false
@@ -19,17 +22,28 @@ Item {
     readonly property var paint: Style.paint(provider, pointer.containsMouse, popupOpen, pointer.pressed)
     readonly property int cellWidth: spec.padding === undefined ? Style.diameter
         : Math.max(30, glyph.size + 6 + spec.padding * 2)
-    readonly property real iconCenter: label.text ? 3 + (spec.padding ?? 0) + glyph.size / 2 : cellWidth / 2
+    readonly property int labelInset: spec.padding ?? (counter || spec.source === "calendar" ? 7 : 0)
+    readonly property real iconCenter: clock || counter ? width / 2 : glyph.x + glyph.width / 2
     readonly property bool interactive: Object.values(spec.interactions).some(value => value !== "none")
     visible: provider?.available ?? false
     height: Style.diameter
-    width: label.text ? label.x + label.width + 3 + (spec.padding ?? 6) : cellWidth
+    width: clock ? (spec.padding === undefined ? Math.max(86, label.width + 40) : label.width + 2 * spec.padding)
+         : label.text ? label.x + label.width + 3 + (spec.padding ?? 6) : cellWidth
+    Behavior on width {
+        enabled: root.counter && !Style.reduced && root.spec.popup?.duration !== 0
+        NumberAnimation { duration: 220; easing.type: Easing.BezierSpline; easing.bezierCurve: Style.feedbackEase }
+    }
     opacity: paint.opacity ?? 1
 
     Loader {
         id: backend
         sourceComponent: {
             switch (root.spec.source) {
+            case "clock":
+            case "calendar": return dates
+            case "timer": return timer
+            case "stopwatch": return stopwatch
+            case "world-clock": return world
             case "audio": return audio
             case "brightness": return brightness
             case "bluetooth": return bluetooth
@@ -42,6 +56,10 @@ Item {
             }
         }
     }
+    Component { id: dates; ClockState { spec: root.spec } }
+    Component { id: timer; TimerState { spec: root.spec } }
+    Component { id: stopwatch; StopwatchState { spec: root.spec } }
+    Component { id: world; WorldClockState { spec: root.spec } }
     Component { id: audio; AudioState { spec: root.spec } }
     Component { id: brightness; BrightnessState { spec: root.spec } }
     Component { id: bluetooth; BluetoothState { spec: root.spec } }
@@ -54,7 +72,8 @@ Item {
 
     function click(gesture) {
         const binding = spec.interactions[gesture]
-        if (binding === "popup") popupRequested()
+        if (binding === "popup") popupRequested(spec.id)
+        else if (binding?.startsWith("popup:")) popupRequested(binding.slice(6))
         else if (binding === "action") provider.trigger()
     }
 
@@ -69,7 +88,8 @@ Item {
     }
     Glyph {
         id: glyph
-        x: root.iconCenter - width / 2
+        visible: !root.clock
+        x: label.text ? root.pillInset + root.labelInset : (root.cellWidth - width) / 2
         anchors.verticalCenter: parent.verticalCenter
         choices: root.provider?.iconChoices ?? []
         fallback: root.provider?.fallback ?? ""
@@ -82,7 +102,8 @@ Item {
     TextMetrics {
         id: labelSize
         font: label.font
-        text: label.text && (root.spec.source === "battery" || root.spec.source === "brightness") ? "100%" : label.text
+        text: label.text && (root.spec.source === "battery" || root.spec.source === "brightness") ? "100%"
+            : root.clock || root.counter ? label.text.replace(/[0-9]/g, "8") : label.text
     }
     Text {
         id: label
@@ -93,20 +114,41 @@ Item {
         elide: Text.ElideRight
         maximumLineCount: 1
         anchors.verticalCenter: parent.verticalCenter
-        x: glyph.x + (root.spec.padding === undefined ? Math.max(18, glyph.size) : glyph.size)
+        x: root.clock ? (parent.width - width) / 2 : glyph.x + (root.spec.padding === undefined ? Math.max(18, glyph.size) : glyph.size)
            + (root.spec.gap ?? 4)
         font.family: root.spec.font ?? Style.family
-        font.pixelSize: root.spec.font_size ?? 13
-        font.weight: root.spec.font_weight ?? Font.Normal
+        font.pixelSize: root.spec.font_size ?? (root.clock ? 15 : 13)
+        font.weight: root.spec.font_weight ?? (root.clock ? Font.Bold : Font.Normal)
         font.letterSpacing: root.spec.letter_spacing ?? 0
-        text: root.spec.show_label === false ? "" : root.provider?.suffix ?? ""
-        color: root.paint.labelColor ?? Style.ink
+        text: !root.clock && root.spec.show_label === false ? "" : root.provider?.suffix ?? ""
+        color: (root.counter && root.active) || root.clock ? root.paint.color ?? Style.ink : root.paint.labelColor ?? Style.ink
+        opacity: !root.counter || x + width <= root.width + 1 ? 1 : 0
+        Behavior on opacity { enabled: root.counter && !Style.reduced; NumberAnimation { duration: Style.feedbackMs } }
     }
     MouseArea {
         id: pointer
         anchors.fill: parent
-        enabled: root.interactive || !!root.spec.states?.hover
+        enabled: root.clock || root.interactive || !!root.spec.states?.hover
         hoverEnabled: enabled
+        Loader {
+            active: root.clock && pointer.containsMouse && !root.popupOpen
+            sourceComponent: ToolTip {
+                parent: pointer
+                visible: true
+                delay: 450
+                x: (pointer.width - width) / 2
+                y: pointer.height + 6
+                padding: 9
+                background: Rectangle { radius: 9; color: Style.paper }
+                contentItem: Text {
+                    font.family: Style.family
+                    font.pixelSize: 12
+                    color: Style.ink
+                    textFormat: Text.PlainText
+                    text: root.provider?.data.date ?? ""
+                }
+            }
+        }
         cursorShape: root.interactive ? Qt.PointingHandCursor : Qt.ArrowCursor
         acceptedButtons: root.interactive ? Qt.LeftButton | Qt.RightButton | Qt.MiddleButton : Qt.NoButton
         onClicked: mouse => root.click(mouse.button === Qt.LeftButton ? "left"
@@ -114,7 +156,8 @@ Item {
         onWheel: wheel => {
             if (root.spec.interactions.scroll === "adjust") root.provider.scroll(wheel.angleDelta.y, !!(wheel.modifiers & Qt.ShiftModifier))
         }
-        Accessible.name: root.provider?.title ?? root.spec.id
+        Accessible.name: root.clock ? label.text + ", " + (root.provider?.data.date ?? "")
+                                    : root.provider?.title ?? root.spec.id
         Accessible.role: Accessible.Button
         Accessible.onPressAction: root.click("left")
     }

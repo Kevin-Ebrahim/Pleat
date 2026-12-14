@@ -1,0 +1,99 @@
+pragma ComponentBehavior: Bound
+import QtQuick
+import "../.."
+import "Duration.js" as Duration
+
+Column {
+    id: root
+    required property var watch
+    readonly property var tones: watch.tones
+    spacing: 14
+
+    Text {
+        id: reading
+        width: parent.width
+        horizontalAlignment: Text.AlignHCenter
+        font.family: root.tones.family
+        font.pixelSize: 36
+        fontSizeMode: Text.HorizontalFit
+        minimumPixelSize: 19
+        font.bold: true
+        color: root.watch.active ? root.tones.accent : root.tones.ink
+        text: Duration.stopwatch(root.watch.elapsed)
+        Timer {
+            running: root.visible && root.watch.running
+            interval: 32
+            repeat: true
+            onTriggered: root.watch.elapsed = root.watch.read()
+        }
+    }
+    Row {
+        spacing: 8
+        PanelButton {
+            width: (root.width - 8) / 2; height: 36
+            tones: root.tones
+            backgroundColor: Qt.alpha(tones.ink, 0.065)
+            label: root.watch.running ? "Lap" : "Reset"
+            enabled: root.watch.active
+            onActivated: root.watch.running ? root.watch.lap() : root.watch.reset()
+        }
+        PanelButton {
+            width: (root.width - 8) / 2; height: 36
+            tones: root.tones
+            label: root.watch.running ? "Pause" : root.watch.active ? "Resume" : "Start"
+            primary: true
+            onActivated: root.watch.toggle()
+        }
+    }
+    Rectangle { visible: history.visible; width: parent.width; height: 1; color: root.tones.line }
+    ListView {
+        id: history
+        width: parent.width
+        visible: count > 0
+        height: Math.min(count, 5) * 34
+        model: root.watch.laps.length
+        clip: true
+        boundsBehavior: Flickable.StopAtBounds
+        activeFocusOnTab: true
+        PanelScroll on contentY { id: motion; widget: root.watch }
+        onCurrentIndexChanged: motion.stop()
+        onCountChanged: {
+            motion.stop()
+            currentIndex = 0
+            positionViewAtBeginning()
+        }
+        delegate: Item {
+            id: lap
+            required property int index
+            readonly property int number: root.watch.laps.length - index
+            readonly property real total: root.watch.laps[number - 1] ?? 0
+            width: history.width; height: 34
+            FocusRing { tones: root.tones; enabled: history.activeFocus && lap.ListView.isCurrentItem; visible: enabled }
+            component Label: Text {
+                anchors.verticalCenter: parent.verticalCenter
+                font.family: root.tones.family
+                font.pixelSize: root.width < 260 ? 11 : 12
+                fontSizeMode: Text.HorizontalFit
+                minimumPixelSize: 8
+                color: root.tones.ink
+                horizontalAlignment: Text.AlignRight
+                width: lap.width * 0.365
+            }
+            Label {
+                width: lap.width * 0.24
+                x: 4
+                text: "Lap " + lap.number
+                horizontalAlignment: Text.AlignLeft
+                color: root.tones.muted
+            }
+            Label {
+                x: lap.width * 0.245
+                text: Duration.stopwatch(lap.total - (root.watch.laps[lap.number - 2] ?? 0))
+            }
+            Label {
+                anchors.right: parent.right; anchors.rightMargin: 4
+                text: Duration.stopwatch(lap.total)
+            }
+        }
+    }
+}

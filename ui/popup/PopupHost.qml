@@ -14,6 +14,12 @@ Surface {
     required property real origin
     required property real maxHeight
     property StatusWidget owner: null
+    property StatusWidget anchor: null
+    onAnchorChanged: if (!anchor) dismiss(true)
+    Connections {
+        target: root.widget
+        function onAvailableChanged() { if (!root.widget?.available) root.dismiss() }
+    }
     property bool opened: false
     property bool instantDismissal: false
     readonly property alias viewport: content
@@ -66,13 +72,14 @@ Surface {
         if (transfer < 1) exchange.start()
     }
 
-    function toggle(target) {
-        if (!target?.visible || !target.spec.popup) return
-        if (owner === target && opened) {
+    function toggle(target, trigger = target) {
+        if (!trigger?.visible || !target?.provider?.available || !target.spec.popup) return
+        if (owner === target && anchor === trigger && opened) {
             dismiss()
             return
         }
         if (owner !== target) select(target)
+        anchor = trigger
         instantDismissal = false
         opened = true
         forceActiveFocus()
@@ -90,6 +97,7 @@ Surface {
         exchange.stop()
         transfer = 1
         owner = null
+        anchor = null
     }
 
     onOpenedChanged: if (!opened) Qt.callLater(settle)

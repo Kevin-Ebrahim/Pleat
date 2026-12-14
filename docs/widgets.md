@@ -25,8 +25,9 @@ with an error. The active layout can still load. To change just part of
 a definition, use `widgets.<id>` in the layout. You can override settings
 such as `label`, `icon`, `fallback` and [styles](styling.md#inheritance).
 Set `source` in the definition only. It defaults to `command`. The built-in
-providers are `audio`, `battery`, `bluetooth`, `brightness`, `media`, `network`,
-`night-light` and `notifications`.
+providers are `audio`, `battery`, `bluetooth`, `brightness`, `calendar`, `clock`,
+`media`, `network`, `night-light`, `notifications`, `stopwatch`, `timer` and
+`world-clock`.
 Use at most one Audio control.
 
 Use `source: notifications` for the [Omarchy notification panel](configuration.md#review-notifications).
@@ -70,9 +71,12 @@ and mutes on right-click.
 
 | Setting | Supported values |
 | --- | --- |
-| `interactions.left`, `interactions.right`, `interactions.middle` | `action`, `popup`, `none` |
+| `interactions.left`, `interactions.right`, `interactions.middle` | `action`, `popup`, `popup:<widget-id>`, `none` |
 | `interactions.scroll` | `adjust`, `none` |
 
+For example, `left: "popup:calendar"` opens Calendar under the widget
+you clicked. The target needs a popup and can be absent from the bar.
+If you also place it in an island, both shortcuts share the same state.
 Pleat checks that the widget supports each binding. See
 [panel settings](styling.md#popups) for size, motion and colours.
 

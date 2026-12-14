@@ -1080,3 +1080,55 @@ defaults:
         f.invalid(&format!("islands: []\nstyles: {{{key}: {{}}}}"), "text key");
     }
 }
+
+#[test]
+fn time_widgets_are_independent_and_popup_targets_are_shared() {
+    let f = Fixture::new();
+    let settings = f.load(
+        r#"
+bar:
+  clock:
+    format: "HH:mm:ss"
+    interactions: {left: "popup:calendar", middle: "popup:timer"}
+islands: [{widgets: [bar.clock, timer, stopwatch, world-clock]}]
+widgets:
+  calendar: {week_start: sunday, format: "ddd d", popup: {width: 310}}
+  stopwatch: {interactions: {middle: "popup:calendar"}}
+"#,
+    );
+    let extra = settings["auxiliary"].as_array().unwrap();
+    assert_eq!(extra.len(), 2);
+    assert_eq!(extra[0]["id"], "bar.clock");
+    assert_eq!(extra[0]["format"], "HH:mm:ss");
+    assert_eq!(extra[1]["id"], "calendar");
+    assert_eq!(extra[1]["week_start"], "sunday");
+    assert_eq!(extra[1]["popup"]["width"], 310);
+    let explicit = f.load("islands: [{id: time, widgets: [clock, calendar]}]");
+    assert_eq!(explicit["auxiliary"], json!([]));
+    assert_eq!(explicit["widgets"][0]["source"], "clock");
+    assert_eq!(explicit["islands"].as_array().unwrap().len(), 2);
+}
+
+#[test]
+fn bad_time_settings_and_missing_popup_targets_fail_validation() {
+    let f = Fixture::new();
+    f.write("widgets/plain.yaml", "icon: P\naction: [echo]");
+    for (option, reason) in [
+        ("calendar: {week_start: tuesday}", "week_start"),
+        ("timer: {format: dd}", "timer.format"),
+        ("world-clock: {cities: [Not/AZone]}", "cities"),
+        ("timer: {interactions: {middle: 'popup:plain'}}", "no popup"),
+        (
+            "timer: {interactions: {left: 'popup:missing'}}",
+            "no definition",
+        ),
+    ] {
+        f.invalid(
+            &format!(
+                "islands: [{{widgets: [calendar, timer, world-clock]}}]\nwidgets:\n  {option}"
+            ),
+            reason,
+        );
+    }
+    f.invalid("islands: []\nbar: {clock: {format: 5}}", "bar.clock.format");
+}

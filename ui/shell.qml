@@ -39,7 +39,7 @@ ShellRoot {
             maxHeight: Math.max(120, panel.screen.height - Style.top - Style.diameter - 40)
             edge: bar.x
             barScale: bar.scale
-            origin: owner ? bar.x + (owner.x + owner.iconCenter) * bar.scale : 0
+            origin: anchor ? bar.x + (anchor.x + anchor.iconCenter) * bar.scale : 0
         }
         HyprlandFocusGrab {
             windows: [panel]

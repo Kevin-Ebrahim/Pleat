@@ -7,6 +7,36 @@ To close a panel, click the highlighted icon again, use the close button
 or press Escape while the panel has focus. On Hyprland you can also click
 outside the panel.
 
+## Clock and calendar
+
+Hover over the time to see the date. In the default layout, click the
+time to open Calendar. Scroll over the dates or click the arrows to
+change months. Select a day and choose **Copy date**. **Today** returns
+to the current date. You can also Tab to the grid and use the arrow
+keys to move by day or week, Page Up and Page Down to change months
+and Home to return to today.
+
+## Timer and stopwatch
+
+[Add the widgets](configuration.md#clock-and-time-tools) to see a countdown
+or elapsed time in the bar. Click a timer field to edit it or choose a
+preset. Click **Start**. You can pause, resume or add a minute while
+the timer runs. **Cancel** clears the countdown.
+
+Start the stopwatch and click **Lap** to record a split. The first time
+in each row is the lap duration. The second is the total elapsed time.
+Pause the stopwatch to reset it.
+
+Both keep counting with their panels closed and restore their state when
+Pleat restarts. If a timer expires while Pleat is stopped, the notification
+arrives the next time Pleat loads that timer.
+
+## World clock
+
+Click **Add city** and type a city or region. Select a result or press
+Enter when only one matches. Click the × beside a city to remove it.
+Times and differences from local time follow the system time zone database.
+
 ## Audio
 
 Scroll over the speaker to change the volume or right-click to mute.

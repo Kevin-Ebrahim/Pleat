@@ -35,8 +35,9 @@ then run `./pleat start` to return to your personal layout.
 | Split controls | `./pleat --config config/examples/split.yaml` |
 | Top notch | `./pleat --config config/examples/notch.yaml` |
 | Individual pills | `./pleat --config config/examples/pills.yaml` |
+| Clock and time tools | `./pleat --config config/examples/time.yaml` |
 
-All three examples include [Night Light](installation.md#outside-omarchy).
+All four examples include [Night Light](installation.md#outside-omarchy).
 To customise an example, copy it to a new file and pass that path with
 `--config`. Save your changes to see them on the bar.
 
@@ -76,6 +77,55 @@ same reservation. On narrow screens Pleat shifts the centre group, then
 reduces gaps and finally scales the row. Unavailable widgets and empty
 islands take no space. Check `layout` in `./pleat status` for bounds and
 scale. Moving a widget keeps its open panel and current reading.
+
+## Clock and time tools
+
+The [bundled layout](../config/pleat.yaml) keeps the time in the centre.
+Click it to open Calendar. Hover to see the date. To use the clock as a
+shortcut without adding more icons, bind a click to another widget's ID.
+
+```yaml
+bar:
+  clock:
+    format: "HH:mm"
+    interactions:
+      left: "popup:calendar"
+      middle: "popup:timer"
+islands: [{widgets: [audio, battery]}]
+```
+
+With no bindings, a click on `bar.clock` opens its own time and date panel.
+You can place `bar.clock` anywhere in an island. The standalone `clock`
+widget replaces the automatic centre clock and takes its settings from
+`widgets.clock`. Both support [Qt date and time formats](https://doc.qt.io/qt-6/qml-qtqml-qt.html#formatDateTime-method).
+Try `"h:mm AP"` for a 12-hour clock, `"HH:mm:ss"` for seconds or
+`"ddd d MMM · HH:mm"` to include the date. Set `date_format` to change
+the full date shown in the panel and copied by **Copy date**.
+
+To see a running timer or stopwatch in the bar, place its widget in
+an island. This [example](../config/examples/time.yaml) groups all five
+controls. You can split them across islands or leave any of them out.
+
+```yaml
+islands:
+  - id: time
+    position: center
+    widgets: [calendar, bar.clock]
+  - id: tools
+    widgets: [timer, stopwatch, world-clock]
+widgets:
+  calendar:
+    format: "ddd d"
+    date_format: "yyyy-MM-dd"
+    week_start: sunday
+  world-clock:
+    cities: [Europe/London, America/New_York, Asia/Tokyo]
+```
+
+Calendar starts the week on Monday by default. World Clock uses time zone
+IDs from `/usr/share/zoneinfo/zone.tab`. The `cities` list sets the initial
+selection. Changing the list replaces the selection you saved in the
+panel. See [Use the bar](usage.md#clock-and-calendar) for controls.
 
 ## Widget definitions and overrides
 

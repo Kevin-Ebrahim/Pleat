@@ -12,6 +12,8 @@ Choose the services you need for the widgets in your layout.
 | Audio | PipeWire and WirePlumber |
 | Bluetooth | BlueZ and `gdbus` (part of `glib2` on Arch). For headset profiles, add `pactl` and use PulseAudio or PipeWire with `pipewire-pulse`. |
 | Brightness | `brightnessctl` |
+| Timer | `notify-send` from `libnotify` and a desktop notification service for alerts |
+| World Clock | `tzdata` and GNU `date` from `coreutils` |
 | Media | An MPRIS-compatible player |
 | Notifications | Omarchy Shell with its notification service running |
 | Network | NetworkManager and `nmcli`. Install `iw` for Wi-Fi frequency and link speed. The settings button opens `nm-connection-editor` or runs `nmtui` via `xdg-terminal-exec`. |

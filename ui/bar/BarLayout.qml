@@ -17,6 +17,7 @@ Item {
         radius: root.host.radius
     }
     property var buttons: []
+    property var providers: []
     // Keep room for the minimum panel width even with large edge margins.
     x: Math.min(Style.edge, Math.max(0, (parent.width - 240) / 2))
     width: Math.max(1, parent.width - 2 * x)
@@ -26,9 +27,8 @@ Item {
 
     readonly property var plan: {
         const widths = Object.create(null)
-        widths["bar.clock"] = clock.width
         widths["bar.workspaces"] = workspaces.width
-        for (const button of buttons) {
+        for (const button of providers) {
             if (button?.visible) widths[button.spec.id] = button.width
         }
         return Layout.arrange(Style.config.islands ?? [], widths, width, Style.bar.gap ?? 8)
@@ -44,7 +44,7 @@ Item {
     }
 
     function findWidget(id) {
-        return buttons.find(button => button?.spec.id === id) ?? null
+        return providers.find(button => button?.spec.id === id) ?? null
     }
 
     // Region.item does not account for the bar's scale. Use the same
@@ -60,17 +60,23 @@ Item {
 
     function memberRegion(id) {
         if (id === "bar.workspaces") return workspaces.hitRegion
-        if (id === "bar.clock") return clock.hitRegion
         return findWidget(id)?.hitRegion
     }
 
     // A single model owns every provider, even when an entire island moves.
     function syncWidgets() {
-        widgetModel.sync(LiveConfig.config.widgets)
+        const config = LiveConfig.config
+        // A shell reload can begin with a snapshot from before clock providers.
+        const extra = config.auxiliary ?? (config.bar.clock.visible === false ? [] : [
+            Object.assign({}, config.bar.clock, {id: "bar.clock", source: "clock", interactions: {left: "popup"}, popup: {}})
+        ])
+        widgetModel.sync([...config.widgets, ...extra])
         const delegates = []
         for (let i = 0; i < repeater.count; ++i) delegates.push(repeater.itemAt(i))
-        buttons = delegates
-        if (host.owner && (!buttons.includes(host.owner) || !host.owner.spec.popup))
+        providers = delegates
+        buttons = delegates.slice(0, config.widgets.length)
+        if (host.owner && (!providers.includes(host.owner) || !host.owner.spec.popup
+                           || !providers.includes(host.anchor) || !host.anchor.visible))
             host.dismiss()
     }
 
@@ -103,29 +109,6 @@ Item {
         y: Style.top
     }
 
-    Item {
-        id: clock
-        readonly property Region hitRegion: MemberRegion { member: clock }
-        readonly property var skin: Style.bar.clock ?? ({})
-        visible: root.plan.items["bar.clock"] !== undefined
-        x: root.plan.items["bar.clock"] ?? 0
-        y: Style.top
-        width: skin.padding === undefined ? Math.max(86, clockLabel.implicitWidth + 40)
-                                          : clockLabel.implicitWidth + 2 * skin.padding
-        height: Style.diameter
-        SystemClock { id: time; precision: SystemClock.Minutes }
-        Text {
-            id: clockLabel
-            anchors.centerIn: parent
-            text: Qt.formatTime(time.date, "HH:mm")
-            color: clock.skin.color ?? Style.ink
-            font.family: clock.skin.font ?? Style.family
-            font.pixelSize: clock.skin.font_size ?? 15
-            font.weight: clock.skin.font_weight ?? Font.Bold
-            font.letterSpacing: clock.skin.letter_spacing ?? 0
-        }
-    }
-
     Repeater {
         id: repeater
         model: widgetModel
@@ -133,6 +116,7 @@ Item {
             id: slot
             required property string definition
             spec: JSON.parse(definition)
+            visible: !!provider?.available && (spec.id === "bar.clock" || root.buttons.includes(slot))
             readonly property Region hitRegion: MemberRegion {
                 member: slot
                 inset: slot.pillInset
@@ -140,7 +124,7 @@ Item {
             }
             x: root.plan.items[spec.id] ?? 0
             y: Style.top
-            popupOpen: root.host.opened && root.host.owner === slot
+            popupOpen: root.host.opened && root.host.anchor === slot
             page: PopupPage {
                 parent: root.host.viewport
                 widget: slot.provider
@@ -149,8 +133,8 @@ Item {
                 width: Math.min(options.width ?? 322, root.host.maxWidth) - 42
                 height: Math.min(options.height ?? implicitHeight, root.host.maxHeight)
             }
-            onPopupRequested: root.host.toggle(slot)
-            onVisibleChanged: if (!visible && root.host.owner === slot) root.host.dismiss()
+            onPopupRequested: id => root.host.toggle(root.findWidget(id), slot)
+            onVisibleChanged: if (!visible && root.host.anchor === slot) root.host.dismiss()
         }
     }
 }
