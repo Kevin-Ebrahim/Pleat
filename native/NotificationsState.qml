@@ -10,6 +10,7 @@ WidgetState {
     property string error: ""
     property string expected: ""
     property bool expanded: false
+    signal popupsDismissed()
     readonly property bool busy: action.running || expected !== ""
 
     available: spec.omarchy_shell && connected
@@ -46,6 +47,7 @@ WidgetState {
             const result = reply.text.trim()
             if (method === "dismissAll") {
                 if (code !== 0 || result !== "ok") root.error = "Could not dismiss popups"
+                else root.popupsDismissed()
             } else if (code !== 0 || !["on", "off"].includes(result)) {
                 root.error = "Could not change Do Not Disturb"
             } else {

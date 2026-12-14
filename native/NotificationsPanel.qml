@@ -9,6 +9,7 @@ Column {
     readonly property var tones: stateSource.tones
     property bool loaded: false
     property bool readFailed: false
+    property bool hasLive: false
     property string expandedKey: ""
     property double now: Date.now()
     spacing: 10
@@ -26,14 +27,15 @@ Column {
                   Quickshell.env("PLEAT_EXECUTABLE") || Quickshell.shellDir + "/../pleat", "notification-feed"]
         stdout: StdioCollector { id: output }
         onExited: code => {
-            let items = null
+            let data = null
             if (code === 0) {
-                try { items = JSON.parse(output.text) } catch (e) {}
+                try { data = JSON.parse(output.text) } catch (e) {}
             }
-            root.readFailed = !Array.isArray(items)
+            root.readFailed = !Array.isArray(data?.items)
             root.loaded = true
+            root.hasLive = !root.readFailed && data.hasLive
             if (root.readFailed) rows.clear()
-            else rows.sync(items)
+            else rows.sync(data.items)
         }
     }
     Timer {
@@ -44,6 +46,20 @@ Column {
             root.now = Date.now()
             if (!feed.running) feed.running = true
         }
+    }
+    Connections {
+        target: root.stateSource
+        function onPopupsDismissed() {
+            confirmation.restart()
+            refreshFeed.restart()
+        }
+    }
+    Timer { id: confirmation; interval: 1400 }
+    // Allow Omarchy to finish moving live files into history.
+    Timer {
+        id: refreshFeed
+        interval: 180
+        onTriggered: if (!feed.running) feed.running = true
     }
     ListModel {
         id: rows
@@ -58,6 +74,7 @@ Column {
                     set(i, items[i])
                 }
             }
+            if (root.expandedKey && !items.some(item => item.key === root.expandedKey)) root.expandedKey = ""
             if (count > items.length) remove(items.length, count - items.length)
         }
     }
@@ -78,7 +95,7 @@ Column {
         busy: root.stateSource.busy
         enabled: !root.stateSource.unavailable
         icon: "󰂛"; fallback: "Z"
-        label: width < 220 ? "Silence" : "Do Not Disturb"
+        label: "Do Not Disturb"
         onToggled: root.stateSource.request("setDnd", [checked ? "off" : "on"])
     }
     Caption {
@@ -92,13 +109,26 @@ Column {
         width: parent.width; height: 29
         Caption {
             anchors.verticalCenter: parent.verticalCenter
-            text: "Recent"
+            width: parent.width - (dismiss.visible || receipt.visible ? dismiss.width + 8 : 0)
+            text: rows.count && width >= 88 ? "Recent · " + rows.count : "Recent"
+        }
+        Caption {
+            id: receipt
+            anchors.right: parent.right
+            anchors.verticalCenter: parent.verticalCenter
+            text: "Popups dismissed"
+            color: root.tones.accent
+            visible: opacity > 0
+            opacity: confirmation.running ? 1 : 0
+            Behavior on opacity { NumberAnimation { duration: 110 } }
         }
         PanelButton {
+            id: dismiss
+            visible: root.hasLive && !confirmation.running && !receipt.visible
             anchors.right: parent.right
             tones: root.tones
             label: "Dismiss popups"
-            enabled: !root.stateSource.busy && !root.stateSource.unavailable
+            enabled: !root.stateSource.unavailable
             onActivated: root.stateSource.request("dismissAll")
         }
     }
@@ -119,99 +149,65 @@ Column {
         return Qt.formatDate(new Date(time), "d MMM")
     }
 
-    ListView {
-        id: list
-        visible: count > 0
+    Item {
         width: parent.width
-        height: Math.min(310, Math.max(86, contentHeight))
-        model: rows
-        spacing: 6
-        clip: true
-        boundsBehavior: Flickable.StopAtBounds
-        activeFocusOnTab: true
-        Keys.onReturnPressed: toggle(currentIndex)
-        Keys.onEnterPressed: toggle(currentIndex)
-        Keys.onSpacePressed: toggle(currentIndex)
+        height: list.height
+        visible: list.count > 0
+        ListView {
+            id: list
+            property bool animate: false
+            // Undo only the scrolling needed to reveal the expanded message.
+            property real readingTop: NaN
+            onMovementStarted: readingTop = NaN
+            onCurrentIndexChanged: readingTop = NaN
+            // Keep the text measure stable when expansion adds a scrollbar.
+            width: parent.width - 8
+            // Three regular cards and two gaps at the default font size.
+            height: Math.min(267, Math.max(86, contentHeight))
+            model: rows
+            spacing: 6
+            clip: true
+            boundsBehavior: Flickable.StopAtBounds
+            activeFocusOnTab: true
+            Keys.onReturnPressed: toggle(currentIndex)
+            Keys.onEnterPressed: toggle(currentIndex)
+            Keys.onSpacePressed: toggle(currentIndex)
 
-        function toggle(index) {
-            if (index < 0 || index >= count) return
-            currentIndex = index
-            const key = rows.get(index).key
-            root.expandedKey = root.expandedKey === key ? "" : key
-            if (root.expandedKey) Qt.callLater(() => list.positionViewAtIndex(list.currentIndex, ListView.Contain))
+            function toggle(index, mouse = false) {
+                const item = itemAtIndex(index) as NotificationCard
+                if (!item?.expandable) return
+                animate = mouse
+                currentIndex = index
+                if (!item.expanded && !item.reveal) readingTop = contentY
+                root.expandedKey = item.expanded ? "" : item.key
+            }
+
+            delegate: NotificationCard {
+                id: card
+                width: list.width
+                tones: root.tones
+                age: root.age(time)
+                expanded: expandable && key === root.expandedKey
+                animate: list.animate
+                onToggle: mouse => list.toggle(index, mouse)
+                onHeightChanged: {
+                    if (list.currentItem !== card || !isFinite(list.readingTop) || list.moving) return
+                    const bottom = y + Math.min(height, list.height)
+                    list.contentY = Math.max(list.readingTop, bottom - list.height)
+                }
+            }
         }
-
-        delegate: Rectangle {
-            id: card
-            required property int index
-            required property string key
-            required property string app
-            required property string summary
-            required property string body
-            required property bool urgent
-            required property bool live
-            required property double time
-            readonly property bool expanded: key === root.expandedKey
-            width: list.width
-            height: content.implicitHeight + 22
-            radius: 12
-            color: pointer.containsMouse ? root.tones.line : Qt.alpha(root.tones.ink, 0.055)
-            border.width: list.activeFocus && ListView.isCurrentItem ? 1 : 0
-            border.color: root.tones.accent
-            Accessible.role: Accessible.Button
-            Accessible.name: [app, summary, body].filter(Boolean).join(". ")
-            Accessible.onPressAction: list.toggle(index)
-
-            Column {
-                id: content
-                x: 12; y: 11
-                width: parent.width - 24
-                spacing: 5
-                Item {
-                    width: parent.width; height: 16
-                    Rectangle {
-                        visible: card.live
-                        anchors.verticalCenter: parent.verticalCenter
-                        width: 6; height: 6; radius: 3
-                        color: root.tones.accent
-                    }
-                    Caption {
-                        x: card.live ? 12 : 0
-                        width: parent.width - stamp.width - x - 8
-                        text: card.app || "Notification"
-                        color: root.tones.accent
-                    }
-                    Caption {
-                        id: stamp
-                        anchors.right: parent.right
-                        text: (card.urgent ? "Urgent · " : "") + root.age(card.time)
-                    }
-                }
-                Caption {
-                    width: parent.width
-                    font.pixelSize: 14
-                    font.bold: true
-                    color: root.tones.ink
-                    text: card.summary || card.body
-                    wrapMode: Text.Wrap
-                    maximumLineCount: card.expanded ? 4096 : 1
-                }
-                Caption {
-                    width: parent.width
-                    visible: !!card.summary && !!card.body
-                    font.pixelSize: 13
-                    text: card.body
-                    wrapMode: Text.Wrap
-                    maximumLineCount: card.expanded ? 4096 : 1
-                }
-            }
-            MouseArea {
-                id: pointer
-                anchors.fill: parent
-                hoverEnabled: true
-                cursorShape: Qt.PointingHandCursor
-                onClicked: list.toggle(card.index)
-            }
+        Rectangle {
+            id: indicator
+            visible: list.contentHeight > list.height
+            anchors.right: parent.right
+            y: list.visibleArea.yPosition * list.height
+            width: 3
+            height: list.visibleArea.heightRatio * list.height
+            radius: 1.5
+            color: root.tones.muted
+            opacity: list.moving ? 0.75 : 0.3
+            Behavior on opacity { NumberAnimation { duration: 120 } }
         }
     }
 }

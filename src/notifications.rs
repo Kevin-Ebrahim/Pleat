@@ -51,7 +51,7 @@ fn project(row: &Value, key: &str, time: u64, live: bool) -> Value {
     })
 }
 
-fn feed(dir: &Path, now: f64) -> Result<Vec<Value>> {
+fn feed(dir: &Path, now: f64) -> Result<Value> {
     let mut rows = Vec::new();
     let mut modern = false;
     for (file, live) in [("live.json", true), ("history.json", false)] {
@@ -115,8 +115,10 @@ fn feed(dir: &Path, now: f64) -> Result<Vec<Value>> {
     rows.sort_by_key(|r| std::cmp::Reverse(r["time"].as_u64()));
     let mut seen = HashSet::new();
     rows.retain(|r| seen.insert(r["key"].as_str().unwrap().to_owned()));
+    // A sticky popup can outlive the twenty newest messages.
+    let has_live = rows.iter().any(|row| row["live"] == true);
     rows.truncate(20);
-    Ok(rows)
+    Ok(json!({"items": rows, "hasLive": has_live}))
 }
 
 #[cfg(test)]
@@ -141,7 +143,9 @@ mod tests {
         ]"#,
         )
         .unwrap();
-        let rows = feed(dir, 100000.).unwrap();
+        let data = feed(dir, 100000.).unwrap();
+        assert_eq!(data["hasLive"], true);
+        let rows = data["items"].as_array().unwrap();
         assert_eq!(rows.len(), 2);
         assert_eq!(rows[0]["summary"], "Live");
         assert_eq!(rows[1]["body"], "[redacted]");
@@ -151,15 +155,18 @@ mod tests {
     #[test]
     fn feed_keeps_the_twenty_newest_notifications() {
         let home = tempfile::tempdir().unwrap();
+        fs::write(home.path().join("live.json"), r#"[{"key":"old","ts":1}]"#).unwrap();
         let entries: Vec<_> = (1..=21)
-            .map(|i| json!({"key": i.to_string(), "ts": i}))
+            .map(|i| json!({"key": i.to_string(), "ts": i, "closed_ts": 99999}))
             .collect();
         fs::write(
-            home.path().join("live.json"),
+            home.path().join("history.json"),
             serde_json::to_vec(&entries).unwrap(),
         )
         .unwrap();
-        let rows = feed(home.path(), 100000.).unwrap();
+        let data = feed(home.path(), 100000.).unwrap();
+        assert_eq!(data["hasLive"], true);
+        let rows = data["items"].as_array().unwrap();
         assert_eq!(rows.len(), 20);
         assert_eq!(rows[0]["key"], "21");
         assert_eq!(rows[19]["key"], "2");
@@ -174,11 +181,16 @@ mod tests {
         fs::write(dir.join("history/1000-1.json"), r#"{"summary":"Older"}"#).unwrap();
         fs::write(dir.join("2000-2.json"), r#"{"summary":"Newer"}"#).unwrap();
         fs::write(dir.join("3000-3.json"), "{").unwrap();
-        let rows = feed(dir, 100000.).unwrap();
+        let data = feed(dir, 100000.).unwrap();
+        assert_eq!(data["hasLive"], true);
+        let rows = data["items"].as_array().unwrap();
         assert_eq!(rows.len(), 2);
         assert_eq!(rows[0]["live"], true);
         assert_eq!(rows[1]["summary"], "Older");
         fs::write(dir.join("history.json"), "[]").unwrap();
-        assert!(feed(dir, 100000.).unwrap().is_empty());
+        assert_eq!(
+            feed(dir, 100000.).unwrap(),
+            json!({"items": [], "hasLive": false})
+        );
     }
 }

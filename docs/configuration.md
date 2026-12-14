@@ -105,10 +105,13 @@ Add `notifications` to an island in a personal layout. The bundled layouts
 include it already. The bell appears when Omarchy Shell responds. Right-click
 to toggle Do Not Disturb. The bell changes to a crossed-out bell when it's on.
 
-Left-click for the latest 20 notifications, newest first. A dot marks a live
-popup. Click a message to expand it, or tab into the list, use the arrow keys
-and press Enter. **Dismiss popups** asks Omarchy to close the visible popups.
-Omarchy keeps control of history and which messages it saves.
+Left-click for up to 20 recent notifications, newest first. A chevron marks
+messages with more text. Click one to expand or collapse it, or tab into
+the list, use the arrow keys and press Enter.
+
+A dot marks a live popup. **Dismiss popups** appears when Omarchy records
+a live popup. It closes the visible popups and leaves saved history intact.
+Omarchy decides which messages to save.
 
 While the panel is open, Pleat reads Omarchy's live and saved messages under
 `~/.local/state/omarchy/notifications/`. It supports both the current lists

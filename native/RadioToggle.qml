@@ -12,15 +12,24 @@ Rectangle {
 
     height: 32
     radius: 9
-    activeFocusOnTab: toggle.enabled
+    activeFocusOnTab: enabled
     color: activeFocus || toggle.containsMouse ? tones.line : "transparent"
+    Behavior on color {
+        enabled: !root.activeFocus
+        ColorAnimation { duration: 90 }
+    }
     Accessible.role: Accessible.CheckBox
     Accessible.name: label
     Accessible.checked: checked
-    Accessible.onPressAction: if (toggle.enabled) toggled()
-    Keys.onSpacePressed: if (toggle.enabled) toggled()
-    Keys.onReturnPressed: if (toggle.enabled) toggled()
-    Keys.onEnterPressed: if (toggle.enabled) toggled()
+    function activate(mouse = false) {
+        if (!enabled || busy) return
+        mark.animate = mouse
+        toggled()
+    }
+    Accessible.onPressAction: activate()
+    Keys.onSpacePressed: activate()
+    Keys.onReturnPressed: activate()
+    Keys.onEnterPressed: activate()
     Glyph {
         x: 4
         anchors.verticalCenter: parent.verticalCenter
@@ -39,6 +48,8 @@ Rectangle {
         color: root.tones.ink
         font.family: root.tones.family
         font.pixelSize: 15
+        fontSizeMode: Text.HorizontalFit
+        minimumPixelSize: 12
     }
     SwitchMark {
         id: mark
@@ -47,14 +58,13 @@ Rectangle {
         anchors.verticalCenter: parent.verticalCenter
         checked: root.checked
         tones: root.tones
-        pressed: toggle.pressed
+        pressed: toggle.pressed && !root.busy
     }
     MouseArea {
         id: toggle
         anchors.fill: parent
         hoverEnabled: true
-        enabled: !root.busy
         cursorShape: Qt.PointingHandCursor
-        onClicked: root.toggled()
+        onClicked: root.activate(true)
     }
 }

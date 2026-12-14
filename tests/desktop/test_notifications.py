@@ -54,11 +54,29 @@ esac
                         item.toggle(0)
                         return "ok"
                     }
+                    if (item.currentItem && action === "reverse") {
+                        item.toggle(2, true)
+                        item.toggle(2, true)
+                        item.toggle(2, true)
+                        return "ok"
+                    }
+                    if (item.currentItem && action === "revealed") {
+                        const card = item.currentItem
+                        if (card.reveal === 1 && card.y + card.height <= item.contentY + item.height + 1)
+                            return "ok"
+                    }
+                    if (item.currentItem && action === "collapse") {
+                        item.toggle(item.currentIndex, true)
+                        return "ok"
+                    }
+                    if (item.currentItem && action === "restored" && !item.currentItem.reveal &&
+                        item.atYBeginning) return "ok"
+                    if (action === "static " + item.summary && item.expandable === false) return "ok"
                     if (item.activeFocus && item.currentItem?.expanded &&
                         action === "reading " + item.currentItem.summary) return "ok"
                     if (item.label === action) {
                         if (!item.enabled || item.busy) return "disabled"
-                        if (item.toggled) item.toggled()
+                        if (item.toggled) item.activate()
                         else item.activated()
                         return "ok"
                     }
@@ -116,16 +134,37 @@ esac
     def test_panel_follows_store_without_exposing_messages_in_status(self):
         self.drive("left")
         self.drive("No recent notifications")
+        self.assertEqual(self.ipc("drive", "Dismiss popups").stdout.strip(), "")
         row = {"key": "one", "ts": time.time(), "app": "Mail", "summary": "Private message",
-               "body": "<b>Plain text</b>", "urgency": 2}
+               "body": "<b>Plain text</b>\nA second line to expand.", "urgency": 2}
         self.write("live.json", [row])
         self.drive("Private message")
-        self.drive("<b>Plain text</b>")
+        self.drive(row["body"])
         self.assertNotIn("Private message", self.ipc("status").stdout)
         self.drive("expand")
+        self.drive("reading Private message")
         self.drive("Dismiss popups")
         self.wait_for((self.home / "dismissed").exists)
+        self.drive("Popups dismissed")
         self.write("history.json", [dict(row, closed_ts=time.time(), summary="Archived")])
         self.write("live.json", [dict(row, key="two", ts=time.time(), summary="Newer")])
         self.drive("Newer")
         self.drive("reading Archived")
+
+    def test_history_only_offers_expansion_for_truncated_cards(self):
+        now = time.time()
+        self.write("history.json", [
+            {"key": str(i), "ts": now - i, "closed_ts": now, "summary": f"Message {i}",
+             "body": "Short" if i != 2 else "A longer line of text. " * 5}
+            for i in range(5)
+        ])
+        self.drive("left")
+        self.drive("static Message 0")
+        self.assertEqual(self.ipc("drive", "Dismiss popups").stdout.strip(), "")
+        self.drive("expand")
+        self.assertEqual(self.ipc("drive", "reading Message 0").stdout.strip(), "")
+        self.drive("reverse")
+        self.drive("revealed")
+        self.drive("reading Message 2")
+        self.drive("collapse")
+        self.drive("restored")
