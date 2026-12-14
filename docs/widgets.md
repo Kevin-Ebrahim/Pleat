@@ -27,6 +27,10 @@ such as `label`, `icon`, `fallback` and [styles](styling.md#inheritance).
 Set `source` in the definition only. It defaults to `command`. The built-in
 providers are `audio`, `battery` and `network`. Use at most one Audio control.
 
+For a custom Network indicator, set `source: network`. Add `popup: {}` to
+include the built-in Wi-Fi and Ethernet controls. The bundled Network widget
+opens them on left-click. Set `interactions: {left: none}` to disable it.
+
 ## Read status
 
 A command widget needs an icon and an action or panel. Write commands
