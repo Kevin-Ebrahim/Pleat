@@ -99,6 +99,23 @@ Click the highlighted icon again, click the close button or press Escape
 while the panel has focus. On Hyprland you can also click outside.
 Set `reduced_motion: true` at the top of the layout to fade panels in place.
 
+### Review notifications
+
+Add `notifications` to an island in a personal layout. The bundled layouts
+include it already. The bell appears when Omarchy Shell responds. Right-click
+to toggle Do Not Disturb. The bell changes to a crossed-out bell when it's on.
+
+Left-click for the latest 20 notifications, newest first. A dot marks a live
+popup. Click a message to expand it, or tab into the list, use the arrow keys
+and press Enter. **Dismiss popups** asks Omarchy to close the visible popups.
+Omarchy keeps control of history and which messages it saves.
+
+While the panel is open, Pleat reads Omarchy's live and saved messages under
+`~/.local/state/omarchy/notifications/`. It supports both the current lists
+and the older per-message files. Pleat displays plain text, keeps no separate
+archive and leaves message contents out of `pleat status`. Use the original
+popup for app actions.
+
 ### Control playback
 
 Add `media` to an island in a personal layout. The bundled layouts include

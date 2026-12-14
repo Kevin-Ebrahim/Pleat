@@ -18,6 +18,7 @@ pub(super) enum Source {
     Brightness,
     Media,
     Network,
+    Notifications,
 }
 
 enum Control {
@@ -130,6 +131,7 @@ pub(super) fn resolve(name: &str, w: &mut Object) -> Result<Source> {
             Some("brightness") => Source::Brightness,
             Some("media") => Source::Media,
             Some("network") => Source::Network,
+            Some("notifications") => Source::Notifications,
             _ => anyhow::bail!("{name}: unknown source"),
         },
     };
@@ -144,7 +146,10 @@ pub(super) fn resolve(name: &str, w: &mut Object) -> Result<Source> {
             );
         }
     }
-    let playback = matches!(source, Source::Audio | Source::Media);
+    let builtin_action = matches!(
+        source,
+        Source::Audio | Source::Media | Source::Notifications
+    );
     match source {
         Source::Command => {
             if w.contains_key("selection") {
@@ -168,6 +173,7 @@ pub(super) fn resolve(name: &str, w: &mut Object) -> Result<Source> {
         }
         Source::Audio
         | Source::Media
+        | Source::Notifications
         | Source::Network
         | Source::Battery
         | Source::Bluetooth
@@ -218,7 +224,10 @@ pub(super) fn resolve(name: &str, w: &mut Object) -> Result<Source> {
     if source == Source::Bluetooth && has_helper("omarchy-bluetooth-power") {
         w.insert("power_command".into(), json!(["omarchy-bluetooth-power"]));
     }
-    if playback || source == Source::Battery {
+    if source == Source::Notifications {
+        w.insert("omarchy_shell".into(), json!(has_helper("omarchy-shell")));
+    }
+    if builtin_action || source == Source::Battery {
         w.entry("popup").or_insert(json!({}));
     }
     let popup = section(w, "popup", &format!("{name}.popup"))?;
@@ -235,7 +244,7 @@ pub(super) fn resolve(name: &str, w: &mut Object) -> Result<Source> {
             "{name}.popup.qml must name a QML file"
         );
     }
-    let action = playback || w.contains_key("action");
+    let action = builtin_action || w.contains_key("action");
     let popup = w.contains_key("popup");
     let adjust = matches!(source, Source::Audio | Source::Brightness) || w.contains_key("slider");
     let mut defaults = json!({});
@@ -243,9 +252,13 @@ pub(super) fn resolve(name: &str, w: &mut Object) -> Result<Source> {
         defaults["left"] = "action".into();
     }
     if popup {
-        defaults[if action && !playback { "right" } else { "left" }] = "popup".into();
+        defaults[if action && !builtin_action {
+            "right"
+        } else {
+            "left"
+        }] = "popup".into();
     }
-    if playback {
+    if builtin_action {
         defaults["right"] = "action".into();
     }
     if adjust {

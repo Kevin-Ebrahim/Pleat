@@ -1,0 +1,78 @@
+pragma ComponentBehavior: Bound
+import QtQuick
+import Quickshell.Io
+
+WidgetState {
+    id: root
+    property bool connected: false
+    property bool dnd: false
+    property bool unavailable: false
+    property string error: ""
+    property string expected: ""
+    property bool expanded: false
+    readonly property bool busy: action.running || expected !== ""
+
+    available: spec.omarchy_shell && connected
+    active: dnd
+    failed: unavailable || error !== ""
+    symbol: dnd ? "󰂛" : "󰂚"
+    data: ({available: available && !unavailable, dnd: available && !unavailable ? dnd : null})
+    panel: Component { NotificationsPanel { stateSource: root } }
+
+    // Omarchy owns the notification bus. Its IPC works with both generations
+    // of the service, including popups that never go into the history store.
+    function request(method, args = []) {
+        if (!available || busy || unavailable) return
+        error = ""
+        probe.stale = probe.running
+        action.method = method
+        action.exec(["timeout", "-k", "1", "3", "omarchy-shell", "notifications", method, ...args])
+    }
+
+    onTrigger: request("toggleDnd")
+    onRefresh: if (spec.omarchy_shell && !probe.running && !action.running) probe.running = true
+    Component.onCompleted: refresh()
+    property Timer poll: Timer {
+        interval: root.expanded ? 2500 : 15000
+        running: root.spec.omarchy_shell
+        repeat: true
+        onTriggered: root.refresh()
+    }
+    property Process actionProcess: Process {
+        id: action
+        property string method
+        stdout: StdioCollector { id: reply }
+        onExited: code => {
+            const result = reply.text.trim()
+            if (method === "dismissAll") {
+                if (code !== 0 || result !== "ok") root.error = "Could not dismiss popups"
+            } else if (code !== 0 || !["on", "off"].includes(result)) {
+                root.error = "Could not change Do Not Disturb"
+            } else {
+                root.expected = method === "toggleDnd" ? result : (root.dnd ? "off" : "on")
+            }
+            Qt.callLater(root.refresh)
+        }
+    }
+    property Process probeProcess: Process {
+        id: probe
+        property bool stale: false
+        command: ["timeout", "-k", "1", "3", "omarchy-shell", "notifications", "isDnd"]
+        stdout: StdioCollector { id: status }
+        onExited: code => {
+            if (stale) {
+                stale = false
+                Qt.callLater(root.refresh)
+                return
+            }
+            const value = status.text.trim()
+            root.unavailable = code !== 0 || !["on", "off"].includes(value)
+            if (!root.unavailable) {
+                root.connected = true
+                root.dnd = value === "on"
+                if (root.expected && value !== root.expected) root.error = "Do Not Disturb unchanged"
+            }
+            root.expected = ""
+        }
+    }
+}

@@ -42,3 +42,5 @@ BrightnessPanel 1.0 BrightnessPanel.qml
 SliderTrack 1.0 SliderTrack.qml
 MediaState 1.0 MediaState.qml
 MediaPanel 1.0 MediaPanel.qml
+NotificationsState 1.0 NotificationsState.qml
+NotificationsPanel 1.0 NotificationsPanel.qml

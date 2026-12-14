@@ -25,8 +25,13 @@ with an error. The active layout can still load. To change just part of
 a definition, use `widgets.<id>` in the layout. You can override settings
 such as `label`, `icon`, `fallback` and [styles](styling.md#inheritance).
 Set `source` in the definition only. It defaults to `command`. The built-in
-providers are `audio`, `battery`, `bluetooth`, `brightness`, `media` and `network`.
+providers are `audio`, `battery`, `bluetooth`, `brightness`, `media`, `network`
+and `notifications`.
 Use at most one Audio control.
+
+Use `source: notifications` for the [Omarchy notification panel](configuration.md#review-notifications).
+Left-click opens the panel and right-click runs `action` to toggle Do Not
+Disturb. Set `active_icon` to customise the bell when Do Not Disturb is on.
 
 Use `source: media` for [playback controls](configuration.md#control-playback).
 The default left-click opens the panel and right-click runs `action`

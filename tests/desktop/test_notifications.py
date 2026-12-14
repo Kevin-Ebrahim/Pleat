@@ -1,0 +1,131 @@
+"""Exercise the notification panel without touching the desktop service or history."""
+
+import json
+import shutil
+import subprocess
+import time
+
+from .pleat_cli import ROOT
+from .sway import SwayTest
+
+
+class NotificationsTest(SwayTest):
+    def setUp(self):
+        super().setUp()
+        self.store = self.home / ".local/state/omarchy/notifications"
+        self.store.mkdir(parents=True)
+        helper = self.home / "omarchy-shell"
+        helper.write_text("""#!/bin/sh
+cd "$HOME" || exit 1
+[ "$1" = notifications ] && [ ! -f offline ] || exit 1
+case "$2" in
+    isDnd) cat dnd ;;
+    setDnd|toggleDnd)
+        if [ "$2" = setDnd ]; then new=$3
+        elif [ "$(cat dnd)" = on ]; then new=off
+        else new=on; fi
+        [ -f reject ] || echo "$new" > dnd
+        echo "$new" ;;
+    dismissAll) touch dismissed; echo ok ;;
+    *) exit 2 ;;
+esac
+""")
+        helper.chmod(0o755)
+        (self.home / "dnd").write_text("off")
+        layout = self.home / "pleat.yaml"
+        layout.write_text("islands: [{widgets: [notifications], position: right}]\n"
+                          "widgets: {notifications: {popup: {duration: 0}}}")
+        self.env["PATH"] = f"{self.home}:{self.env['PATH']}"
+        self.env["PLEAT_EXECUTABLE"] = str(ROOT / "pleat")
+        self.env["PLEAT_SNAPSHOT"] = subprocess.check_output(
+            [ROOT / "pleat", "check", "--json", "--config", layout], env=self.env, text=True)
+        shell = shutil.copytree(ROOT / "native", self.home / "native")
+        source = shell / "shell.qml"
+        source.write_text(source.read_text().replace('target: "pleat"', """
+            target: "pleat"
+            function drive(action: string): string {
+                const button = bar.findWidget("notifications")
+                if (action === "refresh") { button.provider.refresh(); return "ok" }
+                if (action === "left" || action === "right") { button.click(action); return "ok" }
+                function find(item) {
+                    if (!item || !item.visible) return ""
+                    if (item.currentItem && action === "expand") {
+                        item.forceActiveFocus()
+                        item.toggle(0)
+                        return "ok"
+                    }
+                    if (item.activeFocus && item.currentItem?.expanded &&
+                        action === "reading " + item.currentItem.summary) return "ok"
+                    if (item.label === action) {
+                        if (!item.enabled || item.busy) return "disabled"
+                        if (item.toggled) item.toggled()
+                        else item.activated()
+                        return "ok"
+                    }
+                    if (item.text === action) return "ok"
+                    for (const child of item.children) {
+                        const result = find(child)
+                        if (result) return result
+                    }
+                    return ""
+                }
+                return find(button.page.item)
+            }
+        """))
+        self.host = self.start("qs", "-n", "-p", shell)
+        self.wait_for(lambda: self.ipc("status").returncode == 0)
+        self.expect(False)
+
+    def ipc(self, *args):
+        return subprocess.run(["qs", "ipc", "--pid", str(self.host.pid), "call", "pleat", *args],
+                              env=self.env, capture_output=True, text=True, timeout=3, check=False)
+
+    def drive(self, action):
+        self.wait_for(lambda: self.ipc("drive", action).stdout.strip() == "ok")
+
+    def expect(self, dnd):
+        def matches():
+            widget = json.loads(self.ipc("status").stdout)["widgets"][0]
+            return widget["visible"] and widget["notifications"] == {"available": dnd is not None, "dnd": dnd}
+        self.wait_for(matches)
+
+    def write(self, name, data):
+        pending = self.store / "pending"
+        pending.write_text(json.dumps(data))
+        pending.replace(self.store / name)
+
+    def test_controls_verify_state_and_recover_from_service_loss(self):
+        self.drive("right")
+        self.expect(True)
+        self.drive("left")
+        (self.home / "reject").touch()
+        self.drive("Do Not Disturb")
+        self.drive("Do Not Disturb unchanged")
+        self.expect(True)
+        (self.home / "reject").unlink()
+        self.drive("Do Not Disturb")
+        self.expect(False)
+        (self.home / "offline").touch()
+        self.drive("refresh")
+        self.expect(None)
+        self.drive("Notifications unavailable")
+        (self.home / "offline").unlink()
+        self.drive("refresh")
+        self.expect(False)
+
+    def test_panel_follows_store_without_exposing_messages_in_status(self):
+        self.drive("left")
+        self.drive("No recent notifications")
+        row = {"key": "one", "ts": time.time(), "app": "Mail", "summary": "Private message",
+               "body": "<b>Plain text</b>", "urgency": 2}
+        self.write("live.json", [row])
+        self.drive("Private message")
+        self.drive("<b>Plain text</b>")
+        self.assertNotIn("Private message", self.ipc("status").stdout)
+        self.drive("expand")
+        self.drive("Dismiss popups")
+        self.wait_for((self.home / "dismissed").exists)
+        self.write("history.json", [dict(row, closed_ts=time.time(), summary="Archived")])
+        self.write("live.json", [dict(row, key="two", ts=time.time(), summary="Newer")])
+        self.drive("Newer")
+        self.drive("reading Archived")
