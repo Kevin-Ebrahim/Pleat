@@ -114,7 +114,7 @@ Column {
                 labelOpacity: 0
                 Text {
                     id: valueLabel
-                    anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter
+                    anchors.centerIn: parent
                     font.family: root.tones.family
                     font.pixelSize: 14
                     font.bold: true
