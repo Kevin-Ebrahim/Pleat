@@ -45,22 +45,13 @@ Item {
             text: root.widget?.failed ? "Unavailable" : root.widget?.suffix ||
                   (root.widget?.active ? "On" : "Off")
         }
-        Rectangle {
+        SwitchMark {
             visible: toggle.enabled
             anchors.right: parent.right
             anchors.verticalCenter: parent.verticalCenter
-            width: 42; height: 24; radius: 12
-            color: root.widget?.active ? root.accent : root.tones.muted
-            opacity: toggle.pressed ? 0.75 : 1
-            Rectangle {
-                x: root.widget?.active ? 21 : 3
-                y: 3; width: 18; height: 18; radius: 9
-                color: root.tones.paper
-                Behavior on x {
-                    enabled: !Style.reduced
-                    NumberAnimation { duration: 150; easing.type: Easing.OutCubic }
-                }
-            }
+            tones: root.tones
+            checked: !!root.widget?.active
+            pressed: toggle.pressed
         }
     }
     Rectangle {

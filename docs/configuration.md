@@ -67,6 +67,10 @@ scale. Moving a widget keeps its open panel and current reading.
 - Click the speaker to open Audio. Drag a meter, click a channel icon
   to mute it or click a device name to switch devices. On the bar, scroll
   over the speaker for volume or right-click to mute.
+- Click Network to toggle Wi-Fi, join a network or disconnect. Plug in an
+  Ethernet cable to see its controls. Each connected adapter shows signal
+  strength or link speed and its first local IPv4 address when available.
+  Pleat refreshes the address every three seconds while the panel is open.
 - Click Battery to see charge, energy, capacity and health. Pleat uses
   UPower's time estimate when available. Otherwise it estimates time to
   full or empty from the remaining energy and power in watts.
@@ -82,6 +86,22 @@ scale. Moving a widget keeps its open panel and current reading.
 Click the highlighted icon again, click the close button or press Escape
 while the panel has focus. On Hyprland you can also click outside.
 Set `reduced_motion: true` at the top of the layout to fade panels in place.
+
+### Join a Wi-Fi network
+
+Network opens with saved networks first. New results appear at the end so
+the rows stay in place while you browse. Type in **Search Wi-Fi** to filter
+the list. Press Enter on a single result or select a row to review it, then
+choose **Connect**.
+
+Open and saved networks use NetworkManager directly. For new WPA/WPA2
+Personal and WPA3-SAE networks, enter the password in the masked field.
+Pleat passes it to NetworkManager. Set up hidden and enterprise networks
+in NetworkManager first.
+
+Pleat shows one adapter of each type, preferring connected adapters.
+When both are connected, the bar shows Ethernet. A connected link does
+not guarantee internet access.
 
 ## Recover from an edit
 

@@ -1,3 +1,5 @@
 label: Network
 source: network
 fallback: "Net"
+popup:
+  width: 360

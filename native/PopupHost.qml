@@ -27,8 +27,6 @@ Surface {
                                             Math.max(edge, origin - targetWidth / 2))
     readonly property real fullWidth: interpolate(startWidth, targetWidth)
     readonly property real fullHeight: interpolate(startHeight, targetHeight)
-    // Reserve the larger endpoint once, including panels taller than Audio.
-    readonly property real surfaceHeight: transfer < 1 ? Math.max(startHeight, targetHeight) : targetHeight
     property real startWidth: 0
     property real startHeight: 0
     property real startX: 0

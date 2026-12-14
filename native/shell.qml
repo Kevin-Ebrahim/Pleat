@@ -14,9 +14,9 @@ ShellRoot {
         WlrLayershell.keyboardFocus: popup.opened ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None
         color: "transparent"
         exclusiveZone: Style.top + Style.diameter + 8
-        // Leave room for the standard panels without resizing the surface mid-animation.
-        implicitHeight: Style.top + Style.diameter + 10 + Math.max(274, popup.surfaceHeight)
-                        + Math.max(28, (popup.options.shadow_blur ?? 24) + (popup.options.shadow_offset ?? 9))
+        // Resizing the layer makes Hyprland scale the entire bar between frames.
+        // Animate inside a stable window. Only the bar and open popup take input.
+        implicitHeight: screen.height
 
         mask: bar.input
 
@@ -62,9 +62,11 @@ ShellRoot {
                     const command = widget.provider as CommandState
                     if (widget.spec.source === "audio") audio = widget.provider.data
                     const battery = widget.provider as BatteryState
+                    const network = widget.provider as NetworkState
                     widgets.push({id: widget.spec.id, visible: widget.visible, active: widget.active,
                                   icon: widget.displayedIcon, failed: widget.failed,
-                                  battery: battery?.data, selection: command?.selection ? command.selected : undefined,
+                                  battery: battery?.data, network: network?.data,
+                                  selection: command?.selection ? command.selected : undefined,
                                   value: command?.hasValue ? command.value : undefined})
                 }
                 return JSON.stringify(Object.assign({

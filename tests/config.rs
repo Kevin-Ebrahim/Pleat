@@ -299,7 +299,7 @@ fn missing_panel_and_invalid_controls_are_rejected_before_publication() {
     for (name, settings, message) in [
         (
             "network",
-            "interactions: {left: popup}",
+            "interactions: {left: action}",
             "interactions.left",
         ),
         (
@@ -556,7 +556,8 @@ widgets:
             .collect::<Vec<_>>(),
         [("clock", 15), ("network", 22), ("audio", 20)]
     );
-    assert!(widgets[1].get("popup").is_none());
+    assert_eq!(widgets[1]["popup"]["radius"], 12);
+    assert_eq!(widgets[1]["interactions"]["left"], "popup");
     assert_eq!(widgets[2]["popup"]["radius"], 12);
 }
 
@@ -604,6 +605,7 @@ fn clock_and_workspaces_can_run_without_status_providers() {
 #[test]
 fn presets_states_and_panel_fields_follow_the_same_cascade() {
     let f = Fixture::new();
+    f.write("widgets/network.yaml", "source: network");
     f.write(
         "widgets/light.yaml",
         r##"

@@ -9,8 +9,9 @@ and [individual pills](examples/pills.yaml).
 ## Get started
 
 Use Hyprland with Quickshell 0.3.2 and Qt 6.9 or newer. Audio uses PipeWire
-and WirePlumber. NetworkManager supplies network status and UPower supplies
-battery readings. Outside Omarchy, [replace or remove Night Light](docs/configuration.md#use-the-controls)
+and WirePlumber. NetworkManager handles Wi-Fi and Ethernet. Pleat uses
+`nmcli` to toggle Wi-Fi and show local IPv4 addresses. UPower supplies battery
+readings. Outside Omarchy, [replace or remove Night Light](docs/configuration.md#use-the-controls)
 before starting.
 
 From a Git checkout, install Rust through rustup and build the CLI.

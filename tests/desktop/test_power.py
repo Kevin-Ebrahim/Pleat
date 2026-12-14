@@ -89,6 +89,30 @@ fi
         self.assertEqual(readings[0]["health"], 87)
         self.assertEqual(readings[0]["percent"], 60)
 
+    def test_charge_digits_do_not_move_the_neighbouring_icons(self):
+        positions, _ = self.run_provider("""
+    Window {
+        visible: true
+        width: 1200; height: 600
+        PopupHost { id: popup; origin: 600; maxHeight: 500; edge: 14; barScale: 1 }
+        BarLayout { id: bar; host: popup; monitor: null }
+        Timer {
+            interval: 80; running: true
+            onTriggered: {
+                const battery = bar.findWidget("battery").provider
+                for (const percentage of [0.09, 0.99, 1]) {
+                    battery.battery = {isLaptopBattery: true, isPresent: true, percentage}
+                    console.log("RESULT", JSON.stringify(bar.findWidget("network").x))
+                }
+                Qt.quit()
+            }
+        }
+    }
+""")
+        self.assertEqual(len(positions), 3)
+        self.assertGreater(positions[0], 0)
+        self.assertEqual(len(set(positions)), 1)
+
     def test_narrow_panel_keeps_battery_health_and_rate(self):
         readings, _ = self.run_provider("""
     Loader {
