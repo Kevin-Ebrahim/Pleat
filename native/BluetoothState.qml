@@ -8,7 +8,7 @@ WidgetState {
     property var service: BluetoothService.backend
     readonly property var adapter: service?.defaultAdapter ?? null
     readonly property bool powered: !!adapter?.enabled
-    readonly property bool blocked: canRecover || adapter?.state === BluetoothAdapterState.Blocked
+    readonly property bool blocked: hardwareBlocked || canRecover || adapter?.state === BluetoothAdapterState.Blocked
     readonly property bool switching: adapter?.state === BluetoothAdapterState.Enabling
                                      || adapter?.state === BluetoothAdapterState.Disabling
     // Omarchy blocks all controllers together, so use it only for a
@@ -20,7 +20,8 @@ WidgetState {
     readonly property bool useHelper: hasHelper
         && (adapter ? adapterCount === 1 : adapterCount === 0 && hadSingleAdapter)
     readonly property bool canRecover: hasHelper && !adapter && adapterCount <= 0 && recoveryId !== ""
-    readonly property bool canPower: !switching && (canRecover || useHelper || (!!adapter && !blocked))
+    readonly property bool canPower: !switching && !hardwareBlocked
+        && (adapter ? useHelper || !blocked : canRecover || (useHelper && !switches.running))
     readonly property var devices: adapter?.devices.values ?? []
     readonly property var connected: powered ? devices.filter(d => d.connected) : []
     readonly property bool discovering: powered && !!adapter?.discovering
@@ -88,17 +89,24 @@ WidgetState {
     // A saved platform block can hide the USB controller before BlueZ starts.
     // Only offer a specific soft-blocked switch, never a class-wide unblock.
     property string recoveryId: ""
+    property bool hardwareBlocked: false
     property Process switches: Process {
         command: ["env", "LC_ALL=C", "rfkill", "--raw", "--noheadings", "--output", "ID,TYPE,SOFT,HARD"]
         stdout: StdioCollector { id: listing }
         onExited: code => {
-            if (code !== 0 || root.adapter) return
-            const radios = listing.text.trim().split("\n").map(line => line.split(/\s+/))
-                .filter(fields => fields[1] === "bluetooth")
-            if (radios.length !== 1) return
-            const [id, , soft, hard] = radios[0]
-            if (/^\d+$/.test(id) && soft === "blocked" && hard === "unblocked")
-                root.recoveryId = id
+            if (root.adapter) return
+            const previous = root.recoveryId
+            const radios = code === 0 ? listing.text.trim().split("\n").map(line => line.split(/\s+/))
+                .filter(fields => fields[1] === "bluetooth") : []
+            // Fresh switch data supersedes the remembered single-adapter fallback.
+            if (radios.length) root.hadSingleAdapter = false
+            root.hardwareBlocked = radios.some(fields => fields[3] === "blocked")
+            const [id, , soft, hard] = radios.length === 1 ? radios[0] : []
+            root.recoveryId = /^\d+$/.test(id) && soft === "blocked" && hard === "unblocked" ? id : ""
+            if (root.operation !== "unblock") return
+            if (root.canRecover && previous === root.recoveryId)
+                root.command.exec(["rfkill", "unblock", previous])
+            else root.finish(code === 0 ? "Bluetooth switches changed. Try again." : "Could not check Bluetooth switches.")
         }
     }
 
@@ -107,7 +115,7 @@ WidgetState {
         if (busy || !canPower || command.running) return
         begin(canRecover ? "unblock" : powered ? "off" : "on")
         allowAdapterChange = canRecover || useHelper
-        if (canRecover) command.exec(["rfkill", "unblock", recoveryId])
+        if (canRecover) switches.running = true
         else if (useHelper) command.exec(["timeout", "-k", "1", "12"].concat(spec.power_command, operation))
         else setProperty(adapter.dbusPath, "Adapter1", "Powered", !powered)
     }
@@ -162,10 +170,11 @@ WidgetState {
         if (busy) return
         error = ""
         recoveryId = ""
-        if (hasHelper && !adapter && !useHelper) switches.running = true
+        if (!adapter) switches.running = true
     }
     onAdapterChanged: {
         recoveryId = ""
+        hardwareBlocked = false
         if (powering && allowAdapterChange) checkCommand()
         else if (busy) finish("Adapter changed")
     }

@@ -10,7 +10,7 @@ from .sway import SwayTest
 
 
 class BluetoothTest(SwayTest):
-    def run_panel(self, scenario, after="", *, reject=False, rfkill=None):
+    def run_panel(self, scenario, after="", *, reject=False, rfkill=None, next_rfkill=None):
         shell = shutil.copytree(ROOT / "native", self.home / "native")
         shutil.copy(Path(__file__).with_name("bluetooth_fixture.qml"), shell / "MockService.qml")
         with (shell / "qmldir").open("a") as f:
@@ -34,6 +34,14 @@ ShellRoot {
     }
     Timer { interval: 2500; running: true; onTriggered: Qt.quit() }
     function report(...values) { console.log("RESULT", JSON.stringify(values)) }
+    function shows(text, item = page.item) {
+        if (!item.visible) return false
+        if (item.text === text) return true
+        for (const child of item.children) {
+            if (shows(text, child)) return true
+        }
+        return false
+    }
     function button(label, item = page.item) {
         if (item.visible && item.enabled && item.label === label) return item
         for (const child of item.children) {
@@ -68,7 +76,11 @@ ShellRoot {
         cli = self.home / "gdbus"
         cli.write_text(f"""#!/bin/sh
 if [ "$1" = wait ]; then exit 1; fi
-if [ "$1" = --raw ]; then cat "$HOME/radios"; exit 0; fi
+if [ "$1" = --raw ]; then
+    cat "$HOME/radios"
+    if [ -f "$HOME/next" ]; then mv "$HOME/next" "$HOME/radios"; fi
+    exit 0
+fi
 echo "$*" >> "$HOME/calls"
 exit {int(reject)}
 """)
@@ -76,6 +88,8 @@ exit {int(reject)}
         (self.home / "omarchy-bluetooth-power").symlink_to(cli)
         (self.home / "rfkill").symlink_to(cli)
         (self.home / "radios").write_text(rfkill or "")
+        if next_rfkill is not None:
+            (self.home / "next").write_text(next_rfkill)
         self.env["PATH"] = f"{self.home}:{self.env['PATH']}"
         self.env["DBUS_SYSTEM_BUS_ADDRESS"] = f"unix:path={self.home}/no-system-bus"
         self.env["PLEAT_SNAPSHOT"] = json.dumps(snapshot(DEFAULTS / "pleat.yaml"))
@@ -219,10 +233,37 @@ exit {int(reject)}
 
     def test_cold_start_leaves_hardware_block_in_place(self):
         results = self.run_panel("""
-            report(provider.canPower)
+            report(provider.canPower, provider.data.blocked, shows("Clear the hardware block to enable Bluetooth."))
             provider.togglePower()
         """, rfkill="4 bluetooth blocked blocked\n")
-        self.assertEqual(results, [[False]])
+        self.assertEqual(results, [[False, True, True]])
+        self.assertFalse((self.home / "calls").exists())
+
+    def test_missing_radio_is_not_a_hardware_block(self):
+        results = self.run_panel("""
+            report(provider.canPower, provider.data.blocked, shows("No Bluetooth adapter found."))
+        """, rfkill="1 wlan blocked blocked\n")
+        self.assertEqual(results, [[False, False, True]])
+        self.assertFalse((self.home / "calls").exists())
+
+    def test_recovery_rechecks_switches_before_unblocking(self):
+        results = self.run_panel("""
+            report(provider.canPower)
+            provider.togglePower()
+        """, """
+            report(provider.busy, provider.canPower, shows("Clear the hardware block to enable Bluetooth."))
+        """, rfkill="7 bluetooth blocked unblocked\n",
+            next_rfkill="7 bluetooth blocked blocked\n8 bluetooth blocked unblocked\n")
+        self.assertEqual(results, [[True], [False, False, True]])
+        self.assertFalse((self.home / "calls").exists())
+
+    def test_recovery_never_substitutes_a_different_switch(self):
+        results = self.run_panel("""
+            report(provider.canPower)
+            provider.togglePower()
+        """, "report(provider.busy, provider.error)", rfkill="7 bluetooth blocked unblocked\n",
+            next_rfkill="8 bluetooth blocked unblocked\n")
+        self.assertEqual(results, [[True], [False, "Bluetooth switches changed. Try again."]])
         self.assertFalse((self.home / "calls").exists())
 
     def test_cold_start_leaves_multiple_bluetooth_switches_alone(self):
