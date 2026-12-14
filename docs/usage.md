@@ -51,17 +51,24 @@ to unblock just that switch. Clear any hardware block first.
 
 ## Network
 
-Click Network to toggle Wi-Fi, join a network or disconnect. Plug in an
-Ethernet cable to see its controls. Each connected adapter shows signal
-strength or link speed and its first local IPv4 address when available.
-Pleat refreshes the address every three seconds while the panel is open.
+Open Network to toggle Wi-Fi or switch networks. Select the connected
+network to see live download and upload rates, copy the IPv4 address
+or gateway, or disconnect. Pleat samples traffic once a second while
+these details are open. Link speed is the Wi-Fi transmit rate.
+
+**Saved** lists Wi-Fi profiles even when they are out of range. Choose a
+profile to connect or select **Forget…** and confirm. Forgetting the
+active profile also disconnects it. The gear opens network settings.
+
+Plug in an Ethernet cable to see its controls. Pleat refreshes local
+IPv4 addresses every three seconds while the panel is open.
 
 ### Join a Wi-Fi network
 
-Network opens with saved networks first. New results appear at the end so
-the rows stay in place while you browse. Type in **Search Wi-Fi** to filter
-the list. Press Enter on a single result or select a row to review it, then
-choose **Connect**.
+**Nearby** shows saved networks first. New results appear at the end so
+the rows stay in place while you browse. Use the refresh button to scan
+again or the search button to filter the current list. Press Enter on a
+single result or select a row to review it, then choose **Connect**.
 
 Open and saved networks use NetworkManager directly. For new WPA/WPA2
 Personal and WPA3-SAE networks, enter the password in the masked field.

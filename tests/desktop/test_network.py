@@ -47,6 +47,17 @@ ShellRoot {
     Component.onCompleted: {
 """ + setup + """
     }
+    function find(predicate, item = page.item) {
+        if (item.visible && predicate(item)) return item
+        for (const child of item.children) {
+            const found = find(predicate, child)
+            if (found) return found
+        }
+    }
+    function press(label) {
+        const button = find(item => item.enabled && item.label === label)
+        button.activated()
+    }
     function labelY(item, label) {
         if (item.visible && item.text === label) return item.mapToItem(page, 0, 0).y
         for (const child of item.children) {
@@ -57,8 +68,8 @@ ShellRoot {
     Timer {
         interval: 100; running: true
         onTriggered: {
-""" + scenario + """
             finish.start()
+""" + scenario + """
         }
     }
     Timer {
@@ -75,13 +86,24 @@ ShellRoot {
         nmcli.write_text(f"""#!/bin/sh
 case "$*" in
     'radio wifi off') exit {int(reject_radio)} ;;
-    '-g IP4.ADDRESS device show test-wifi')
-        if [ -f "$HOME/seen" ]; then echo 192.0.2.38/24
-        else touch "$HOME/seen"; echo 192.0.2.37/24; fi ;;
+    '-t -f GENERAL.CON-UUID,IP4.ADDRESS,IP4.GATEWAY device show test-wifi')
+        echo GENERAL.CON-UUID:11111111-1111-1111-1111-111111111111
+        echo IP4.GATEWAY:192.0.2.1
+        if [ -f "$HOME/seen" ]; then echo 'IP4.ADDRESS[1]:192.0.2.38/24'
+        else touch "$HOME/seen"; echo 'IP4.ADDRESS[1]:192.0.2.37/24'; fi ;;
+    '-t -e no -f UUID,TYPE,NAME connection show')
+        echo '11111111-1111-1111-1111-111111111111:802-11-wireless:Studio 5G'
+        echo '22222222-2222-2222-2222-222222222222:802-11-wireless:Library: guest'
+        echo '33333333-3333-3333-3333-333333333333:802-3-ethernet:Office' ;;
+    '-w 8 connection delete uuid 22222222-2222-2222-2222-222222222222') exit 0 ;;
+    '-g IN-USE device wifi list ifname test-wifi --rescan yes') exit 0 ;;
     *) exit 2 ;;
 esac
 """)
         nmcli.chmod(0o755)
+        iw = home / "iw"
+        iw.write_text("#!/bin/sh\necho 'freq: 5220'\necho 'tx bitrate: 433.3 MBit/s MCS 9'\n")
+        iw.chmod(0o755)
         env = dict(HOME=str(home), XDG_RUNTIME_DIR=str(home), QT_QPA_PLATFORM="offscreen",
                    PLEAT_SNAPSHOT=json.dumps(snapshot(DEFAULTS / "pleat.yaml")),
                    PATH=f"{home}:{os.environ['PATH']}", LANG="C.UTF-8")
@@ -172,6 +194,79 @@ esac
             report(labelY(page.item, "192.0.2.38") !== undefined)
 """, delay=3400)
         self.assertEqual(results, [[True], [True]])
+
+    def test_details_follow_the_current_connection(self):
+        results = self.run_panel("""
+            press("Connection details for Studio 5G")
+            report(page.item.details, page.item.progress, ...["192.0.2.1", "5220 MHz", "433.3 Mbit/s", "WPA2"]
+                   .map(value => labelY(page.item, value) !== undefined))
+            press("Forget…")
+            report(provider.busy, mock.home.connected, !!find(item => item.label === "Cancel"))
+            press("Cancel")
+            press("Disconnect")
+            report(page.item.details, mock.home.connected, provider.busy)
+""")
+        self.assertEqual(results, [[True, 1, True, True, True, True], [False, True, True], [False, False, False]])
+
+    def test_saved_profiles_filter_and_forget_only_after_confirmation(self):
+        results = self.run_panel("""
+            press("Saved (2)")
+            press("Search Wi-Fi")
+            const field = find(item => item.hint === "Search saved")
+            field.input.text = "LIBRARY"
+            field.accepted()
+            report(page.item.details, page.item.profile.name)
+            press("Forget…")
+            report(provider.busy, !!find(item => item.label === "Forget"))
+            press("Forget")
+            report(provider.operation)
+""", after="""
+            report(page.item.details, provider.busy, provider.error, mock.home.connected)
+""", delay=200)
+        self.assertEqual(results, [[True, "Library: guest"], [False, True], ["forget"], [False, False, "", True]])
+
+    def test_failed_saved_activation_keeps_the_current_network(self):
+        results = self.run_panel("""
+            press("Saved (2)")
+            const list = find(item => item instanceof SearchList)
+            list.chosen(list.results.find(entry => entry.name === "Library: guest"))
+            press("Connect")
+            report(provider.operation)
+""", after="""
+            report(page.item.details, !!provider.error, provider.busy, mock.home.connected)
+""", delay=200)
+        self.assertEqual(results, [["activate"], [True, True, False, True]])
+
+    def test_search_and_rescan_preserve_the_selected_network(self):
+        results = self.run_panel("""
+            press("Refresh networks")
+            press("Search Wi-Fi")
+            const field = find(item => item.hint === "Search Wi-Fi" && item.input)
+            field.input.text = "terr"
+            field.accepted()
+            report(page.item.selected.name, page.item.needsPassword)
+""", after="""
+            page.item.goBack()
+            const list = find(item => item instanceof SearchList)
+            report(list.results.map(entry => entry.name), provider.error)
+            press("Close search")
+            report(list.results.length)
+""", delay=200)
+        self.assertEqual(results, [["Terrace", True], [["Terrace"], ""], [4]])
+
+    def test_traffic_uses_elapsed_time_and_resets_on_exit(self):
+        results = self.run_panel("""
+            page.item.showDetails()
+            const traffic = find(item => item instanceof WifiTraffic)
+            traffic.sample("test-wifi: 100 0 0 0 0 0 0 0 50", 1000)
+            traffic.sample("test-wifi: 2148 0 0 0 0 0 0 0 562", 3000)
+            report(traffic.sampling, traffic.samples)
+            traffic.sample("test-wifi: 0 0 0 0 0 0 0 0 0", 4000)
+            report(traffic.samples.length)
+            page.item.closeDetails()
+            report(traffic.sampling, traffic.previous)
+""")
+        self.assertEqual(results, [[True, [{"down": 1024, "up": 256}]], [0], [False, None]])
 
     def test_scanner_released_when_loader_destroys_the_panel(self):
         results = self.run_panel("""

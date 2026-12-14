@@ -5,6 +5,8 @@ Rectangle {
     required property var tones
     required property string label
     property bool primary: false
+    property color backgroundColor: "transparent"
+    property int fontSize: 12
     property real labelOpacity: 1
     property bool pointerActivation: false
     signal activated()
@@ -12,7 +14,7 @@ Rectangle {
     implicitWidth: title.implicitWidth + 20
     implicitHeight: 29
     radius: 8
-    color: primary ? tones.accent : mouse.containsMouse || activeFocus ? tones.line : "transparent"
+    color: primary ? tones.accent : mouse.containsMouse || activeFocus ? tones.line : backgroundColor
     border.width: enabled && activeFocus ? tones.focusWidth : 0
     border.color: primary ? tones.ink : tones.accent
     opacity: !enabled ? 0.45 : mouse.pressed ? 0.7 : 1
@@ -31,7 +33,7 @@ Rectangle {
         opacity: root.labelOpacity
         textFormat: Text.PlainText
         font.family: root.tones.family
-        font.pixelSize: 12
+        font.pixelSize: root.fontSize
         color: root.primary ? root.tones.paper : root.tones.ink
     }
     MouseArea {

@@ -10,6 +10,7 @@ FocusRing 1.0 components/FocusRing.qml
 Glyph 1.0 components/Glyph.qml
 PanelButton 1.0 components/PanelButton.qml
 PanelField 1.0 components/PanelField.qml
+PanelIconButton 1.0 components/PanelIconButton.qml
 PanelSelector 1.0 components/PanelSelector.qml
 RadioToggle 1.0 components/RadioToggle.qml
 SearchList 1.0 components/SearchList.qml
@@ -43,3 +44,7 @@ BluetoothState 1.0 widgets/bluetooth/BluetoothState.qml
 LinkSummary 1.0 widgets/network/LinkSummary.qml
 NetworkPanel 1.0 widgets/network/NetworkPanel.qml
 NetworkState 1.0 widgets/network/NetworkState.qml
+WifiBrowser 1.0 widgets/network/WifiBrowser.qml
+WifiDetails 1.0 widgets/network/WifiDetails.qml
+WifiInfo 1.0 widgets/network/WifiInfo.qml
+WifiTraffic 1.0 widgets/network/WifiTraffic.qml

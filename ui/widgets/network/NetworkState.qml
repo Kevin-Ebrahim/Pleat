@@ -45,6 +45,23 @@ WidgetState {
         return "Other"
     }
 
+    function securityName(network) {
+        switch (network?.security) {
+        case WifiSecurityType.Open: return "Open"
+        case WifiSecurityType.WpaPsk: return "WPA"
+        case WifiSecurityType.Wpa2Psk: return "WPA2"
+        case WifiSecurityType.Sae: return "WPA3"
+        case WifiSecurityType.WpaEap: return "WPA Enterprise"
+        case WifiSecurityType.Wpa2Eap: return "WPA2 Enterprise"
+        case WifiSecurityType.Wpa3SuiteB192: return "WPA3 Enterprise"
+        case WifiSecurityType.StaticWep:
+        case WifiSecurityType.DynamicWep: return "WEP"
+        case WifiSecurityType.Owe: return "Enhanced open"
+        case WifiSecurityType.Leap: return "LEAP"
+        default: return "—"
+        }
+    }
+
     active: ethernet || wireless
     highlighted: active && !!spec.active_color
     symbol: ethernet ? "󰈀" : wireless ? wifiIcon(current?.signalStrength ?? 0) : "󰤮"
@@ -63,13 +80,17 @@ WidgetState {
     property string error: ""
     readonly property bool busy: operation !== ""
     signal passwordNeeded(var network)
+    signal wifiJoined()
+    signal profileRemoved(string uuid)
 
     function finish(message) {
+        const joined = !message && adapterInUse === wifi && (operation === "connect" || operation === "activate")
         timeout.stop()
         operation = ""
         target = null
         adapterInUse = null
         error = message
+        if (joined) wifiJoined()
     }
 
     function begin(action, object, device = object) {
@@ -113,6 +134,29 @@ WidgetState {
         else network.connect()
     }
 
+    // Profile names can be edited and need not match the broadcast SSID.
+    function useProfile(uuid, forget) {
+        if (busy || !canBrowse || profileRequest.running || !uuid) return
+        begin(forget ? "forget" : "activate", wifi)
+        profileUuid = uuid
+        profileRequest.command = forget
+            ? ["nmcli", "-w", "8", "connection", "delete", "uuid", uuid]
+            : ["nmcli", "-w", "40", "connection", "up", "uuid", uuid, "ifname", wifi.name]
+        profileRequest.running = true
+    }
+
+    property string profileUuid
+    property Process profileRequest: Process {
+        onExited: code => {
+            if (root.operation === "forget") {
+                root.finish(code ? "Could not forget network" : "")
+                if (!code) root.profileRemoved(root.profileUuid)
+            } else if (root.operation === "activate") {
+                root.finish(code ? "Could not connect to saved network" : "")
+            }
+        }
+    }
+
     function leave(device) {
         if (busy || !device?.connected || !device.nmManaged) return
         begin("disconnect", device)
@@ -154,7 +198,7 @@ WidgetState {
         }
     }
     property Timer timeout: Timer {
-        interval: root.operation === "connect" ? 45000 : 10000
+        interval: ["connect", "activate"].includes(root.operation) ? 45000 : 10000
         onTriggered: root.finish("Network request timed out")
     }
 }

@@ -10,6 +10,7 @@ Rectangle {
     required property string label
     required property string status
     required property bool highlighted
+    property bool locked: false
     property bool connected: false
     property real contentOffset: 0
     property bool pointerActivation: false
@@ -17,7 +18,7 @@ Rectangle {
 
     width: ListView.view.width; height: 38
     radius: 9
-    color: mouse.containsMouse || activeFocus ? tones.line
+    color: activeFocus ? tones.line
         : connected ? Qt.alpha(tones.accent, 0.12) : "transparent"
     border.width: enabled && activeFocus ? tones.focusWidth : 0
     border.color: tones.accent
@@ -25,6 +26,25 @@ Rectangle {
     Accessible.description: status
     Accessible.role: Accessible.Button
     Accessible.onPressAction: if (enabled) activated()
+    HoverHandler {
+        id: hover
+        acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
+        cursorShape: Qt.PointingHandCursor
+    }
+    Rectangle {
+        anchors.fill: parent
+        radius: root.radius
+        color: root.tones.line
+        opacity: hover.hovered && !root.activeFocus ? 1 : 0
+        Behavior on opacity {
+            enabled: root.tones.motionEnabled && !root.activeFocus
+            NumberAnimation {
+                duration: Style.feedbackMs
+                easing.type: Easing.BezierSpline
+                easing.bezierCurve: Style.feedbackEase
+            }
+        }
+    }
     Item {
         anchors.fill: parent
         transform: Translate { x: root.contentOffset }
@@ -62,18 +82,26 @@ Rectangle {
             anchors.right: parent.right
             anchors.rightMargin: 9
             anchors.verticalCenter: parent.verticalCenter
-            text: root.status
+            text: root.locked ? "" : root.status
+            width: root.locked ? 14 : implicitWidth
             textFormat: Text.PlainText
             color: root.highlighted ? root.tones.accent : root.tones.muted
             font.family: root.tones.family
             font.pixelSize: 12
         }
+        Glyph {
+            anchors.centerIn: tag
+            visible: root.locked
+            icon: "󰌾"
+            fallback: "*"
+            size: 14
+            tint: root.tones.muted
+            family: root.tones.family
+        }
     }
     MouseArea {
         id: mouse
         anchors.fill: parent
-        hoverEnabled: true
-        cursorShape: Qt.PointingHandCursor
         onClicked: {
             root.pointerActivation = true
             try { root.activated() }

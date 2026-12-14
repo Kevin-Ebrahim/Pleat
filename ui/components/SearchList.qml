@@ -13,11 +13,12 @@ Column {
     required property string emptyMessage
     property var labelFor: entry => entry.name
     signal chosen(var item)
-    readonly property string query: search.input.text.trim().toLowerCase()
+    property PanelField searchField: search
+    readonly property string query: searchField.input.text.trim().toLowerCase()
     readonly property var results: query ? entries.filter(e => labelFor(e).toLowerCase().includes(query)) : entries
     // Replacing an array model resets ListView's scroll and keyboard selection.
     // Keep the existing delegates when another batch of results arrives.
-    ListModel { id: rows }
+    ListModel { id: rows; dynamicRoles: true }
     onResultsChanged: {
         let keep = 0
         while (keep < rows.count && keep < results.length && rows.get(keep).entry === results[keep])
@@ -26,14 +27,15 @@ Column {
         for (let i = keep; i < results.length; ++i) rows.append({entry: results[i]})
     }
     spacing: 6
-    function reset() { search.input.clear() }
+    function reset() { searchField.input.clear() }
     function focusResults() {
         if (list.count) list.forceActiveFocus()
-        else search.input.forceActiveFocus()
+        else if (searchField.visible) searchField.input.forceActiveFocus()
     }
 
     PanelField {
         id: search
+        visible: root.searchField === search
         width: parent.width
         tones: root.tones
         hint: root.hint

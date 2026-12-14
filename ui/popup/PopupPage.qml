@@ -53,7 +53,15 @@ Loader {
                 onDismissed: immediate => page.host.dismiss(immediate)
             }
         }
+        Loader {
+            id: header
+            y: 14; height: 32
+            width: parent.width - 36
+            readonly property var panel: body.item
+            sourceComponent: panel?.panelHeader ?? null
+        }
         Text {
+            visible: !header.item
             y: 14; height: 32
             width: parent.width - 36
             verticalAlignment: Text.AlignVCenter
