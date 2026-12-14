@@ -35,7 +35,7 @@ Column {
             root.loaded = true
             root.hasLive = !root.readFailed && data.hasLive
             if (root.readFailed) rows.clear()
-            else rows.sync(data.items)
+            else rows.sync(data.items.filter(item => !root.stateSource.dismissedKeys.includes(item.key)))
         }
     }
     Timer {
@@ -133,7 +133,7 @@ Column {
         }
     }
     Caption {
-        visible: !rows.count
+        visible: !stack.visible
         width: parent.width; height: 86
         horizontalAlignment: Text.AlignHCenter
         verticalAlignment: Text.AlignVCenter
@@ -150,9 +150,10 @@ Column {
     }
 
     Item {
+        id: stack
         width: parent.width
         height: list.height
-        visible: list.count > 0
+        visible: list.count > 0 || list.contentHeight > 0
         ListView {
             id: list
             property bool animate: false
@@ -179,6 +180,16 @@ Column {
             Keys.onReturnPressed: toggle(currentIndex)
             Keys.onEnterPressed: toggle(currentIndex)
             Keys.onSpacePressed: toggle(currentIndex)
+            Keys.onDeletePressed: dismissCard(currentIndex)
+
+            function dismissCard(index) {
+                if (index < 0 || index >= rows.count) return
+                motion.stop()
+                readingTop = NaN
+                const key = rows.get(index).key
+                root.stateSource.dismissedKeys = [...root.stateSource.dismissedKeys, key].slice(-100)
+                rows.remove(index)
+            }
 
             function toggle(index, mouse = false) {
                 motion.stop()
@@ -199,6 +210,7 @@ Column {
                 animate: list.animate
                 scrolling: motion.scrolling
                 onPressed: motion.stop()
+                onDismissed: list.dismissCard(index)
                 onToggle: mouse => list.toggle(index, mouse)
                 onHeightChanged: {
                     if (list.currentItem !== card || !isFinite(list.readingTop) || list.moving) return

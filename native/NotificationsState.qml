@@ -10,6 +10,9 @@ WidgetState {
     property string error: ""
     property string expected: ""
     property bool expanded: false
+    // Keep only identifiers across panel openings. Omarchy's dismiss-by-title
+    // command can close unrelated popups with the same summary.
+    property var dismissedKeys: []
     signal popupsDismissed()
     readonly property bool busy: action.running || expected !== ""
 

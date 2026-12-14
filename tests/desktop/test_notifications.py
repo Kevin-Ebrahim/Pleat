@@ -43,7 +43,9 @@ esac
         panel = shell / "NotificationsPanel.qml"
         panel.write_text(panel.read_text().replace("id: list", "id: list; readonly property alias scrollMotion: motion"))
         source = shell / "shell.qml"
-        source.write_text(source.read_text().replace('target: "pleat"', """
+        source.write_text(source.read_text().replace("import QtQuick", "import QtQuick\nimport QtTest")
+                          .replace("id: panel", "id: panel; TestCase { id: pointer; when: false }")
+                          .replace('target: "pleat"', """
             target: "pleat"
             function drive(action: string): string {
                 const button = bar.findWidget("notifications")
@@ -51,6 +53,11 @@ esac
                 if (action === "left" || action === "right") { button.click(action); return "ok" }
                 function find(item) {
                     if (!item || !item.visible) return ""
+                    if (item.currentItem && action.startsWith("drag ")) {
+                        const [dx, dy] = action.slice(5).split(" ").map(Number)
+                        pointer.mouseDrag(item, item.width / 2, 40, dx, dy, Qt.LeftButton, Qt.NoModifier, 40)
+                        return "ok"
+                    }
                     if (item.currentItem && action.startsWith("scroll ")) {
                         if (action === "scroll settled" && item.scrollMotion.scrolling) return "moving"
                         for (const input of action.slice(7).split(",")) {
@@ -179,6 +186,43 @@ esac
         self.drive("reading Message 2")
         self.drive("collapse")
         self.drive("restored")
+
+    def test_drag_dismisses_only_the_swiped_notification(self):
+        now = time.time()
+        first = {"key": "one", "ts": now, "summary": "Update", "body": "Details " * 12}
+        second = dict(first, key="two", ts=now - 1, closed_ts=now, body="Short")
+        self.write("live.json", [first])
+        self.write("history.json", [second])
+        self.drive("left")
+        self.drive("Recent · 2")
+        self.drive("expand")
+        self.drive("drag 35 0")
+        self.drive("reading Update")
+        self.drive("drag -145 0")
+        self.drive("Recent · 1")
+        self.drive("static Update")
+        self.assertFalse((self.home / "dismissed").exists())
+        self.drive("left")
+        self.write("live.json", [])
+        self.write("history.json", [dict(first, closed_ts=now), second])
+        self.drive("left")
+        self.drive("Recent · 1")
+        self.drive("static Update")
+        self.drive("drag 145 0")
+        self.drive("No recent notifications")
+        self.assertEqual(len(json.loads((self.store / "history.json").read_text())), 2)
+
+    def test_vertical_drag_scrolls_without_dismissing_cards(self):
+        now = time.time()
+        self.write("history.json", [
+            {"key": str(i), "ts": now - i, "closed_ts": now, "summary": f"Note {i}", "body": "Text"}
+            for i in range(8)
+        ])
+        self.drive("left")
+        self.drive("Recent · 8")
+        self.drive("drag 0 -110")
+        self.wait_for(lambda: self.ipc("drive", "scroll settled").stdout.strip() not in ("", "0", "moving"))
+        self.drive("Recent · 8")
 
     def test_wheel_accumulates_and_trackpad_takes_over_immediately(self):
         now = time.time()

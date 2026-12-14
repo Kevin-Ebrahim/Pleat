@@ -16,18 +16,22 @@ Rectangle {
     required property bool expanded
     required property bool animate
     required property bool scrolling
-    readonly property bool hovered: pointer.containsMouse && !scrolling
+    readonly property bool hovered: expandable && pointer.containsMouse && !scrolling
     readonly property bool expandable: title.truncated || (detail.visible && detail.truncated)
     property real reveal: expanded ? 1 : 0
     signal pressed()
     signal toggle(bool mouse)
+    signal dismissed()
 
     height: content.implicitHeight + 22
     radius: 12
     color: hovered ? tones.line : Qt.alpha(tones.ink, 0.055)
     border.width: ListView.view.activeFocus && ListView.isCurrentItem ? 1 : 0
     border.color: tones.accent
-    scale: pointer.pressed && !Style.reduced ? 0.985 : 1
+    scale: expandable && pointer.pressed && !Style.reduced ? 0.985 : 1
+    transform: Translate { id: offset }
+    opacity: Math.max(0, 1 - Math.pow(offset.x / Math.max(1, width), 2))
+    ListView.delayRemove: exit.running
     Accessible.role: expandable ? Accessible.Button : Accessible.StaticText
     Accessible.name: [app, summary, body].filter(Boolean).join(". ")
     Accessible.description: !expandable ? "" : expanded ? "Collapse message" : "Expand message"
@@ -131,13 +135,68 @@ Rectangle {
             value: card.body
         }
     }
+    // Keep the list in charge of vertical flicks. A horizontal grab cancels
+    // the pending click, including when a short pull returns to rest.
+    DragHandler {
+        target: null
+        yAxis.enabled: false
+        cursorShape: Qt.ClosedHandCursor
+        property real start: 0
+        property double lastMove: 0
+        onActiveChanged: if (active) {
+            settle.stop()
+            start = offset.x
+        }
+        onActiveTranslationChanged: if (active) {
+            offset.x = start + activeTranslation.x
+            lastMove = Date.now()
+        }
+        // A pause before release discards the velocity of the last movement.
+        onGrabChanged: (transition, point) => {
+            if (transition === PointerDevice.UngrabExclusive)
+                card.releaseSwipe(Date.now() - lastMove < 90 ? point.velocity.x : 0)
+            else if (transition === PointerDevice.CancelGrabExclusive)
+                card.releaseSwipe(0, true)
+        }
+    }
+    function releaseSwipe(velocity, canceled = false) {
+        const distance = Math.abs(offset.x)
+        const flick = distance >= 20 && Math.sign(offset.x) * velocity > 550
+        if (canceled || (distance < width / 3 && !flick)) {
+            if (Style.reduced) offset.x = 0
+            else settle.start()
+            return
+        }
+        if (!Style.reduced) exit.start()
+        dismissed()
+    }
+    NumberAnimation {
+        id: settle
+        target: offset; property: "x"; to: 0
+        duration: 210
+        easing.type: Easing.OutCubic
+    }
+    ParallelAnimation {
+        id: exit
+        NumberAnimation {
+            target: offset; property: "x"; to: Math.sign(offset.x) * card.width
+            duration: 155; easing.type: Easing.OutCubic
+        }
+        // Close the gap once the text has cleared the edge of the list.
+        SequentialAnimation {
+            PauseAnimation { duration: 100 }
+            NumberAnimation {
+                target: card; property: "height"; to: 0
+                duration: 175; easing.type: Easing.OutCubic
+            }
+        }
+    }
     MouseArea {
         id: pointer
         anchors.fill: parent
-        enabled: card.expandable
         hoverEnabled: true
-        cursorShape: Qt.PointingHandCursor
+        cursorShape: card.expandable ? Qt.PointingHandCursor : Qt.ArrowCursor
         onPressed: card.pressed()
-        onClicked: card.toggle(true)
+        onClicked: if (card.expandable) card.toggle(true)
     }
 }

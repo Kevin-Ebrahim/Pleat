@@ -127,6 +127,11 @@ Left-click for up to 20 recent notifications, newest first. A chevron marks
 messages with more text. Click one to expand or collapse it, or tab into
 the list, use the arrow keys and press Enter.
 
+Drag a card about a third of the way left or right, give it a quick flick,
+or press Delete on the focused card to hide it from Recent. This hides the
+card in this widget for the current Pleat session. Omarchy's live popups
+and history stay untouched.
+
 A dot marks a live popup. **Dismiss popups** appears when Omarchy records
 a live popup. It closes the visible popups and leaves saved history intact.
 Omarchy decides which messages to save.
