@@ -13,7 +13,7 @@ Behavior {
         }
         return null
     }
-    readonly property real speed: widget?.spec.trackpad_speed ?? LiveConfig.config.trackpad_speed ?? 2
+    readonly property real speed: widget?.spec.trackpad_speed ?? outer?.speed ?? LiveConfig.config.trackpad_speed ?? 2
     readonly property bool scrolling: view.moving || wheel.active || glide.running
     readonly property real bottomY: view.originY + Math.max(0, view.contentHeight - view.height)
     property real destination: 0

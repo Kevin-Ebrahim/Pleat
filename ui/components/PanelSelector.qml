@@ -5,7 +5,15 @@ import ".."
 
 ComboBox {
     id: root
-    property WidgetState widget: null
+    // The menu lives in the window overlay. Resolve its page from the trigger.
+    readonly property PopupPage popupPage: {
+        for (let item = parent; item; item = item.parent) {
+            const page = item as PopupPage
+            if (page) return page
+        }
+        return null
+    }
+    property WidgetState widget: popupPage?.widget ?? null
     required property var tones
     required property int selectedIndex
     currentIndex: selectedIndex
@@ -131,8 +139,7 @@ ComboBox {
         // Keep it inside Pleat's input region even on a short, scrolled page.
         onAboutToShow: {
             clearPress()
-            let page = root.parent
-            while (page && !(page instanceof PopupPage)) page = page.parent
+            const page = root.popupPage
             if (!page) return
             const top = root.mapToItem(page, 0, 0).y
             const bottom = page.height - top - root.height
