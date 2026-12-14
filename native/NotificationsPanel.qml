@@ -198,35 +198,51 @@ Column {
     Item {
         id: header
         readonly property int count: batchMotion.running && !batchMotion.restoring ? 0 : rows.count
-        readonly property bool showPopups: dismiss.visible || receipt.visible
-        readonly property real popupWidth: Math.max(dismiss.width, receipt.implicitWidth)
-        readonly property bool wrap: showPopups && width < clearAll.width + popupWidth + 100
-        width: parent.width; height: wrap ? 62 : 29
+        width: parent.width; height: 29
         Caption {
-            anchors.verticalCenter: clearAll.verticalCenter
-            width: clearAll.x - 8 - (header.showPopups && !header.wrap ? header.popupWidth + 4 : 0)
+            anchors.verticalCenter: parent.verticalCenter
+            width: (dismiss.visible ? dismiss.x : clearAll.x) - 6
             text: header.count && width >= 88 ? "Recent · " + header.count : "Recent"
-        }
-        Caption {
-            id: receipt
-            anchors.right: dismiss.right
-            anchors.verticalCenter: dismiss.verticalCenter
-            text: "Popups dismissed"
-            color: root.tones.accent
-            visible: opacity > 0
-            opacity: confirmation.running ? 1 : 0
-            Behavior on opacity { NumberAnimation { duration: 110 } }
         }
         PanelButton {
             id: dismiss
-            visible: root.hasLive && !confirmation.running && !receipt.visible
-            anchors.right: header.wrap ? parent.right : clearAll.left
-            anchors.rightMargin: header.wrap ? 0 : 4
-            anchors.bottom: parent.bottom
+            visible: root.hasLive || confirmation.running
+            anchors.right: clearAll.visible ? clearAll.left : parent.right
+            anchors.rightMargin: clearAll.visible ? 4 : 0
+            width: height
             tones: root.tones
-            label: "Dismiss popups"
+            label: ""
+            Accessible.name: "Dismiss popups"
             enabled: !root.stateSource.unavailable
-            onActivated: root.stateSource.request("dismissAll")
+            onActivated: if (!confirmation.running) root.stateSource.request("dismissAll")
+            Glyph {
+                anchors.centerIn: parent
+                family: root.tones.family
+                icon: confirmation.running ? "󰄬" : "󱏬"
+                fallback: confirmation.running ? "✓" : "×"
+                tint: confirmation.running ? root.tones.accent : root.tones.ink
+            }
+            Timer {
+                id: hint
+                interval: 400
+                running: dismiss.hovered && dismiss.visible && !confirmation.running
+            }
+        }
+        Rectangle {
+            id: tooltip
+            visible: confirmation.running || (dismiss.visible && (dismiss.activeFocus || (dismiss.hovered && !hint.running)))
+            anchors.bottom: parent.top
+            anchors.bottomMargin: 2
+            x: Math.min(parent.width - width, dismiss.x + (dismiss.width - width) / 2)
+            width: caption.implicitWidth + 16; height: 24; radius: 7
+            color: root.tones.paper
+            border.color: root.tones.line
+            Caption {
+                id: caption
+                anchors.centerIn: parent
+                text: confirmation.running ? "Popups dismissed" : dismiss.Accessible.name
+                color: confirmation.running ? root.tones.accent : root.tones.ink
+            }
         }
         PanelButton {
             id: clearAll

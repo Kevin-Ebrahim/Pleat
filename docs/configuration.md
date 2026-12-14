@@ -134,7 +134,7 @@ and history stay untouched. **Clear all** hides every card in Recent at
 once. Choose **Undo** within five seconds to bring back just that batch,
 even if you closed and reopened the panel.
 
-A dot marks a saved live popup. **Dismiss popups** appears when Omarchy
+A dot marks a saved live popup. The bell with an × (**Dismiss popups**) appears when Omarchy
 reports visible popups, including transient ones. Older plugins without
 a popup count use the saved live list. Dismissing popups leaves history intact.
 Omarchy decides which messages to save.

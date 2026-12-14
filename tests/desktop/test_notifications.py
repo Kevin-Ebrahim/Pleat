@@ -119,7 +119,7 @@ esac
                         pointer.keyClick(Qt.Key_Return)
                         return item.label === "Clear all" && shown("Note 0") ? "ok" : "pending"
                     }
-                    if (item.label === action) {
+                    if (item.label === action || (item.activated && item.Accessible.name === action)) {
                         if (!item.enabled || item.busy) return "disabled"
                         if (item.toggled) item.activate()
                         else pointer.mouseClick(item)
