@@ -10,12 +10,22 @@ Item {
     readonly property var wired: stateSource.wired
     readonly property var available: stateSource.canBrowse ? wifi.networks.values.filter(n => n.name && !n.connected) : []
     property var nearby: []
-    // Sort on membership changes. Strength updates should only redraw the
-    // glyphs, leaving the network under the pointer and keyboard focus alone.
+    // Keep rows under the pointer when a scan adds stronger networks.
+    // Re-rank the full list the next time the panel opens.
     onAvailableChanged: {
-        nearby = available.slice().sort((a, b) => Number(b.known) - Number(a.known)
-                                        || b.signalStrength - a.signalStrength)
+        const live = new Set(available)
+        const previous = new Set(nearby)
+        const kept = nearby.filter(n => live.has(n))
+        const added = available.filter(n => !previous.has(n))
+        if (!added.length && kept.length === nearby.length) return
+        added.sort((a, b) => Number(b.known) - Number(a.known) || b.signalStrength - a.signalStrength)
+        nearby = kept.concat(added)
     }
+    readonly property string message: stateSource.error || ({
+        enable: "Turning Wi-Fi on…", disable: "Turning Wi-Fi off…",
+        connect: "Connecting…", disconnect: "Disconnecting…"
+    })[stateSource.operation] || (!selected && stateSource.service.connectivity === NetworkConnectivity.Portal
+                                  ? "Sign in via browser" : "")
     property var selected: null
     property bool needsPassword: false
     implicitHeight: content.implicitHeight
@@ -168,13 +178,9 @@ Item {
             onActivated: root.stateSource.leave(device)
         }
         Note {
-            visible: text !== ""
+            visible: !root.stateSource.canBrowse && !!root.message
             color: root.tones.accent
-            text: root.stateSource.error || ({
-                enable: "Turning Wi-Fi on…", disable: "Turning Wi-Fi off…",
-                connect: "Connecting…", disconnect: "Disconnecting…"
-            })[root.stateSource.operation] || (root.stateSource.service.connectivity === NetworkConnectivity.Portal
-                                               ? "Sign in through your browser" : "")
+            text: root.message
         }
         Rectangle {
             visible: root.stateSource.canBrowse
@@ -183,7 +189,8 @@ Item {
         }
         Note {
             visible: picker.visible
-            text: "Available networks"
+            color: root.message ? root.tones.accent : root.tones.muted
+            text: root.message || "Available networks"
         }
         SearchList {
             id: picker
@@ -197,17 +204,17 @@ Item {
             onChosen: network => root.select(network)
             delegate: Rectangle {
                 id: row
-                required property var modelData
+                required property var entry
                 width: ListView.view.width; height: 38
                 radius: 9
                 color: mouse.containsMouse || activeFocus ? root.tones.line : "transparent"
-                Accessible.name: modelData.name
+                Accessible.name: entry.name
                 Accessible.role: Accessible.Button
-                Accessible.onPressAction: picker.chosen(modelData)
+                Accessible.onPressAction: picker.chosen(entry)
                 Glyph {
                     x: 9
                     anchors.verticalCenter: parent.verticalCenter
-                    icon: root.stateSource.wifiIcon(row.modelData.signalStrength)
+                    icon: root.stateSource.wifiIcon(row.entry.signalStrength)
                     family: root.tones.family
                     fallback: "W"
                     tint: root.tones.muted
@@ -217,7 +224,7 @@ Item {
                     x: 36
                     width: tag.x - x - 8
                     anchors.verticalCenter: parent.verticalCenter
-                    text: row.modelData.name
+                    text: row.entry.name
                     textFormat: Text.PlainText
                     elide: Text.ElideRight
                     font.family: root.tones.family
@@ -229,8 +236,8 @@ Item {
                     anchors.right: parent.right
                     anchors.rightMargin: 9
                     anchors.verticalCenter: parent.verticalCenter
-                    text: root.stateSource.securityLabel(row.modelData)
-                    color: row.modelData.known ? root.tones.accent : root.tones.muted
+                    text: root.stateSource.securityLabel(row.entry)
+                    color: row.entry.known ? root.tones.accent : root.tones.muted
                     font.family: root.tones.family
                     font.pixelSize: 12
                 }
@@ -239,7 +246,7 @@ Item {
                     anchors.fill: parent
                     hoverEnabled: true
                     cursorShape: Qt.PointingHandCursor
-                    onClicked: picker.chosen(row.modelData)
+                    onClicked: picker.chosen(row.entry)
                 }
             }
         }
@@ -255,10 +262,15 @@ Item {
                 color: root.tones.ink
             }
             Note {
-                text: !root.selected ? "" : !root.stateSource.supported(root.selected)
-                      ? "Set up this network in NetworkManager first."
-                      : Math.round(root.selected.signalStrength * 100) + "% signal  ·  "
+                color: root.message ? root.tones.accent : root.tones.muted
+                text: {
+                    if (!root.selected) return ""
+                    if (root.message) return root.message
+                    if (!root.stateSource.supported(root.selected))
+                        return "Set up this network in NetworkManager first."
+                    return Math.round(root.selected.signalStrength * 100) + "% signal  ·  "
                         + root.stateSource.securityLabel(root.selected)
+                }
             }
             PanelField {
                 id: password

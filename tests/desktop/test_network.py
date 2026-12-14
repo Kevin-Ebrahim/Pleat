@@ -13,7 +13,7 @@ from .pleat_cli import DEFAULTS, ROOT, snapshot
 
 @unittest.skipUnless(shutil.which("qs"), "requires Quickshell")
 class NetworkTest(unittest.TestCase):
-    def run_panel(self, scenario, after=""):
+    def run_panel(self, scenario, after="", setup=""):
         home = Path(self.enterContext(tempfile.TemporaryDirectory()))
         shell = shutil.copytree(ROOT / "native", home / "native")
         shutil.copy(Path(__file__).with_name("network_fixture.qml"), shell / "MockService.qml")
@@ -37,6 +37,16 @@ ShellRoot {
         }
     }
     function report(...values) { console.log("RESULT", JSON.stringify(values)) }
+    Component.onCompleted: {
+""" + setup + """
+    }
+    function labelY(item, label) {
+        if (item.visible && item.text === label) return item.mapToItem(page, 0, 0).y
+        for (const child of item.children) {
+            const y = labelY(child, label)
+            if (y !== undefined) return y
+        }
+    }
     Timer {
         interval: 100; running: true
         onTriggered: {
@@ -103,6 +113,27 @@ ShellRoot {
             report(mock.wifi.scannerEnabled)
 """)
         self.assertEqual(results, [[True, ["Workshop", "Guest", "Terrace", "Campus"]], [False]])
+
+    def test_late_scan_keeps_existing_rows_in_place(self):
+        results = self.run_panel("""
+            report(labelY(page.item, "Guest"))
+            mock.wifi.networks = {values: [mock.cafe, mock.loft, ...mock.wifi.networks.values]}
+""", after="""
+            report(labelY(page.item, "Guest"))
+""")
+        self.assertIsNotNone(results[0][0])
+        self.assertEqual(results[0], results[1])
+
+    def test_feedback_does_not_move_connection_controls(self):
+        results = self.run_panel("""
+            report(labelY(page.item, "Connect"))
+            provider.join(mock.guest)
+            mock.guest.connectionFailed(ConnectionFailReason.WifiNetworkLost)
+""", after="""
+            report(labelY(page.item, "Connect"))
+""", setup="page.item.select(mock.guest)")
+        self.assertIsNotNone(results[0][0])
+        self.assertEqual(results[0], results[1])
 
     def test_unplug_during_connection(self):
         results = self.run_panel("""

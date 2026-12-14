@@ -380,6 +380,35 @@ Item {
                 self.assertLess(events.index("opened-writing"), events.index("released-reading"))
                 self.assertIsNone(self.status()["popup"])
 
+    def test_growing_popup_keeps_the_layer_size_fixed(self):
+        directory = self.home / "widgets"
+        directory.mkdir()
+        (directory / "reading.yaml").write_text("icon: R\npopup: {qml: Probe.qml}")
+        (directory / "Probe.qml").write_text("""
+import QtQuick
+Item {
+    id: probe
+    required property var widget
+    implicitHeight: 100
+    Timer {
+        interval: 150; running: true; repeat: true
+        onTriggered: {
+            console.log("layer-height", probe.Window.window.height)
+            if (probe.implicitHeight === 100) probe.implicitHeight = 480
+            else stop()
+        }
+    }
+}
+""")
+        self.layout.write_text("islands: [{widgets: [reading]}]")
+        self.expect(2, ["reading"], False)
+        self.ipc("togglePopup", "reading").check_returncode()
+        log = self.home / "test.log"
+        self.wait_for(lambda: log.read_text().count("layer-height ") == 2)
+        heights = [line.split("layer-height ")[1] for line in log.read_text().splitlines()
+                   if "layer-height " in line]
+        self.assertEqual(heights[0], heights[1])
+
     @unittest.skipUnless(shutil.which("grim"), "requires grim to capture the headless bar")
     def test_opening_audio_keeps_its_neighbour_in_place(self):
         directory = self.home / "widgets"

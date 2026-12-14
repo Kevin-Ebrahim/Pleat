@@ -88,9 +88,10 @@ Set `reduced_motion: true` at the top of the layout to fade panels in place.
 
 ### Join a Wi-Fi network
 
-Pleat scans while Network is open and lists saved networks first. A search
-field appears when there are more than five choices. Press Enter on a single
-search result or select a row to review it, then choose **Connect**.
+Network opens with saved networks first. New results appear at the end so
+the rows stay in place while you browse. Type in **Search Wi-Fi** to filter
+the list. Press Enter on a single result or select a row to review it, then
+choose **Connect**.
 
 Open and saved networks use NetworkManager directly. For new WPA/WPA2
 Personal and WPA3-SAE networks, enter the password in the masked field.

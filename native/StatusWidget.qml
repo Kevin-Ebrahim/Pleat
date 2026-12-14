@@ -22,7 +22,7 @@ Item {
     readonly property bool interactive: Object.values(spec.interactions).some(value => value !== "none")
     visible: provider?.available ?? false
     height: Style.diameter
-    width: label.text ? label.x + label.implicitWidth + 3 + (spec.padding ?? 6) : cellWidth
+    width: label.text ? label.x + label.width + 3 + (spec.padding ?? 6) : cellWidth
     opacity: paint.opacity ?? 1
 
     Loader {
@@ -68,8 +68,15 @@ Item {
         opacity: root.failed && root.spec.states?.failed?.opacity === undefined ? 0.4
                  : pointer.pressed && root.spec.states?.pressed?.opacity === undefined ? 0.7 : 1
     }
+    TextMetrics {
+        id: labelSize
+        font: label.font
+        text: label.text && root.spec.source === "battery" ? "100%" : label.text
+    }
     Text {
         id: label
+        width: labelSize.advanceWidth
+        horizontalAlignment: Text.AlignHCenter
         anchors.verticalCenter: parent.verticalCenter
         x: glyph.x + (root.spec.padding === undefined ? Math.max(18, glyph.size) : glyph.size)
            + (root.spec.gap ?? 4)

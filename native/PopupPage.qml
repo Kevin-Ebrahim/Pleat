@@ -84,7 +84,10 @@ Loader {
                 const bottom = top + item.height
                 cancelFlick()
                 if (top < contentY) contentY = top
-                else if (bottom > contentY + height) contentY = bottom - height
+                // Focus can reach the final row while the page is still growing.
+                // Scrolling past the current bounds would make the header jump.
+                else if (bottom > contentY + height)
+                    contentY = Math.min(bottom - height, Math.max(0, contentHeight - height))
             }
 
             Loader {

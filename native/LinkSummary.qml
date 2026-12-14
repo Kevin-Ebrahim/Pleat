@@ -42,7 +42,7 @@ Rectangle {
         }
     }
 
-    height: Math.max(68, details.y + details.implicitHeight + 12)
+    height: Math.max(68, metric.y + metric.height + 12)
     radius: 12
     color: Qt.alpha(connected ? tones.accent : tones.line, connected ? 0.12 : 0.36)
     Text {
@@ -67,12 +67,27 @@ Rectangle {
     Text {
         id: details
         x: 12; y: 39
-        width: parent.width - 24
-        text: [root.address || root.device?.name, root.detail].filter(Boolean).join("  ·  ")
+        width: metric.stacked ? parent.width - 24 : metric.x - x - 6
+        text: root.address || root.device?.name || ""
         textFormat: Text.PlainText
-        wrapMode: Text.Wrap
+        elide: Text.ElideRight
         font.family: root.tones.family
         font.pixelSize: 12
+        color: root.tones.muted
+    }
+    // Decide the layout before nmcli replaces the interface name.
+    TextMetrics {
+        id: addressWidth
+        font: details.font
+        text: "255.255.255.255"
+    }
+    Text {
+        id: metric
+        readonly property bool stacked: parent.width - 30 < addressWidth.advanceWidth + implicitWidth
+        x: stacked ? details.x : parent.width - width - 12
+        y: stacked ? details.y + details.height + 2 : details.y
+        text: root.detail
+        font: details.font
         color: root.tones.muted
     }
 }

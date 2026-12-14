@@ -13,11 +13,21 @@ Column {
     signal chosen(var item)
     readonly property string query: search.input.text.trim().toLowerCase()
     readonly property var results: query ? entries.filter(e => e.name.toLowerCase().includes(query)) : entries
+    // Replacing an array model resets ListView's scroll and keyboard selection.
+    // Keep the existing delegates when another batch of results arrives.
+    ListModel { id: rows }
+    onResultsChanged: {
+        let keep = 0
+        while (keep < rows.count && keep < results.length && rows.get(keep).entry === results[keep])
+            ++keep
+        if (keep < rows.count) rows.remove(keep, rows.count - keep)
+        for (let i = keep; i < results.length; ++i) rows.append({entry: results[i]})
+    }
     spacing: 6
     function reset() { search.input.clear() }
     function focusResults() {
         if (list.count) list.forceActiveFocus()
-        else if (search.visible) search.input.forceActiveFocus()
+        else search.input.forceActiveFocus()
     }
 
     PanelField {
@@ -25,7 +35,6 @@ Column {
         width: parent.width
         tones: root.tones
         hint: root.hint
-        visible: root.entries.length > 5 || !!input.text || input.activeFocus
         onMoveDown: root.focusResults()
         onAccepted: if (root.results.length === 1) root.chosen(root.results[0])
     }
@@ -46,7 +55,7 @@ Column {
         clip: true
         boundsBehavior: Flickable.StopAtBounds
         activeFocusOnTab: true
-        model: root.results
+        model: rows
         delegate: root.delegate
         Keys.onReturnPressed: choose()
         Keys.onEnterPressed: choose()

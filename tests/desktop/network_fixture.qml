@@ -27,6 +27,8 @@ QtObject {
     property Link guest: Link { name: "Guest"; security: WifiSecurityType.Open; signalStrength: 0.81 }
     property Link secure: Link { name: "Terrace"; signalStrength: 0.54 }
     property Link office: Link { name: "Campus"; security: WifiSecurityType.Wpa2Eap; signalStrength: 0.42 }
+    property Link cafe: Link { name: "Cafe"; signalStrength: 0.97 }
+    property Link loft: Link { name: "Loft"; signalStrength: 0.92 }
     property Link cable: Link { name: "Ethernet"; known: true }
     property QtObject wifi: QtObject {
         property string name: "test-wifi"
