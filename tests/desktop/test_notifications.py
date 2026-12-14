@@ -212,6 +212,35 @@ esac
         self.drive("No recent notifications")
         self.assertEqual(len(json.loads((self.store / "history.json").read_text())), 2)
 
+    def test_clear_all_and_undo_only_affect_the_current_batch(self):
+        now = time.time()
+        live = {"key": "live", "ts": now, "summary": "Live popup"}
+        history = [dict(live, key=str(i), ts=now - i, closed_ts=now, summary=f"Note {i}")
+                   for i in range(1, 7)]
+        self.write("live.json", [live])
+        self.write("history.json", history)
+        self.drive("left")
+        self.drive("Recent · 7")
+        self.drive("drag -145 0")
+        self.drive("Recent · 6")
+        self.drive("Clear all")
+        self.drive("No recent notifications")
+        self.assertFalse((self.home / "dismissed").exists())
+        self.assertEqual(json.loads((self.store / "history.json").read_text()), history)
+        self.write("live.json", [live, dict(live, key="new", ts=time.time(), summary="New arrival")])
+        self.drive("New arrival")
+        self.drive("Recent · 1")
+        self.drive("Undo")
+        self.drive("Recent · 7")
+        self.drive("New arrival")
+        self.assertEqual(self.ipc("drive", "Live popup").stdout.strip(), "")
+        self.drive("Clear all")
+        self.drive("No recent notifications")
+        self.drive("left")
+        self.drive("left")
+        self.drive("No recent notifications")
+        self.assertEqual(self.ipc("drive", "Clear all").stdout.strip(), "")
+
     def test_vertical_drag_scrolls_without_dismissing_cards(self):
         now = time.time()
         self.write("history.json", [

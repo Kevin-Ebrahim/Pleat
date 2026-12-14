@@ -130,7 +130,8 @@ the list, use the arrow keys and press Enter.
 Drag a card about a third of the way left or right, give it a quick flick,
 or press Delete on the focused card to hide it from Recent. This hides the
 card in this widget for the current Pleat session. Omarchy's live popups
-and history stay untouched.
+and history stay untouched. **Clear all** hides every card in Recent at
+once. Choose **Undo** within five seconds to bring back just that batch.
 
 A dot marks a live popup. **Dismiss popups** appears when Omarchy records
 a live popup. It closes the visible popups and leaves saved history intact.
