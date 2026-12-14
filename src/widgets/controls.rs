@@ -9,13 +9,14 @@ use serde_json::{Value, json};
 use std::env;
 
 #[derive(serde::Serialize, Clone, Copy, PartialEq)]
-#[serde(rename_all = "lowercase")]
+#[serde(rename_all = "kebab-case")]
 pub(super) enum Source {
     Command,
     Audio,
     Battery,
     Bluetooth,
     Network,
+    NightLight,
 }
 
 enum Control {
@@ -126,13 +127,22 @@ pub(super) fn resolve(name: &str, w: &mut Object) -> Result<Source> {
             Some("battery") => Source::Battery,
             Some("bluetooth") => Source::Bluetooth,
             Some("network") => Source::Network,
+            Some("night-light") => Source::NightLight,
             _ => anyhow::bail!("{name}: unknown source"),
         },
     };
     let audio = source == Source::Audio;
     match source {
-        Source::Command => {
-            if w.contains_key("selection") {
+        Source::Command | Source::NightLight => {
+            if source == Source::NightLight {
+                ensure!(
+                    w.contains_key("slider")
+                        && w.contains_key("action")
+                        && !w.contains_key("selection"),
+                    "{name}: night-light needs a temperature slider and toggle action without a selection"
+                );
+            }
+            if source == Source::NightLight || w.contains_key("selection") {
                 w.entry("popup").or_insert(json!({}));
             }
             ensure!(

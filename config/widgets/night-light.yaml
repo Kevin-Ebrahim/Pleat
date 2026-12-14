@@ -1,4 +1,5 @@
 label: Night Light
+source: night-light
 icon: "󰖙"
 active_icon: "󰖔"
 fallback: NL
@@ -6,8 +7,8 @@ status: [omarchy, toggle, nightlight, --status]
 action: [omarchy, toggle, nightlight]
 interval: 15
 interactions:
-  left: action
-  right: popup
+  left: popup
+  right: action
   scroll: adjust
 popup:
   width: 322

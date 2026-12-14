@@ -10,6 +10,7 @@ ComboBox {
     currentIndex: selectedIndex
     property var describe: option => option
     property bool alignRight: false
+    property bool showIndicator: true
     property bool tintSelection: false
     property bool pending: false
     property bool pointerRequest: false
@@ -69,7 +70,7 @@ ComboBox {
     indicator: Item {
         implicitWidth: 15
         implicitHeight: 15
-        visible: root.enabled || root.pending || spinner.opacity > 0
+        visible: root.showIndicator && (root.enabled || root.pending || spinner.opacity > 0)
         x: root.width - width - 4
         anchors.verticalCenter: parent.verticalCenter
         Spinner {

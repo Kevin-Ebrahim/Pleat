@@ -1,0 +1,132 @@
+"""Exercise the Night Light schedule with a private display, clock and temperature."""
+
+import json
+import shutil
+import subprocess
+
+from .pleat_cli import DEFAULTS, ROOT, snapshot
+from .sway import SwayTest
+
+
+class NightLightTest(SwayTest):
+    def setUp(self):
+        super().setUp()
+        self.shell = shutil.copytree(ROOT / "ui", self.home / "ui")
+        self.env["PLEAT_SNAPSHOT"] = json.dumps(snapshot(DEFAULTS / "pleat.yaml"))
+        self.env["XDG_STATE_HOME"] = str(self.home / "state")
+        self.env["PATH"] = f"{self.home}:{self.env['PATH']}"
+        (self.home / "temperature").write_text("6500")
+        for name, body in {
+            "omarchy": """
+t=$(cat "$HOME/temperature")
+if [ "$3" = --status ]; then
+    if [ "$t" -lt 6000 ]; then on=true; else on=false; fi
+    printf '{"enabled":%s,"temperature":%s}' "$on" "$t"
+else
+    echo toggle >> "$HOME/calls"
+    [ -f "$HOME/reject" ] && exit 1
+    if [ "$t" -lt 6000 ]; then echo 6500; else echo 4000; fi > "$HOME/temperature"
+fi
+""",
+            "hyprctl": """
+echo "$3" >> "$HOME/calls"
+echo "$3" > "$HOME/temperature"
+""",
+        }.items():
+            command = self.home / name
+            command.write_text("#!/bin/sh\n" + body)
+            command.chmod(0o755)
+
+    def run_light(self, start, *steps):
+        (self.shell / "shell.qml").write_text("""
+import QtQuick
+import Quickshell
+
+ShellRoot {
+    NightLightState {
+        id: light
+        spec: LiveConfig.config.widgets.find(w => w.id === "night-light")
+        now: new Date(2026, 11, 14, 0, """ + str(start) + """)
+    }
+    Window {
+        visible: true
+        width: 322; height: 450
+        Loader { id: panel; width: 280; sourceComponent: light.panel }
+    }
+    function at(minute) { light.now = new Date(2026, 11, 14, 0, minute) }
+    function report() {
+        console.log("RESULT", JSON.stringify([panel.item.status, light.adjustmentValue, light.prefs.daily]))
+    }
+    Timer {
+        property int index: 0
+        property var actions: [
+""" + ",\n".join("() => { " + step + " }" for step in steps) + """
+        ]
+        interval: 120; running: true; repeat: true
+        onTriggered: {
+            if (light.busy || light.probe.running) return
+            if (index < actions.length) actions[index++]()
+            else Qt.quit()
+        }
+    }
+}
+""")
+        result = subprocess.run(["qs", "-n", "-p", self.shell], env=self.env, text=True,
+                                capture_output=True, timeout=7)
+        output = result.stdout + result.stderr
+        self.assertEqual(result.returncode, 0, output)
+        self.assertNotRegex(output, r"TypeError|ReferenceError|Binding loop|Unable to assign|Cannot assign")
+        return [json.loads(line.split("RESULT ")[1]) for line in output.splitlines() if "RESULT " in line]
+
+    def test_overnight_schedule_and_manual_override_survive_restart(self):
+        self.assertEqual(self.run_light(1199,
+            "report(); light.schedule(true, 1200, 420)",
+            "report(); at(1200)",
+            "report(); light.setValue(3300)",
+            "report(); light.trigger()",
+            "report()",
+        ), [["Off", 4000, False], ["Off until 20:00", 4000, True],
+            ["On until 07:00", 4000, True], ["On until 07:00", 3300, True], ["Off until 20:00", 3300, True]])
+        self.assertEqual(self.run_light(1300,
+            "report(); at(1440)",
+            "report(); at(1440 + 420)",
+            "report(); at(1440 + 1200)",
+            "report(); at(2880 + 420)",
+            "report()",
+        ), [["Off until 20:00", 3300, True]] * 3 + [["On until 07:00", 3300, True], ["Off until 20:00", 3300, True]])
+        self.assertEqual((self.home / "calls").read_text().splitlines(),
+                         ["toggle", "3300", "toggle", "toggle", "3300", "toggle"])
+
+    def test_pause_and_resume_without_daily_schedule(self):
+        (self.home / "temperature").write_text("3600")
+        self.assertEqual(self.run_light(1430,
+            "light.pause(30)", "report(); at(1459)", "report(); at(1460)",
+            "report(); light.pause(60)", "report(); light.trigger()", "report()",
+        ), [["Paused until 00:20", 3600, False]] * 2 + [
+            ["On", 3600, False], ["Paused until 01:20", 3600, False], ["On", 3600, False]])
+
+    def test_pausing_near_end_cannot_turn_light_back_on_after_schedule(self):
+        self.assertEqual(self.run_light(590,
+            "light.schedule(true, 480, 600)", "report(); light.pause(60)",
+            "report(); at(600)", "report(); at(650)", "report()",
+        ), [["On until 10:00", 4000, True], ["Paused until 10:00", 4000, True],
+            ["Off until 08:00", 4000, True], ["Off until 08:00", 4000, True]])
+
+    def test_disabled_schedule_keeps_the_setting_and_scroll_starts_at_remembered_temperature(self):
+        self.assertEqual(self.run_light(1330,
+            "light.schedule(true, 1200, 420)", "light.setValue(3500)",
+            "light.schedule(false, 1200, 420)", "at(1440 + 420)",
+            "report(); light.trigger()", "report(); light.adjust(1)", "report()",
+        ), [["On", 3500, False], ["Off", 3500, False], ["On", 3400, False]])
+
+    def test_expired_pause_resumes_on_startup(self):
+        (self.home / "temperature").write_text("3100")
+        self.assertEqual(self.run_light(600, "light.pause(60)", "report()"),
+                         [["Paused until 11:00", 3100, False]])
+        self.assertEqual(self.run_light(670, "report()"), [["On", 3100, False]])
+
+    def test_failed_toggle_does_not_claim_a_pause(self):
+        (self.home / "temperature").write_text("3700")
+        (self.home / "reject").touch()
+        self.assertEqual(self.run_light(600, "light.pause(30)", "report(); light.refresh()", "report()"),
+                         [["Unavailable", 3700, False], ["On", 3700, False]])

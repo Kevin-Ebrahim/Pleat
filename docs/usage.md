@@ -1,7 +1,7 @@
 # Use the bar
 
 Click a workspace number to switch workspaces. Click a widget to open
-its panel. Night Light opens on right-click.
+its panel.
 
 To close a panel, click the highlighted icon again, use the close button
 or press Escape while the panel has focus. On Hyprland you can also click
@@ -91,10 +91,21 @@ calls `powerprofilesctl set`. Battery readings work without profiles.
 
 ## Night Light
 
-Left-click to toggle Night Light on Omarchy. Right-click for the panel.
-Scroll up for warmer light and down for cooler light. Hyprsunset changes
-the display temperature in steps of 100 K between 2500 and 5500 K.
-Toggling it back on restores Omarchy's default. See the
+Click Night Light to open the panel or right-click to toggle it. Scroll up
+for warmer light and down for cooler light. Pleat remembers the last
+temperature you used and restores it when you turn Night Light back on.
+
+Expand **Schedule** and choose **Daily** to turn Night Light on at 20:00
+and off at 07:00. Use the minus and plus buttons to change either time
+in 15-minute steps. A manual change lasts until the next scheduled start
+or end. Choose **Off** to stop scheduling and keep the current setting.
+
+Use the pause button beside the switch to turn Night Light off for
+30 minutes or an hour. Turn it back on to end a pause early. If the
+scheduled end comes first, Night Light stays off.
+
+Pleat runs the schedule while the widget is loaded and checks it again
+at startup. It leaves your Hyprsunset configuration alone. See the
 [installation guide](installation.md#outside-omarchy) for other desktops.
 
 ## Start and stop Pleat

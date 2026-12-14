@@ -10,7 +10,7 @@ Item {
     readonly property var settings: command?.slider ?? ({})
     readonly property bool adjustable: !!command?.hasValue
     readonly property real fraction: adjustable ? Math.max(0, Math.min(1,
-        (command.value - settings.min) / (settings.max - settings.min))) : 0
+        (command.adjustmentValue - settings.min) / (settings.max - settings.min))) : 0
     implicitHeight: 83
 
     Text {
@@ -28,7 +28,7 @@ Item {
         font.pixelSize: 14
         font.bold: true
         color: root.accent
-        text: root.adjustable ? [root.command.value, root.settings.unit].join(" ").trim() : "—"
+        text: root.adjustable ? [root.command.adjustmentValue, root.settings.unit].join(" ").trim() : "—"
     }
     MouseArea {
         id: track

@@ -14,6 +14,7 @@ PanelIconButton 1.0 components/PanelIconButton.qml
 PanelSelector 1.0 components/PanelSelector.qml
 RadioToggle 1.0 components/RadioToggle.qml
 SearchList 1.0 components/SearchList.qml
+SegmentedControl 1.0 components/SegmentedControl.qml
 SliderControl 1.0 components/SliderControl.qml
 Spinner 1.0 components/Spinner.qml
 Surface 1.0 components/Surface.qml
@@ -48,3 +49,5 @@ WifiBrowser 1.0 widgets/network/WifiBrowser.qml
 WifiDetails 1.0 widgets/network/WifiDetails.qml
 WifiInfo 1.0 widgets/network/WifiInfo.qml
 WifiTraffic 1.0 widgets/network/WifiTraffic.qml
+NightLightPanel 1.0 widgets/night-light/NightLightPanel.qml
+NightLightState 1.0 widgets/night-light/NightLightState.qml

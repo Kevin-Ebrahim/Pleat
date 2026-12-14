@@ -15,6 +15,8 @@ WidgetState {
     readonly property var reading: slider ? data[slider.field] : null
     readonly property bool hasValue: typeof reading === "number" && Number.isFinite(reading)
     readonly property real value: preview ?? (hasValue ? reading : 0)
+    property real adjustmentValue: value
+    signal observed()
     property var preview: null
     property var pending: null
     property bool stale: false
@@ -28,7 +30,9 @@ WidgetState {
         }
     }
 
-    onTrigger: {
+    onTrigger: toggle()
+
+    function toggle() {
         if (spec.action && !writing && !requested) {
             preview = null
             run(spec.action)
@@ -50,8 +54,8 @@ WidgetState {
 
     function nudge(steps) {
         if (!slider || !hasValue) return
-        if ((steps > 0 && value >= slider.max) || (steps < 0 && value <= slider.min)) return
-        setValue(value + steps * (slider.step ?? 1))
+        if ((steps > 0 && adjustmentValue >= slider.max) || (steps < 0 && adjustmentValue <= slider.min)) return
+        setValue(adjustmentValue + steps * (slider.step ?? 1))
     }
 
     function setValue(raw) {
@@ -126,6 +130,7 @@ WidgetState {
                 }
                 root.data = state
                 root.failed = false
+                root.observed()
             } catch (error) {
                 if (!root.failed) console.warn(root.spec.id, "invalid status", error)
                 // Preserve the icon, but never adjust from a stale reading.

@@ -17,15 +17,6 @@ Column {
 
     function reset() { search.input.clear() }
     function focusResults() { picker.focusResults() }
-    function switchTab(value, pointer) {
-        if (value === saved) return
-        saved = value
-        stateSource.error = ""
-        if (saved) info.refreshProfiles()
-        slide.stop()
-        if (pointer && tones.motionEnabled && !Style.reduced) slide.start()
-        else thumb.position = saved ? 1 : 0
-    }
     function toggleSearch(pointer) {
         searching = !searching
         reset()
@@ -41,44 +32,19 @@ Column {
 
     Item {
         width: parent.width; height: 34
-        Rectangle {
+        SegmentedControl {
             id: tabs
             opacity: root.revealProgress
             visible: !root.searching
-            width: find.x - 5; height: 34
-            color: Qt.alpha(root.tones.ink, 0.045)
-            radius: 10
-            Rectangle {
-                id: thumb
-                property real position: 0
-                x: 3 + position * width; y: 3
-                width: (parent.width - 6) / 2; height: 28
-                radius: 8
-                color: Qt.alpha(root.tones.ink, 0.105)
-                NumberAnimation on position {
-                    id: slide
-                    running: false
-                    to: root.saved ? 1 : 0
-                    duration: Style.navigationMs
-                    easing.type: Easing.BezierSpline
-                    easing.bezierCurve: Style.feedbackEase
-                }
-            }
-            Repeater {
-                model: 2
-                delegate: PanelButton {
-                    required property int index
-                    x: 3 + index * width; y: 3
-                    width: thumb.width; height: 28
-                    tones: root.tones
-                    label: index === 0 ? "Nearby" : root.info.profilesFailed || width < 82 ? "Saved"
-                        : "Saved (" + root.info.profiles.length + ")"
-                    fontSize: width < 85 ? 12 : 13
-                    labelOpacity: root.saved === (index === 1) ? 1 : 0.8
-                    Accessible.role: Accessible.PageTab
-                    Accessible.selected: root.saved === (index === 1)
-                    onActivated: root.switchTab(index === 1, pointerActivation)
-                }
+            width: find.x - 5
+            tones: root.tones
+            first: "Nearby"
+            second: root.info.profilesFailed || width < 170 ? "Saved" : "Saved (" + root.info.profiles.length + ")"
+            selected: root.saved
+            onChosen: value => {
+                root.saved = value
+                root.stateSource.error = ""
+                if (value) root.info.refreshProfiles()
             }
         }
         PanelField {

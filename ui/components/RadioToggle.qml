@@ -9,6 +9,7 @@ Rectangle {
     required property string fallback
     required property bool checked
     required property bool busy
+    property int trailingSpace: 0
     signal toggled()
 
     height: 32
@@ -34,7 +35,9 @@ Rectangle {
     }
     Text {
         x: 34
-        width: mark.x - x - 6
+        width: Math.max(0, mark.x - x - 6 - root.trailingSpace)
+        fontSizeMode: Text.HorizontalFit
+        minimumPixelSize: 11
         anchors.verticalCenter: parent.verticalCenter
         text: root.label
         textFormat: Text.PlainText

@@ -104,7 +104,11 @@ fn shipped_layout_works_without_omarchy() {
         ["bluetooth", "network", "night-light", "audio", "battery"]
     );
     let night = &widgets[2];
-    assert_eq!(night["source"], "command");
+    assert_eq!(night["source"], "night-light");
+    assert_eq!(
+        night["interactions"],
+        json!({"left":"popup","right":"action","scroll":"adjust"})
+    );
     let mut command = night["action"].as_array().unwrap().clone();
     command.push(json!("--status"));
     assert_eq!(night["status"], json!(command));
@@ -283,7 +287,7 @@ widgets:
     assert_eq!(night["slider"]["step"], 250);
     assert_eq!(
         night["interactions"],
-        json!({"left":"action","right":"none","middle":"popup","scroll":"adjust"})
+        json!({"left":"popup","right":"none","middle":"popup","scroll":"adjust"})
     );
     assert_ne!(night["icon"], night["active_icon"]);
     assert_eq!(

@@ -25,8 +25,8 @@ with an error. The active layout can still load. To change just part of
 a definition, use `widgets.<id>` in the layout. You can override settings
 such as `label`, `icon`, `fallback` and [styles](styling.md#inheritance).
 Set `source` in the definition only. It defaults to `command`. The built-in
-providers are `audio`, `battery`, `bluetooth` and `network`. Use at most one
-Audio control.
+providers are `audio`, `battery`, `bluetooth`, `network` and `night-light`.
+Use at most one Audio control.
 
 For a custom Bluetooth or Network indicator, set `source: bluetooth` or
 `source: network`. Add `popup: {}` to include the corresponding built-in
@@ -64,7 +64,8 @@ Pleat checks that the widget supports each binding. See
 
 ## Adjust a number
 
-The [Night Light definition](../config/widgets/night-light.yaml) reads a
+The [Night Light definition](../config/widgets/night-light.yaml) uses
+`source: night-light` to add scheduling to a command widget. It reads a
 response like `{"enabled":true,"temperature":4000}`. Its `slider.field` is
 `temperature`. The slider needs a numeric field distinct from the boolean
 `enabled`. Return `null` to disable adjustment until a reading is available.

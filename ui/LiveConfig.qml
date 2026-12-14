@@ -71,7 +71,12 @@ QtObject {
             if (!next.config) throw Error("Missing configuration")
             error = ""
             if (JSON.stringify(paths) !== JSON.stringify(next.watch)) paths = next.watch
-            if (sameSettings(snapshot, next, false)) return
+            // Creating a state directory can move a watch closer to a missing
+            // theme file without changing any of the resolved settings.
+            if (sameSettings(snapshot.config, next.config, false)) {
+                snapshot.watch = next.watch
+                return
+            }
             snapshot = next
             revision++
         } catch (failure) {
