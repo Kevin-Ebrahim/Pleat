@@ -9,6 +9,7 @@ MouseArea {
     property var colors
     property bool filled: false
     property int thumbSize: 18
+    property real hoverScale: 1
     property bool fineControl: false
     property bool animateSeek: filled
     property bool fine: false
@@ -90,7 +91,7 @@ MouseArea {
         width: track.thumbSize; height: width; radius: width / 2
         border.width: 2; border.color: track.tones.paper
         color: track.tones.ink
-        scale: track.pressed ? 1.13 : 1
+        scale: track.pressed ? 1.13 : track.containsMouse && !Style.reduced ? track.hoverScale : 1
         Behavior on scale { enabled: track.tones.motionEnabled && !Style.reduced; NumberAnimation { duration: 95 } }
         Behavior on x {
             enabled: track.animateSeek && track.tones.motionEnabled && track.visible && !track.pressed && !Style.reduced

@@ -41,7 +41,7 @@ WidgetState {
     readonly property bool seekable: timed && player.canSeek && player.playbackState !== MprisPlaybackState.Stopped
     function seek(seconds) {
         if (seekable && Number.isFinite(seconds))
-            player.position = Math.max(0, Math.min(duration, seconds))
+            player.position = Math.max(0, Math.min(duration, Math.round(seconds * 1000) / 1000))
     }
 
     available: !!player

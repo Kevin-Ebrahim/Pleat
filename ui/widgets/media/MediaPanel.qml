@@ -1,272 +1,232 @@
 pragma ComponentBehavior: Bound
 import QtQuick
-import "../.."
 import Quickshell.Services.Mpris
+import "../.."
 
 Column {
     id: root
     required property var media
     readonly property var tones: media.tones
     readonly property MprisPlayer player: media.player
-    readonly property bool selectable: media.players.length > 1 || !!media.pinned
-    property bool choosing: false
-    onSelectableChanged: if (!selectable) choosing = false
+    readonly property bool animate: tones.motionEnabled && !Style.reduced && !keyboard.running
+    readonly property bool navigation: !!player?.canGoPrevious || !!player?.canGoNext
+    readonly property bool jumps: !navigation && media.seekable
+    readonly property bool shuffle: !!player?.canControl && player.shuffleSupported
+    readonly property bool loop: !!player?.canControl && player.loopSupported
 
-    component Caption: Text {
-        font.family: root.tones.family
-        font.pixelSize: 13
-        textFormat: Text.PlainText
-        elide: Text.ElideRight
-        maximumLineCount: 1
-        color: root.tones.muted
-    }
+    // Player changes arrive asynchronously, after the activating key event.
+    Timer { id: keyboard; interval: 400 }
 
-    Item {
-        width: parent.width; height: details.height + 4
-        Rectangle {
-            id: sleeve
-            y: (details.height - height) / 2
-            width: 76; height: width; radius: 12
-            color: Qt.alpha(root.tones.accent, 0.12)
-            // Keep a record in the same space for streams without artwork.
-            Rectangle {
-                anchors.centerIn: parent
-                visible: cover.status !== Image.Ready
-                width: 58; height: width; radius: width / 2
-                color: root.tones.paper
-                Repeater {
-                    model: 3
-                    Rectangle {
-                        required property int index
-                        anchors.centerIn: parent
-                        width: 48 - index * 8; height: width; radius: width / 2
-                        color: "transparent"
-                        border.color: Qt.alpha(root.tones.accent, 0.22)
-                    }
-                }
-                Rectangle {
-                    anchors.centerIn: parent
-                    width: 21; height: width; radius: width / 2
-                    color: root.tones.accent
-                    Rectangle {
-                        anchors.centerIn: parent
-                        width: 5; height: 5; radius: 3
-                        color: root.tones.paper
-                    }
-                }
-            }
-            Image {
-                id: cover
-                anchors.fill: parent
-                readonly property string url: root.player?.trackArtUrl ?? ""
-                source: /^(file:\/\/\/|https:\/\/)/i.test(url) ? url : ""
-                asynchronous: true
-                sourceSize: Qt.size(192, 192)
-                fillMode: Image.PreserveAspectCrop
-                clip: true
-                opacity: status === Image.Ready ? 1 : 0
-                Behavior on opacity { enabled: !Style.reduced; NumberAnimation { duration: 150 } }
-            }
-        }
-
+    readonly property Component panelHeader: Component {
         Item {
-            id: details
-            readonly property bool compact: width < 150
-            x: sleeve.width + 15
-            width: parent.width - x; height: compact ? 94 : 76
-            Caption {
-                width: parent.width
-                font.pixelSize: 16
+            Text {
+                id: heading
+                width: Math.max(0, players.x - 6); height: parent.height
+                verticalAlignment: Text.AlignVCenter
+                elide: Text.ElideRight
+                text: root.media.title
+                textFormat: Text.PlainText
+                font.family: root.tones.family
+                font.pixelSize: 17
                 font.bold: true
                 color: root.tones.ink
-                text: root.media.track || "Untitled"
             }
-            Caption {
-                y: 25; width: parent.width
-                text: (details.compact ? root.media.data.artist || root.media.data.album
-                    : [root.media.data.artist, root.media.data.album].filter(Boolean).join(" · "))
-                    || (root.media.active ? "Playing" : root.player?.playbackState === MprisPlaybackState.Paused
-                        ? "Paused" : "Stopped")
-            }
-            Caption {
-                visible: details.compact && !!root.media.data.artist && !!text
-                y: 43; width: parent.width
-                text: root.media.data.album
-            }
-            MouseArea {
-                id: selector
-                anchors.bottom: parent.bottom
-                width: parent.width; height: 30
-                enabled: root.selectable
-                hoverEnabled: true
-                activeFocusOnTab: enabled
-                cursorShape: Qt.PointingHandCursor
-                Accessible.role: Accessible.Button
-                Accessible.name: "Choose player, " + root.media.playerName
-                Accessible.onPressAction: toggle()
-                function toggle() { if (enabled) root.choosing = !root.choosing }
-                onClicked: toggle()
-                Keys.onReturnPressed: toggle()
-                Keys.onEnterPressed: toggle()
-                Keys.onSpacePressed: toggle()
-                Caption {
-                    id: sourceName
-                    anchors.verticalCenter: parent.verticalCenter
-                    width: Math.min(implicitWidth, parent.width - (root.selectable ? 20 : 0))
-                    font.pixelSize: 12
-                    color: selector.activeFocus || selector.containsMouse ? root.tones.ink : root.tones.accent
-                    text: root.media.playerName
+            PanelSelector {
+                id: players
+                anchors.right: parent.right
+                width: Math.min(parent.width - Math.min(parent.width * 0.42, heading.implicitWidth + 8),
+                                source.implicitWidth + 16 + (enabled ? 19 : 0))
+                height: parent.height
+                enabled: root.media.players.length > 1 || !!root.media.pinned
+                tones: root.tones
+                Accessible.name: "Choose player, " + displayText
+                displayText: root.media.playerName
+                alignRight: true
+                tintSelection: true
+                optionHeight: 46
+                maxVisibleOptions: 4.5
+                menuWidth: Math.min(parent.width, 264)
+                // Keep the model stable when a title changes under the pointer.
+                model: [{player: null}, ...root.media.players.map(p => ({player: p}))]
+                selectedIndex: root.media.pinned ? model.findIndex(o => o.player === root.media.pinned) : 0
+                describe: option => {
+                    const p = option.player
+                    if (!p) return {label: "Automatic", icon: "󰁨", fallback: "A"}
+                    const name = root.media.nameOf(p)
+                    return {
+                        label: name, subtitle: root.media.titleOf(p),
+                        icon: "app:" + (p.desktopEntry || name.toLowerCase()), fallback: "♪",
+                        statusIcon: p.isPlaying ? "󰐊" : p.playbackState === MprisPlaybackState.Paused ? "󰏤" : "",
+                        statusFallback: p.isPlaying ? "▶" : "Ⅱ"
+                    }
                 }
-                Glyph {
-                    x: sourceName.width + 4
-                    anchors.verticalCenter: parent.verticalCenter
-                    visible: root.selectable
-                    family: root.tones.family
-                    icon: "󰅀"; fallback: "v"; size: 15
-                    tint: sourceName.color
-                    rotation: root.choosing ? 180 : 0
+                contentItem: Text {
+                    id: source
+                    text: players.displayText
+                    textFormat: Text.PlainText
+                    verticalAlignment: Text.AlignVCenter
+                    horizontalAlignment: Text.AlignRight
+                    rightPadding: 4
+                    elide: Text.ElideRight
+                    font.family: root.tones.family
+                    font.pixelSize: 13
+                    color: players.enabled ? root.tones.accent : root.tones.muted
+                }
+                onActivated: index => {
+                    if (visualFocus) keyboard.restart()
+                    root.media.pinned = model[index]?.player ?? null
                 }
             }
         }
     }
 
-    // Quickshell extrapolates position locally. Only refresh while the panel is alive.
-    Timer {
-        interval: 500
-        repeat: true
-        running: root.visible && root.media.timed && root.media.active && !timeline.pressed
-        onTriggered: root.player?.positionChanged()
-    }
-    SliderTrack {
-        id: timeline
+    MediaDetails {
         width: parent.width
-        visible: root.media.timed
-        enabled: root.media.seekable
-        label: "Playback position"
-        tones: root.tones
-        thumbSize: 14
-        filled: true
-        readonly property real elapsed: Math.max(0, Math.min(root.media.duration, root.player?.position ?? 0))
-        property real preview: -1
-        property MprisPlayer origin: null
-        property int trackId: -1
-        readonly property bool sameTrack: origin === root.player && trackId === root.player?.uniqueId
-        fraction: preview >= 0 && sameTrack ? preview : root.media.duration ? elapsed / root.media.duration : 0
-        onSeek: ratio => {
-            if (preview < 0) {
-                origin = root.player
-                trackId = origin.uniqueId
-            }
-            preview = ratio
-        }
-        // Commit once, and never apply an old drag to a new track.
-        onReleased: {
-            if (sameTrack && preview >= 0) root.media.seek(preview * root.media.duration)
-            preview = -1
-        }
-        onCanceled: preview = -1
-        onNudge: steps => root.media.seek(elapsed + steps * 5)
-        onScroll: delta => root.media.seek(elapsed + delta / 120 * 5)
+        media: root.media
+        animate: root.animate
     }
-
-    function time(seconds) {
-        const whole = Math.floor(seconds)
-        const hours = Math.floor(whole / 3600)
-        const minutes = Math.floor(whole / 60) % 60
-        const prefix = hours ? hours + ":" + String(minutes).padStart(2, "0") : minutes
-        return prefix + ":" + String(whole % 60).padStart(2, "0")
+    MediaTimeline {
+        width: parent.width
+        media: root.media
+        z: 1
     }
 
     component Transport: PanelButton {
         id: button
         required property string symbol
-        required property string description
         required property string fallback
-        label: ""
+        property bool selected: false
+        property int jump: 0
         tones: root.tones
-        Accessible.name: description
-        width: primary ? 46 : 38; height: width; radius: width / 2
+        labelOpacity: 0
+        opacity: enabled ? pressed ? 0.7 : 1 : primary ? 0.45 : 0
+        onActivated: if (!pointerActivation) keyboard.restart()
+        width: primary ? 46 : Math.min(38, (root.width - 54) / 4)
+        height: width; radius: width / 2
         anchors.verticalCenter: parent.verticalCenter
-        scale: primary && hovered ? 1.05 : 1
-        Behavior on scale { enabled: !Style.reduced; NumberAnimation { duration: 130; easing.type: Easing.OutCubic } }
+        scale: !root.animate ? 1 : pressed ? 0.96 : primary && hovered ? 1.04 : 1
+        Behavior on scale { enabled: root.animate; NumberAnimation { duration: 110; easing.type: Easing.OutCubic } }
         Glyph {
             anchors.centerIn: parent
+            visible: !button.jump
             family: root.tones.family
             icon: button.symbol
             fallback: button.fallback
-            tint: button.primary ? root.tones.paper : root.tones.ink
-            size: button.primary ? 24 : 21
+            tint: button.primary ? root.tones.paper : button.selected ? root.tones.accent : root.tones.ink
+            Behavior on tint { enabled: root.animate; ColorAnimation { duration: 120 } }
+            size: button.primary ? 24 : 20
+            opacity: button.primary && root.media.active ? 0 : 1
+            scale: root.animate ? 0.92 + 0.08 * opacity : 1
+            Behavior on opacity { enabled: root.animate; NumberAnimation { duration: 140 } }
+        }
+        Canvas {
+            anchors.centerIn: parent
+            width: 28; height: 28
+            visible: !!button.jump
+            readonly property color ink: root.tones.ink
+            onInkChanged: requestPaint()
+            onPaint: {
+                const ctx = getContext("2d")
+                ctx.reset()
+                ctx.strokeStyle = ink
+                ctx.lineWidth = 1.65
+                ctx.lineCap = "round"
+                ctx.lineJoin = "round"
+                ctx.translate(14, 15)
+                ctx.scale(button.jump < 0 ? -1 : 1, 1)
+                ctx.beginPath()
+                ctx.arc(0, 0, 10, -0.65, 1.5 * Math.PI)
+                ctx.lineTo(3, -10)
+                ctx.moveTo(0, -13)
+                ctx.lineTo(3, -10)
+                ctx.lineTo(0, -7)
+                ctx.stroke()
+            }
+            Text {
+                anchors.centerIn: parent
+                anchors.verticalCenterOffset: 1
+                text: "10"
+                font.family: root.tones.family
+                font.pixelSize: 10
+                font.bold: true
+                color: root.tones.ink
+            }
         }
     }
 
     Item {
-        id: transport
-        width: parent.width
-        // Even hour-long timestamps must fit at the minimum popup width.
-        readonly property bool stacked: width < 276
-        height: controls.height + (stacked ? 18 : 0) + (timeline.visible ? 0 : 36)
-        Rectangle {
-            visible: !timeline.visible
-            y: 17; width: parent.width; height: 1
-            color: root.tones.line
-        }
-        Caption {
-            visible: timeline.visible
-            y: transport.stacked ? 0 : (controls.height - height) / 2
-            font.pixelSize: 12
-            width: transport.stacked ? parent.width / 2 : controls.x - 2
-            text: root.time(timeline.fraction * root.media.duration)
-        }
+        width: parent.width; height: 54
         Row {
-            id: controls
-            anchors.horizontalCenter: parent.horizontalCenter
-            anchors.bottom: parent.bottom
-            spacing: 10
+            anchors.centerIn: parent
+            height: 46
+            spacing: Math.max(2, Math.min(12, (root.width - 46 - 4 * back.width) / 4))
             Transport {
-                description: "Previous track"; symbol: "󰒮"; fallback: "|◀"
-                enabled: !!root.player?.canGoPrevious
-                onActivated: if (enabled) root.player.previous()
+                visible: root.shuffle || root.loop
+                enabled: root.shuffle
+                label: "Shuffle"
+                selected: !!root.player?.shuffle
+                Accessible.checkable: true
+                Accessible.checked: selected
+                symbol: "󰒟"; fallback: "⇄"
+                onActivated: {
+                    if (root.shuffle) root.player.shuffle = !selected
+                }
+            }
+            Transport {
+                id: back
+                visible: root.jumps || root.navigation
+                enabled: root.jumps || !!root.player?.canGoPrevious
+                jump: root.jumps ? -10 : 0
+                label: jump ? "Back 10 seconds" : "Previous track"
+                symbol: "󰒮"; fallback: "|◀"
+                onActivated: {
+                    if (jump) root.media.seek(root.player.position + jump)
+                    else if (enabled) root.player.previous()
+                }
             }
             Transport {
                 primary: true
-                description: root.media.active ? "Pause" : "Play"
-                symbol: root.media.active ? "󰏤" : "󰐊"
-                fallback: root.media.active ? "Ⅱ" : "▶"
+                label: root.media.active ? "Pause" : "Play"
+                symbol: "󰐊"; fallback: "▶"
                 enabled: !!root.player?.canTogglePlaying
-                onActivated: root.media.trigger()
+                onActivated: {
+                    root.media.trigger()
+                }
+                Glyph {
+                    anchors.centerIn: parent
+                    family: root.tones.family
+                    icon: "󰏤"; fallback: "Ⅱ"
+                    size: 24
+                    tint: root.tones.paper
+                    opacity: root.media.active ? 1 : 0
+                    scale: root.animate ? 0.92 + 0.08 * opacity : 1
+                    Behavior on opacity { enabled: root.animate; NumberAnimation { duration: 140 } }
+                }
             }
             Transport {
-                description: "Next track"; symbol: "󰒭"; fallback: "▶|"
-                enabled: !!root.player?.canGoNext
-                onActivated: if (enabled) root.player.next()
+                visible: root.jumps || root.navigation
+                enabled: root.jumps || !!root.player?.canGoNext
+                jump: root.jumps ? 10 : 0
+                label: jump ? "Forward 10 seconds" : "Next track"
+                symbol: "󰒭"; fallback: "▶|"
+                onActivated: {
+                    if (jump) root.media.seek(root.player.position + jump)
+                    else if (enabled) root.player.next()
+                }
             }
-        }
-        Caption {
-            visible: timeline.visible
-            anchors.right: parent.right
-            y: transport.stacked ? 0 : (controls.height - height) / 2
-            horizontalAlignment: Text.AlignRight
-            font.pixelSize: 12
-            width: transport.stacked ? parent.width / 2 : controls.x - 2
-            text: root.time(root.media.duration)
-        }
-    }
-
-    ChoiceList {
-        width: parent.width
-        visible: root.choosing
-        topPadding: 14
-        tones: root.tones
-        current: root.media.pinned?.dbusName ?? ""
-        // Read changing metadata in the row's binding so the model stays intact.
-        options: !visible ? [] : [{value: ""}, ...root.media.players.map(p => ({value: p.dbusName, player: p}))]
-        labelFor: option => option.player
-            ? [root.media.nameOf(option.player), root.media.titleOf(option.player)].filter(Boolean).join(" · ")
-            : "Automatic"
-        onChosen: value => {
-            root.media.pinned = root.media.players.find(p => p.dbusName === value) ?? null
-            root.choosing = false
-            selector.forceActiveFocus()
+            Transport {
+                visible: root.shuffle || root.loop
+                enabled: root.loop
+                readonly property int mode: root.player?.loopState ?? MprisLoopState.None
+                selected: mode !== MprisLoopState.None
+                label: mode === MprisLoopState.Track ? "Repeat one" : selected ? "Repeat all" : "Repeat off"
+                symbol: mode === MprisLoopState.Track ? "󰑘" : "󰑖"
+                fallback: mode === MprisLoopState.Track ? "↻1" : "↻"
+                onActivated: {
+                    if (root.loop) root.player.loopState = mode === MprisLoopState.None ? MprisLoopState.Playlist
+                        : mode === MprisLoopState.Playlist ? MprisLoopState.Track : MprisLoopState.None
+                }
+            }
         }
     }
 }

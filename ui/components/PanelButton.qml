@@ -11,6 +11,7 @@ Rectangle {
     property real labelOpacity: 1
     property bool pointerActivation: false
     readonly property bool hovered: mouse.containsMouse
+    readonly property bool pressed: mouse.pressed
     signal activated()
 
     implicitWidth: title.implicitWidth + 20

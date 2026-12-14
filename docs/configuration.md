@@ -152,11 +152,20 @@ it already. The icon appears when a player connects through MPRIS and
 takes the accent colour during playback. For a fixed-width track title
 beside the icon, set `widgets.media.show_label` to `true`.
 
-The panel shows the current track, artist and album. It loads cover art
-from local files or HTTPS links supplied by the player. Use the previous,
-play or pause, and next buttons. Drag the timeline to preview a position
-and release to seek. The arrow keys move five seconds at a time when the
-timeline has focus. Available controls depend on the player.
+Hover over a shortened title to read it in full. Click the cover to bring
+the player forward if it supports that action. Pleat loads artwork from
+local files or HTTPS links supplied by the player.
+
+Hover over the timeline to preview a time. Drag to seek and release to
+commit. Hold Shift while dragging for finer control. With the timeline
+focused, the left and right arrow keys move five seconds at a time.
+Click the time on the right to switch between time remaining and total
+duration. Click the speed between the times to change it.
+
+If you can seek but the player has no previous or next track controls,
+the buttons beside Play jump ten seconds back or forward. Shuffle, repeat
+and playback speed appear only when the player supports them. Repeat
+cycles through all tracks, one track and off.
 
 With several players open, click the player name to choose one. The choice
 lasts until that player disconnects, you select **Automatic**, or Pleat

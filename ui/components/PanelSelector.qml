@@ -25,6 +25,8 @@ ComboBox {
     property bool pointerRequest: false
     onPendingChanged: if (pending) pointerRequest = pointerDismissal
     property real menuWidth: width
+    property int optionHeight: 34
+    property real maxVisibleOptions: 3.5
     property real menuOffset: 0
     property bool pointerDismissal: false
     property bool outsidePress: false
@@ -131,7 +133,7 @@ ComboBox {
         x: root.alignRight ? root.width - width : (root.width - width) / 2 + root.menuOffset
         y: above ? -height - 4 : root.height + 4
         width: root.menuWidth
-        height: Math.min(available, Math.min(root.count, 3.5) * 34 + 2 * padding)
+        height: Math.min(available, Math.min(root.count, root.maxVisibleOptions) * root.optionHeight + 2 * padding)
         padding: 5
         transformOrigin: root.alignRight ? (above ? Popup.BottomRight : Popup.TopRight)
                                          : (above ? Popup.BottomLeft : Popup.TopLeft)
@@ -143,7 +145,7 @@ ComboBox {
             if (!page) return
             const top = root.mapToItem(page, 0, 0).y
             const bottom = page.height - top - root.height
-            const fitsBelow = bottom >= root.count * 34 + 2 * padding + 10
+            const fitsBelow = bottom >= root.count * root.optionHeight + 2 * padding + 10
             above = top > bottom && !fitsBelow
             available = Math.max(44, (above ? top : bottom) - 10)
         }
@@ -208,9 +210,10 @@ ComboBox {
         required property int index
         readonly property bool selected: index === root.selectedIndex
         readonly property var details: root.describe(modelData)
-        width: ListView.view.width; height: 34
+        width: ListView.view.width; height: root.optionHeight
         padding: 8
         text: details.label
+        Accessible.description: details.subtitle ?? ""
         highlighted: root.highlightedIndex === index
         HoverHandler {
             id: pointer
@@ -235,10 +238,33 @@ ComboBox {
             textFormat: Text.PlainText
             elide: Text.ElideRight
             verticalAlignment: Text.AlignVCenter
-            leftPadding: 24; rightPadding: 20
+            leftPadding: 24; rightPadding: option.details.statusIcon ? 40 : 20
+            bottomPadding: subtitle.visible ? 16 : 0
             font.family: root.tones.family
             font.pixelSize: 13
             color: option.selected ? root.tones.accent : root.tones.ink
+            Text {
+                id: subtitle
+                x: parent.leftPadding; y: parent.height / 2 + 1
+                width: Math.max(0, parent.width - x - parent.rightPadding)
+                visible: !!text
+                text: option.details.subtitle ?? ""
+                textFormat: Text.PlainText
+                elide: Text.ElideRight
+                font.family: root.tones.family
+                font.pixelSize: 11
+                color: root.tones.muted
+            }
+            Glyph {
+                anchors.right: parent.right; anchors.rightMargin: 20
+                anchors.verticalCenter: parent.verticalCenter
+                visible: !!icon
+                family: root.tones.family
+                icon: option.details.statusIcon ?? ""
+                fallback: option.details.statusFallback ?? ""
+                tint: root.tones.muted
+                size: 14
+            }
             Glyph {
                 anchors.verticalCenter: parent.verticalCenter
                 family: root.tones.family

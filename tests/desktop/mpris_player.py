@@ -12,18 +12,21 @@ path = "/org/mpris/MediaPlayer2"
 bus = Gio.bus_get_sync(Gio.BusType.SESSION)
 variant = GLib.Variant
 stream = name == "Radio"
+video = name == "Chromium"
 
 
 def metadata(title):
     fields = {
         "mpris:trackid": variant("o", "/track/" + title.split()[0]),
-        "xesam:artist": variant("as", ["June Lake"]),
+        "xesam:artist": variant("as", ["Ryan Peterman" if video else "June Lake"]),
     }
     if title.endswith(".wav"):
         fields["xesam:url"] = variant("s", "file:///music/" + title.replace(" ", "%20"))
     else:
         fields["xesam:title"] = variant("s", title)
-    if not stream:
+    if video:
+        fields["mpris:length"] = variant("x", 4395_000_000)
+    elif not stream:
         fields["mpris:length"] = variant("x", 240_000_000)
         fields["xesam:album"] = variant("s", "After Hours")
     return variant("a{sv}", fields)
@@ -31,17 +34,23 @@ def metadata(title):
 
 properties = {
     "PlaybackStatus": variant("s", status),
-    "Metadata": metadata("Night Drive" if not stream else "Live"),
+    "Metadata": metadata("How To Be A Great Engineer" if video else "Live" if stream else "Night Drive"),
     "Rate": variant("d", 1.0),
     "CanControl": variant("b", True),
     "CanPlay": variant("b", True),
     "CanPause": variant("b", True),
     "CanSeek": variant("b", not stream),
-    "CanGoNext": variant("b", not stream),
-    "CanGoPrevious": variant("b", not stream),
+    "CanGoNext": variant("b", not stream and not video),
+    "CanGoPrevious": variant("b", not stream and not video),
 }
-if not stream:
+if video:
+    properties["Position"] = variant("x", 3694_000_000)
+    properties["MinimumRate"] = variant("d", 0.75)
+    properties["MaximumRate"] = variant("d", 1.5)
+elif not stream:
     properties["Position"] = variant("x", 83_000_000)
+    properties["Shuffle"] = variant("b", False)
+    properties["LoopStatus"] = variant("s", "None")
 
 
 def call(connection, sender, object_path, interface, method, args, invocation):
@@ -62,14 +71,25 @@ def call(connection, sender, object_path, interface, method, args, invocation):
     invocation.return_value(None)
 
 
+def set_property(connection, sender, object_path, interface, key, value):
+    properties[key] = value
+    with (Path.home() / "commands").open("a") as log:
+        print(name, key, value.unpack(), file=log)
+    bus.emit_signal(None, path, "org.freedesktop.DBus.Properties", "PropertiesChanged",
+                    variant("(sa{sv}as)", (player, {key: value}, [])))
+    return True
+
+
 def export(interface, values, methods=""):
-    fields = "".join(f'<property name="{k}" type="{v.get_type_string()}" access="read"/>'
-                     for k, v in values.items())
+    fields = ""
+    for key, value in values.items():
+        access = "readwrite" if key in ("Rate", "Shuffle", "LoopStatus") else "read"
+        fields += f'<property name="{key}" type="{value.get_type_string()}" access="{access}"/>'
     node = Gio.DBusNodeInfo.new_for_xml(f'<node><interface name="{interface}">{fields}{methods}</interface></node>')
-    bus.register_object(path, node.interfaces[0], call, lambda *args: values[args[-1]], None)
+    bus.register_object(path, node.interfaces[0], call, lambda *args: values[args[-1]], set_property)
 
 
-export(app, {"Identity": variant("s", name)})
+export(app, {"Identity": variant("s", name), "CanRaise": variant("b", video)}, '<method name="Raise"/>')
 export(player, properties, """
     <method name="Play"/><method name="Pause"/><method name="Next"/><method name="Previous"/>
     <method name="SetPosition"><arg type="o" direction="in"/><arg type="x" direction="in"/></method>
