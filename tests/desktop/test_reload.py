@@ -194,6 +194,30 @@ widgets:
         self.assertFalse(widget["failed"])
         self.assertNotIn("value", widget)
 
+    def test_empty_definition_keeps_open_panel_and_reading(self):
+        widget = self.home / "widgets/reader.yaml"
+        widget.parent.mkdir()
+        definition = """status: [echo, '{"enabled":true,"level":40}']
+popup: {}
+slider: {field: level, min: 0, max: 100, set: [echo, "{value}"]}
+"""
+        widget.write_text(definition)
+        self.layout.write_text("""islands: [{widgets: [reader]}]
+widgets: {reader: {icon: R, action: [echo]}}
+""")
+        self.expect(2, ["reader"], False)
+        self.wait_for(lambda: self.status()["widgets"][0].get("value") == 40)
+        self.ipc("togglePopup", "reader").check_returncode()
+        self.wait_for(lambda: self.status()["popup"] == "reader")
+        widget.write_text("")
+        self.expect(2, ["reader"], False, "reader.yaml")
+        state = self.status()
+        self.assertEqual(state["popup"], "reader")
+        self.assertEqual(state["widgets"][0]["value"], 40)
+        widget.write_text(definition)
+        self.expect(2, ["reader"], False)
+        self.assertEqual(self.status()["popup"], "reader")
+
     def test_invalid_slider_edit_preserves_the_last_reading(self):
         original = """islands: [{widgets: [night-light]}]
 widgets:

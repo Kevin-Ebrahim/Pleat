@@ -1,5 +1,6 @@
 use crate::Object;
 use anyhow::{Context, Result, ensure};
+use serde_json::Value;
 use serde_saphyr::granit_parser::{Event, Parser, ScalarStyle};
 use std::{borrow::Cow, fs, path::Path};
 
@@ -22,7 +23,7 @@ fn text_key(key: &str) -> bool {
     {
         return true;
     }
-    serde_saphyr::from_str::<serde_json::Value>(key).is_ok_and(|v| v.is_string())
+    serde_saphyr::from_str::<Value>(key).is_ok_and(|v| v.is_string())
 }
 
 // The JSON deserializer coerces all mapping keys to strings. Check them
@@ -89,6 +90,8 @@ pub(crate) fn read(path: &Path) -> Result<Object> {
                 key.unwrap_or_default()
             );
         }
-        result => result.with_context(|| path.display().to_string()),
+        Ok(Value::Object(mapping)) => Ok(mapping),
+        Ok(_) => anyhow::bail!("{} must be a mapping", path.display()),
+        Err(error) => Err(error).with_context(|| path.display().to_string()),
     }
 }

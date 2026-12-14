@@ -785,3 +785,23 @@ fn slider_cannot_reuse_the_boolean_status_field() {
     );
     assert!(entries[0].get("settings").is_none());
 }
+
+#[test]
+fn overrides_require_a_widget_mapping_on_disk() {
+    let f = Fixture::new();
+    let layout = "islands: [{widgets: [reader]}]\nwidgets: {reader: {icon: R, action: [echo]}}";
+    for invalid in ["", "  \n# paused\n", "---\n", "null", "[]", "text"] {
+        let file = f.write("widgets/reader.yaml", invalid);
+        let snapshot = f.invalid(layout, "must be a mapping");
+        watched(&snapshot, &file);
+        let listing = f.run("widgets");
+        assert!(
+            listing[0]["error"]
+                .as_str()
+                .unwrap()
+                .contains("reader.yaml")
+        );
+    }
+    f.write("widgets/reader.yaml", "{}");
+    assert_eq!(f.load(layout)["widgets"][0]["icon"], "R");
+}
