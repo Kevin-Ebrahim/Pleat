@@ -41,6 +41,10 @@ defaults: {popup: {duration: 0}}
             function drive(action: string): string {
                 const [op, id, arg] = action.split(":")
                 const widget = bar.findWidget(id)
+                if (op === "openWithGrab") {
+                    widget.click("left")
+                    return panel.WlrLayershell.keyboardFocus === WlrKeyboardFocus.OnDemand ? "on-demand" : "other"
+                }
                 if (op === "click") { widget.click(arg ?? "left"); return "ok" }
                 if (op === "bar") return widget.provider.suffix
                 if (op === "clipboard") return Quickshell.clipboardText
@@ -234,6 +238,12 @@ bar:
         self.drive("click:calendar")
         self.drive("click:calendar")
         self.assertNotEqual(self.drive("day:next"), today)
+
+    def test_calendar_does_not_request_exclusive_focus_with_hyprland_grab(self):
+        # Exercise the Hyprland focus policy on Sway before a keyboard enter event.
+        self.env["HYPRLAND_INSTANCE_SIGNATURE"] = "test"
+        self.restart()
+        self.assertEqual(self.drive("openWithGrab:bar.clock"), "on-demand")
 
     def test_calendar_and_timer_share_the_clock_trigger(self):
         self.assertRegex(self.drive("bar:bar.clock"), r"^\d\d:\d\d:\d\d$")

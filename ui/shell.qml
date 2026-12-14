@@ -15,11 +15,13 @@ ShellRoot {
         id: panel
         anchors { top: true; left: true; right: true }
         WlrLayershell.namespace: "pleat"
-        // Ask for keyboard focus once, then let the compositor handle focus changes.
+        // Exclusive keyboard focus cancels Hyprland's grab and dismisses the popup.
+        // Only request it on compositors without the grab.
+        readonly property bool useFocusGrab: !!Quickshell.env("HYPRLAND_INSTANCE_SIGNATURE")
         readonly property bool calendarOpen: popup.opened && popup.widget?.spec.source === "calendar"
         readonly property bool windowActive: bar.Window.active
         property bool requestKeyboard: false
-        onCalendarOpenChanged: requestKeyboard = calendarOpen && !windowActive
+        onCalendarOpenChanged: requestKeyboard = calendarOpen && !useFocusGrab && !windowActive
         onWindowActiveChanged: if (windowActive) requestKeyboard = false
         WlrLayershell.keyboardFocus: !popup.opened ? WlrKeyboardFocus.None
             : requestKeyboard ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.OnDemand
@@ -54,7 +56,7 @@ ShellRoot {
         }
         HyprlandFocusGrab {
             windows: [panel]
-            active: popup.opened && !!Quickshell.env("HYPRLAND_INSTANCE_SIGNATURE")
+            active: popup.opened && panel.useFocusGrab
             onCleared: popup.dismiss()
         }
 
