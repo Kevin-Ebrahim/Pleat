@@ -17,7 +17,7 @@ Rectangle {
     required property bool animate
     required property bool scrolling
     property real presence: 1
-    readonly property bool hovered: expandable && pointer.containsMouse && !scrolling
+    readonly property bool hovered: pointer.containsMouse && !scrolling
     readonly property bool expandable: title.truncated || (detail.visible && detail.truncated)
     property real reveal: expanded ? 1 : 0
     signal pressed()
@@ -26,7 +26,15 @@ Rectangle {
 
     height: content.implicitHeight + 22
     radius: 12
-    color: hovered ? tones.line : Qt.alpha(tones.ink, 0.055)
+    // Fade the highlight over a stable base. Interpolating the translucent
+    // ink directly into the hover color flashes bright midway through.
+    color: hovered ? tones.line : Qt.alpha(tones.line, 0)
+    Rectangle {
+        z: -1
+        anchors.fill: parent
+        radius: parent.radius
+        color: Qt.alpha(card.tones.ink, 0.055)
+    }
     border.width: ListView.view.activeFocus && ListView.isCurrentItem ? 1 : 0
     border.color: tones.accent
     scale: expandable && pointer.pressed && !Style.reduced ? 0.985 : 1

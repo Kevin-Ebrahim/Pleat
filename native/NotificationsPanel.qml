@@ -251,7 +251,13 @@ Column {
             tones: root.tones
             label: root.stateSource.canUndo ? "Undo" : "Clear all"
             width: 88
-            color: hovered || activeFocus ? tones.line : Qt.alpha(tones.ink, 0.07)
+            color: hovered || activeFocus ? tones.line : Qt.alpha(tones.line, 0)
+            Rectangle {
+                z: -1
+                anchors.fill: parent
+                radius: parent.radius
+                color: Qt.alpha(clearAll.tones.ink, 0.07)
+            }
             Behavior on color { ColorAnimation { duration: 100 } }
             onActivated: {
                 if (root.stateSource.canUndo) {
