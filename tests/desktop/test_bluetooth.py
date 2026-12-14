@@ -10,7 +10,7 @@ from .sway import SwayTest
 
 
 class BluetoothTest(SwayTest):
-    def run_panel(self, scenario, after="", *, reject=False, rfkill=None, next_rfkill=None):
+    def run_panel(self, scenario, after="", *, setup="", reject=False, rfkill=None, next_rfkill=None):
         shell = shutil.copytree(ROOT / "ui", self.home / "ui")
         shutil.copy(Path(__file__).with_name("bluetooth_fixture.qml"), shell / "MockService.qml")
         with (shell / "qmldir").open("a") as f:
@@ -30,7 +30,8 @@ ShellRoot {
     Window {
         visible: true
         width: 360; height: 600
-        Loader { id: page; width: 318; sourceComponent: provider.panel }
+        Loader { id: header; width: 282; height: 32; sourceComponent: page.item?.panelHeader ?? null }
+        Loader { id: page; y: 50; width: 318; sourceComponent: provider.panel }
     }
     Timer { interval: 2500; running: true; onTriggered: Qt.quit() }
     function report(...values) { console.log("RESULT", JSON.stringify(values)) }
@@ -43,14 +44,18 @@ ShellRoot {
         return false
     }
     function button(label, item = page.item) {
-        if (item.visible && item.enabled && item.label === label) return item
+        return find(item, child => child.enabled && child.label === label)
+    }
+    function find(item, match) {
+        if (!item.visible) return
+        if (match(item)) return item
         for (const child of item.children) {
-            const found = button(label, child)
+            const found = find(child, match)
             if (found) return found
         }
     }
     Component.onCompleted: {
-""" + ("""
+""" + setup + ("""
         provider.service = null
         provider.spec = {id: "bluetooth", power_command: ["omarchy-bluetooth-power"]}
         provider.refresh()
@@ -73,6 +78,26 @@ ShellRoot {
     }
 }
 """)
+        pactl = self.home / "pactl"
+        pactl.write_text("""#!/bin/sh
+if [ "$1" = set-card-profile ]; then
+    echo "$*" >> "$HOME/profile_calls"
+    if [ -e "$HOME/reject" ]; then exit 1; fi
+    echo "$3" > "$HOME/profile"
+    exit 0
+fi
+profile=$(cat "$HOME/profile" 2>/dev/null || echo a2dp-sink)
+cat <<EOF
+[{"name":"bluez_card.00_00_00_00_00_03","profiles":{"a2dp-sink":{}},"active_profile":"a2dp-sink"},
+ {"name":"bluez_card.00_00_00_00_00_01","active_profile":"$profile",
+  "profiles":{"off":{},"a2dp-sink":{},"a2dp-sink-sbc":{"priority":500},
+              "headset-head-unit":{"priority":5},"headset-head-unit-msbc":{"priority":10},
+              "headset-head-unit-cvsd":{"priority":20,"available":false}}}]
+EOF
+""")
+        pactl.chmod(0o755)
+        if reject:
+            (self.home / "reject").touch()
         cli = self.home / "gdbus"
         cli.write_text(f"""#!/bin/sh
 if [ "$1" = wait ]; then exit 1; fi
@@ -126,6 +151,121 @@ exit {int(reject)}
         ])
         self.assertFalse((self.home / "calls").exists())
 
+    def test_inline_connect_and_discovery(self):
+        results = self.run_panel("""
+            report(shows("Mechanical Keyboard"), shows("Gamepad"), shows("Search devices"))
+            button("Connect").activated()
+            report(page.item.home, mock.keyboard.lastAction)
+            mock.keyboard.connected = true
+            button("Pair new device").activated()
+            report(page.item.scanning, page.item.nearby.map(d => d.name))
+        """, """
+            report(shows("Gamepad"), shows("Mechanical Keyboard"), shows("Search devices"))
+            page.item.select(mock.pad)
+            report(page.item.scanning, !!button("Pair"))
+            page.item.goBack()
+            button("Scan again").activated()
+            button("Back", header.item).activated()
+            report(page.item.home, page.item.scanning, mock.radio.scansStarted)
+        """)
+        self.assertEqual(results, [[True, False, False], [True, "connect"],
+                                   [True, ["Desk Speaker", "Gamepad"]], [True, False, True],
+                                   [False, True], [True, False, 2]])
+
+    def test_saved_search_and_keyboard_navigation(self):
+        results = self.run_panel("""
+            report(!!button("Search devices", header.item))
+            mock.pad.paired = true
+            mock.speaker.bonded = true
+            button("Search devices", header.item).activated()
+            const field = find(page.item, child => child instanceof PanelField && child.hint === "Search devices")
+            field.input.text = "KEY"
+            field.accepted()
+            report(page.item.selected.name, page.item.progress)
+            page.item.goBack()
+            report(page.item.searching, field.input.text)
+            page.item.goBack()
+            report(page.item.searching, field.input.text)
+        """)
+        self.assertEqual(results, [[False], ["Mechanical Keyboard", 1], [True, "KEY"], [False, ""]])
+
+    def test_battery_warning_and_missing_level(self):
+        results = self.run_panel("""
+            for (const level of [0, 0.19, 0.2]) {
+                mock.headphones.battery = level
+                const battery = find(page.item, child => child instanceof BluetoothBattery)
+                report(battery.level, Qt.colorEqual(battery.tint, Style.config.theme.palette.red))
+            }
+            page.item.select(mock.headphones)
+            mock.headphones.battery = 0.1
+            const reading = find(page.item, child => child instanceof BluetoothBattery)
+            report(Qt.colorEqual(reading.tint, Style.config.theme.palette.red))
+            mock.headphones.batteryAvailable = false
+            report(shows("Connected"), shows("10%"))
+        """)
+        self.assertEqual(results, [[0, True], [19, True], [20, False], [True], [True, False]])
+
+    def test_rename_waits_for_bluez(self):
+        results = self.run_panel("""
+            page.item.select(mock.keyboard)
+            button("Rename", header.item).activated()
+            const field = find(page.item, child => child.hint === "Device name")
+            report(field.input.text)
+            field.input.text = '  My "keys"  '
+            button("Save name", header.item).activated()
+        """, """
+            report(provider.busy, page.item.editing, mock.keyboard.name)
+            mock.keyboard.name = 'My "keys"'
+            report(provider.busy, page.item.editing, provider.error)
+        """)
+        self.assert_property("/org/bluez/hci3/dev_00_00_00_00_00_02", "Device1 Alias", json.dumps('My "keys"'))
+        self.assertEqual(results, [["Mechanical Keyboard"], [True, True, "Mechanical Keyboard"],
+                                   [False, False, ""]])
+
+    def test_rename_rejection_keeps_editor_open(self):
+        results = self.run_panel("""
+            page.item.select(mock.keyboard)
+            button("Rename", header.item).activated()
+            const field = find(page.item, child => child.hint === "Device name")
+            field.input.text = "Keys"
+            field.accepted()
+        """, """
+            report(provider.busy, page.item.editing, mock.keyboard.name, provider.error)
+            page.item.goBack()
+            report(page.item.editing, provider.error)
+        """, reject=True)
+        self.assertEqual(results, [[False, True, "Mechanical Keyboard", "Rename failed"], [False, ""]])
+
+    def test_profile_change_uses_selected_headset_and_best_available_codec(self):
+        results = self.run_panel("""
+            const selector = find(page.item, child => child instanceof BluetoothProfile)
+            report(selector.displayText, selector.options.map(p => p.id))
+            selector.activated(1)
+            report(selector.pending)
+        """, """
+            const selector = find(page.item, child => child instanceof BluetoothProfile)
+            report(selector.displayText, selector.pending, selector.rejected)
+        """, setup="page.item.select(mock.headphones)")
+        self.assertEqual(results, [["Music", ["a2dp-sink", "headset-head-unit-msbc"]], [True],
+                                   ["Headset + mic", False, False]])
+        self.assertEqual((self.home / "profile_calls").read_text(),
+                         "set-card-profile bluez_card.00_00_00_00_00_01 headset-head-unit-msbc\n")
+
+    def test_profile_rejection_keeps_current_mode(self):
+        results = self.run_panel("""
+            find(page.item, child => child instanceof BluetoothProfile).activated(1)
+        """, """
+            report(shows("Music"), shows("Change failed"))
+        """, setup="page.item.select(mock.headphones)", reject=True)
+        self.assertEqual(results, [[True, True]])
+
+    def test_speaker_with_only_one_profile_hides_selector(self):
+        results = self.run_panel("""
+            mock.speaker.connected = true
+            page.item.select(mock.speaker)
+        """, 'report(shows("Connected"), shows("Audio profile"))')
+        self.assertEqual(results, [[True, False]])
+
     def test_connection_rejection_retry_and_adapter_loss(self):
         results = self.run_panel("""
             page.item.select(mock.keyboard)
@@ -157,7 +297,7 @@ exit {int(reject)}
             forget.pointerActivation = false
             report(page.item.progress, button("Keep").labelOpacity, button("Forget").labelOpacity)
             button("Keep").activated()
-            report(mock.keyboard.lastAction, button("Back").labelOpacity)
+            report(mock.keyboard.lastAction, button("Forget…").labelOpacity)
             forget.activated()
             report(button("Keep").labelOpacity)
             button("Forget").activated()
@@ -170,7 +310,7 @@ exit {int(reject)}
             page.item.select(mock.pad)
             button("Pair").activated()
             page.item.goBack()
-            page.item.select(mock.pad)
+            button("Pairing…").activated()
             button("Cancel").activated()
             report(mock.pad.lastAction, provider.busy, provider.error)
             button("Pair").activated()
@@ -332,7 +472,7 @@ exit {int(reject)}
             report(page.item.scanning, mock.radio.discovering)
             mock.radio.discovering = false
             page.enabled = true
-            button("Scan").activated()
+            button("Pair new device").activated()
             report(page.item.scanning, mock.radio.discovering)
             page.enabled = false
             report(page.item.scanning, mock.radio.discovering)

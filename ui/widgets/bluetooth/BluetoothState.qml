@@ -54,6 +54,8 @@ WidgetState {
     panel: Component { BluetoothPanel { stateSource: root } }
 
     property string operation: ""
+    property string requestedName: ""
+    signal renamed()
     property var target: null
     property string error: ""
     readonly property bool busy: operation !== ""
@@ -61,7 +63,7 @@ WidgetState {
     readonly property string progress: ({
         on: "Turning on…", off: "Turning off…", unblock: "Unblocking…", connect: "Connecting…",
         disconnect: "Disconnecting…", pair: "Pairing…", cancel: "Cancelling…",
-        forget: "Forgetting…", trust: "Trusting…", untrust: "Removing trust…"
+        forget: "Forgetting…", rename: "Renaming…", trust: "Trusting…", untrust: "Removing trust…"
     })[operation] ?? ""
 
     function begin(action, device = null) {
@@ -72,11 +74,13 @@ WidgetState {
     }
 
     function finish(message = "") {
+        const renamedDevice = operation === "rename" && !message
         deadline.stop()
         operation = ""
         target = null
         error = message
         if (command.running) command.running = false
+        if (renamedDevice) renamed()
     }
 
     // BlueZ owns the reported state. Quickshell's writable enabled and trusted
@@ -84,7 +88,16 @@ WidgetState {
     function setProperty(path, iface, key, value) {
         command.exec(["gdbus", "call", "--system", "--timeout", "8", "--dest", "org.bluez",
                       "--object-path", path, "--method", "org.freedesktop.DBus.Properties.Set",
-                      "org.bluez." + iface, key, value ? "<true>" : "<false>"])
+                      "org.bluez." + iface, key, "<" + JSON.stringify(value) + ">"])
+    }
+
+    function rename(device, name) {
+        const alias = name.trim()
+        if (!powered || switching || busy || command.running || !devices.includes(device)
+                || !saved(device) || changing(device) || !alias || alias === device.name) return
+        requestedName = alias
+        begin("rename", device)
+        setProperty(device.dbusPath, "Device1", "Alias", alias)
     }
 
     // A saved platform block can hide the USB controller before BlueZ starts.
@@ -155,15 +168,17 @@ WidgetState {
         if (operation === "unblock") {
             // A controller may return powered off if BlueZ AutoEnable is disabled.
             if (adapter) finish()
-        } else if (powering && powered === (operation === "on")) finish()
+        } else if (operation === "rename" && target?.name === requestedName) finish()
+        else if (powering && powered === (operation === "on")) finish()
         else if ((operation === "trust" || operation === "untrust")
                  && target?.trusted === (operation === "trust")) finish()
     }
 
     property Process command: Process {
         onExited: code => {
-            if (!root.powering && root.operation !== "trust" && root.operation !== "untrust") return
-            if (code !== 0) root.finish(root.powering ? "Power change failed" : "Trust change failed")
+            if (!root.powering && !["trust", "untrust", "rename"].includes(root.operation)) return
+            if (code !== 0) root.finish(root.powering ? "Power change failed"
+                : root.operation === "rename" ? "Rename failed" : "Trust change failed")
             else root.checkCommand()
         }
     }
@@ -192,6 +207,7 @@ WidgetState {
 
     property Connections responses: Connections {
         target: root.target
+        function onNameChanged() { root.checkCommand() }
         function onTrustedChanged() { root.checkCommand() }
         function onStateChanged() {
             const state = root.target?.state

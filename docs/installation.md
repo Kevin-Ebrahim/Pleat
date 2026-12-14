@@ -10,7 +10,7 @@ Choose the services you need for the widgets in your layout.
 | Widget | Requirements |
 | --- | --- |
 | Audio | PipeWire and WirePlumber |
-| Bluetooth | BlueZ and `gdbus` (part of `glib2` on Arch) |
+| Bluetooth | BlueZ and `gdbus` (part of `glib2` on Arch). For headset profiles, add `pactl` and use PulseAudio or PipeWire with `pipewire-pulse`. |
 | Network | NetworkManager and `nmcli`. Install `iw` for Wi-Fi frequency and link speed. The settings button opens `nm-connection-editor` or runs `nmtui` via `xdg-terminal-exec`. |
 | Battery | UPower for readings, `powerprofilesctl` for optional profile switching |
 | Night Light | Omarchy's Night Light commands and Hyprsunset |

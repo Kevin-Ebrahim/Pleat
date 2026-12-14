@@ -13,6 +13,9 @@ Column {
     required property string emptyMessage
     property var labelFor: entry => entry.name
     signal chosen(var item)
+    property bool showSearch: true
+    property int rowHeight: 38
+    property int rowSpacing: 0
     property PanelField searchField: search
     readonly property string query: searchField.input.text.trim().toLowerCase()
     readonly property var results: query ? entries.filter(e => labelFor(e).toLowerCase().includes(query)) : entries
@@ -35,7 +38,7 @@ Column {
 
     PanelField {
         id: search
-        visible: root.searchField === search
+        visible: root.showSearch && root.searchField === search
         width: parent.width
         tones: root.tones
         hint: root.hint
@@ -55,7 +58,8 @@ Column {
         id: list
         visible: count > 0
         width: root.width
-        height: Math.min(count, 5) * 38
+        spacing: root.rowSpacing
+        height: Math.max(0, Math.min(count, 5) * (root.rowHeight + spacing) - spacing)
         clip: true
         boundsBehavior: Flickable.StopAtBounds
         activeFocusOnTab: true

@@ -20,23 +20,31 @@ Click Bluetooth to switch the radio on or off and manage devices.
 
 ### Connect a Bluetooth device
 
-Bluetooth lists devices on the default adapter, starting with connected
-and paired devices. Choose **Scan** to look for nearby devices for up to
-20 seconds. New results appear at the end. Choose **Stop**, open a device
-or leave the panel to end the scan.
+Choose **Connect** beside a paired device or click its name to see details.
+With four or more devices, use the search icon to filter the list. Connected
+devices show their battery level when available. Levels below 20% appear in red.
 
-Type in **Search devices** and press Enter on a single match, or click a
-device. For a new device, choose **Pair**. Choose **Connect** if the device
-doesn't connect automatically. Connected devices show a battery percentage
-when available.
+Choose **Pair new device** to scan for up to 20 seconds. New results
+appear at the end of the list. Choose **Stop**, open a device or leave
+the panel to end the scan. Click a device or press Enter on a single
+search result, then choose **Pair**. Choose **Connect** if the device
+doesn't connect automatically.
 
 **Before pairing a device that needs a PIN or passkey**, make an interactive
 Bluetooth agent the default. Omarchy's background `NoInputNoOutput` agent
 cannot display a code or ask you to enter or confirm one. Pleat relies on
 the default agent for those prompts.
 
-Use **Trust** or **Untrust** to change trust separately. **Disconnect**
+### Manage a paired device
+
+Click the pencil to rename the device on this computer. Press Enter to
+save or Escape to cancel. You can copy the Bluetooth address and change
+the **Trusted** switch independently of the connection. **Disconnect**
 keeps the pairing. To remove it, choose **Forget…** and confirm.
+
+If a connected headset offers both audio profiles, choose **Music** for
+stereo playback or **Headset + mic** to use its microphone. Switching
+profiles can briefly interrupt audio.
 
 ### Restore a missing adapter
 

@@ -10,6 +10,7 @@ Rectangle {
     required property string label
     required property string status
     required property bool highlighted
+    property int trailingSpace: 0
     property bool locked: false
     property bool connected: false
     property real contentOffset: 0
@@ -68,7 +69,7 @@ Rectangle {
         }
         Text {
             x: 36
-            width: Math.max(0, tag.x - x - 8)
+            width: Math.max(0, (root.trailingSpace ? parent.width - root.trailingSpace : tag.x) - x - 8)
             anchors.verticalCenter: parent.verticalCenter
             text: root.label
             textFormat: Text.PlainText
@@ -79,6 +80,7 @@ Rectangle {
         }
         Text {
             id: tag
+            visible: !root.trailingSpace
             anchors.right: parent.right
             anchors.rightMargin: 9
             anchors.verticalCenter: parent.verticalCenter
