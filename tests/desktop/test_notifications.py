@@ -49,6 +49,14 @@ esac
                 if (action === "left" || action === "right") { button.click(action); return "ok" }
                 function find(item) {
                     if (!item || !item.visible) return ""
+                    if (item.currentItem && action.startsWith("scroll ")) {
+                        if (action === "scroll settled" && item.scrolling) return "moving"
+                        for (const input of action.slice(7).split(",")) {
+                            if (input === "wheel") item.scroll(-120, -15, Qt.NoScrollPhase)
+                            if (input === "finger") item.scroll(24, 2, Qt.ScrollUpdate)
+                        }
+                        return String(Math.round(item.contentY - item.originY))
+                    }
                     if (item.currentItem && action === "expand") {
                         item.forceActiveFocus()
                         item.toggle(0)
@@ -168,3 +176,20 @@ esac
         self.drive("reading Message 2")
         self.drive("collapse")
         self.drive("restored")
+
+    def test_wheel_accumulates_and_trackpad_takes_over_immediately(self):
+        now = time.time()
+        self.write("history.json", [
+            {"key": str(i), "ts": now - i, "closed_ts": now, "summary": f"Note {i}", "body": "Text"}
+            for i in range(8)
+        ])
+        self.drive("left")
+        self.drive("Note 0")
+
+        def offset(inputs):
+            return self.ipc("drive", "scroll " + inputs).stdout.strip()
+
+        self.assertEqual(offset("wheel,wheel,wheel"), "0")
+        self.wait_for(lambda: offset("settled") == "180")
+        self.assertEqual(offset("wheel,finger,finger"), "176")
+        self.assertEqual(offset("settled"), "176")

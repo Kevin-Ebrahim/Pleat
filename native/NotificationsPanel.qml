@@ -158,8 +158,19 @@ Column {
             property bool animate: false
             // Undo only the scrolling needed to reveal the expanded message.
             property real readingTop: NaN
-            onMovementStarted: readingTop = NaN
-            onCurrentIndexChanged: readingTop = NaN
+            readonly property bool scrolling: moving || wheel.active || glide.running
+            readonly property real bottomY: originY + Math.max(0, contentHeight - height)
+            property real destination: 0
+            property bool smoothing: false
+
+            function stopScroll() {
+                // A direct write interrupts the Behavior at the visible position.
+                if (glide.running) contentY = Math.max(originY, Math.min(bottomY, Math.round(contentY)))
+                readingTop = NaN
+            }
+            onMovementStarted: stopScroll()
+            onCurrentIndexChanged: stopScroll()
+            onBottomYChanged: if (glide.running && destination > bottomY) stopScroll()
             // Keep the text measure stable when expansion adds a scrollbar.
             width: parent.width - 8
             // Three regular cards and two gaps at the default font size.
@@ -173,7 +184,35 @@ Column {
             Keys.onEnterPressed: toggle(currentIndex)
             Keys.onSpacePressed: toggle(currentIndex)
 
+            function scroll(angle, pixels, phase) {
+                // Wayland supplies pixels even for wheel notches. Phased
+                // gestures and their momentum already have their own timing.
+                const precise = pixels !== 0 && (phase !== Qt.NoScrollPhase || !angle)
+                const delta = precise ? -pixels : -angle / 120 * 60
+                if (!delta) return
+                readingTop = NaN
+                if (flicking) cancelFlick()
+                // Accumulate wheel ticks. Reverse from the visible position.
+                smoothing = !precise && !Style.reduced
+                const continuing = smoothing && glide.running && (destination - contentY) * delta > 0
+                const start = continuing ? destination : contentY
+                destination = Math.max(originY, Math.min(bottomY, start + delta))
+                contentY = destination
+                smoothing = false
+            }
+
+            Behavior on contentY {
+                enabled: list.smoothing
+                SmoothedAnimation {
+                    id: glide
+                    velocity: -1
+                    duration: 180
+                    reversingMode: SmoothedAnimation.Immediate
+                }
+            }
+
             function toggle(index, mouse = false) {
+                if (glide.running) stopScroll()
                 const item = itemAtIndex(index) as NotificationCard
                 if (!item?.expandable) return
                 animate = mouse
@@ -189,12 +228,23 @@ Column {
                 age: root.age(time)
                 expanded: expandable && key === root.expandedKey
                 animate: list.animate
+                scrolling: list.scrolling
+                onPressed: if (glide.running) list.stopScroll()
                 onToggle: mouse => list.toggle(index, mouse)
                 onHeightChanged: {
                     if (list.currentItem !== card || !isFinite(list.readingTop) || list.moving) return
                     const bottom = y + Math.min(height, list.height)
                     list.contentY = Math.max(list.readingTop, bottom - list.height)
                 }
+            }
+        }
+        Item {
+            anchors.fill: parent
+            WheelHandler {
+                id: wheel
+                target: null
+                acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
+                onWheel: event => list.scroll(event.angleDelta.y, event.pixelDelta.y, event.phase)
             }
         }
         Rectangle {
@@ -206,7 +256,7 @@ Column {
             height: list.visibleArea.heightRatio * list.height
             radius: 1.5
             color: root.tones.muted
-            opacity: list.moving ? 0.75 : 0.3
+            opacity: list.scrolling ? 0.75 : 0.3
             Behavior on opacity { NumberAnimation { duration: 120 } }
         }
     }

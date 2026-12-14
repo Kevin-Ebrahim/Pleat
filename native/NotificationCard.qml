@@ -15,13 +15,16 @@ Rectangle {
     required property string age
     required property bool expanded
     required property bool animate
+    required property bool scrolling
+    readonly property bool hovered: pointer.containsMouse && !scrolling
     readonly property bool expandable: title.truncated || (detail.visible && detail.truncated)
     property real reveal: expanded ? 1 : 0
+    signal pressed()
     signal toggle(bool mouse)
 
     height: content.implicitHeight + 22
     radius: 12
-    color: pointer.containsMouse ? tones.line : Qt.alpha(tones.ink, 0.055)
+    color: hovered ? tones.line : Qt.alpha(tones.ink, 0.055)
     border.width: ListView.view.activeFocus && ListView.isCurrentItem ? 1 : 0
     border.color: tones.accent
     scale: pointer.pressed && !Style.reduced ? 0.985 : 1
@@ -113,7 +116,7 @@ Rectangle {
                 anchors.verticalCenter: parent.verticalCenter
                 family: card.tones.family
                 icon: "󰅀"; fallback: "v"; size: 16
-                tint: pointer.containsMouse || card.expanded ? card.tones.accent : card.tones.muted
+                tint: card.hovered || card.expanded ? card.tones.accent : card.tones.muted
                 rotation: 180 * card.reveal
             }
         }
@@ -134,6 +137,7 @@ Rectangle {
         enabled: card.expandable
         hoverEnabled: true
         cursorShape: Qt.PointingHandCursor
+        onPressed: card.pressed()
         onClicked: card.toggle(true)
     }
 }
