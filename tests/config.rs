@@ -833,6 +833,24 @@ defaults:
 }
 
 #[test]
+fn repeated_merge_directives_apply_in_order_without_masking_duplicates() {
+    let f = Fixture::new();
+    let config = f.load("islands: []\nbar: {<<: {gap: 1}, <<: {edge: 2}}");
+    assert_eq!(config["bar"]["gap"], 1);
+    assert_eq!(config["bar"]["edge"], 2);
+
+    let config = f.load(
+        "islands: []\nbar:\n  top: 9\n  <<: &first {gap: 1, top: 2}\n  <<: [*first, {gap: 4}]",
+    );
+    assert_eq!(config["bar"]["gap"], 4);
+    assert_eq!(config["bar"]["top"], 9);
+    f.invalid(
+        "islands: []\nbar: {gap: 1, <<: {edge: 2}, <<: {top: 3}, gap: 4}",
+        "duplicate key 'gap'",
+    );
+}
+
+#[test]
 fn yaml_preserves_the_types_of_legacy_numeric_conditions() {
     let f = Fixture::new();
     let config = f.load(

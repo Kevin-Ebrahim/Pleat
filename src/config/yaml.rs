@@ -69,9 +69,8 @@ fn sexagesimal(s: &str) -> Option<i64> {
     Some(value)
 }
 
-// Keep quoted "<<" keys literal. Mark only plain merge keys during the
-// event scan, while the original spelling is still available.
-const MERGE: &str = "\0<<";
+// Give each plain << its own key until expansion. Quoted "<<" is literal.
+const MERGE_PREFIX: &str = "\0<<";
 
 fn expand_merges(value: &mut Value) -> Result<()> {
     match value {
@@ -84,23 +83,30 @@ fn expand_merges(value: &mut Value) -> Result<()> {
             for field in fields.values_mut() {
                 expand_merges(field)?;
             }
-            let Some(merge) = fields.shift_remove(MERGE) else {
+            if !fields.keys().any(|key| key.starts_with(MERGE_PREFIX)) {
                 return Ok(());
-            };
-            let sources = match merge {
-                Value::Array(items) => items,
-                other => vec![other],
-            };
-            // Later sources win. Explicit fields always have final say.
-            let mut merged = Object::new();
-            for source in sources {
-                let Value::Object(mapping) = source else {
-                    anyhow::bail!("expected a mapping in YAML merge");
-                };
-                merged.extend(mapping);
             }
-            merged.extend(std::mem::take(fields));
-            *fields = merged;
+
+            // Apply directives and their sources in file order. Explicit
+            // fields win regardless of where they appeared in the mapping.
+            let mut explicit = Object::new();
+            for (key, value) in std::mem::take(fields) {
+                if !key.starts_with(MERGE_PREFIX) {
+                    explicit.insert(key, value);
+                    continue;
+                }
+                let sources = match value {
+                    Value::Array(items) => items,
+                    other => vec![other],
+                };
+                for source in sources {
+                    let Value::Object(mapping) = source else {
+                        anyhow::bail!("expected a mapping in YAML merge");
+                    };
+                    fields.extend(mapping);
+                }
+            }
+            fields.extend(explicit);
         }
         _ => {}
     }
@@ -115,6 +121,7 @@ fn normalize(source: &str) -> Result<Cow<'_, str>> {
     let mut stack = vec![];
     let mut output = String::new();
     let mut start = 0;
+    let mut merges = 0;
     for item in Parser::new_from_str(source) {
         let (event, span) = item?;
         let key = matches!(stack.last(), Some(Key));
@@ -133,7 +140,7 @@ fn normalize(source: &str) -> Result<Cow<'_, str>> {
             Event::SequenceEnd | Event::MappingEnd => {
                 stack.pop();
             }
-            Event::Scalar(s, _, _, _) if key && s == MERGE => {
+            Event::Scalar(s, _, _, _) if key && s.starts_with(MERGE_PREFIX) => {
                 anyhow::bail!("line {}: reserved YAML key", span.start.line());
             }
             // Deserializing into a JSON value rejects explicit numeric
@@ -162,7 +169,8 @@ fn normalize(source: &str) -> Result<Cow<'_, str>> {
             }
             Event::Scalar(s, ScalarStyle::Plain, _, None) => {
                 let replacement = if key && s == "<<" {
-                    serde_json::to_string(MERGE)?
+                    merges += 1;
+                    serde_json::to_string(&format!("{MERGE_PREFIX}{merges}"))?
                 } else if legacy_text(&s) {
                     format!("'{s}'")
                 } else if let Some(number) = sexagesimal(&s) {
