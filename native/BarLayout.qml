@@ -164,6 +164,10 @@ Item {
             }
             onPopupRequested: root.host.toggle(slot)
             onVisibleChanged: if (!visible && root.host.owner === slot) root.host.dismiss()
+            Connections {
+                target: root.plan.dynamic?.feedback?.includes(slot.spec.id) ? slot.provider : null
+                function onFeedback(level, muted) { clock.feedback.show(slot.provider, level, muted) }
+            }
         }
     }
 }

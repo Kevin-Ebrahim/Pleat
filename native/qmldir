@@ -26,6 +26,7 @@ Surface 1.0 Surface.qml
 BarLayout 1.0 BarLayout.qml
 BarClock 1.0 BarClock.qml
 Island 1.0 Island.qml
+IslandFeedback 1.0 IslandFeedback.qml
 PanelScroll 1.0 PanelScroll.qml
 PanelField 1.0 PanelField.qml
 PanelButton 1.0 PanelButton.qml

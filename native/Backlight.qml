@@ -17,6 +17,7 @@ QtObject {
     readonly property int percent: available ? Math.round(value * 100 / maximum) : 0
     readonly property int confirmedPercent: available ? Math.round(level * 100 / maximum) : 0
     signal refresh()
+    signal adjusted()
 
     function observe(device) {
         if (name !== (device?.name ?? "") || maximum !== (device?.maximum ?? 0)) {
@@ -33,7 +34,10 @@ QtObject {
         if (writer.running || flush.running) return
         if (level !== device?.level) failed = false
         level = device?.level ?? 0
-        if (preview >= 0) failed = preview !== level
+        if (preview >= 0) {
+            failed = preview !== level
+            if (!failed) adjusted()
+        }
         preview = -1
         if (pending.length) {
             // Clamp each direction separately so a reversal at a limit still moves.

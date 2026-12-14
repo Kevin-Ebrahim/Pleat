@@ -235,6 +235,16 @@ impl<'a> Catalog<'a> {
                     );
                 }
             }
+            if let Some(ids) = island["dynamic"]["feedback"].as_array() {
+                for id in ids {
+                    ensure!(
+                        widgets.iter().any(|w| w.id == *id
+                            && matches!(w.source, Source::Audio | Source::Brightness)),
+                        "island {}: dynamic feedback {id} must reference a placed audio or brightness widget",
+                        island["id"]
+                    );
+                }
+            }
         }
         Ok(Configuration {
             theme: layout.styles.theme,

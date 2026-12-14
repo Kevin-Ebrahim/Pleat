@@ -7,6 +7,7 @@ islands:
     dynamic:
       mode: compact
       activities: [media]
+      feedback: [audio, brightness]
   - id: system
     position: right
     widgets: [media, notifications, brightness, bluetooth, network, night-light, audio, battery]

@@ -21,8 +21,10 @@ Item {
     readonly property real reveal: panelActive ? host.reveal : 0
     readonly property real padding: dynamic?.surface.style.padding ?? 9
     readonly property real openExtension: (host.targetWidth - restingWidth) / 2 - padding
+    readonly property alias feedback: meter
+    readonly property real compact: Math.round(needed * fold * (1 - meter.progress) + meter.extension * meter.progress)
     // A resize can take space away faster than the close animation.
-    readonly property real extension: Math.min(room, Math.round(needed * fold) * (1 - reveal) + openExtension * reveal)
+    readonly property real extension: Math.min(room, compact * (1 - reveal) + openExtension * reveal)
     property real fold: expanded ? 1 : 0
     Behavior on fold {
         enabled: !Style.reduced
@@ -62,6 +64,7 @@ Item {
             // player chooser scrolls, clipping at the bottom of the header.
             Item {
                 x: -root.padding
+                opacity: Math.max(1 - meter.progress * 2, Math.min(1, root.reveal * 2))
                 y: root.height * root.reveal
                 width: parent.width + 2 * root.padding
                 height: 72
@@ -79,7 +82,7 @@ Item {
                 anchors.verticalCenter: parent.verticalCenter
                 anchors.horizontalCenter: parent.right
                 anchors.horizontalCenterOffset: -10 - root.artSize / 2
-                opacity: Math.max(0, 1 - root.reveal * 3)
+                opacity: Math.max(0, 1 - root.reveal * 3 - meter.progress * 2)
                 spacing: 2
                 height: root.artSize
                 Repeater {
@@ -116,7 +119,7 @@ Item {
         x: 16 - root.padding
         anchors.verticalCenter: parent.verticalCenter
         spacing: 7
-        opacity: Math.max(0, (root.reveal - 0.65) / 0.35)
+        opacity: Math.max(0, (root.reveal - 0.65) / 0.35 - meter.progress * 2)
         visible: opacity > 0
         Glyph {
             anchors.verticalCenter: parent.verticalCenter
@@ -134,6 +137,18 @@ Item {
             font.pixelSize: 12
             color: root.media?.tones.accent ?? Style.accent
         }
+    }
+    IslandFeedback {
+        id: meter
+        x: -root.padding
+        width: root.width + 2 * root.padding
+        height: root.height
+        dynamic: root.dynamic
+        extension: Math.max(root.needed, (Math.max(240, label.width + 176) - root.restingWidth) / 2 - root.padding)
+        reveal: root.reveal
+        clockWidth: label.width
+        family: label.font.family
+        ink: label.color
     }
     PopupCloseButton {
         x: root.width + root.padding - width - 3

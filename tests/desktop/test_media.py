@@ -32,6 +32,11 @@ class MediaTest(SwayTest):
                 const button = bar.findWidget("media")
                 if (action === "right") { button.click("right"); return "" }
                 if (action === "open") { button.click("left"); return "" }
+                if (action === "mute") { bar.findWidget("audio").provider.feedback(60, true); return "" }
+                if (action === "meter") {
+                    const meter = popup.trigger.feedback
+                    return meter.visible && meter.muted ? "Muted" : ""
+                }
                 if (action === "clock" || action === "art") {
                     pointer.mouseClick(bar, bar.width / 2 - (action === "art" ? 50 : 0), bar.height / 2)
                     return ""
@@ -91,7 +96,7 @@ class MediaTest(SwayTest):
                 return state
         return self.wait_for(matches)
 
-    def dynamic_layout(self):
+    def dynamic_layout(self, feedback="[]"):
         path = self.home / "pleat.yaml"
         path.write_text("""
 islands:
@@ -99,10 +104,10 @@ islands:
     position: center
     widgets: [bar.clock]
     padding: 0
-    dynamic: {activities: [media]}
+    dynamic: {activities: [media], feedback: FEEDBACK}
   - widgets: [media, audio]
 widgets: {media: {popup: {duration: 0}}}
-""")
+""".replace("FEEDBACK", feedback))
         self.wait_for(lambda: self.expect()["config"]["revision"] == 2)
         return path
 
@@ -170,6 +175,21 @@ widgets: {media: {popup: {duration: 0}}}
         self.expect(player="Radio", playing=True)
         self.assertEqual((self.home / "commands").read_text().splitlines(),
                          ["Music SetPosition /track/Night 120000000", "Radio Play"])
+
+    def test_feedback_leaves_player_in_place(self):
+        self.dynamic_layout("[audio]")
+        self.player("Music", "Playing")
+        self.expect(playing=True)
+        self.drive("clock")
+        opened = self.expect()["layout"]
+        self.drive("mute")
+        self.wait_for(lambda: self.drive("meter") == "Muted")
+        self.assertEqual(self.expect()["layout"], opened)
+        self.drive("Pause")
+        self.expect(playing=False)
+        self.wait_for(lambda: self.drive("meter") == "")
+        self.assertEqual(self.expect()["layout"], opened)
+        self.assertEqual(self.expect()["popup"], "media")
 
     def test_compact_notch_yields_to_neighbours(self):
         path = self.dynamic_layout()

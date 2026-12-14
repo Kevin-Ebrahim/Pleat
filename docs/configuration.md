@@ -101,6 +101,13 @@ default. List the IDs of placed `source: media` widgets under `activities`.
 The first playing widget wins. If none are playing, clicking opens the
 first available one. Remove `dynamic` to restore the plain clock.
 
+For a brief meter beside the time, add `feedback: [audio, brightness]`
+under `dynamic`. Use the IDs of widgets already in the bar. The meter
+shows output volume, mute or display brightness when you adjust them
+through Pleat. Each change restarts the 1.5 second timer. Override it
+with `feedback_ms` (1–60000). The player stays open and its controls
+stay put. Leave out `feedback` to disable the meter.
+
 ## Use the controls
 
 - Click a workspace number to switch workspaces.

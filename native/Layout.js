@@ -13,7 +13,7 @@ function arrange(islands, widths, available, spacing) {
         const gap = island.style.gap ?? 0
         const width = members.reduce((sum, id) => sum + widths[id], 2 * padding) + (members.length - 1) * gap
         const surface = { id: island.id, shape: island.shape, style: island.style, members, width }
-        if (island.dynamic) dynamic = { surface, activities: island.dynamic.activities }
+        if (island.dynamic) dynamic = Object.assign({surface}, island.dynamic)
         surfaces.push(surface)
         lanes[island.position].push(surface)
         total += width

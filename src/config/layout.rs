@@ -20,24 +20,44 @@ const ELEMENTS: [(&str, &str); 2] = [("bar.workspaces", "left"), ("bar.clock", "
 
 fn dynamic(value: &Value, path: &str) -> Result<Value> {
     let options = mapping(value, path)?;
-    crate::fields(options, path, &["mode", "activities"])?;
+    crate::fields(
+        options,
+        path,
+        &["mode", "activities", "feedback", "feedback_ms"],
+    )?;
     ensure!(
         options.get("mode").is_none_or(|mode| mode == "compact"),
         "{path}.mode must be compact"
     );
-    let activities = value["activities"]
-        .as_array()
-        .filter(|ids| !ids.is_empty())
-        .with_context(|| format!("{path}.activities needs a nonempty list of widget IDs"))?;
-    let mut seen = HashSet::new();
-    for id in activities {
-        let name = id
-            .as_str()
-            .filter(|name| !name.trim().is_empty())
-            .with_context(|| format!("{path}.activities needs widget IDs"))?;
-        ensure!(seen.insert(name), "{path}: duplicate activity '{name}'");
+    for (key, label) in [("activities", "activity"), ("feedback", "feedback")] {
+        if key == "feedback" && !options.contains_key(key) {
+            continue;
+        }
+        let ids = value[key]
+            .as_array()
+            .with_context(|| format!("{path}.{key} needs a list of widget IDs"))?;
+        ensure!(
+            key == "feedback" || !ids.is_empty(),
+            "{path}.{key} needs a nonempty list of widget IDs"
+        );
+        let mut seen = HashSet::new();
+        for id in ids {
+            let name = id
+                .as_str()
+                .filter(|name| !name.trim().is_empty())
+                .with_context(|| format!("{path}.{key} needs widget IDs"))?;
+            ensure!(seen.insert(name), "{path}: duplicate {label} '{name}'");
+        }
     }
-    Ok(json!({"mode":"compact", "activities":activities}))
+    if let Some(duration) = options.get("feedback_ms") {
+        ensure!(
+            matches!(duration.as_u64(), Some(1..=60000)),
+            "{path}.feedback_ms must be an integer from 1 to 60000"
+        );
+    }
+    let mut dynamic = value.clone();
+    dynamic["mode"] = json!("compact");
+    Ok(dynamic)
 }
 
 impl Layout {

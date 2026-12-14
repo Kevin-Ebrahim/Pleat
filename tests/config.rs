@@ -134,6 +134,27 @@ fn dynamic_islands_reference_existing_media_widgets() {
         config["islands"][1]["dynamic"],
         json!({"mode": "compact", "activities": ["music"]})
     );
+    let feedback = layout.replace(
+        "activities: [music]",
+        "activities: [music], feedback: [audio], feedback_ms: 800",
+    );
+    assert_eq!(
+        f.load(&feedback)["islands"][1]["dynamic"]["feedback_ms"],
+        800
+    );
+    f.invalid(
+        &feedback.replace("[audio]", "[music]"),
+        "placed audio or brightness",
+    );
+    f.invalid(
+        &feedback.replace("[audio]", "[brightness]"),
+        "placed audio or brightness",
+    );
+    f.invalid(
+        &feedback.replace("[audio]", "[audio, audio]"),
+        "duplicate feedback",
+    );
+    f.invalid(&feedback.replace("800", "0"), "feedback_ms");
     for (options, error) in [
         ("activities: [media]", "placed media widget"),
         ("activities: [audio]", "placed media widget"),

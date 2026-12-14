@@ -26,6 +26,7 @@ QtObject {
     signal refresh()
     signal trigger()
     signal adjust(int steps)
+    signal feedback(int level, bool muted)
 
     // Accumulate high-resolution touchpad events until a whole step is available.
     property real wheelRemainder: 0
