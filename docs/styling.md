@@ -34,11 +34,8 @@ widgets:
         set: {color: warning}
 ```
 
-Run `./pleat check --config path/to/pleat.yaml` to validate a layout and
-`./pleat widgets --json --config path/to/pleat.yaml` to inspect resolved
-settings. Saving the active file updates the bar and any open panel.
-A failed validation keeps the last working layout. Check `./pleat status`
-for the error.
+Use `./pleat widgets --json` to inspect resolved settings. See
+[configuration](configuration.md#choose-the-file) to select another file.
 
 ## Inheritance
 
@@ -60,7 +57,8 @@ gesture bindings and custom QML paths in definitions or individual overrides.
 Use `paper`, `ink`, `muted`, `line`, `accent`, `transparent`, `red`, `orange`,
 `yellow`, `green`, `cyan`, `blue` or `magenta`. The default source follows
 Omarchy's current theme and falls back to Pleat's colours when needed.
-Set `theme.source: custom` to skip the import.
+Set `theme.source: custom` to skip the import. Set `theme.font` to a family
+name or use `system` for the machine's monospace font.
 
 Override the five core colours directly under `theme` with quoted
 `"#RRGGBB"` values. Use `theme.palette` to add names or override the seven
@@ -74,18 +72,18 @@ Lengths are logical pixels. Use integers except for opacity and letter spacing.
 
 | Where | Settings |
 | --- | --- |
-| Any surface | `background`, `radius` (0–64), `border_color`, `border_width` (0–6) |
-| `bar` | Surface, `height` (34–64), `edge` and `top` (0–128), `gap` between islands (default 8) |
+| Any surface | `background`, `radius` (0 to 64), `border_color`, `border_width` (0 to 6) |
+| `bar` | Surface, `height` (34 to 64), `edge` and `top` (0 to 128), `gap` between islands (default 8) |
 | `bar.clock` | Surface, typography, `color`, `padding`, `visible` |
 | `bar.workspaces` | Same as clock, plus `active_color`, `gap` and `indicator` (`numbers`, `dots` or `bars`) |
 | Each island | Surface, `shape` (`capsule` or `notch`), `padding` and `gap` between widgets |
-| Widget | Surface, typography, `color`, `active_color`, `opacity` (0–1), icon `size` (10–28), `padding`, icon-to-label `gap` and `show_label` |
-| Spacing | Horizontal `padding` and `gap` each accept 0–48 |
-| Typography | `font` (family name or `system`), `font_size` (9–22), `font_weight` (1–1000), `letter_spacing` (−1 to 8) |
+| Widget | Surface, typography, `color`, `active_color`, `opacity` (0 to 1), icon `size` (10 to 28), `padding`, icon-to-label `gap` and `show_label` |
+| Spacing | Horizontal `padding` and `gap` each accept 0 to 48 |
+| Typography | `font` (family name or `system`), `font_size` (9 to 22), `font_weight` (1 to 1000), `letter_spacing` (-1 to 8) |
 
 The bar's surface settings flow to every island. Standalone clock and
 workspace surfaces accept their own overrides. When [placed inside an
-island](../README.md#arrange-the-bar), they use its surface and keep
+island](configuration.md#arrange-the-bar), they use its surface and keep
 their own content settings. Borderless, solid notches have curved corners
 where they meet the screen edge. Set `show_label: false` to hide a widget's
 label, such as the battery percentage, while keeping its popup intact.
@@ -126,11 +124,14 @@ leave widgets without a panel alone. To give a widget a panel, put
 | --- | --- |
 | Surface | Same background, radius and border fields as the bar |
 | Contents | `color`, `accent`, `muted`, `line`, `font` |
-| Shadow | `shadow_color`, `shadow_blur` (0–48), `shadow_offset` (−16 to 16 vertically) |
-| Dimensions | `width` (240–800), `height` (120–900, fits content by default) |
-| Motion | `duration` (0–1000 ms). Use 0 for an instant transition. |
+| Shadow | `shadow_color`, `shadow_blur` (0 to 48), `shadow_offset` (-16 to 16 vertically) |
+| Dimensions | `width` (240 to 800, default 322), `height` (120 to 900, fits content by default) |
+| Motion | `duration` (0 to 1000 ms, default 285 ms). Use 0 for an instant transition. |
 
-The standard controls share the panel palette. A [custom panel](technology.md#custom-panels)
+Switching panels blends the controls over 200 ms. Set the destination
+panel's `duration` to 0 to switch instantly.
+
+The standard controls share the panel palette. A [custom panel](widgets.md#custom-panels)
 can read `widget.tones.paper`, `ink`, `accent`, `muted`, `line` and `family`.
 With a gradient, `paper` is the top colour. The popup accent defaults to
 the widget's `active_color` and then the theme accent.

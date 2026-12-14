@@ -6,7 +6,8 @@ import Quickshell.Io
 import Quickshell.Wayland
 
 ShellRoot {
-    PanelWindow {
+    // Quickshell creates this window even though its Qt metadata marks it abstract.
+    PanelWindow { // qmllint disable uncreatable-type
         id: panel
         anchors { top: true; left: true; right: true }
         WlrLayershell.namespace: "pleat"

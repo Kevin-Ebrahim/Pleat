@@ -1,0 +1,156 @@
+use serde_json::Value;
+use std::{fs, os::unix::fs::symlink, path::Path, process::Command};
+
+const BINARY: &str = env!("CARGO_BIN_EXE_pleat");
+
+// Link on the same filesystem so concurrent subprocesses cannot inherit a
+// writable descriptor to an executable another test is about to launch.
+fn fixture() -> tempfile::TempDir {
+    tempfile::tempdir_in(Path::new(BINARY).parent().unwrap()).unwrap()
+}
+
+fn isolated(executable: &Path, home: &Path) -> Command {
+    let mut command = Command::new(executable);
+    command
+        .current_dir(home)
+        .env_clear()
+        .env("HOME", home)
+        .env("PATH", home);
+    command
+}
+
+#[test]
+fn loose_binary_reports_missing_resources() {
+    let dir = fixture();
+    let binary = dir.path().join("pleat");
+    fs::hard_link(BINARY, &binary).unwrap();
+    let result = isolated(&binary, dir.path()).arg("check").output().unwrap();
+    assert!(!result.status.success(), "{result:?}");
+    assert!(
+        String::from_utf8_lossy(&result.stderr).contains("native/shell.qml"),
+        "{result:?}"
+    );
+}
+
+#[test]
+fn moved_checkout_and_package_use_their_own_defaults_and_shell() {
+    let dir = fixture();
+    let root = dir.path().join("moved tree");
+    fs::create_dir_all(root.join("target/release")).unwrap();
+    fs::create_dir_all(root.join("config/widgets")).unwrap();
+    fs::create_dir(root.join("native")).unwrap();
+    for name in ["native/shell.qml", "native/qmldir", "Cargo.toml"] {
+        fs::write(root.join(name), "").unwrap();
+    }
+    let layout = root.join("config/pleat.yaml");
+    fs::write(&layout, "islands: [{widgets: [local]}]").unwrap();
+    fs::write(root.join("config/widgets/local.yaml"), "source: network").unwrap();
+    symlink("/bin/echo", dir.path().join("qs")).unwrap();
+    for name in ["target/release/pleat", "pleat"] {
+        let binary = root.join(name);
+        fs::hard_link(BINARY, &binary).unwrap();
+        let run = |args: &[&str]| {
+            let out = isolated(&binary, dir.path()).args(args).output().unwrap();
+            assert!(out.status.success(), "{out:?}");
+            String::from_utf8(out.stdout).unwrap()
+        };
+        let snapshot: Value = serde_json::from_str(&run(&["check", "--json"])).unwrap();
+        assert_eq!(snapshot["path"], layout.to_str().unwrap());
+        assert_eq!(snapshot["config"]["widgets"][0]["id"], "local");
+        let shell = root.join("native");
+        assert_eq!(run(&["start"]), format!("-d -n -p {}\n", shell.display()));
+        assert_eq!(
+            run(&["reload"]),
+            format!("ipc -p {} call pleat reload\n", shell.display())
+        );
+    }
+}
+
+#[test]
+fn oversized_launch_snapshot_explains_the_environment_limit() {
+    let dir = tempfile::tempdir().unwrap();
+    symlink("/bin/true", dir.path().join("qs")).unwrap();
+    let layout = dir.path().join("large.yaml");
+    fs::write(
+        &layout,
+        format!(
+            "islands: [{{widgets: [network]}}]\nwidgets: {{network: {{label: '{}'}}}}",
+            "a".repeat(160_000)
+        ),
+    )
+    .unwrap();
+    let mut cmd = isolated(Path::new(BINARY), dir.path());
+    cmd.arg("--config").arg(layout);
+    let check = cmd.arg("check").output().unwrap();
+    assert!(check.status.success(), "{check:?}");
+    let result = isolated(Path::new(BINARY), dir.path())
+        .args(["run", "--config", "large.yaml"])
+        .output()
+        .unwrap();
+    assert!(!result.status.success());
+    assert!(
+        String::from_utf8_lossy(&result.stderr).contains("PLEAT_SNAPSHOT"),
+        "{result:?}"
+    );
+}
+
+#[test]
+fn missing_defaults_preserve_recovery_commands_and_the_error_snapshot() {
+    let dir = fixture();
+    let root = dir.path();
+    let shell = root.join("native");
+    fs::create_dir(&shell).unwrap();
+    for name in ["shell.qml", "qmldir"] {
+        fs::write(shell.join(name), "").unwrap();
+    }
+    let binary = root.join("pleat");
+    fs::hard_link(BINARY, &binary).unwrap();
+    symlink("/bin/echo", root.join("qs")).unwrap();
+    let run = |args: &[&str]| isolated(&binary, root).args(args).output().unwrap();
+    let shell = shell.display();
+    for (command, expected) in [
+        ("status", format!("ipc -p {shell} call pleat status")),
+        ("reload", format!("ipc -p {shell} call pleat reload")),
+        ("stop", format!("kill -p {shell}")),
+    ] {
+        let out = run(&[command]);
+        assert!(out.status.success(), "{out:?}");
+        assert_eq!(String::from_utf8_lossy(&out.stdout).trim(), expected);
+    }
+    fs::create_dir(root.join("config")).unwrap();
+    let layout = root.join("config/pleat.yaml");
+    let out = run(&["check", "--json"]);
+    assert!(!out.status.success());
+    let snapshot: Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(snapshot["path"], layout.to_str().unwrap());
+    assert!(snapshot["error"].as_str().unwrap().contains("pleat.yaml"));
+    assert!(
+        snapshot["watch"]
+            .as_array()
+            .unwrap()
+            .contains(&snapshot["path"])
+    );
+    fs::write(layout, "islands: []").unwrap();
+    assert!(run(&["check"]).status.success());
+}
+
+#[test]
+fn checkout_launcher_follows_symlinks_from_path() {
+    let dir = tempfile::tempdir().unwrap();
+    let checkout = dir.path().join("my checkout");
+    fs::create_dir_all(checkout.join("target/release")).unwrap();
+    fs::copy("pleat", checkout.join("pleat")).unwrap();
+    symlink("/bin/echo", checkout.join("target/release/pleat")).unwrap();
+    symlink("my checkout/pleat", dir.path().join("pleat")).unwrap();
+    let out = Command::new("pleat")
+        .current_dir("/")
+        .env(
+            "PATH",
+            std::env::join_paths([dir.path(), Path::new("/usr/bin")]).unwrap(),
+        )
+        .args(["check", "--config", "my layout.yaml"])
+        .output()
+        .unwrap();
+    assert!(out.status.success(), "{out:?}");
+    assert_eq!(out.stdout, b"check --config my layout.yaml\n");
+}

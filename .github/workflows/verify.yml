@@ -1,0 +1,39 @@
+name: Verify Pleat
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    container: archlinux:base-devel
+    timeout-minutes: 25
+    steps:
+      - name: Install build and desktop tools
+        run: |
+          pacman -Syu --noconfirm --needed git rustup python qt6-declarative quickshell sway grim ttf-dejavu adwaita-fonts
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Verify as an unprivileged desktop user
+        shell: bash
+        run: |
+          set -eo pipefail
+          useradd --create-home pleat
+          chown -R pleat "$GITHUB_WORKSPACE"
+          # Arch's Sway requests CAP_SYS_NICE. Headless tests can run without
+          # it, so use a copy without file capabilities in this container.
+          install -Dm755 /usr/bin/sway /home/pleat/bin/sway
+          runuser -u pleat -- env HOME=/home/pleat PATH="/home/pleat/bin:$PATH" \
+            scripts/verify 2>&1 | tee verify.log
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: verification-log
+          path: verify.log

@@ -9,8 +9,7 @@ import time
 import unittest
 from pathlib import Path
 
-
-ROOT = Path(__file__).resolve().parents[1]
+from .pleat_cli import ROOT
 
 
 @unittest.skipUnless(shutil.which("qs") and shutil.which("sway"), "requires Quickshell and Sway")
@@ -113,6 +112,49 @@ class ReloadTest(unittest.TestCase):
         self.layout.write_text("islands: [{widgets: [reading]}]")
         self.expect(5, ["reading"], False)
 
+    def test_revision_ignores_setting_order_but_preserves_choices_rules_and_islands(self):
+        widget = self.home / "widgets/mode.yaml"
+        widget.parent.mkdir()
+        widget.write_text("""icon: M
+status: [echo, '{"mode":"quiet"}']
+selection:
+  field: mode
+  options: {quiet: Quiet, normal: Normal}
+  set: [echo, "{value}"]
+""")
+        bar = "edge: 12, top: 8"
+        islands = ["{id: first, widgets: [mode]}", "{id: second, widgets: [audio]}"]
+        rules = ["{when: {mode: quiet}, set: {color: red}}",
+                 "{when: {mode: quiet}, set: {color: blue}}"]
+
+        def save():
+            self.layout.write_text(
+                f"bar: {{{bar}}}\nislands: [{', '.join(islands)}]\n"
+                f"widgets:\n  mode:\n    rules: [{', '.join(rules)}]\n"
+            )
+
+        save()
+        self.expect(2, ["mode", "audio"], False)
+        self.ipc("toggleAudio").check_returncode()
+        self.expect(2, ["mode", "audio"], True)
+
+        # Clearing an error confirms the next validation actually finished.
+        self.layout.write_text("islands: [")
+        self.expect(2, ["mode", "audio"], True, "pleat.yaml")
+        bar = "top: 8, edge: 12"
+        save()
+        self.expect(2, ["mode", "audio"], True)
+
+        widget.write_text(widget.read_text().replace("quiet: Quiet, normal: Normal",
+                                                     "normal: Normal, quiet: Quiet"))
+        self.expect(3, ["mode", "audio"], True)
+        rules.reverse()
+        save()
+        self.expect(4, ["mode", "audio"], True)
+        islands.reverse()
+        save()
+        self.expect(5, ["audio", "mode"], True)
+
     def test_reordering_and_styling_do_not_restart_a_provider(self):
         widget = self.home / "widgets/reading.yaml"
         widget.parent.mkdir()
@@ -151,6 +193,45 @@ widgets:
         widget = self.status()["widgets"][0]
         self.assertFalse(widget["failed"])
         self.assertNotIn("value", widget)
+
+    def test_empty_definition_keeps_open_panel_and_reading(self):
+        widget = self.home / "widgets/reader.yaml"
+        widget.parent.mkdir()
+        definition = """status: [echo, '{"enabled":true,"level":40}']
+popup: {}
+slider: {field: level, min: 0, max: 100, set: [echo, "{value}"]}
+"""
+        widget.write_text(definition)
+        self.layout.write_text("""islands: [{widgets: [reader]}]
+widgets: {reader: {icon: R, action: [echo]}}
+""")
+        self.expect(2, ["reader"], False)
+        self.wait_for(lambda: self.status()["widgets"][0].get("value") == 40)
+        self.ipc("togglePopup", "reader").check_returncode()
+        self.wait_for(lambda: self.status()["popup"] == "reader")
+        widget.write_text("")
+        self.expect(2, ["reader"], False, "reader.yaml")
+        state = self.status()
+        self.assertEqual(state["popup"], "reader")
+        self.assertEqual(state["widgets"][0]["value"], 40)
+        widget.write_text(definition)
+        self.expect(2, ["reader"], False)
+        self.assertEqual(self.status()["popup"], "reader")
+
+    def test_invalid_slider_edit_preserves_the_last_reading(self):
+        original = """islands: [{widgets: [night-light]}]
+widgets:
+  night-light:
+    status: [echo, '{"enabled":true,"temperature":4000}']
+"""
+        self.layout.write_text(original)
+        self.expect(2, ["night-light"], False)
+        self.wait_for(lambda: self.status()["widgets"][0].get("value") == 4000)
+        self.layout.write_text(original + "    slider: {field: enabled}\n")
+        self.expect(2, ["night-light"], False, "night-light.slider.field")
+        self.assertEqual(self.status()["widgets"][0]["value"], 4000)
+        self.layout.write_text(original)
+        self.expect(2, ["night-light"], False)
 
     def test_failed_probe_invalidates_slider_until_recovery(self):
         probe = self.home / "probe"
@@ -238,9 +319,27 @@ Item {
         self.wait_for(lambda: self.status()["widgets"][0].get("value") == 40)
         self.ipc("togglePopup", "reading").check_returncode()
         self.wait_for(lambda: level.read_text().strip() == "70")
-        qml.write_text(qml.read_text().replace("68", "120"))
+        original = qml.stat()
+        updated = directory / "updated.qml"
+        updated.write_text(qml.read_text().replace("68", "120"))
+        os.utime(updated, ns=(original.st_atime_ns, original.st_mtime_ns))
+        updated.replace(qml)
         self.expect(3, ["reading"], False)
         self.wait_for(lambda: level.read_text().strip() == "100")
+
+        # Changing an intermediate link should refresh the open panel too.
+        template = qml.read_text()
+        for revision, target in [(4, 25), (5, 55)]:
+            version = directory / f"panel-{revision}.qml"
+            version.write_text(template.replace("120", str(target)))
+            link = directory / "next"
+            link.symlink_to(version.name)
+            link.replace(directory / "current")
+            if revision == 4:
+                link.symlink_to("current")
+                link.replace(qml)
+            self.expect(revision, ["reading"], False)
+            self.wait_for(lambda: level.read_text().strip() == str(target))
         self.assertEqual(self.status()["popup"], "reading")
         self.ipc("togglePopup", "reading").check_returncode()
         self.wait_for(lambda: self.status()["popup"] is None)
@@ -513,7 +612,7 @@ popup: {duration: 0}
 status: [sh, -c, 'echo probe >> "$HOME/calls" && cat "$HOME/reading"']
 """)
         reading = self.home / "reading"
-        reading.write_text('{"enabled":true,"level":20}')
+        reading.write_text('{"enabled":true,"level":20,"ratio":1.01,"elapsed":750.5}')
         palette = self.home / ".local/state/omarchy/current/theme/colors.toml"
         palette.parent.mkdir(parents=True)
         palette.write_text('accent = "#28bda5"')
@@ -524,7 +623,7 @@ defaults:
   states:
     open: {background: "#dd33ff"}
   rules:
-    - when: {enabled: true, level: {gte: 0, lte: 20}}
+    - when: {enabled: true, level: {gte: 0, lte: 20}, ratio: 1.0_1, elapsed: 12:30.5}
       set: {background: "#be3301"}
   popup: {background: accent, radius: 10}
 """

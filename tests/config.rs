@@ -1,0 +1,942 @@
+use serde_json::{Value, json};
+use std::{
+    fs,
+    os::unix::fs::symlink,
+    path::{Path, PathBuf},
+    process::Command,
+};
+use tempfile::TempDir;
+
+struct Fixture {
+    root: TempDir,
+    isolated_path: bool,
+}
+
+impl Fixture {
+    fn new() -> Self {
+        let root = tempfile::tempdir().unwrap();
+        fs::create_dir(root.path().join("widgets")).unwrap();
+        Self {
+            root,
+            isolated_path: false,
+        }
+    }
+
+    fn path(&self, name: &str) -> PathBuf {
+        self.root.path().join(name)
+    }
+
+    fn write(&self, name: &str, contents: &str) -> PathBuf {
+        let path = self.path(name);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(&path, contents).unwrap();
+        path
+    }
+
+    fn run(&self, action: &str) -> Value {
+        let mut cmd = Command::new(env!("CARGO_BIN_EXE_pleat"));
+        cmd.env("XDG_STATE_HOME", self.root.path())
+            .env("XDG_DATA_HOME", self.root.path())
+            .env("XDG_DATA_DIRS", self.path("system"))
+            .env("XDG_CONFIG_HOME", self.root.path());
+        if self.isolated_path {
+            cmd.env("PATH", self.root.path());
+        }
+        let path = self.path("pleat.yaml");
+        if path.exists() {
+            cmd.arg("--config").arg(path);
+        }
+        let output = cmd.args([action, "--json"]).output().unwrap();
+        let data: Value =
+            serde_json::from_slice(&output.stdout).unwrap_or_else(|e| panic!("{e}: {output:?}"));
+        let failed = data.get("error").is_some()
+            || data
+                .as_array()
+                .is_some_and(|rows| rows.iter().any(|row| row.get("error").is_some()));
+        assert_eq!(output.status.code(), Some(i32::from(failed)), "{data}");
+        data
+    }
+
+    fn snapshot(&self, yaml: &str) -> Value {
+        self.write("pleat.yaml", yaml);
+        self.run("check")
+    }
+
+    fn load(&self, yaml: &str) -> Value {
+        let mut result = self.snapshot(yaml);
+        assert!(result.get("error").is_none(), "{result}");
+        result["config"].take()
+    }
+
+    fn invalid(&self, yaml: &str, message: &str) -> Value {
+        let result = self.snapshot(yaml);
+        assert!(result.get("config").is_none(), "{yaml}: {result}");
+        assert!(
+            result["error"]
+                .as_str()
+                .is_some_and(|s| s.contains(message)),
+            "expected {message} for {yaml}: {result}"
+        );
+        result
+    }
+}
+
+fn watched(result: &Value, path: &Path) {
+    assert!(
+        result["watch"].as_array().unwrap().contains(&json!(path)),
+        "{}: {result}",
+        path.display()
+    );
+}
+
+#[test]
+fn shipped_layout_works_without_omarchy() {
+    let f = Fixture::new();
+    let result = f.run("check");
+    let config = &result["config"];
+    assert_eq!(config["theme"]["font"], "monospace");
+    let widgets = config["widgets"].as_array().unwrap();
+    assert_eq!(
+        widgets
+            .iter()
+            .map(|w| w["id"].as_str().unwrap())
+            .collect::<Vec<_>>(),
+        ["network", "night-light", "audio", "battery"]
+    );
+    let night = &widgets[1];
+    assert_eq!(night["source"], "command");
+    let mut command = night["action"].as_array().unwrap().clone();
+    command.push(json!("--status"));
+    assert_eq!(night["status"], json!(command));
+}
+
+#[test]
+fn local_widget_has_same_overrides_as_audio() {
+    let f = Fixture::new();
+    f.write(
+        "widgets/reading.yaml",
+        r##"icon: R
+action: [notify-send, "Reading time"]
+"##,
+    );
+    let config = f.load(
+        r##"
+islands:
+  - widgets: [audio, reading]
+widgets:
+  audio: {size: 16, color: "#ffb47f"}
+  reading: {size: 16, color: "#ffb47f"}
+"##,
+    );
+    let widgets = config["widgets"].as_array().unwrap();
+    assert_eq!(widgets.len(), 2);
+    assert_eq!(widgets[1]["action"], json!(["notify-send", "Reading time"]));
+    for w in widgets {
+        assert_eq!(w["size"], 16);
+        assert_eq!(w["color"], "#ffb47f");
+    }
+}
+
+#[test]
+fn local_definition_wins_and_keeps_order() {
+    let f = Fixture::new();
+    f.write(
+        "widgets/night-light.yaml",
+        r##"icon: N
+action: [my-toggle]
+"##,
+    );
+    let config = f.load("islands: [{widgets: [battery, night-light]}]");
+    let widgets = &config["widgets"];
+    assert_eq!(widgets[0]["source"], "battery");
+    assert_eq!(widgets[1]["action"], json!(["my-toggle"]));
+    assert!(widgets[1].get("status").is_none());
+}
+
+#[test]
+fn catalogue_includes_unplaced_widgets_without_running_them() {
+    let f = Fixture::new();
+    let marker = f.path("ran");
+    f.write(
+        "widgets/reading.yaml",
+        &format!(
+            "icon: R\nstatus: [touch, \"{}\"]\naction: [\"true\"]",
+            marker.display()
+        ),
+    );
+    f.write("widgets/broken.yaml", "icon: [");
+    let config = f.load("islands: [{widgets: [audio]}]");
+    let rows = f.run("widgets");
+    let entry = |name: &str| {
+        rows.as_array()
+            .unwrap()
+            .iter()
+            .find(|r| r["id"] == name)
+            .unwrap()
+    };
+    assert_eq!(entry("audio")["settings"], config["widgets"][0]);
+    assert_eq!(entry("audio")["placed"], true);
+    assert_eq!(entry("reading")["placed"], false);
+    assert!(
+        entry("broken")["error"]
+            .as_str()
+            .unwrap()
+            .contains("broken.yaml")
+    );
+    assert!(!marker.exists());
+}
+
+#[test]
+fn shared_style_then_individual_override() {
+    let f = Fixture::new();
+    f.write(
+        "widgets/reading.yaml",
+        r##"icon: R
+size: 12
+action: ["true"]"##,
+    );
+    let config = f.load(
+        r##"
+defaults: {size: 18, opacity: 0.8}
+islands: [{widgets: [reading, audio]}]
+widgets:
+  audio: {size: 20}
+"##,
+    );
+    let widgets = &config["widgets"];
+    assert_eq!(widgets[0]["size"], 18);
+    assert_eq!(widgets[1]["size"], 20);
+    assert_eq!(widgets[0]["opacity"], widgets[1]["opacity"]);
+    assert_eq!(widgets[0]["opacity"], 0.8);
+}
+
+#[test]
+fn duplicate_keys_and_invalid_opacity_never_publish_a_partial_config() {
+    let f = Fixture::new();
+    for (extra, message) in [
+        ("defaults: {opacity: -1}", "opacity"),
+        ("defaults: {size: 18, size: 16}", "duplicate key"),
+    ] {
+        let result = f.invalid(
+            &format!("islands: [{{widgets: [audio]}}]\n{extra}"),
+            message,
+        );
+        watched(&result, &f.path("pleat.yaml"));
+    }
+}
+
+#[test]
+fn palette_and_explicit_override() {
+    let f = Fixture::new();
+    f.write(
+        "omarchy/current/theme/colors.toml",
+        r##"background = "#121212"
+accent = "#ffff00""##,
+    );
+    let config = f.load(
+        r##"islands: [{widgets: [network]}]
+theme: {accent: "#abcdef"}"##,
+    );
+    assert_eq!(config["theme"]["paper"], "#121212");
+    assert_eq!(config["theme"]["accent"], "#abcdef");
+}
+
+#[test]
+fn invalid_layouts_and_command_strings_are_rejected() {
+    let f = Fixture::new();
+    f.write(
+        "widgets/bad.yaml",
+        r##"icon: B
+action: echo hello"##,
+    );
+    for (names, reason) in [
+        ("missing", "no definition"),
+        ("audio, audio", "duplicate"),
+        ("../other", "invalid widget"),
+        ("bad", "list of command arguments"),
+    ] {
+        f.invalid(&format!("islands: [{{widgets: [{names}]}}]"), reason);
+    }
+}
+
+#[test]
+fn nested_overrides_preserve_other_controls_and_catalogue_settings() {
+    let f = Fixture::new();
+    let config = f.load(
+        r##"
+islands: [{widgets: [night-light, audio]}]
+widgets:
+  night-light:
+    popup: {width: 360, height: 245}
+    slider: {step: 250}
+    interactions: {right: none, middle: popup}
+  audio:
+    popup: {duration: 0}
+"##,
+    );
+    let night = &config["widgets"][0];
+    assert_eq!(
+        night["popup"],
+        json!({"width":360,"height":245,"duration":285})
+    );
+    assert_eq!(night["slider"]["field"], "temperature");
+    assert_eq!(night["slider"]["step"], 250);
+    assert_eq!(
+        night["interactions"],
+        json!({"left":"action","right":"none","middle":"popup","scroll":"adjust"})
+    );
+    assert_ne!(night["icon"], night["active_icon"]);
+    assert_eq!(
+        config["widgets"][1]["popup"],
+        json!({"width":322,"duration":0})
+    );
+    assert_eq!(&f.run("widgets")[0]["settings"], night);
+}
+
+#[test]
+fn missing_panel_and_invalid_controls_are_rejected_before_publication() {
+    let f = Fixture::new();
+    for (name, settings, message) in [
+        (
+            "network",
+            "interactions: {left: popup}",
+            "interactions.left",
+        ),
+        (
+            "battery",
+            "interactions: {scroll: adjust}",
+            "interactions.scroll",
+        ),
+        ("audio", "popup: {width: -1}", "popup.width"),
+        ("audio", "popup: {duration: false}", "popup.duration"),
+        ("night-light", "slider: {min: 5500}", "min < max"),
+        ("night-light", "slider: {step: 0}", "positive step"),
+        ("night-light", "slider: {set: [example]}", "{value}"),
+        ("night-light", "slider: {colors: [blue]}", "colors"),
+        ("night-light", "popup: {qml: missing.qml}", "missing popup"),
+    ] {
+        let result = f.invalid(
+            &format!("islands: [{{widgets: [{name}]}}]\nwidgets:\n  {name}:\n    {settings}"),
+            message,
+        );
+        if message == "missing popup" {
+            watched(&result, &f.path("missing.qml"));
+        }
+    }
+}
+
+fn image_path(url: &Value) -> &str {
+    let (path, version) = url.as_str().unwrap().split_once("?v=").unwrap();
+    assert!(!version.is_empty());
+    path
+}
+
+#[test]
+fn icon_paths_are_relative_to_each_yaml_file() {
+    let f = Fixture::new();
+    f.write(
+        "widgets/reading.yaml",
+        r##"icon: "./book #1.svg"
+active_icon: ./open.png
+action: ["true"]"##,
+    );
+    let yaml = r##"
+islands: [{widgets: [reading]}]
+widgets:
+  reading: {icon: "./book #1.svg"}
+"##;
+    let original = f.write("widgets/book #1.svg", "");
+    let active = f.write("widgets/open.png", "");
+    let result = f.snapshot(yaml);
+    watched(&result, &f.path("book #1.svg"));
+    watched(&result, &original);
+    let spec = &result["config"]["widgets"][0];
+    assert_eq!(spec["icon"], "./book #1.svg");
+    assert_eq!(spec["icons"]["icon"].as_array().unwrap().len(), 1);
+    assert_eq!(
+        image_path(&spec["icons"]["active_icon"][0]),
+        format!("file://{}", active.display())
+    );
+    f.write("book #1.svg", "");
+    let config = f.load(yaml);
+    let icons = config["widgets"][0]["icons"]["icon"].as_array().unwrap();
+    let root = f.root.path().display();
+    assert_eq!(
+        icons.iter().map(image_path).collect::<Vec<_>>(),
+        [
+            format!("file://{root}/book%20%231.svg"),
+            format!("file://{root}/widgets/book%20%231.svg")
+        ]
+    );
+}
+
+#[test]
+fn icon_symlink_loop_keeps_the_widget_fallback() {
+    let f = Fixture::new();
+    f.write(
+        "widgets/reading.yaml",
+        r##"icon: R
+action: ["true"]"##,
+    );
+    symlink("loop.svg", f.path("loop.svg")).unwrap();
+    assert_eq!(
+        f.load(
+            r##"
+islands: [{widgets: [reading]}]
+widgets: {reading: {icon: "./loop.svg"}}
+"##
+        )["widgets"][0]["icons"]["icon"],
+        json!(["R"])
+    );
+}
+
+#[test]
+fn app_icon_honours_user_desktop_entry_and_absolute_icon_path() {
+    let f = Fixture::new();
+    let asset = f.write("user icon.svg", "");
+    let entry = f.write(
+        "applications/reader.desktop",
+        &format!(
+            "[Desktop Entry]\nExec=reader %u\nIcon={}\n[Desktop Action Read]\nIcon=other",
+            asset.display()
+        ),
+    );
+    let result = f.snapshot(
+        r##"
+islands: [{widgets: [audio]}]
+widgets: {audio: {icon: "app:reader.desktop"}}
+"##,
+    );
+    watched(&result, &entry);
+    let choices = &result["config"]["widgets"][0]["icons"]["icon"];
+    assert_eq!(
+        image_path(&choices[0]),
+        format!("file://{}/user%20icon.svg", f.root.path().display())
+    );
+    assert_eq!(choices[1], "app:reader");
+}
+
+#[test]
+fn nested_desktop_id_precedes_system_entry_and_decodes_icon() {
+    let f = Fixture::new();
+    let root = f.root.path().display();
+    f.write("reader icon.svg", "");
+    let entry = f.write(
+        "applications/my-vendor/tools/org.example.Reader.desktop",
+        &format!("[Desktop Entry]\nIcon={root}/reader\\sicon.svg\n"),
+    );
+    f.write(
+        "system/applications/my-vendor-tools-org.example.Reader.desktop",
+        r##"[Desktop Entry]
+Icon=other"##,
+    );
+    let result = f.snapshot(
+        r##"
+islands: [{widgets: [audio]}]
+widgets: {audio: {icon: "app:my-vendor-tools-org.example.Reader"}}
+"##,
+    );
+    watched(&result, &entry);
+    assert_eq!(
+        image_path(&result["config"]["widgets"][0]["icons"]["icon"][0]),
+        format!("file://{root}/reader%20icon.svg")
+    );
+}
+
+#[test]
+fn malformed_icon_references_are_configuration_errors() {
+    let f = Fixture::new();
+    for value in [
+        " ",
+        "app:",
+        "app:../broken",
+        "https://example.org/icon.svg",
+        "./broken.txt",
+    ] {
+        f.invalid(
+            &format!(
+                "islands: [{{widgets: [audio]}}]\nwidgets:\n  audio:\n    active_icon: '{value}'"
+            ),
+            "audio.active_icon",
+        );
+    }
+}
+
+#[test]
+fn battery_popup_and_profile_command_follow_the_host() {
+    let mut f = Fixture::new();
+    f.isolated_path = true;
+    for (installed, command) in [
+        (false, json!(["powerprofilesctl", "set"])),
+        (true, json!(["omarchy-powerprofiles-set", "autodetect"])),
+    ] {
+        if installed {
+            symlink("/bin/true", f.path("omarchy-powerprofiles-set")).unwrap();
+        }
+        let config = f.load("islands: [{widgets: [battery]}]");
+        let battery = &config["widgets"][0];
+        assert_eq!(battery["profile_command"], command);
+        assert_eq!(battery["interactions"], json!({"left":"popup"}));
+    }
+}
+
+#[test]
+fn selection_overrides_keep_the_command_and_validate_options() {
+    let f = Fixture::new();
+    f.write(
+        "widgets/mode.yaml",
+        r##"
+icon: M
+status: [mode, status]
+selection:
+  field: mode
+  options: {quiet: Quiet, normal: Normal}
+  set: [mode, set, "{value}"]
+"##,
+    );
+    let layout = |fields: &str| {
+        format!("islands: [{{widgets: [mode]}}]\nwidgets:\n  mode:\n    selection: {fields}")
+    };
+    let config = f.load(&layout("{label: Mode}"));
+    let widget = &config["widgets"][0];
+    assert_eq!(widget["interactions"], json!({"left":"popup"}));
+    assert_eq!(
+        widget["selection"]["set"],
+        json!(["mode", "set", "{value}"])
+    );
+    assert_eq!(widget["selection"]["options"]["quiet"], "Quiet");
+    for invalid in [
+        "{options: {}}",
+        "{options: {q: 8}}",
+        "{set: [mode, set]}",
+        "{field: enabled}",
+    ] {
+        f.invalid(&layout(invalid), "mode.selection");
+    }
+}
+
+#[test]
+fn islands_scope_styles_and_preserve_custom_widget_ids() {
+    let f = Fixture::new();
+    f.write(
+        "widgets/clock.yaml",
+        r##"icon: C
+action: [date]"##,
+    );
+    let config = f.load(
+        r##"
+bar:
+  gap: 12
+  radius: 10
+  workspaces: {visible: false}
+islands:
+  - id: info
+    position: center
+    widgets: [bar.clock, clock]
+    defaults: {size: 15}
+  - id: controls
+    position: left
+    widgets: [network, audio]
+    defaults: {size: 22, popup: {radius: 12}}
+widgets:
+  audio: {size: 20}
+"##,
+    );
+    let islands = config["islands"].as_array().unwrap();
+    assert_eq!(
+        islands.iter().map(|g| &g["id"]).collect::<Vec<_>>(),
+        ["info", "controls"]
+    );
+    assert_eq!(islands[0]["style"]["radius"], 10);
+    let widgets = config["widgets"].as_array().unwrap();
+    assert_eq!(
+        widgets
+            .iter()
+            .map(|w| (w["id"].as_str().unwrap(), w["size"].as_u64().unwrap()))
+            .collect::<Vec<_>>(),
+        [("clock", 15), ("network", 22), ("audio", 20)]
+    );
+    assert!(widgets[1].get("popup").is_none());
+    assert_eq!(widgets[2]["popup"]["radius"], 12);
+}
+
+#[test]
+fn layout_rejects_conflicting_placements() {
+    let f = Fixture::new();
+    for (options, reason) in [
+        (
+            "[{widgets: [audio]}, {widgets: [audio]}]",
+            "duplicate widget",
+        ),
+        ("[{widgets: [bar.clock, bar.clock]}]", "duplicate widget"),
+        (
+            "[{id: a, widgets: [audio]}, {id: a, widgets: [network]}]",
+            "duplicate island",
+        ),
+        ("[{shape: unknown, widgets: [audio]}]", "shape"),
+        ("[{position: top, widgets: [audio]}]", "position"),
+        ("[{widgets: []}]", "nonempty"),
+        (
+            "[{widgets: [bar.clock]}]\nbar: {clock: {visible: false}}",
+            "hidden",
+        ),
+        ("[]\nbar: {workspaces: {indicator: five}}", "indicator"),
+        (
+            "[]\nbar: {workspaces: {visible: false}, clock: {visible: false}}",
+            "visible island",
+        ),
+    ] {
+        f.invalid(&format!("islands: {options}"), reason);
+    }
+}
+
+#[test]
+fn clock_and_workspaces_can_run_without_status_providers() {
+    let f = Fixture::new();
+    let config = f.load("islands: []");
+    assert_eq!(config["widgets"], json!([]));
+    let groups = config["islands"].as_array().unwrap();
+    assert_eq!(groups.len(), 2);
+    assert_eq!(groups[0]["widgets"], json!(["bar.workspaces"]));
+    assert_eq!(groups[1]["widgets"], json!(["bar.clock"]));
+}
+
+#[test]
+fn presets_states_and_panel_fields_follow_the_same_cascade() {
+    let f = Fixture::new();
+    f.write(
+        "widgets/light.yaml",
+        r##"
+icon: L
+size: 14
+color: red
+states: {open: {border_width: 1}}
+popup: {width: 300, radius: 8, duration: 220}
+"##,
+    );
+    let config = f.load(
+        r##"
+theme:
+  palette: {peach: "#ffbb88"}
+styles:
+  quiet:
+    size: 16
+    color: muted
+    states: {open: {color: paper, background: accent}}
+    popup: {radius: 13, accent: peach}
+defaults: {style: quiet, size: 17}
+islands:
+  - widgets: [light, network]
+    defaults:
+      size: 19
+      states: {open: {background: blue}}
+      popup: {width: 350}
+widgets:
+  light:
+    color: peach
+    states: {open: {color: ink}}
+    popup: {radius: 16}
+"##,
+    );
+    let theme = &config["theme"];
+    let light = &config["widgets"][0];
+    let network = &config["widgets"][1];
+    assert_eq!(light["size"], 19);
+    assert_eq!(light["color"], "#ffbb88");
+    assert_eq!(
+        light["states"]["open"],
+        json!({"color":theme["ink"],"border_width":1,"background":theme["palette"]["blue"]})
+    );
+    assert_eq!(
+        light["popup"],
+        json!({"width":350,"duration":220,"radius":16,"accent":"#ffbb88"})
+    );
+    assert!(network.get("popup").is_none());
+    assert_eq!(network["interactions"], json!({}));
+    let entries = f.run("widgets");
+    let settings = |id: &str| {
+        &entries
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|e| e["id"] == id)
+            .unwrap()["settings"]
+    };
+    assert_eq!(settings("light"), light);
+    assert_eq!(settings("audio")["size"], 17);
+}
+
+#[test]
+fn surface_inheritance_and_omarchy_palette() {
+    let f = Fixture::new();
+    let palette = f.write(
+        "omarchy/current/theme/colors.toml",
+        r##"orange = "#ad8056"
+accent = "#ffff00""##,
+    );
+    let result = f.snapshot(
+        r##"
+bar:
+  height: 42
+  radius: 16
+  background: [orange, accent]
+  clock: {radius: 10, letter_spacing: 1.25}
+islands: [{widgets: [audio], gap: 8, background: transparent}]
+"##,
+    );
+    watched(&result, &palette);
+    let config = &result["config"];
+    assert_eq!(
+        config["bar"]["workspaces"]["background"],
+        json!(["#ad8056", "#ffff00"])
+    );
+    assert_eq!(config["bar"]["clock"]["radius"], 10);
+    assert_eq!(
+        config["islands"].as_array().unwrap().last().unwrap()["style"],
+        json!({"radius":16,"gap":8,"background":"#00000000"})
+    );
+}
+
+#[test]
+fn bad_styles_never_publish_a_partial_layout() {
+    let f = Fixture::new();
+    for (extra, reason) in [
+        ("theme: {palette: {paper: '#112233'}}", "reserved"),
+        ("bar: {height: true}", "bar.height"),
+        ("bar: {clock: {font_weight: 1100}}", "font_weight"),
+        ("styles: {broken: {background: [ink]}}", "gradient"),
+        ("defaults: {style: missing}", "unknown style"),
+        ("defaults: {color: missing}", "unknown color"),
+        ("defaults: {states: {hover: {padding: 10}}}", "padding"),
+        ("defaults: {states: {wrong: {opacity: 0}}}", "wrong"),
+        ("defaults: {popup: {duration: -1}}", "duration"),
+        ("defaults: {popup: {qml: Bad.qml}}", "qml"),
+        (
+            "defaults: {rules: [{when: {x: {lt: true}}, set: {color: ink}}]}",
+            "number",
+        ),
+        (
+            "defaults: {rules: [{when: {x: 0}, set: {size: 22}}]}",
+            "size",
+        ),
+    ] {
+        f.invalid(&format!("islands: [{{widgets: [audio]}}]\n{extra}"), reason);
+    }
+}
+
+#[test]
+fn yaml_keeps_legacy_booleans_distinct_from_glyphs_and_quoted_text() {
+    let f = Fixture::new();
+    let config = f.load(
+        r#"
+reduced_motion: yes
+islands: [{widgets: [audio]}]
+bar: {clock: {visible: off}}
+defaults: {show_label: ON}
+widgets: {audio: {icon: N, active_icon: Y, label: "no"}}
+"#,
+    );
+    assert_eq!(config["reduced"], true);
+    assert_eq!(config["bar"]["clock"]["visible"], false);
+    let audio = &config["widgets"][0];
+    assert_eq!(audio["show_label"], true);
+    assert_eq!(audio["icon"], "N");
+    assert_eq!(audio["active_icon"], "Y");
+    assert_eq!(audio["label"], "no");
+    f.invalid("islands: []\nreduced_motion: 'yes'", "true or false");
+}
+
+#[test]
+fn yaml_requires_text_keys_and_preserves_merges() {
+    let f = Fixture::new();
+    for key in [
+        "123", "0xF", "false", "True", "null", "Null", "~", "on", "OFF", "yes", "NO",
+    ] {
+        f.invalid(
+            &format!("islands: []\nstyles: {{{key}: {{size: 18}}}}"),
+            "text key",
+        );
+    }
+    let config = f.load(
+        r#"
+styles: {"123": &base {size: 18, opacity: 0.5}}
+defaults: {<<: *base, size: 16}
+islands: [{widgets: [audio]}]
+"#,
+    );
+    assert_eq!(config["widgets"][0]["size"], 16);
+    assert_eq!(config["widgets"][0]["opacity"], 0.5);
+}
+
+#[test]
+fn slider_cannot_reuse_the_boolean_status_field() {
+    let f = Fixture::new();
+    f.invalid(
+        "islands: [{widgets: [night-light]}]\nwidgets: {night-light: {slider: {field: enabled}}}",
+        "night-light.slider.field",
+    );
+    let entries = f.run("widgets");
+    assert_eq!(entries[0]["id"], "night-light");
+    assert!(
+        entries[0]["error"]
+            .as_str()
+            .unwrap()
+            .contains("slider.field")
+    );
+    assert!(entries[0].get("settings").is_none());
+}
+
+#[test]
+fn overrides_require_a_widget_mapping_on_disk() {
+    let f = Fixture::new();
+    let layout = "islands: [{widgets: [reader]}]\nwidgets: {reader: {icon: R, action: [echo]}}";
+    for invalid in ["", "  \n# paused\n", "---\n", "null", "[]", "text"] {
+        let file = f.write("widgets/reader.yaml", invalid);
+        let snapshot = f.invalid(layout, "must be a mapping");
+        watched(&snapshot, &file);
+        let listing = f.run("widgets");
+        assert!(
+            listing[0]["error"]
+                .as_str()
+                .unwrap()
+                .contains("reader.yaml")
+        );
+    }
+    f.write("widgets/reader.yaml", "{}");
+    assert_eq!(f.load(layout)["widgets"][0]["icon"], "R");
+}
+
+#[test]
+fn yaml_merges_follow_source_order_then_explicit_fields() {
+    let f = Fixture::new();
+    let config = f.load(
+        r#"
+islands: [{widgets: [audio]}]
+bar: {<<: [{gap: 1}, {gap: 2}]}
+styles:
+  quiet: &quiet {opacity: 0.3, size: 12}
+  loud: &loud {opacity: 0.9, size: 20}
+defaults:
+  size: 16
+  <<:
+    - *quiet
+    - *loud
+  rules: [{when: {"<<": literal}, set: {color: red}}]
+"#,
+    );
+    assert_eq!(config["bar"]["gap"], 2);
+    let widget = &config["widgets"][0];
+    assert_eq!(widget["opacity"], 0.9);
+    assert_eq!(widget["size"], 16);
+    assert_eq!(widget["rules"][0]["when"]["<<"], "literal");
+    f.invalid("islands: []\nbar: {<<: [1]}", "mapping");
+}
+
+#[test]
+fn repeated_merge_directives_apply_in_order_without_masking_duplicates() {
+    let f = Fixture::new();
+    let config = f.load("islands: []\nbar: {<<: {gap: 1}, <<: {edge: 2}}");
+    assert_eq!(config["bar"]["gap"], 1);
+    assert_eq!(config["bar"]["edge"], 2);
+
+    let config = f.load(
+        "islands: []\nbar:\n  top: 9\n  <<: &first {gap: 1, top: 2}\n  <<: [*first, {gap: 4}]",
+    );
+    assert_eq!(config["bar"]["gap"], 4);
+    assert_eq!(config["bar"]["top"], 9);
+    f.invalid(
+        "islands: []\nbar: {gap: 1, <<: {edge: 2}, <<: {top: 3}, gap: 4}",
+        "duplicate key 'gap'",
+    );
+}
+
+#[test]
+fn yaml_preserves_the_types_of_legacy_numeric_conditions() {
+    let f = Fixture::new();
+    let config = f.load(
+        r#"
+islands: [{widgets: [network]}]
+defaults:
+  rules:
+    - when:
+        mode: 1e3
+        tagged: !!float 1e3
+        rate: 1.2E3
+        signed: -1e-3
+        decimal: 1.2e+3
+        quoted: "1.2e+3"
+        octal: 012
+        code: 0o12
+        padded: 08
+        fraction: -.5
+        time: 12:30
+      set: {color: red}
+"#,
+    );
+    let conditions = &config["widgets"][0]["rules"][0]["when"];
+    assert_eq!(
+        conditions,
+        &json!({
+            "mode": "1e3", "tagged": 1000.0, "rate": "1.2E3", "signed": "-1e-3",
+            "decimal": 1200.0, "quoted": "1.2e+3", "octal": 10,
+            "code": "0o12", "padded": "08", "fraction": "-.5", "time": 750
+        })
+    );
+}
+
+#[test]
+fn battery_profile_helper_must_be_executable_by_the_current_user() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let mut f = Fixture::new();
+    f.isolated_path = true;
+    let helper = f.write("omarchy-powerprofiles-set", "#!/bin/sh\nexit 0\n");
+    // Only other users have execute permission. Root can still run it.
+    fs::set_permissions(&helper, fs::Permissions::from_mode(0o601)).unwrap();
+    let executable = Command::new(&helper).status().is_ok();
+    let config = f.load("islands: [{widgets: [battery]}]");
+    let expected = if executable {
+        json!(["omarchy-powerprofiles-set", "autodetect"])
+    } else {
+        json!(["powerprofilesctl", "set"])
+    };
+    assert_eq!(config["widgets"][0]["profile_command"], expected);
+}
+
+#[test]
+fn yaml_numeric_rules_preserve_fractional_readings_and_quoted_text() {
+    let f = Fixture::new();
+    let layout = r#"
+islands: [{widgets: [audio]}]
+defaults:
+  rules:
+    - when:
+        level: 1.0_1
+        elapsed: 12:30.5
+        negative: -1:02:03.4_5
+        subminute: 0:01.5
+        scaled: 1_0.2_5e+1
+        tagged: !!float 1:10.0_5
+        unsigned_exponent: 1.0_1e3
+        label: "1.0_1"
+        timestamp: "12:30.5"
+        invalid: 12:60.5
+        name: cpu_1.0
+      set: {color: red}
+"#;
+    let config = f.load(layout);
+    let expected = json!({
+        "level":1.01, "elapsed":750.5, "negative":-3723.45,
+        "subminute":1.5, "scaled":102.5, "label":"1.0_1",
+        "tagged":70.05, "unsigned_exponent":"1.0_1e3",
+        "timestamp":"12:30.5", "invalid":"12:60.5", "name":"cpu_1.0"
+    });
+    assert_eq!(config["widgets"][0]["rules"][0]["when"], expected);
+    assert_eq!(
+        f.run("widgets")[0]["settings"]["rules"][0]["when"],
+        expected
+    );
+    for key in ["1.0_1", "12:30.5"] {
+        f.invalid(&format!("islands: []\nstyles: {{{key}: {{}}}}"), "text key");
+    }
+}

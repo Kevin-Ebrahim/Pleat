@@ -1,0 +1,50 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+# Test the checkout launcher against the binary this run builds.
+export CARGO_TARGET_DIR="$PWD/target"
+cargo fmt --check
+cargo clippy --locked --all-targets -- -D warnings
+cargo test --locked
+stage=$(mktemp -d)
+trap 'rm -rf -- "$stage"' EXIT
+
+# Arch Quickshell 0.3.2 omits the Hyprland module export and shadows two
+# core types with opaque stubs. Repair only the linter's copy of its metadata.
+qml=/usr/lib/qt6/qml
+if ! grep -q '^export ' "$qml/Quickshell/Hyprland/qmldir"; then
+    cp -R "$qml/Quickshell" "$stage/"
+    sed -i '1a export 0.1' "$stage/Quickshell/Hyprland/qmldir"
+    find "$stage/Quickshell" -name '*.qmltypes' -exec sed -i -E \
+        '/Component \{ isTypeOpaque: true; name: "(UntypedObjectModel|QuickshellScreenInfo)"; accessSemantics: "value" \}/d' {} +
+fi
+/usr/lib/qt6/bin/qmllint --bare --ignore-settings -W 0 -I "$stage" -I "$qml" \
+    -i native/qmldir native/*.qml native/*.js
+cargo build --release --locked
+./pleat check --config config/pleat.yaml
+
+# Pack tracked resources and the executable, excluding the checkout wrapper.
+archive="pleat-linux-$(uname -m).tar.gz"
+git ls-files -z -- native config examples "docs/*.md" docs/visuals/index.html README.md GLOSSARY.md PRODUCT.md AGENTS.md |
+    tar -czf "$stage/$archive" --transform='s,^,pleat/,' --null -T - -C target/release pleat
+
+# Exercise the exact files a user gets, from outside the checkout.
+(
+    cd "$stage"
+    sha256sum "$archive" > "$archive.sha256"
+    sha256sum --check "$archive.sha256"
+    tar -xzf "$archive"
+    export HOME="$PWD/home" XDG_CONFIG_HOME="$PWD/home/.config" XDG_STATE_HOME="$PWD/home/.local/state"
+    result=$(pleat/pleat check)
+    [[ $result == "$PWD/pleat/config/pleat.yaml:"* ]] || { echo "Unexpected default layout: $result" >&2; exit 1; }
+    pleat/pleat widgets
+    for layout in pleat/examples/*.yaml; do
+        pleat/pleat check --config "$layout"
+    done
+)
+PLEAT_TEST_ROOT="$stage/pleat" python3 -B tests/desktop/run.py
+
+mkdir -p target/dist
+mv "$stage/$archive" "$stage/$archive.sha256" target/dist/
+echo "Verified target/dist/$archive"

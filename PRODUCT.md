@@ -4,28 +4,36 @@
 
 ## Platform
 
-Linux desktop
-
-The visual studies run in a browser. Pleat itself is a native Linux status
-bar for Hyprland, designed for Omarchy first.
+Pleat is a Linux status bar for Hyprland. We design for Omarchy first.
+The [browser studies](docs/visuals/README.md) use sample data.
 
 ## Users
 
-People who customise their desktop by hand or with a coding agent. They
-need to glance at status, adjust a device and get back to their work.
-The first use case is a laptop with limited horizontal space.
+People who customise their desktop by hand or with a coding agent need
+to check status, adjust a device and return to work. Our starting point
+is a laptop with limited horizontal space.
 
 ## Product principles
 
-- Keep very little visible at rest beyond workspaces, time and essentials.
-  Let a single control unfold in place when more detail is needed.
-- Give a custom widget the same settings and placement options as a built-in
-  widget. Adding one must leave the framework's source untouched.
-- Carry a configuration between machines and preserve personal changes
-  through updates. Follow the active Omarchy theme by default.
+- Keep workspaces, time and essential controls visible. Open one panel
+  at a time. Keep the other icons and click targets in place.
+- Let widget authors add a control without editing Pleat's source.
+  Give custom widgets the same placement, styles and bindings as built-ins.
+- Follow the active Omarchy theme. Keep personal files separate so users
+  can carry a layout between machines and preserve it through updates.
+- Keep the bar usable after a bad edit or failed command. Tell the user
+  which file or widget needs attention.
 
 ## Stack
 
-The native prototype uses Quickshell, Qt Quick and a Python YAML launcher.
-See [technology](docs/technology.md) for the toolkit trade-offs and the
-planned hybrid widget model.
+Rust validates YAML and launches Quickshell. Qt Quick draws the bar.
+The [architecture notes](docs/architecture.md) explain this choice.
+
+## Future work
+
+We want a graphical editor that previews the same settings people write
+in YAML. Larger layouts could use imports, machine-specific overrides and
+switchable profiles. A shared control centre could reuse widget providers.
+An update command should preview compatibility problems and support
+rollback. These are plans. The [user guides](README.md#guides) cover
+what works today.

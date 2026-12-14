@@ -1,0 +1,95 @@
+# Configure the bar
+
+## Choose the file
+
+Pleat uses the first match at startup.
+
+1. The path you pass with `--config`.
+2. `$XDG_CONFIG_HOME/pleat/pleat.yaml`, usually `~/.config/pleat/pleat.yaml`.
+3. The [bundled layout](../config/pleat.yaml).
+
+To start a personal layout, copy the bundled file once. The `-n` option
+leaves an existing file alone.
+
+```sh
+dir="${XDG_CONFIG_HOME:-$HOME/.config}/pleat"
+mkdir -p "$dir"
+cp -n config/pleat.yaml "$dir/pleat.yaml"
+./pleat check --config "$dir/pleat.yaml"
+```
+
+Restart Pleat to switch files. A running instance watches its selected file,
+placed widget definitions, local assets and the current Omarchy palette.
+`./pleat reload` asks it to check that same layout again. Use
+`./pleat check --config examples/split.yaml` to check another file without
+applying it. Add `--json` to inspect resolved settings and watched paths.
+
+## Arrange the bar
+
+An island groups widgets at the `left`, `center` or `right` of the bar.
+The default position is `right`. Islands at the same position appear in
+file order. This layout puts eight pixels between the two groups on the
+right and four pixels between Network and Battery.
+
+```yaml
+bar:
+  gap: 8
+islands:
+  - id: controls
+    widgets: [night-light, audio]
+  - id: status
+    gap: 4
+    widgets: [network, battery]
+```
+
+Use each widget ID once. Every island needs at least one widget. Give
+islands distinct IDs or let Pleat number them in order.
+
+Workspaces appear on the left and the clock in the centre. To group them
+with Audio, use `widgets: [bar.workspaces, bar.clock, audio]`. Hide a
+standalone element with `bar.clock.visible` or `bar.workspaces.visible` set
+to `false`. Use `islands: []` to show only the standalone elements. Keep
+at least one island or standalone element visible.
+
+The default `capsule` leaves a top margin. A [notch](../examples/notch.yaml)
+meets the top edge. Try `shape: notch` with `bar.top` set to `0`. See
+[styling](styling.md) for padding, colours, typography and live rules.
+
+The bar reserves 54 logical pixels by default. Opening a panel keeps the
+same reservation. On narrow screens Pleat shifts the centre group, then
+reduces gaps and finally scales the row. Unavailable widgets and empty
+islands take no space. Check `layout` in `./pleat status` for bounds and
+scale. Moving a widget keeps its open panel and current reading.
+
+## Use the controls
+
+- Click a workspace number to switch workspaces.
+- Click the speaker to open Audio. Drag a meter, click a channel icon
+  to mute it or click a device name to switch devices. On the bar, scroll
+  over the speaker for volume or right-click to mute.
+- Click Battery to see charge, energy, capacity and health. Pleat uses
+  UPower's time estimate when available. Otherwise it estimates time to
+  full or empty from the remaining energy and power in watts.
+- Choose a power profile in Battery. The list comes from `powerprofilesctl`.
+  Omarchy remembers separate choices for AC and battery. Elsewhere Pleat
+  calls `powerprofilesctl set`. Battery readings work without profiles.
+- Left-click Night Light for Omarchy's toggle. Right-click for its panel.
+  Scroll up for warmer light and down for cooler light. Hyprsunset changes
+  the display temperature in steps of 100 K between 2500 and 5500 K.
+  Toggling it back on restores Omarchy's default. Outside Omarchy, remove
+  `night-light` from the island or [replace its commands](widgets.md).
+
+Click the highlighted icon again, click the close button or press Escape
+while the panel has focus. On Hyprland you can also click outside.
+Set `reduced_motion: true` at the top of the layout to fade panels in place.
+
+## Recover from an edit
+
+If `./pleat status` shows an error, check the file it names. Fix the
+setting or restore the missing file and save. A failed edit leaves the
+revision unchanged. If just one widget dims, check its status command and
+[expected response](widgets.md#read-status).
+
+For very large layouts, `check` can succeed while launch exceeds the
+system's environment limit. The launch error reports the size of
+`PLEAT_SNAPSHOT`. Remove repeated rules or reduce the inherited environment.
