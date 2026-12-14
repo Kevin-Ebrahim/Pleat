@@ -805,3 +805,63 @@ fn overrides_require_a_widget_mapping_on_disk() {
     f.write("widgets/reader.yaml", "{}");
     assert_eq!(f.load(layout)["widgets"][0]["icon"], "R");
 }
+
+#[test]
+fn yaml_merges_follow_source_order_then_explicit_fields() {
+    let f = Fixture::new();
+    let config = f.load(
+        r#"
+islands: [{widgets: [audio]}]
+bar: {<<: [{gap: 1}, {gap: 2}]}
+styles:
+  quiet: &quiet {opacity: 0.3, size: 12}
+  loud: &loud {opacity: 0.9, size: 20}
+defaults:
+  size: 16
+  <<:
+    - *quiet
+    - *loud
+  rules: [{when: {"<<": literal}, set: {color: red}}]
+"#,
+    );
+    assert_eq!(config["bar"]["gap"], 2);
+    let widget = &config["widgets"][0];
+    assert_eq!(widget["opacity"], 0.9);
+    assert_eq!(widget["size"], 16);
+    assert_eq!(widget["rules"][0]["when"]["<<"], "literal");
+    f.invalid("islands: []\nbar: {<<: [1]}", "mapping");
+}
+
+#[test]
+fn yaml_preserves_the_types_of_legacy_numeric_conditions() {
+    let f = Fixture::new();
+    let config = f.load(
+        r#"
+islands: [{widgets: [network]}]
+defaults:
+  rules:
+    - when:
+        mode: 1e3
+        tagged: !!float 1e3
+        rate: 1.2E3
+        signed: -1e-3
+        decimal: 1.2e+3
+        quoted: "1.2e+3"
+        octal: 012
+        code: 0o12
+        padded: 08
+        fraction: -.5
+        time: 12:30
+      set: {color: red}
+"#,
+    );
+    let conditions = &config["widgets"][0]["rules"][0]["when"];
+    assert_eq!(
+        conditions,
+        &json!({
+            "mode": "1e3", "tagged": 1000.0, "rate": "1.2E3", "signed": "-1e-3",
+            "decimal": 1200.0, "quoted": "1.2e+3", "octal": 10,
+            "code": "0o12", "padded": "08", "fraction": "-.5", "time": 750
+        })
+    );
+}

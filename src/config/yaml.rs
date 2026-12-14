@@ -26,6 +26,87 @@ fn text_key(key: &str) -> bool {
     serde_saphyr::from_str::<Value>(key).is_ok_and(|v| v.is_string())
 }
 
+// The original loader only recognised exponents on decimal fractions
+// with a signed exponent. It also predates the 0o octal prefix.
+fn legacy_text(s: &str) -> bool {
+    if matches!(s, "n" | "N" | "y" | "Y") {
+        return true;
+    }
+    let unsigned = s.strip_prefix(['+', '-']).unwrap_or(s);
+    if let Some(octal) = unsigned.strip_prefix("0o") {
+        return octal.bytes().all(|c| c.is_ascii_digit() || c == b'_');
+    }
+    if !unsigned.starts_with(|c: char| c.is_ascii_digit() || c == '.') {
+        return false;
+    }
+    if s != unsigned && unsigned.starts_with('.') && s.parse::<f64>().is_ok() {
+        return true;
+    }
+    if unsigned.starts_with('0') && unsigned.bytes().all(|b| b.is_ascii_digit()) {
+        return unsigned.contains(['8', '9']);
+    }
+    let Some((mantissa, exponent)) = unsigned.split_once(['e', 'E']) else {
+        return false;
+    };
+    (!mantissa.contains('.') || !exponent.starts_with(['+', '-'])) && s.parse::<f64>().is_ok()
+}
+
+// YAML 1.1 interprets plain base-60 integers such as 12:30 as 750.
+fn sexagesimal(s: &str) -> Option<i64> {
+    let (first, rest) = s.split_once(':')?;
+    let digits = first.strip_prefix(['+', '-']).unwrap_or(first);
+    if digits.starts_with('0') || !digits.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    let mut value = first.parse::<i64>().ok()?;
+    for part in rest.split(':') {
+        if part.len() > 2 || !part.bytes().all(|b| b.is_ascii_digit()) {
+            return None;
+        }
+        let next = part.parse::<i64>().ok().filter(|n| *n < 60)?;
+        value = value.checked_mul(60)?.checked_add(next * value.signum())?;
+    }
+    Some(value)
+}
+
+// Keep quoted "<<" keys literal. Mark only plain merge keys during the
+// event scan, while the original spelling is still available.
+const MERGE: &str = "\0<<";
+
+fn expand_merges(value: &mut Value) -> Result<()> {
+    match value {
+        Value::Array(items) => {
+            for item in items {
+                expand_merges(item)?;
+            }
+        }
+        Value::Object(fields) => {
+            for field in fields.values_mut() {
+                expand_merges(field)?;
+            }
+            let Some(merge) = fields.shift_remove(MERGE) else {
+                return Ok(());
+            };
+            let sources = match merge {
+                Value::Array(items) => items,
+                other => vec![other],
+            };
+            // Later sources win. Explicit fields always have final say.
+            let mut merged = Object::new();
+            for source in sources {
+                let Value::Object(mapping) = source else {
+                    anyhow::bail!("expected a mapping in YAML merge");
+                };
+                merged.extend(mapping);
+            }
+            merged.extend(std::mem::take(fields));
+            *fields = merged;
+        }
+        _ => {}
+    }
+    Ok(())
+}
+
 // The JSON deserializer coerces all mapping keys to strings. Check them
 // while YAML still distinguishes plain keys from quoted text. Keep the
 // old loader's single-letter glyphs without losing yes/no and on/off.
@@ -52,20 +133,53 @@ fn normalize(source: &str) -> Result<Cow<'_, str>> {
             Event::SequenceEnd | Event::MappingEnd => {
                 stack.pop();
             }
-            Event::Scalar(s, ScalarStyle::Plain, _, None)
-                if matches!(&*s, "n" | "N" | "y" | "Y") =>
+            Event::Scalar(s, _, _, _) if key && s == MERGE => {
+                anyhow::bail!("line {}: reserved YAML key", span.start.line());
+            }
+            // Deserializing into a JSON value rejects explicit numeric
+            // tags. Keep !!float 1e3 numeric even though bare 1e3 is text.
+            Event::Scalar(s, _, _, Some(tag))
+                if tag.handle == "tag:yaml.org,2002:"
+                    && tag.original_handle == "!!"
+                    && tag.suffix == "float" =>
             {
+                ensure!(!key, "line {}: expected a text key", span.start.line());
+                let number = s.parse::<f64>().context("invalid !!float")?;
+                ensure!(number.is_finite(), "expected a finite !!float");
+                let tag = span
+                    .tag_start
+                    .and_then(|m| m.byte_offset())
+                    .context("missing float tag")?;
                 let range = span.byte_range().context("missing scalar range")?;
-                output.push_str(&source[start..range.start]);
-                output.push_str(&format!("'{s}'"));
+                output.push_str(&source[start..tag]);
+                output.push_str(
+                    source[tag..range.start]
+                        .strip_prefix("!!float")
+                        .context("invalid float tag")?,
+                );
+                output.push_str(&serde_json::to_string(&number)?);
                 start = range.end;
             }
-            Event::Scalar(s, ScalarStyle::Plain, _, None) if key => {
-                ensure!(
-                    text_key(&s),
-                    "line {}: expected a text key",
-                    span.start.line()
-                );
+            Event::Scalar(s, ScalarStyle::Plain, _, None) => {
+                let replacement = if key && s == "<<" {
+                    serde_json::to_string(MERGE)?
+                } else if legacy_text(&s) {
+                    format!("'{s}'")
+                } else if let Some(number) = sexagesimal(&s) {
+                    ensure!(!key, "line {}: expected a text key", span.start.line());
+                    number.to_string()
+                } else {
+                    ensure!(
+                        !key || text_key(&s),
+                        "line {}: expected a text key",
+                        span.start.line()
+                    );
+                    continue;
+                };
+                let range = span.byte_range().context("missing scalar range")?;
+                output.push_str(&source[start..range.start]);
+                output.push_str(&replacement);
+                start = range.end;
             }
             _ => {}
         }
@@ -80,7 +194,7 @@ fn normalize(source: &str) -> Result<Cow<'_, str>> {
 pub(crate) fn read(path: &Path) -> Result<Object> {
     let source = fs::read_to_string(path).with_context(|| path.display().to_string())?;
     let source = normalize(&source).with_context(|| path.display().to_string())?;
-    let options = serde_saphyr::options! { with_snippet: false };
+    let options = serde_saphyr::options! { with_snippet: false, legacy_octal_numbers: true };
     match serde_saphyr::from_str_with_options(&source, options) {
         Err(serde_saphyr::Error::DuplicateMappingKey { key, location, .. }) => {
             anyhow::bail!(
@@ -90,8 +204,15 @@ pub(crate) fn read(path: &Path) -> Result<Object> {
                 key.unwrap_or_default()
             );
         }
-        Ok(Value::Object(mapping)) => Ok(mapping),
-        Ok(_) => anyhow::bail!("{} must be a mapping", path.display()),
+        Ok(mut value) => {
+            if source.contains("<<") {
+                expand_merges(&mut value).with_context(|| path.display().to_string())?;
+            }
+            match value {
+                Value::Object(mapping) => Ok(mapping),
+                _ => anyhow::bail!("{} must be a mapping", path.display()),
+            }
+        }
         Err(error) => Err(error).with_context(|| path.display().to_string()),
     }
 }
