@@ -18,6 +18,10 @@ class BrightnessTest(SwayTest):
 cd "$HOME" || exit 1
 if [ "$*" = "-m -l" ]; then
     [ -f unreadable ] && exit 1
+    if [ ! -s devices ]; then
+        echo 'Failed to read any devices.' >&2
+        exit 1
+    fi
     cat devices
     exit
 fi
@@ -41,18 +45,33 @@ awk -F, -v OFS=, -v name="$4" -v kind="$2" -v level="$6" '
         source = shell / "shell.qml"
         source.write_text(source.read_text().replace('target: "pleat"', """
             target: "pleat"
-            function drive(action: string): void {
-                const light = bar.findWidget("brightness").provider
+            function drive(action: string): string {
+                const widget = bar.findWidget("brightness")
+                const light = widget.provider
+                function control(label, item = widget.page.item) {
+                    if (item.label === label) return item
+                    for (const child of item.children) {
+                        const match = control(label, child)
+                        if (match) return match
+                    }
+                }
                 switch (action) {
                 case "open": togglePopup("brightness"); break
+                case "arrow": control("Display").nudge(1); break
+                case "wheel": control("Keyboard").scroll(120); break
+                case "preset": control("10%").activated(); break
+                case "selected": return String(control("10%").primary)
                 case "refresh": light.refresh(); break
                 case "up": light.scroll(60); light.scroll(60); break
                 case "down": light.scroll(-120); break
+                case "reverse": light.scroll(120); light.scroll(-120); break
+                case "reverseLow": light.scroll(-120); light.scroll(120); break
                 case "drag": for (let i = 1; i <= 90; ++i) light.display.setLevel(i); break
                 case "minimum": light.display.setLevel(0); break
                 case "off": light.keyboard.setLevel(0); break
                 case "high": light.keyboard.setLevel(2); break
                 }
+                return ""
             }
         """))
         self.host = self.start("qs", "-n", "-p", shell)
@@ -63,7 +82,9 @@ awk -F, -v OFS=, -v name="$4" -v kind="$2" -v level="$6" '
                               env=self.env, capture_output=True, text=True, timeout=3)
 
     def drive(self, action):
-        self.ipc("drive", action).check_returncode()
+        result = self.ipc("drive", action)
+        result.check_returncode()
+        return result.stdout.strip()
 
     def expect(self, percent, keys=None, failed=False):
         def matches():
@@ -109,6 +130,51 @@ awk -F, -v OFS=, -v name="$4" -v kind="$2" -v level="$6" '
         self.assertEqual(self.calls.read_text().splitlines(),
                          ["-c backlight -d panel set 10", "-c backlight -d panel set 20"])
 
+    def test_panel_adjustments_read_each_light_before_stepping(self):
+        self.launch("screen,backlight,40,40%,100\nkbd_backlight,leds,20,20%,100\n")
+        self.expect(40, 20)
+        self.devices.write_text("screen,backlight,50,50%,100\nkbd_backlight,leds,20,20%,100\n")
+        self.drive("open")
+        self.expect(50, 20)
+        self.devices.write_text("screen,backlight,90,90%,100\nkbd_backlight,leds,20,20%,100\n")
+        self.drive("arrow")
+        self.expect(95, 20)
+        self.devices.write_text("screen,backlight,95,95%,100\nkbd_backlight,leds,60,60%,100\n")
+        self.drive("wheel")
+        self.expect(95, 70)
+        self.assertEqual(self.calls.read_text().splitlines(), [
+            "-c backlight -d screen set 95", "-c leds -d kbd_backlight set 70",
+        ])
+
+    def test_reversing_at_either_limit_keeps_the_return_step(self):
+        self.launch("screen,backlight,100,100%,100\n")
+        self.expect(100)
+        self.drive("reverse")
+        self.expect(95)
+        self.devices.write_text("screen,backlight,1,1%,100\n")
+        self.drive("reverseLow")
+        self.expect(2)
+
+    def test_preset_selection_uses_the_written_level(self):
+        self.launch("screen,backlight,8,53%,15\n")
+        self.expect(53)
+        self.drive("open")
+        self.drive("preset")
+        self.expect(13)
+        self.assertEqual(self.calls.read_text().strip(), "-c backlight -d screen set 2")
+        self.assertEqual(self.drive("selected"), "true")
+
+    def test_removing_last_device_hides_widget_and_closes_panel(self):
+        self.launch("screen,backlight,50,50%,100\n")
+        self.expect(50)
+        self.drive("open")
+        self.assertEqual(self.expect(50)["popup"], "brightness")
+        self.devices.write_text("")
+        self.drive("refresh")
+        state = self.expect(None)
+        self.assertFalse(state["widgets"][0]["visible"])
+        self.assertIsNone(state["popup"])
+
     def test_explicit_devices_never_fall_back_to_other_lights(self):
         other = "panel,backlight,10,10%,100\nother::kbd_backlight,leds,2,100%,2\n"
         self.launch(other + "screen,backlight,40,40%,100\ndell::kbd_backlight,leds,1,50%,2\n",
@@ -125,7 +191,7 @@ awk -F, -v OFS=, -v name="$4" -v kind="$2" -v level="$6" '
         self.expect(40)
         flag = self.home / "unreadable"
         flag.touch()
-        self.drive("refresh")
+        self.drive("up")
         self.expect(None, failed=True)
         self.drive("up")
         flag.unlink()

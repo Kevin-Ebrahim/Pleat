@@ -9,6 +9,7 @@ QtObject {
     property int level: 0
     property int preview: -1
     property int sent: -1
+    property var queuedSteps: []
     property bool failed: false
     readonly property bool available: maximum > 0
     readonly property int minimum: keyboard ? 0 : Math.max(1, Math.round(maximum / 100))
@@ -20,6 +21,7 @@ QtObject {
     function observe(device) {
         if (name !== (device?.name ?? "") || maximum !== (device?.maximum ?? 0)) {
             flush.stop()
+            queuedSteps = []
             preview = -1
             sent = -1
             failed = false
@@ -33,11 +35,23 @@ QtObject {
         level = device?.level ?? 0
         if (preview >= 0) failed = preview !== level
         preview = -1
+        if (queuedSteps.length) {
+            // Clamp each direction separately so a reversal at a limit still moves.
+            let target = level
+            for (const steps of queuedSteps) target = stepped(target, steps)
+            queuedSteps = []
+            if (target !== level) setLevel(target)
+        }
+    }
+
+    function clamp(raw) {
+        return Math.max(minimum, Math.min(maximum, Math.round(raw)))
     }
 
     function setLevel(raw) {
         if (!available || !Number.isFinite(raw)) return
-        const target = Math.max(minimum, Math.min(maximum, Math.round(raw)))
+        queuedSteps = []
+        const target = clamp(raw)
         failed = false
         if (target === value) return
         preview = target
@@ -45,9 +59,19 @@ QtObject {
     }
 
     function nudge(steps) {
-        if (!available || !steps || (steps < 0 && value <= minimum)) return
+        if (!available || !steps) return
+        if (preview >= 0) {
+            setLevel(stepped(preview, steps))
+            return
+        }
+        // Hardware keys may have changed either light since the last poll.
+        queuedSteps.push(steps)
+        if (queuedSteps.length === 1) refresh()
+    }
+
+    function stepped(next, steps) {
+        if (steps < 0 && next <= minimum) return next
         // Match Omarchy's finer display steps at the dim end.
-        let next = value
         const direction = Math.sign(steps)
         for (let i = 0; i < Math.abs(steps); ++i) {
             const dim = direction > 0 ? next < maximum * 0.05 : next <= maximum * 0.05
@@ -55,7 +79,7 @@ QtObject {
             next += direction * step
             if (next <= minimum || next >= maximum) break
         }
-        setLevel(next)
+        return clamp(next)
     }
 
     // Serialize writes per device. A drag only needs its latest target.

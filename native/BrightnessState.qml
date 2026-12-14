@@ -7,7 +7,6 @@ WidgetState {
     readonly property Backlight display: Backlight { keyboard: false; onRefresh: root.refresh() }
     readonly property Backlight keyboard: Backlight { keyboard: true; onRefresh: root.refresh() }
     readonly property Backlight primary: display.available ? display : keyboard
-    property int queuedSteps: 0
     property bool again: false
     property bool readFailed: false
     property bool expanded: false
@@ -26,13 +25,7 @@ WidgetState {
     panel: Component { BrightnessPanel { stateSource: root } }
 
     onAdjust: steps => {
-        if (!display.available || readFailed) return
-        if (display.preview >= 0) display.nudge(steps)
-        else {
-            // Hardware keys may have changed the display since the last poll.
-            queuedSteps += steps
-            refresh()
-        }
+        if (!readFailed) display.nudge(steps)
     }
     onRefresh: {
         if (selector.running) return
@@ -78,29 +71,29 @@ WidgetState {
             : screens.find(d => d.name === preferred) ?? screens[0]
         const keys = devices.find(d => d.kind === "leds" && d.name.includes("kbd_backlight")
             && (!spec.keyboard_device || d.name === spec.keyboard_device))
-        // Discard older wheel input if a drag or a device change superseded it.
-        const steps = screen?.name === display.name && display.preview < 0 ? queuedSteps : 0
-        queuedSteps = 0
         display.observe(screen)
         keyboard.observe(keys)
-        if (steps) display.nudge(steps)
     }
 
     property Process probe: Process {
         command: ["timeout", "-k", "1", "3", "brightnessctl", "-m", "-l"]
         stdout: StdioCollector { id: output }
+        stderr: StdioCollector { id: diagnostic }
         onExited: code => {
             if (root.again) {
                 root.again = false
                 Qt.callLater(root.refresh)
                 return
             }
-            root.readFailed = code !== 0
+            // brightnessctl 0.5.1 reports an empty device list as a failure.
+            const empty = code === 1 && diagnostic.text.trim() === "Failed to read any devices."
+            root.readFailed = code !== 0 && !empty
             if (root.readFailed) {
-                root.queuedSteps = 0
+                root.display.queuedSteps = []
+                root.keyboard.queuedSteps = []
                 return
             }
-            root.read(output.text)
+            root.read(empty ? "" : output.text)
         }
     }
     property Timer poll: Timer {

@@ -81,13 +81,15 @@ Column {
                 delegate: PanelButton {
                     required property int index
                     required property string modelData
+                    readonly property int targetLevel: row.stepped ? index
+                        : row.light.clamp(parseInt(label, 10) * row.light.maximum / 100)
                     width: (row.width - 5 * (row.labels.length - 1)) / row.labels.length
                     label: modelData
                     tones: root.tones
-                    primary: row.stepped ? index === row.light.value : parseInt(label) === row.light.percent
+                    primary: targetLevel === row.light.value
                     color: primary ? root.tones.accent : activeFocus || hovered ? root.tones.line : Qt.alpha(root.tones.ink, 0.06)
                     Accessible.name: row.title + " " + label
-                    onActivated: row.light.setLevel(row.stepped ? index : parseInt(label) * row.light.maximum / 100)
+                    onActivated: row.light.setLevel(targetLevel)
                 }
             }
         }
