@@ -1,0 +1,166 @@
+pragma ComponentBehavior: Bound
+import QtQuick
+import Quickshell.Bluetooth
+import Quickshell.Io
+
+WidgetState {
+    id: root
+    property var service: Bluetooth
+    readonly property var adapter: service.defaultAdapter
+    readonly property bool powered: !!adapter?.enabled
+    readonly property bool blocked: adapter?.state === BluetoothAdapterState.Blocked
+    readonly property bool switching: adapter?.state === BluetoothAdapterState.Enabling
+                                     || adapter?.state === BluetoothAdapterState.Disabling
+    readonly property bool canPower: !!adapter && !switching
+        && (!blocked || spec.power_command?.[0] === "omarchy-bluetooth-power")
+    readonly property var devices: adapter?.devices.values ?? []
+    readonly property var connected: powered ? devices.filter(d => d.connected) : []
+    readonly property bool discovering: powered && !!adapter?.discovering
+
+    function saved(device) {
+        return device.paired || device.bonded
+    }
+
+    function battery(device) {
+        return device.connected && device.batteryAvailable ? Math.round(device.battery * 100) : null
+    }
+
+    function changing(device) {
+        return device.pairing || device.state === BluetoothDeviceState.Connecting
+                              || device.state === BluetoothDeviceState.Disconnecting
+    }
+
+    active: connected.length > 0
+    highlighted: active && !!spec.active_color
+    symbol: !powered ? "󰂲" : active ? "󰂱" : "󰂯"
+    data: {
+        const readings = connected.map(battery).filter(value => value !== null)
+        return {
+            available: !!adapter, powered, blocked, discovering, connected: active,
+            connectedCount: connected.length, pairedCount: devices.filter(saved).length,
+            battery: readings.length ? Math.min(...readings) : null
+        }
+    }
+    panel: Component { BluetoothPanel { stateSource: root } }
+
+    property string operation: ""
+    property var target: null
+    property string error: ""
+    readonly property bool busy: operation !== ""
+    readonly property bool powering: operation === "on" || operation === "off"
+    readonly property string progress: ({
+        on: "Turning on…", off: "Turning off…", connect: "Connecting…",
+        disconnect: "Disconnecting…", pair: "Pairing…", cancel: "Cancelling…",
+        forget: "Forgetting…", trust: "Trusting…", untrust: "Removing trust…"
+    })[operation] ?? ""
+
+    function begin(action, device = null) {
+        error = ""
+        target = device
+        operation = action
+        deadline.restart()
+    }
+
+    function finish(message = "") {
+        deadline.stop()
+        operation = ""
+        target = null
+        error = message
+        if (command.running) command.running = false
+    }
+
+    // BlueZ owns the reported state. Quickshell's writable enabled and trusted
+    // properties change locally even if the D-Bus write is later refused.
+    function togglePower() {
+        if (busy || !canPower || command.running) return
+        begin(powered ? "off" : "on")
+        command.exec(["timeout", "-k", "1", "12"].concat(spec.power_command, operation))
+    }
+
+    function request(device, action) {
+        if (!powered || switching || !devices.includes(device)) return
+        if (action === "cancel") {
+            if (operation !== "pair" || target !== device || !device.pairing) return
+            begin("cancel", device)
+            device.cancelPair()
+            return
+        }
+        if (busy || command.running || changing(device)) return
+        if (action === "forget" && saved(device)) {
+            begin(action, device)
+            device.forget()
+        } else if (action === "disconnect" && device.connected) {
+            begin(action, device)
+            device.disconnect()
+        } else if (device.blocked) {
+            return
+        } else if (action === "connect" && !device.connected && saved(device)) {
+            begin(action, device)
+            device.connect()
+        } else if (action === "pair" && !saved(device)) {
+            begin(action, device)
+            device.pair()
+        } else if (saved(device) && action === (device.trusted ? "untrust" : "trust")) {
+            begin(action, device)
+            command.exec(["timeout", "8", "bluetoothctl", action, device.address])
+        }
+    }
+
+    function checkCommand() {
+        if (command.running) return
+        if (powering && powered === (operation === "on")) finish()
+        else if ((operation === "trust" || operation === "untrust")
+                 && target?.trusted === (operation === "trust")) finish()
+    }
+
+    property Process command: Process {
+        onExited: code => {
+            if (!root.powering && root.operation !== "trust" && root.operation !== "untrust") return
+            if (code !== 0) root.finish(root.powering ? "Power change failed" : "Trust change failed")
+            else root.checkCommand()
+        }
+    }
+    onRefresh: if (!busy) error = ""
+    onAdapterChanged: if (busy) finish("Adapter changed")
+    onPoweredChanged: {
+        if (powering) checkCommand()
+        else if (busy && !powered) finish("Bluetooth turned off")
+    }
+    onDevicesChanged: {
+        if (target && !devices.includes(target))
+            finish(operation === "forget" ? "" : "Device unavailable")
+    }
+    onTargetChanged: if (!target && busy && !powering)
+        finish(operation === "forget" ? "" : "Device unavailable")
+
+    property Connections responses: Connections {
+        target: root.target
+        function onTrustedChanged() { root.checkCommand() }
+        function onStateChanged() {
+            const state = root.target?.state
+            if (root.operation === "connect" && state === BluetoothDeviceState.Disconnected)
+                root.finish("Connection failed")
+            else if (root.operation === "disconnect" && state === BluetoothDeviceState.Connected)
+                root.finish("Disconnect failed")
+        }
+        function onConnectedChanged() {
+            if (root.operation === (root.target?.connected ? "connect" : "disconnect")) root.finish()
+        }
+        function onPairedChanged() {
+            if (root.operation === "pair" && root.target?.paired) root.finish()
+            else if (root.operation === "forget" && !root.target?.paired) root.finish()
+        }
+        function onPairingChanged() {
+            if (root.target?.pairing) return
+            if (root.operation === "cancel") root.finish()
+            else if (root.operation === "pair") root.finish(root.target?.paired ? "" : "Pairing failed")
+        }
+    }
+    property Timer deadline: Timer {
+        interval: root.operation === "pair" ? 90000 : root.operation === "connect" ? 30000 : 15000
+        onTriggered: {
+            if (root.operation === "pair" && root.target?.pairing) root.target.cancelPair()
+            root.finish("Request timed out")
+        }
+    }
+}

@@ -31,3 +31,7 @@ SearchList 1.0 SearchList.qml
 SwitchMark 1.0 SwitchMark.qml
 LinkSummary 1.0 LinkSummary.qml
 NetworkPanel 1.0 NetworkPanel.qml
+DeviceRow 1.0 DeviceRow.qml
+RadioToggle 1.0 RadioToggle.qml
+BluetoothState 1.0 BluetoothState.qml
+BluetoothPanel 1.0 BluetoothPanel.qml

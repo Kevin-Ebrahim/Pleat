@@ -36,7 +36,7 @@ islands:
     padding: 0
     gap: 2
     defaults: {style: pill}
-    widgets: [network, night-light, audio, battery]
+    widgets: [bluetooth, network, night-light, audio, battery]
 
 widgets:
   night-light:

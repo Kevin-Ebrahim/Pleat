@@ -1,0 +1,5 @@
+label: Bluetooth
+source: bluetooth
+fallback: BT
+popup:
+  width: 360

@@ -67,6 +67,9 @@ scale. Moving a widget keeps its open panel and current reading.
 - Click the speaker to open Audio. Drag a meter, click a channel icon
   to mute it or click a device name to switch devices. On the bar, scroll
   over the speaker for volume or right-click to mute.
+- Click Bluetooth to switch the radio on or off and manage devices.
+  Pleat uses Omarchy's `omarchy-bluetooth-power` to remember the setting
+  across reboots. On other systems it calls `bluetoothctl power`.
 - Click Network to toggle Wi-Fi, join a network or disconnect. Plug in an
   Ethernet cable to see its controls. Each connected adapter shows signal
   strength or link speed and its first local IPv4 address when available.
@@ -86,6 +89,22 @@ scale. Moving a widget keeps its open panel and current reading.
 Click the highlighted icon again, click the close button or press Escape
 while the panel has focus. On Hyprland you can also click outside.
 Set `reduced_motion: true` at the top of the layout to fade panels in place.
+
+### Connect a Bluetooth device
+
+Bluetooth lists devices on the default adapter, starting with connected
+and paired devices. Choose **Scan** to look for nearby devices for up to
+20 seconds. New results appear at the end. Choose **Stop**, open a device
+or leave the panel to end the scan.
+
+Type in **Search devices** and press Enter on a single match, or click a
+device. For a new device, choose **Pair**. Your desktop's Bluetooth pairing
+agent handles PIN and passkey prompts. Choose **Connect** if the device
+doesn't connect automatically. Connected devices show a battery percentage
+when available.
+
+Use **Trust** or **Untrust** to change trust separately. **Disconnect**
+keeps the pairing. To remove it, choose **Forget…** and confirm.
 
 ### Join a Wi-Fi network
 

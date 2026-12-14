@@ -111,8 +111,13 @@ never match. Conditions read the latest status without running commands.
 | --- | --- |
 | Battery | `percent`, `charging`, `discharging`, `onBattery`, `watts`, `seconds`, `profile` |
 | Audio | `muted`, `output`, `input`, `outputs`, `inputs` |
+| Bluetooth | `available`, `powered`, `blocked`, `discovering`, `connected`, `connectedCount`, `pairedCount`, `battery` |
 | Network | `connected`, `wifiEnabled`, `wifiConnected`, `ethernetConnected`, `strength`, `linkSpeed` |
 | Command widget | Top-level JSON fields from `status`, such as `enabled` and Night Light's `temperature` |
+
+Bluetooth reports the lowest `battery` percentage among connected devices,
+or null when none report a reading. Its active style applies while at least
+one device is connected.
 
 Network reports Wi-Fi `strength` as a percentage from 0 to 100 and Ethernet
 `linkSpeed` in Mbps. Each is null when its link is disconnected.
