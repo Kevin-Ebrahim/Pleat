@@ -12,8 +12,8 @@ Column {
     readonly property int year: selected.getFullYear()
     readonly property int month: selected.getMonth()
     readonly property int offset: (new Date(year, month, 1).getDay() + (sunday ? 0 : 6)) % 7
-    readonly property int days: new Date(year, month + 1, 0).getDate()
-    readonly property int rows: Math.max(5, Math.ceil((offset + days) / 7))
+    // Keep the footer stationary when the month spans six weeks.
+    readonly property int rows: 6
     readonly property int step: Math.min(37, Math.floor(width / 7))
     readonly property bool away: !sameDay(today, selected)
     spacing: 4
@@ -21,7 +21,12 @@ Column {
     function sameDay(a, b) {
         return a.getDate() === b.getDate() && a.getMonth() === b.getMonth() && a.getFullYear() === b.getFullYear()
     }
+    function reset(pointer) {
+        choose(today, pointer)
+        if (!pointer) grid.forceActiveFocus()
+    }
     function choose(day, pointer) {
+        grid.keyboardNavigation = !pointer
         const difference = 12 * (day.getFullYear() - year) + day.getMonth() - month
         transition.stop()
         grid.x = 0
@@ -41,7 +46,7 @@ Column {
     Item {
         width: parent.width; height: 32
         Text {
-            width: (reset.visible ? reset.x : previous.x) - 4; height: parent.height
+            width: previous.x - 4; height: parent.height
             verticalAlignment: Text.AlignVCenter
             font.family: root.tones.family
             font.pixelSize: 14
@@ -49,19 +54,6 @@ Column {
             color: root.tones.ink
             text: Qt.formatDate(root.selected, width < 119 ? "MMM yyyy" : "MMMM yyyy")
             elide: Text.ElideRight
-        }
-        PanelButton {
-            id: reset
-            anchors.right: previous.left
-            width: 54; height: 32
-            visible: root.away
-            label: "Today"
-            tones: root.tones
-            labelColor: tones.accent
-            onActivated: {
-                root.choose(root.today, pointerActivation)
-                grid.forceActiveFocus()
-            }
         }
         PanelIconButton {
             id: previous
@@ -132,6 +124,13 @@ Column {
             id: grid
             width: parent.width; height: parent.height
             activeFocusOnTab: true
+            property bool keyboardNavigation: false
+            onActiveFocusChanged: keyboardNavigation = activeFocus
+            HoverHandler {
+                acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
+                readonly property point cursorPosition: point.scenePosition
+                onCursorPositionChanged: grid.keyboardNavigation = false
+            }
             Accessible.role: Accessible.Table
             Accessible.name: Qt.formatDate(root.selected, "dddd, d MMMM yyyy")
             Keys.onLeftPressed: root.shift(-1)
@@ -165,10 +164,10 @@ Column {
                     Rectangle {
                         anchors.centerIn: parent
                         width: root.step - 2; height: width; radius: width / 2
-                        color: cell.current ? root.tones.accent : cell.selected
-                            ? Qt.alpha(root.tones.accent, 0.22) : cell.containsMouse ? root.tones.line : "transparent"
-                        border.width: grid.activeFocus && cell.selected ? root.tones.focusWidth : 0
-                        border.color: cell.current ? root.tones.ink : root.tones.accent
+                        color: cell.selected ? root.tones.accent
+                            : cell.containsMouse && !grid.keyboardNavigation ? root.tones.line : "transparent"
+                        border.width: grid.activeFocus && grid.keyboardNavigation && cell.selected ? root.tones.focusWidth : 0
+                        border.color: root.tones.ink
                         Behavior on color {
                             enabled: root.tones.motionEnabled && !Style.reduced && !grid.activeFocus && !transition.running
                             ColorAnimation { duration: 110 }
@@ -179,8 +178,8 @@ Column {
                         text: cell.day.getDate()
                         font.family: root.tones.family
                         font.pixelSize: 13
-                        font.bold: cell.current
-                        color: cell.current ? root.tones.paper : cell.selected ? root.tones.accent : root.tones.ink
+                        font.bold: cell.current || cell.selected
+                        color: cell.selected ? root.tones.paper : cell.current ? root.tones.accent : root.tones.ink
                         opacity: cell.day.getMonth() === root.month ? 1 : 0.42
                     }
                 }

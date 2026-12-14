@@ -12,14 +12,20 @@ Column {
     readonly property var display: clock ?? source
     readonly property string localZone: Qt.formatDateTime(display.clock.date, "t")
     readonly property var tones: source.tones
-    readonly property date day: (month.item as MonthGrid)?.selected ?? display.today
+    readonly property MonthGrid grid: month.item as MonthGrid
+    readonly property date day: grid?.selected ?? display.today
     readonly property string dateText: Qt.formatDate(day, source.dateFormat)
     spacing: 12
 
+    function openSearch() {
+        searching = true
+        picker.searchField.input.forceActiveFocus()
+    }
     function closeSearch(byPointer = false) {
         searching = false
         picker.reset()
         if (byPointer) forceActiveFocus()
+        else if (source.calendar) zoneShortcut.forceActiveFocus()
         else zoneButton.forceActiveFocus()
     }
     Keys.onEscapePressed: event => {
@@ -27,22 +33,24 @@ Column {
         else event.accepted = false
     }
 
-    readonly property Component panelHeader: searching ? picker.panelHeader : timeHeader
+    readonly property Component panelHeader: searching ? picker.panelHeader : heading
     Component {
-        id: timeHeader
+        id: heading
         Text {
-            text: root.display.data.time
+            text: root.source.calendar
+                ? Qt.formatDate(root.day, root.source.spec.date_format ?? (width < 220 ? "ddd, d MMM" : "dddd, d MMMM"))
+                : root.source.data.time
             textFormat: Text.PlainText
             font.family: root.tones.family
             font.bold: true
-            font.pixelSize: 27
+            font.pixelSize: root.source.calendar ? 17 : 27
             fontSizeMode: Text.HorizontalFit
             minimumPixelSize: 13
             elide: Text.ElideRight
             verticalAlignment: Text.AlignVCenter
-            color: root.tones.accent
+            color: root.source.calendar ? root.tones.ink : root.tones.accent
             MouseArea {
-                enabled: !!root.clock
+                enabled: !root.source.calendar
                 width: parent.paintedWidth; height: parent.height
                 acceptedButtons: Qt.RightButton
                 onClicked: root.clock.trigger()
@@ -51,7 +59,7 @@ Column {
     }
 
     Text {
-        visible: !root.searching
+        visible: !root.source.calendar && !root.searching
         width: parent.width
         font.family: root.tones.family
         font.pixelSize: root.width < 230 ? 12 : 14
@@ -60,20 +68,17 @@ Column {
         textFormat: Text.PlainText
         wrapMode: Text.Wrap
     }
-    Rectangle { visible: !root.searching; width: parent.width; height: 1; color: root.tones.line }
+    Rectangle { visible: !root.source.calendar && !root.searching; width: parent.width; height: 1; color: root.tones.line }
     PanelButton {
         id: zoneButton
-        visible: !!root.clock && !root.searching
+        visible: !root.source.calendar && !root.searching
         tones: root.tones
         width: parent.width; height: 34
         label: "Time zone"
         backgroundColor: Qt.alpha(tones.ink, 0.055)
         labelOpacity: 0
         Accessible.description: zoneName.text
-        onActivated: {
-            root.searching = true
-            picker.searchField.input.forceActiveFocus()
-        }
+        onActivated: root.openSearch()
         Text {
             id: zoneLabel
             x: 11
@@ -135,24 +140,43 @@ Column {
             sunday: root.source.spec.week_start === "sunday"
         }
     }
-    component Copy: PanelButton {
-        required property string value
-        required property string title
-        tones: root.tones
-        width: (root.width - 8) / 2; height: 34
-        backgroundColor: Qt.alpha(tones.ink, 0.065)
-        label: feedback.running ? "Copied" : title
-        labelColor: feedback.running ? tones.accent : tones.ink
-        Timer { id: feedback; interval: 1100 }
-        onActivated: {
-            Quickshell.clipboardText = value
-            feedback.restart()
+    Rectangle { visible: month.visible; width: parent.width; height: 1; color: root.tones.line }
+    Item {
+        visible: month.visible
+        width: parent.width; height: 34
+        PanelButton {
+            visible: root.grid?.away ?? false
+            label: "Today"
+            height: parent.height
+            tones: root.tones
+            labelColor: tones.accent
+            onActivated: root.grid.reset(pointerActivation)
+        }
+        PanelIconButton {
+            id: zoneShortcut
+            visible: !!root.clock
+            anchors.right: copyDate.left
+            anchors.rightMargin: 6
+            anchors.verticalCenter: parent.verticalCenter
+            tones: root.tones
+            label: "Time zone"
+            icon: "󰇧"; fallback: "TZ"
+            onActivated: root.openSearch()
+        }
+        PanelButton {
+            id: copyDate
+            anchors.right: parent.right
+            width: 92; height: parent.height
+            tones: root.tones
+            backgroundColor: Qt.alpha(tones.ink, 0.065)
+            label: feedback.running ? "Copied" : "Copy date"
+            labelColor: feedback.running ? tones.accent : tones.ink
+            Timer { id: feedback; interval: 1100 }
+            onActivated: {
+                Quickshell.clipboardText = root.dateText
+                feedback.restart()
+            }
         }
     }
-    Row {
-        visible: root.source.calendar && !root.searching
-        spacing: 8
-        Copy { title: "Copy time"; value: root.display.data.time }
-        Copy { title: "Copy date"; value: root.dateText }
-    }
+    onDateTextChanged: feedback.stop()
 }

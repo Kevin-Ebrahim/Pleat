@@ -10,15 +10,16 @@ outside the panel.
 ## Clock and calendar
 
 Hover over the time to see the date. Right-click the time in the bar
-or at the top of its panel to switch between 12-hour and 24-hour time.
+or in the Clock panel to switch between 12-hour and 24-hour time.
 
-Click the clock and choose **Time zone**. Search for a city or select
-**Automatic** to follow the system time zone. Pleat saves the time zone
-and format for each clock without changing your system settings.
+In the default layout, click the clock to open Calendar. The globe
+beside **Copy date** opens the clock's time zone picker. In the Clock
+panel, choose **Time zone**. Search for a city or select **Automatic**
+to follow the system time zone. Pleat saves these choices per clock.
 
-The default layout opens Calendar when you click the clock.
-Scroll over the dates or click the arrows to change months. Select a day
-and choose **Copy date**. **Today** returns to the current date.
+Scroll over the dates or click the arrows to change months. The heading
+shows the selected date. **Copy date** includes the year by default.
+Select another day and **Today** appears to take you back.
 You can also Tab to the grid and use the arrow keys to move by day or
 week, Page Up and Page Down to change months and Home to return to today.
 
