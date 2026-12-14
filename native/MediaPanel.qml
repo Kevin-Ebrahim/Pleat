@@ -210,7 +210,8 @@ Column {
         width: parent.width
         // Even hour-long timestamps must fit at the minimum popup width.
         readonly property bool stacked: width < (root.island ? 258 : 276)
-        height: controls.height + (stacked ? 18 : 0) + (timeline.visible ? 0 : 36)
+        // The fold temporarily hides the entire timeline, even on timed tracks.
+        height: controls.height + (stacked ? 18 : 0) + (root.media.timed ? 0 : 36)
         Rectangle {
             visible: !timeline.visible
             y: 17; width: parent.width; height: 1

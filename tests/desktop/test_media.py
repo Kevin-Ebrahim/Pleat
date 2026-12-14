@@ -51,6 +51,10 @@ class MediaTest(SwayTest):
                 }
                 if (action === "panelCenter") return String(popup.x + popup.width / 2)
                 if (action === "panelTop") return String(popup.y - bar.height)
+                if (action.startsWith("fold ")) {
+                    popup.fold = Number(action.slice(5))
+                    return pointer.waitForRendering(popup, 1000) ? String(popup.height) : "missing"
+                }
                 if (action === "close") {
                     pointer.mouseClick(bar, bar.width / 2 + popup.width / 2 - 20, bar.height / 2)
                     return ""
@@ -172,6 +176,17 @@ widgets: {media: {popup: {duration: 0}}}
         self.expect(playing=True)
         music.terminate()
         self.assertIsNone(self.expect(players=0)["popup"])
+
+    def test_revealing_playback_controls_preserves_fold_height(self):
+        self.dynamic_layout()
+        self.player("Music", "Playing")
+        self.expect(canSeek=True)
+        self.drive("clock")
+        # Sample either side of the controls fading in without relying on frame timing.
+        half = float(self.drive("fold 0.5"))
+        full = float(self.drive("fold 1"))
+        self.assertGreater(half, 0)
+        self.assertAlmostEqual(half * 2, full)
 
     def test_folding_up_does_not_load_the_side_panel(self):
         self.dynamic_layout()

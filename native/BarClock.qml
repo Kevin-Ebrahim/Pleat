@@ -115,13 +115,14 @@ Item {
         Accessible.onPressAction: root.popupRequested()
     }
 
-    Row {
+    // Keep the icon fixed so eliding the name never schedules a row layout during the fold.
+    Item {
         x: 16 - root.padding
-        anchors.verticalCenter: parent.verticalCenter
-        spacing: 7
+        height: parent.height
         opacity: Math.max(0, (root.reveal - 0.65) / 0.35 - meter.progress * 2)
         visible: opacity > 0
         Glyph {
+            id: playerIcon
             anchors.verticalCenter: parent.verticalCenter
             choices: root.media?.iconChoices ?? []
             fallback: root.media?.fallback ?? "♪"
@@ -129,6 +130,8 @@ Item {
             tint: root.media?.tones.accent ?? Style.accent
         }
         Text {
+            x: playerIcon.width + 7
+            anchors.verticalCenter: parent.verticalCenter
             width: Math.max(0, (root.width - label.width) / 2 + root.padding - 50)
             text: root.media?.playerName ?? ""
             textFormat: Text.PlainText
