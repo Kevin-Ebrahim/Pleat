@@ -3,8 +3,8 @@
 Pleat is a status bar for Hyprland. Group controls into islands, click an
 icon to open its panel and edit the layout in YAML while the bar runs.
 This prototype supports one screen. It includes layouts for
-[split controls](examples/split.yaml), a [notch](examples/notch.yaml)
-and [individual pills](examples/pills.yaml).
+[split controls](config/examples/split.yaml), a [notch](config/examples/notch.yaml)
+and [individual pills](config/examples/pills.yaml).
 
 ## Get started
 
@@ -46,7 +46,7 @@ Run `./pleat` in the foreground to see logs. Use `./pleat stop` to stop
 the instance started from this directory. Pleat leaves autostart alone.
 
 To try a different layout, stop the current instance and run
-`./pleat --config examples/pills.yaml`. Save an edit to apply it.
+`./pleat --config config/examples/pills.yaml`. Save an edit to apply it.
 If the layout stops updating, `./pleat status` shows the active file,
 revision and last error. Fix the file and save again. The previous bar
 stays usable during a failed edit.

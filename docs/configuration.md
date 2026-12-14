@@ -21,7 +21,7 @@ cp -n config/pleat.yaml "$dir/pleat.yaml"
 Restart Pleat to switch files. A running instance watches its selected file,
 placed widget definitions, local assets and the current Omarchy palette.
 `./pleat reload` asks it to check that same layout again. Use
-`./pleat check --config examples/split.yaml` to check another file without
+`./pleat check --config config/examples/split.yaml` to check another file without
 applying it. Add `--json` to inspect resolved settings and watched paths.
 
 ## Arrange the bar
@@ -51,7 +51,7 @@ standalone element with `bar.clock.visible` or `bar.workspaces.visible` set
 to `false`. Use `islands: []` to show only the standalone elements. Keep
 at least one island or standalone element visible.
 
-The default `capsule` leaves a top margin. A [notch](../examples/notch.yaml)
+The default `capsule` leaves a top margin. A [notch](../config/examples/notch.yaml)
 meets the top edge. Try `shape: notch` with `bar.top` set to `0`. See
 [styling](styling.md) for padding, colours, typography and live rules.
 

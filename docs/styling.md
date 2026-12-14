@@ -1,6 +1,6 @@
 # Styling Pleat
 
-The [pills layout](../examples/pills.yaml) separates the status widgets by
+The [pills layout](../config/examples/pills.yaml) separates the status widgets by
 making the island transparent and giving each widget its own surface.
 The [default layout](../config/pleat.yaml) keeps them together.
 

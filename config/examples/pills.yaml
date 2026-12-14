@@ -1,4 +1,4 @@
-# Run with ./pleat --config examples/pills.yaml
+# Run with ./pleat --config config/examples/pills.yaml
 theme:
   source: omarchy
 
