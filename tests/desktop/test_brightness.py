@@ -59,7 +59,8 @@ awk -F, -v OFS=, -v name="$4" -v kind="$2" -v level="$6" '
                 case "open": togglePopup("brightness"); break
                 case "arrow": control("Display").nudge(1); break
                 case "wheel": control("Keyboard").scroll(120); break
-                case "preset": control("10%").activated(); break
+                case "presets": return JSON.stringify(control("50%").parent.children
+                    .filter(item => item.label).map(item => [item.label, item.primary]))
                 case "selected": return String(control("10%").primary)
                 case "refresh": light.refresh(); break
                 case "up": light.scroll(60); light.scroll(60); break
@@ -70,6 +71,7 @@ awk -F, -v OFS=, -v name="$4" -v kind="$2" -v level="$6" '
                 case "minimum": light.display.setLevel(0); break
                 case "off": light.keyboard.setLevel(0); break
                 case "high": light.keyboard.setLevel(2); break
+                default: control(action).activated()
                 }
                 return ""
             }
@@ -159,10 +161,36 @@ awk -F, -v OFS=, -v name="$4" -v kind="$2" -v level="$6" '
         self.launch("screen,backlight,8,53%,15\n")
         self.expect(53)
         self.drive("open")
-        self.drive("preset")
+        self.drive("10%")
         self.expect(13)
         self.assertEqual(self.calls.read_text().strip(), "-c backlight -d screen set 2")
         self.assertEqual(self.drive("selected"), "true")
+
+    def test_clicking_selected_preset_restores_level_after_hardware_change(self):
+        self.launch("screen,backlight,40,40%,100\n")
+        self.expect(40)
+        self.devices.write_text("screen,backlight,50,50%,100\n")
+        self.drive("open")
+        self.expect(50)
+        self.devices.write_text("screen,backlight,90,90%,100\n")
+        self.drive("50%")
+        self.wait_for(self.calls.exists)
+        self.expect(50)
+        # A second click confirms the current level without writing it again.
+        self.devices.write_text("screen,backlight,50,50%,100\nkbd_backlight,leds,1,50%,2\n")
+        self.drive("50%")
+        self.expect(50, 1)
+        self.assertEqual(self.calls.read_text().splitlines(), ["-c backlight -d screen set 50"])
+
+    def test_coarse_display_has_one_button_per_level(self):
+        self.launch("screen,backlight,2,50%,4\n")
+        self.expect(50)
+        self.drive("open")
+        self.drive("25%")
+        self.expect(25)
+        self.assertEqual(json.loads(self.drive("presets")), [
+            ["25%", True], ["50%", False], ["75%", False], ["100%", False],
+        ])
 
     def test_removing_last_device_hides_widget_and_closes_panel(self):
         self.launch("screen,backlight,50,50%,100\n")

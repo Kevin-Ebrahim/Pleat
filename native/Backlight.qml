@@ -9,7 +9,7 @@ QtObject {
     property int level: 0
     property int preview: -1
     property int sent: -1
-    property var queuedSteps: []
+    property var pending: []
     property bool failed: false
     readonly property bool available: maximum > 0
     readonly property int minimum: keyboard ? 0 : Math.max(1, Math.round(maximum / 100))
@@ -21,7 +21,7 @@ QtObject {
     function observe(device) {
         if (name !== (device?.name ?? "") || maximum !== (device?.maximum ?? 0)) {
             flush.stop()
-            queuedSteps = []
+            pending = []
             preview = -1
             sent = -1
             failed = false
@@ -35,11 +35,11 @@ QtObject {
         level = device?.level ?? 0
         if (preview >= 0) failed = preview !== level
         preview = -1
-        if (queuedSteps.length) {
+        if (pending.length) {
             // Clamp each direction separately so a reversal at a limit still moves.
             let target = level
-            for (const steps of queuedSteps) target = stepped(target, steps)
-            queuedSteps = []
+            for (const input of pending) target = input.level ?? stepped(target, input.steps)
+            pending = []
             if (target !== level) setLevel(target)
         }
     }
@@ -50,12 +50,23 @@ QtObject {
 
     function setLevel(raw) {
         if (!available || !Number.isFinite(raw)) return
-        queuedSteps = []
+        pending = []
         const target = clamp(raw)
         failed = false
         if (target === value) return
         preview = target
         if (!writer.running) flush.start()
+    }
+
+    function selectPreset(target) {
+        if (target !== value || preview >= 0) {
+            setLevel(target)
+            return
+        }
+        // Check the hardware before treating a selected preset as a no-op.
+        failed = false
+        pending = [{level: target}]
+        refresh()
     }
 
     function nudge(steps) {
@@ -65,8 +76,8 @@ QtObject {
             return
         }
         // Hardware keys may have changed either light since the last poll.
-        queuedSteps.push(steps)
-        if (queuedSteps.length === 1) refresh()
+        pending.push({steps})
+        if (pending.length === 1) refresh()
     }
 
     function stepped(next, steps) {

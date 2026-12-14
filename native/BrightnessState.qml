@@ -89,8 +89,8 @@ WidgetState {
             const empty = code === 1 && diagnostic.text.trim() === "Failed to read any devices."
             root.readFailed = code !== 0 && !empty
             if (root.readFailed) {
-                root.display.queuedSteps = []
-                root.keyboard.queuedSteps = []
+                root.display.pending = []
+                root.keyboard.pending = []
                 return
             }
             root.read(empty ? "" : output.text)

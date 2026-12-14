@@ -14,12 +14,23 @@ Column {
         required property Backlight light
         readonly property bool stepped: light.keyboard && light.maximum <= 4
         readonly property string title: light.keyboard ? "Keyboard" : "Display"
-        readonly property var labels: {
-            if (!stepped) return ["10%", "25%", "50%", "75%", "100%"]
-            if (light.maximum === 1) return ["Off", "On"]
-            if (light.maximum === 2) return ["Off", "Low", "High"]
-            if (light.maximum === 3) return ["Off", "Low", "Mid", "High"]
-            return ["Off", "1", "2", "3", "4"]
+        readonly property var presets: {
+            const max = light.maximum
+            if (!light.available) return []
+            if (light.keyboard) {
+                if (!stepped) return []
+                const labels = max === 1 ? ["Off", "On"] : max === 2 ? ["Off", "Low", "High"]
+                    : max === 3 ? ["Off", "Low", "Mid", "High"] : ["Off", "1", "2", "3", "4"]
+                return labels.map((label, level) => ({label, level}))
+            }
+            const percentages = [10, 25, 50, 75, 100]
+            if (max <= percentages.length) {
+                const levels = []
+                for (let level = 1; level <= max; ++level)
+                    levels.push({label: Math.round(level * 100 / max) + "%", level})
+                return levels
+            }
+            return percentages.map(p => ({label: p + "%", level: light.clamp(p * max / 100)}))
         }
         property real remainder: 0
         function scroll(delta) {
@@ -73,23 +84,20 @@ Column {
             onNudge: steps => row.light.nudge(steps)
         }
         Row {
-            visible: row.stepped || !row.light.keyboard
+            visible: row.presets.length > 0
             width: parent.width
             spacing: 5
             Repeater {
-                model: row.labels
+                model: row.presets
                 delegate: PanelButton {
-                    required property int index
-                    required property string modelData
-                    readonly property int targetLevel: row.stepped ? index
-                        : row.light.clamp(parseInt(label, 10) * row.light.maximum / 100)
-                    width: (row.width - 5 * (row.labels.length - 1)) / row.labels.length
-                    label: modelData
+                    required property var modelData
+                    width: (row.width - 5 * (row.presets.length - 1)) / row.presets.length
+                    label: modelData.label
                     tones: root.tones
-                    primary: targetLevel === row.light.value
+                    primary: modelData.level === row.light.value
                     color: primary ? root.tones.accent : activeFocus || hovered ? root.tones.line : Qt.alpha(root.tones.ink, 0.06)
                     Accessible.name: row.title + " " + label
-                    onActivated: row.light.setLevel(targetLevel)
+                    onActivated: row.light.selectPreset(modelData.level)
                 }
             }
         }
