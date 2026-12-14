@@ -56,7 +56,13 @@ Item {
             }
         }
     }
-    Component { id: dates; ClockState { spec: root.spec } }
+    Component {
+        id: dates
+        ClockState {
+            spec: root.spec
+            anchor: calendar ? root.page.host.anchor?.provider ?? null : null
+        }
+    }
     Component { id: timer; TimerState { spec: root.spec } }
     Component { id: stopwatch; StopwatchState { spec: root.spec } }
     Component { id: world; WorldClockState { spec: root.spec } }

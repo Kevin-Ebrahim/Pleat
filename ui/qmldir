@@ -69,6 +69,9 @@ NotificationsPanel 1.0 widgets/notifications/NotificationsPanel.qml
 NotificationsState 1.0 widgets/notifications/NotificationsState.qml
 PanelScroll 1.0 components/PanelScroll.qml
 SliderTrack 1.0 components/SliderTrack.qml
+singleton TimeZones 1.0 widgets/time/TimeZones.qml
+TimeZonePicker 1.0 widgets/time/TimeZonePicker.qml
+ZonedTime 1.0 widgets/time/ZonedTime.qml
 ClockState 1.0 widgets/time/ClockState.qml
 ClockPanel 1.0 widgets/time/ClockPanel.qml
 MonthGrid 1.0 widgets/time/MonthGrid.qml

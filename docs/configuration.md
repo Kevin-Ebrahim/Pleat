@@ -99,8 +99,13 @@ You can place `bar.clock` anywhere in an island. The standalone `clock`
 widget replaces the automatic centre clock and takes its settings from
 `widgets.clock`. Both support [Qt date and time formats](https://doc.qt.io/qt-6/qml-qtqml-qt.html#formatDateTime-method).
 Try `"h:mm AP"` for a 12-hour clock, `"HH:mm:ss"` for seconds or
-`"ddd d MMM · HH:mm"` to include the date. Set `date_format` to change
-the full date shown in the panel and copied by **Copy date**.
+`"ddd d MMM · HH:mm"` to include the date. Changing `format` takes
+precedence over a saved 12-hour or 24-hour choice. Set `date_format`
+to change the date in the panel and the hover tooltip.
+
+The default right-click binding is `action`, which switches between
+12-hour and 24-hour time. If you open Calendar from a clock, Calendar
+uses that clock's time zone. A separate Calendar uses the system zone.
 
 To see a running timer or stopwatch in the bar, place its widget in
 an island. This [example](../config/examples/time.yaml) groups all five

@@ -4,7 +4,7 @@ import json
 import shutil
 import subprocess
 import time
-from datetime import date
+from datetime import date, datetime, timedelta, timezone
 
 from .pleat_cli import ROOT, snapshot
 from .sway import SwayTest
@@ -54,6 +54,11 @@ defaults: {popup: {duration: 0}}
                     }
                 }
                 const page = popup.owner?.page.item
+                if (op === "right") {
+                    const item = widget ?? find(page, control => control.acceptedButtons === Qt.RightButton)
+                    keys.mouseClick(item, item.width / 2, item.height / 2, Qt.RightButton)
+                    return "ok"
+                }
                 if (op === "text") return find(page, item => item.text === id) ? "yes" : "no"
                 if (op === "day") {
                     const grid = find(page, item => item.browse)
@@ -73,7 +78,7 @@ defaults: {popup: {duration: 0}}
                     return "ok"
                 }
                 if (op === "search") {
-                    const input = find(page, item => item.hint === "Search cities" && item.input).input
+                    const input = find(page, item => item.hint?.startsWith("Search cities") && item.input).input
                     input.text = id
                     input.accepted()
                     return "ok"
@@ -110,6 +115,71 @@ defaults: {popup: {duration: 0}}
     def tearDown(self):
         self.assertNotRegex((self.home / "test.log").read_text(),
                             r"TypeError|ReferenceError|Binding loop|Unable to assign|Cannot assign")
+
+    def test_clock_format_and_time_zone(self):
+        self.layout.write_text("""
+islands: []
+bar:
+  clock:
+    format: "HH:mm:ss"
+    date_format: yyyy-MM-dd
+    popup: {duration: 0}
+""")
+        self.restart()
+        self.drive("right:bar.clock")
+        self.assertRegex(self.drive("bar:bar.clock"), r"^\d{1,2}:\d\d:\d\d [AP]M$")
+        self.assertEqual(self.drive("popup"), "")
+        self.drive("click:bar.clock")
+        self.wait_for(lambda: self.drive("text:Time zone") == "yes")
+        self.assertEqual(self.drive("text:Copy time"), "no")
+        self.assertEqual(self.drive("text:Copy date"), "no")
+        self.drive("Time zone")
+        self.drive("search:Kathmandu")
+
+        def matches(minutes, pattern):
+            value = self.drive("bar:bar.clock")
+            instant = datetime.now(timezone.utc) + timedelta(minutes=minutes)
+            return any(value == (instant - timedelta(seconds=i)).strftime(pattern).lstrip(" ")
+                       for i in (0, 1))
+
+        self.wait_for(lambda: matches(345, "%l:%M:%S %p"))
+        self.env["TZ"] = "Africa/Johannesburg"
+        self.restart()
+        self.wait_for(lambda: matches(345, "%l:%M:%S %p"))
+        self.drive("click:bar.clock")
+        self.wait_for(lambda: self.drive("text:Kathmandu") == "yes")
+        day = datetime.now(timezone.utc) + timedelta(minutes=345)
+        self.assertEqual(self.drive("text:" + day.date().isoformat()), "yes")
+        self.drive("right")
+        self.wait_for(lambda: matches(345, "%H:%M:%S"))
+        self.drive("Time zone")
+        self.drive("search:Automatic")
+        self.wait_for(lambda: matches(120, "%H:%M:%S"))
+        self.assertEqual(self.drive("text:Automatic · SAST"), "yes")
+        self.drive("Time zone")
+        self.drive("search:UTC")
+        self.wait_for(lambda: matches(0, "%H:%M:%S"))
+
+    def test_clock_shortcut_keeps_custom_format_and_calendar_in_sync(self):
+        self.layout.write_text(self.layout.read_text().replace("HH:mm:ss", "ddd 'at' h:mm ap"))
+        self.wait_for(lambda: json.loads(self.ipc("status").stdout)["config"]["revision"] == 2)
+        self.assertRegex(self.drive("bar:bar.clock"), r"^\w+ at \d{1,2}:\d\d [ap]m$")
+        self.drive("click:bar.clock")
+        self.drive("right")
+        self.assertRegex(self.drive("bar:bar.clock"), r"^\w+ at \d\d:\d\d$")
+        self.drive("Time zone")
+        self.drive("search:Kiritimati")
+
+        def local_time():
+            return datetime.now(timezone.utc) + timedelta(hours=14)
+
+        self.wait_for(lambda: self.drive("bar:bar.clock") == local_time().strftime("%a at %H:%M"))
+        self.assertEqual(self.drive("day").split(",")[0], local_time().date().isoformat())
+        before = self.drive("bar:bar.clock")
+        self.drive("Copy time")
+        self.assertIn(self.drive("clipboard"), (before, self.drive("bar:bar.clock")))
+        self.drive("right:bar.clock")
+        self.assertRegex(self.drive("bar:bar.clock"), r"^\w+ at \d{1,2}:\d\d [ap]m$")
 
     def test_calendar_and_timer_share_the_clock_trigger(self):
         self.assertRegex(self.drive("bar:bar.clock"), r"^\d\d:\d\d:\d\d$")

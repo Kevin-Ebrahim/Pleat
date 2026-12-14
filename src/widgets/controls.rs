@@ -199,7 +199,7 @@ pub(super) fn resolve(name: &str, w: &mut Object) -> Result<Source> {
     }
     let builtin_action = matches!(
         source,
-        Source::Audio | Source::Media | Source::Notifications
+        Source::Audio | Source::Clock | Source::Media | Source::Notifications
     );
     match source {
         Source::Command | Source::NightLight => {
@@ -295,7 +295,6 @@ pub(super) fn resolve(name: &str, w: &mut Object) -> Result<Source> {
         || matches!(
             source,
             Source::Battery
-                | Source::Clock
                 | Source::Calendar
                 | Source::Timer
                 | Source::Stopwatch

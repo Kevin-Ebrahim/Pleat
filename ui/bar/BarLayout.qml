@@ -68,7 +68,7 @@ Item {
         const config = LiveConfig.config
         // A shell reload can begin with a snapshot from before clock providers.
         const extra = config.auxiliary ?? (config.bar.clock.visible === false ? [] : [
-            Object.assign({}, config.bar.clock, {id: "bar.clock", source: "clock", interactions: {left: "popup"}, popup: {}})
+            Object.assign({}, config.bar.clock, {id: "bar.clock", source: "clock", interactions: {left: "popup", right: "action"}, popup: {}})
         ])
         widgetModel.sync([...config.widgets, ...extra])
         const delegates = []

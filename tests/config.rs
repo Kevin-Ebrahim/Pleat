@@ -1100,13 +1100,18 @@ widgets:
     assert_eq!(extra.len(), 2);
     assert_eq!(extra[0]["id"], "bar.clock");
     assert_eq!(extra[0]["format"], "HH:mm:ss");
+    assert_eq!(extra[0]["interactions"]["right"], "action");
     assert_eq!(extra[1]["id"], "calendar");
+    assert!(extra[1]["interactions"]["right"].is_null());
     assert_eq!(extra[1]["week_start"], "sunday");
     assert_eq!(extra[1]["popup"]["width"], 310);
     let explicit = f.load("islands: [{id: time, widgets: [clock, calendar]}]");
     assert_eq!(explicit["auxiliary"], json!([]));
     assert_eq!(explicit["widgets"][0]["source"], "clock");
+    assert_eq!(explicit["widgets"][0]["interactions"]["right"], "action");
     assert_eq!(explicit["islands"].as_array().unwrap().len(), 2);
+    let custom = f.load("islands: []\nbar: {clock: {interactions: {right: none}}}");
+    assert_eq!(custom["auxiliary"][0]["interactions"]["right"], "none");
 }
 
 #[test]
