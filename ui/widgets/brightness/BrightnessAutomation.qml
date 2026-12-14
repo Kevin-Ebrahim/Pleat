@@ -36,6 +36,14 @@ QtObject {
     onPowerChanged: if (prefs?.remember) refresh()
     onIdleChanged: refresh()
 
+    function setPercent(profile, percent) {
+        if (!prefs.remember || !display.available || !power || source !== power) return
+        const level = display.clamp(percent * display.maximum / 100)
+        // Active levels are saved by observe() only after hardware confirmation.
+        if (profile === power) display.setLevel(level)
+        else prefs[profile] = level
+    }
+
     // Run only on fresh, confirmed hardware readings. Temporary dimming
     // must never become a saved power preference.
     function observe() {

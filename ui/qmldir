@@ -59,6 +59,7 @@ BrightnessAutomation 1.0 widgets/brightness/BrightnessAutomation.qml
 BrightnessPanel 1.0 widgets/brightness/BrightnessPanel.qml
 BrightnessSettings 1.0 widgets/brightness/BrightnessSettings.qml
 BrightnessState 1.0 widgets/brightness/BrightnessState.qml
+BrightnessValue 1.0 widgets/brightness/BrightnessValue.qml
 MediaPanel 1.0 widgets/media/MediaPanel.qml
 MediaState 1.0 widgets/media/MediaState.qml
 NotificationCard 1.0 widgets/notifications/NotificationCard.qml

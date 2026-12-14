@@ -6,6 +6,7 @@ Column {
     id: root
     required property var stateSource
     readonly property var automation: stateSource.automation
+    readonly property var display: stateSource.display
     readonly property var prefs: automation.prefs
     readonly property var tones: stateSource.tones
     spacing: 10
@@ -30,20 +31,44 @@ Column {
     Note {
         text: root.automation.power ? "Keep separate levels for battery and AC power." : "No laptop battery detected."
     }
-    Row {
+    Item {
+        id: profiles
         visible: root.prefs.remember && !!root.automation.power
-        width: parent.width
+        enabled: root.automation.source === root.automation.power && !root.stateSource.readFailed
+        width: parent.width; height: 30
         Repeater {
             model: ["battery", "ac"]
-            delegate: Note {
+            delegate: Row {
+                id: profile
                 required property string modelData
+                readonly property bool current: root.automation.power === modelData
                 readonly property int level: root.prefs[modelData]
-                width: root.width / 2
-                color: root.automation.power === modelData ? root.tones.accent : root.tones.muted
-                text: (modelData === "ac" ? "AC  " : "Battery  ") + (level < 0 ? "—"
-                    : Math.round(level / root.stateSource.display.maximum * 100) + "%")
+                x: modelData === "ac" ? profiles.width - width : 0
+                spacing: profiles.width < 215 ? 5 : 9
+                Note {
+                    id: name
+                    width: implicitWidth
+                    anchors.verticalCenter: parent.verticalCenter
+                    color: profile.current ? root.tones.accent : root.tones.muted
+                    text: profile.modelData === "ac" ? "AC" : "Battery"
+                }
+                BrightnessValue {
+                    compact: true
+                    tones: root.tones
+                    title: name.text
+                    tint: profile.current ? root.tones.accent : root.tones.ink
+                    percent: profile.level < 0 || !root.display.available ? -1
+                        : Math.round(profile.level / root.display.maximum * 100)
+                    initialPercent: percent < 0 ? root.display.percent : percent
+                    onSubmitted: value => root.automation.setPercent(profile.modelData, value)
+                }
             }
         }
+    }
+    Note {
+        visible: profiles.visible && (root.stateSource.readFailed || root.display.failed)
+        color: Style.config.theme.palette.red
+        text: root.stateSource.readFailed ? "Brightness unavailable" : "Could not change brightness"
     }
     Rectangle { width: parent.width; height: 1; color: root.tones.line }
     Note {

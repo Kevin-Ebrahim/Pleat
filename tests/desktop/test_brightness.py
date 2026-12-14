@@ -63,6 +63,12 @@ awk -F, -v OFS=, -v name="$4" -v kind="$2" -v level="$6" '
                 }
                 const automation = light.automation
                 const prefs = automation.prefs
+                if (action.startsWith("type ")) {
+                    const input = widget.page.Window.activeFocusItem
+                    input.text = action.slice(5)
+                    input.accepted()
+                    return ""
+                }
                 switch (action) {
                 case "fine": light.scroll(120, true); break
                 case "fine drag": {
@@ -74,12 +80,6 @@ awk -F, -v OFS=, -v name="$4" -v kind="$2" -v level="$6" '
                     break
                 }
                 case "editable": control("Edit Display brightness").activated(); break
-                case "type": {
-                    const input = widget.page.Window.activeFocusItem
-                    input.text = "37"
-                    input.accepted()
-                    break
-                }
                 case "delay": return String(prefs.idleMinutes)
                 case "remember":
                     automation.power = "ac"
@@ -323,7 +323,7 @@ awk -F, -v OFS=, -v name="$4" -v kind="$2" -v level="$6" '
         self.drive("Max")
         self.expect(100)
         self.drive("editable")
-        self.drive("type")
+        self.drive("type 37")
         self.expect(37)
 
     def test_fine_scroll_and_drag(self):
@@ -361,6 +361,44 @@ awk -F, -v OFS=, -v name="$4" -v kind="$2" -v level="$6" '
 
     def levels(self, source, ac, battery, restore=-1):
         self.wait_for(lambda: json.loads(self.drive("levels")) == [source, ac, battery, restore])
+
+    def test_edit_both_profiles_and_keep_learning(self):
+        self.launch("screen,backlight,100,50%,200\n")
+        self.expect(50)
+        self.drive("remember")
+        self.levels("ac", 100, -1)
+        self.drive("open")
+        self.drive("Brightness automation")
+        self.drive("Edit Battery brightness")
+        self.drive("type 101")
+        self.levels("ac", 100, -1)
+        self.drive("type 35")
+        self.levels("ac", 100, 70)
+        self.assertFalse(self.calls.exists())
+        self.drive("Edit AC brightness")
+        self.drive("type 85")
+        self.expect(85)
+        self.levels("ac", 170, 70)
+        self.drive("battery")
+        self.expect(35)
+        self.drive("up")
+        self.expect(40)
+        self.levels("battery", 170, 80)
+        self.drive("ac")
+        self.expect(85)
+
+    def test_failed_active_profile_edit_preserves_saved_level(self):
+        self.launch("screen,backlight,50,50%,100\n")
+        self.expect(50)
+        self.drive("remember")
+        self.levels("ac", 50, -1)
+        self.drive("open")
+        self.drive("Brightness automation")
+        (self.home / "reject").touch()
+        self.drive("Edit AC brightness")
+        self.drive("type 80")
+        self.expect(50, failed=True)
+        self.levels("ac", 50, -1)
 
     def test_power_source_changes_during_idle_do_not_save_the_dim_level(self):
         self.launch("screen,backlight,80,80%,100\n")

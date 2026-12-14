@@ -180,8 +180,11 @@ level. Other keyboards get a slider.
 Open the gear in Brightness to set up automation. Both options start off.
 
 - **Remember brightness** saves separate display levels for battery and
-  AC power. Adjust the display once on each power source. Pleat restores
-  its saved level when you switch back.
+  AC power. Click the percentage or **Set** beside either source, type
+  a value from 1 to 100 and press Enter. Escape cancels the edit. The
+  active source changes the display immediately. The other level takes
+  effect when you switch power sources. Pleat keeps learning from manual
+  adjustments.
 - **Dim when idle** lowers the display to 10% after 1, 2, 5 or 10 minutes.
   A dimmer screen stays as it is. Activity restores the previous level
   unless you changed it while idle. Apps that inhibit idle prevent dimming.

@@ -94,60 +94,24 @@ Column {
             }
             Text {
                 anchors.verticalCenter: parent.verticalCenter
-                x: 27; width: parent.width - x - (reading.visible ? reading.width : editor.visible ? editor.width : 0)
+                x: 27; width: parent.width - x - (reading.visible ? reading.width : 0)
                 color: root.tones.ink
                 font.family: root.tones.family
                 font.pixelSize: 14
                 elide: Text.ElideRight
                 text: row.title
             }
-            PanelButton {
+            BrightnessValue {
                 id: reading
-                visible: !editor.visible && (!row.stepped || !!row.error)
                 anchors.right: parent.right
-                height: 30
-                width: row.error ? valueLabel.implicitWidth + 8 : 54
-                tones: root.tones
-                label: "Edit " + row.title + " brightness"
+                visible: !row.stepped || !!row.error
                 enabled: !row.stepped
-                Accessible.description: valueLabel.text
-                labelOpacity: 0
-                Text {
-                    id: valueLabel
-                    anchors.centerIn: parent
-                    font.family: root.tones.family
-                    font.pixelSize: 14
-                    font.bold: true
-                    color: row.error ? Style.config.theme.palette.red : root.tones.accent
-                    text: row.error || row.light.percent + "%"
-                }
-                onActivated: {
-                    editor.visible = true
-                    editor.input.text = String(row.light.percent)
-                    editor.input.forceActiveFocus()
-                    editor.input.selectAll()
-                }
-            }
-            PanelField {
-                id: editor
-                visible: false
-                anchors.right: parent.right
-                width: 62; height: 30
                 tones: root.tones
-                hint: "%"
-                input.maximumLength: 3
-                input.validator: IntValidator { bottom: row.light.keyboard ? 0 : 1; top: 100 }
-                input.onActiveFocusChanged: if (!input.activeFocus) visible = false
-                Keys.onEscapePressed: {
-                    visible = false
-                    reading.forceActiveFocus()
-                }
-                onAccepted: {
-                    if (!input.acceptableInput) return
-                    row.light.setLevel(Number(input.text) * row.light.maximum / 100)
-                    visible = false
-                    reading.forceActiveFocus()
-                }
+                title: row.title
+                percent: row.light.percent
+                error: row.error
+                allowOff: row.light.keyboard
+                onSubmitted: value => row.light.setLevel(value * row.light.maximum / 100)
             }
         }
         SliderTrack {
