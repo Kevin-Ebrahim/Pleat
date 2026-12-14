@@ -10,7 +10,7 @@ from .sway import SwayTest
 
 
 class BluetoothTest(SwayTest):
-    def run_panel(self, scenario, after="", *, reject=False):
+    def run_panel(self, scenario, after="", *, reject=False, rfkill=None):
         shell = shutil.copytree(ROOT / "native", self.home / "native")
         shutil.copy(Path(__file__).with_name("bluetooth_fixture.qml"), shell / "MockService.qml")
         with (shell / "qmldir").open("a") as f:
@@ -41,6 +41,13 @@ ShellRoot {
             if (found) return found
         }
     }
+    Component.onCompleted: {
+""" + ("""
+        provider.service = null
+        provider.spec = {id: "bluetooth", power_command: ["omarchy-bluetooth-power"]}
+        provider.refresh()
+""" if rfkill is not None else "") + """
+    }
     Timer {
         interval: 100; running: true
         onTriggered: {
@@ -61,11 +68,14 @@ ShellRoot {
         cli = self.home / "gdbus"
         cli.write_text(f"""#!/bin/sh
 if [ "$1" = wait ]; then exit 1; fi
+if [ "$1" = --raw ]; then cat "$HOME/radios"; exit 0; fi
 echo "$*" >> "$HOME/calls"
 exit {int(reject)}
 """)
         cli.chmod(0o755)
         (self.home / "omarchy-bluetooth-power").symlink_to(cli)
+        (self.home / "rfkill").symlink_to(cli)
+        (self.home / "radios").write_text(rfkill or "")
         self.env["PATH"] = f"{self.home}:{self.env['PATH']}"
         self.env["DBUS_SYSTEM_BUS_ADDRESS"] = f"unix:path={self.home}/no-system-bus"
         self.env["PLEAT_SNAPSHOT"] = json.dumps(snapshot(DEFAULTS / "pleat.yaml"))
@@ -193,6 +203,34 @@ exit {int(reject)}
             report(provider.canPower, provider.busy)
         """)
         self.assertEqual(results, [[False], [False], [True, False]])
+        self.assertFalse((self.home / "calls").exists())
+
+    def test_cold_start_recovers_only_the_blocked_bluetooth_switch(self):
+        results = self.run_panel("""
+            report(provider.canPower, provider.powered)
+            provider.togglePower()
+        """, """
+            report(provider.busy)
+            provider.service = mock
+            report(provider.powered, provider.busy, provider.error)
+        """, rfkill="0 wlan blocked unblocked\n7 bluetooth blocked unblocked\n")
+        self.assertEqual(results, [[True, False], [True], [True, False, ""]])
+        self.assertEqual((self.home / "calls").read_text(), "unblock 7\n")
+
+    def test_cold_start_leaves_hardware_block_in_place(self):
+        results = self.run_panel("""
+            report(provider.canPower)
+            provider.togglePower()
+        """, rfkill="4 bluetooth blocked blocked\n")
+        self.assertEqual(results, [[False]])
+        self.assertFalse((self.home / "calls").exists())
+
+    def test_cold_start_leaves_multiple_bluetooth_switches_alone(self):
+        results = self.run_panel("""
+            report(provider.canPower)
+            provider.togglePower()
+        """, rfkill="0 bluetooth blocked unblocked\n1 bluetooth unblocked unblocked\n")
+        self.assertEqual(results, [[False]])
         self.assertFalse((self.home / "calls").exists())
 
     def test_multi_adapter_power_bypasses_global_helper(self):

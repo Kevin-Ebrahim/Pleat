@@ -8,7 +8,7 @@ WidgetState {
     property var service: BluetoothService.backend
     readonly property var adapter: service?.defaultAdapter ?? null
     readonly property bool powered: !!adapter?.enabled
-    readonly property bool blocked: adapter?.state === BluetoothAdapterState.Blocked
+    readonly property bool blocked: canRecover || adapter?.state === BluetoothAdapterState.Blocked
     readonly property bool switching: adapter?.state === BluetoothAdapterState.Enabling
                                      || adapter?.state === BluetoothAdapterState.Disabling
     // Omarchy blocks all controllers together, so use it only for a
@@ -16,9 +16,11 @@ WidgetState {
     readonly property int adapterCount: service?.adapters.values.length ?? -1
     property bool hadSingleAdapter: false
     onAdapterCountChanged: if (adapterCount !== 0) hadSingleAdapter = adapterCount === 1
-    readonly property bool useHelper: spec.power_command?.[0] === "omarchy-bluetooth-power"
+    readonly property bool hasHelper: spec.power_command?.[0] === "omarchy-bluetooth-power"
+    readonly property bool useHelper: hasHelper
         && (adapter ? adapterCount === 1 : adapterCount === 0 && hadSingleAdapter)
-    readonly property bool canPower: !switching && (useHelper || (!!adapter && !blocked))
+    readonly property bool canRecover: hasHelper && !adapter && adapterCount <= 0 && recoveryId !== ""
+    readonly property bool canPower: !switching && (canRecover || useHelper || (!!adapter && !blocked))
     readonly property var devices: adapter?.devices.values ?? []
     readonly property var connected: powered ? devices.filter(d => d.connected) : []
     readonly property bool discovering: powered && !!adapter?.discovering
@@ -53,9 +55,9 @@ WidgetState {
     property var target: null
     property string error: ""
     readonly property bool busy: operation !== ""
-    readonly property bool powering: operation === "on" || operation === "off"
+    readonly property bool powering: operation === "on" || operation === "off" || operation === "unblock"
     readonly property string progress: ({
-        on: "Turning on…", off: "Turning off…", connect: "Connecting…",
+        on: "Turning on…", off: "Turning off…", unblock: "Unblocking…", connect: "Connecting…",
         disconnect: "Disconnecting…", pair: "Pairing…", cancel: "Cancelling…",
         forget: "Forgetting…", trust: "Trusting…", untrust: "Removing trust…"
     })[operation] ?? ""
@@ -83,12 +85,30 @@ WidgetState {
                       "org.bluez." + iface, key, value ? "<true>" : "<false>"])
     }
 
-    property bool helperPower: false
+    // A saved platform block can hide the USB controller before BlueZ starts.
+    // Only offer a specific soft-blocked switch, never a class-wide unblock.
+    property string recoveryId: ""
+    property Process switches: Process {
+        command: ["env", "LC_ALL=C", "rfkill", "--raw", "--noheadings", "--output", "ID,TYPE,SOFT,HARD"]
+        stdout: StdioCollector { id: listing }
+        onExited: code => {
+            if (code !== 0 || root.adapter) return
+            const radios = listing.text.trim().split("\n").map(line => line.split(/\s+/))
+                .filter(fields => fields[1] === "bluetooth")
+            if (radios.length !== 1) return
+            const [id, , soft, hard] = radios[0]
+            if (/^\d+$/.test(id) && soft === "blocked" && hard === "unblocked")
+                root.recoveryId = id
+        }
+    }
+
+    property bool allowAdapterChange: false
     function togglePower() {
         if (busy || !canPower || command.running) return
-        begin(powered ? "off" : "on")
-        helperPower = useHelper
-        if (helperPower) command.exec(["timeout", "-k", "1", "12"].concat(spec.power_command, operation))
+        begin(canRecover ? "unblock" : powered ? "off" : "on")
+        allowAdapterChange = canRecover || useHelper
+        if (canRecover) command.exec(["rfkill", "unblock", recoveryId])
+        else if (useHelper) command.exec(["timeout", "-k", "1", "12"].concat(spec.power_command, operation))
         else setProperty(adapter.dbusPath, "Adapter1", "Powered", !powered)
     }
 
@@ -123,7 +143,10 @@ WidgetState {
 
     function checkCommand() {
         if (command.running) return
-        if (powering && powered === (operation === "on")) finish()
+        if (operation === "unblock") {
+            // A controller may return powered off if BlueZ AutoEnable is disabled.
+            if (adapter) finish()
+        } else if (powering && powered === (operation === "on")) finish()
         else if ((operation === "trust" || operation === "untrust")
                  && target?.trusted === (operation === "trust")) finish()
     }
@@ -135,9 +158,15 @@ WidgetState {
             else root.checkCommand()
         }
     }
-    onRefresh: if (!busy) error = ""
+    onRefresh: {
+        if (busy) return
+        error = ""
+        recoveryId = ""
+        if (hasHelper && !adapter && !useHelper) switches.running = true
+    }
     onAdapterChanged: {
-        if (powering && helperPower) checkCommand()
+        recoveryId = ""
+        if (powering && allowAdapterChange) checkCommand()
         else if (busy) finish("Adapter changed")
     }
     onPoweredChanged: {

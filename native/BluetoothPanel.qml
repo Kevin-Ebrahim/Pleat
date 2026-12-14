@@ -117,7 +117,7 @@ Item {
             enabled: root.stateSource.canPower
             busy: root.stateSource.busy
             label: !root.adapter && !root.stateSource.canPower ? "Unavailable" : root.stateSource.powering ? root.stateSource.progress
-                : root.stateSource.switching ? "Switching…" : !checked ? "Off"
+                : root.stateSource.switching ? "Switching…" : root.stateSource.canRecover ? "Blocked" : !checked ? "Off"
                 : root.stateSource.active ? root.stateSource.connected.length + " connected" : "On"
             Accessible.name: "Bluetooth"
             onToggled: {
@@ -129,7 +129,8 @@ Item {
             visible: !root.ready
             text: !root.adapter && !root.stateSource.canPower ? "No Bluetooth adapter found." : root.stateSource.error
                 || (root.stateSource.blocked && !root.stateSource.canPower ? "Bluetooth is blocked by rfkill."
-                : root.stateSource.switching || root.stateSource.powering ? "" : "Turn on Bluetooth to see devices.")
+                : root.stateSource.switching || root.stateSource.powering ? ""
+                : root.stateSource.canRecover ? "Turn on Bluetooth to unblock the radio." : "Turn on Bluetooth to see devices.")
         }
         Rectangle {
             visible: root.ready

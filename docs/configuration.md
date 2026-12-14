@@ -72,6 +72,9 @@ scale. Moving a widget keeps its open panel and current reading.
   remember the setting across reboots. The switch can bring the adapter
   back if turning it off removes it from BlueZ. With multiple adapters or
   without the helper, Pleat changes only the displayed adapter via BlueZ.
+  If a saved block hides the radio at login, open Bluetooth. When rfkill
+  reports a single software-blocked Bluetooth switch, turn on Bluetooth
+  to unblock just that switch. Hardware blocks need to be cleared first.
 - Click Network to toggle Wi-Fi, join a network or disconnect. Plug in an
   Ethernet cable to see its controls. Each connected adapter shows signal
   strength or link speed and its first local IPv4 address when available.
