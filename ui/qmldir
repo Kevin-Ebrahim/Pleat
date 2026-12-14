@@ -14,6 +14,7 @@ PanelSelector 1.0 components/PanelSelector.qml
 RadioToggle 1.0 components/RadioToggle.qml
 SearchList 1.0 components/SearchList.qml
 SliderControl 1.0 components/SliderControl.qml
+Spinner 1.0 components/Spinner.qml
 Surface 1.0 components/Surface.qml
 SwitchMark 1.0 components/SwitchMark.qml
 ControlPanel 1.0 popup/ControlPanel.qml

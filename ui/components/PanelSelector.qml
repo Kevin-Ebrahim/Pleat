@@ -64,22 +64,32 @@ ComboBox {
         font.pixelSize: 14
         color: root.down ? root.tones.accent : root.tones.ink
     }
-    indicator: Glyph {
+    indicator: Item {
+        implicitWidth: 15
+        implicitHeight: 15
         visible: root.enabled || root.pending
         x: root.width - width - 4
         anchors.verticalCenter: parent.verticalCenter
-        family: root.tones.family
-        icon: root.pending ? "…" : "󰅀"
-        fallback: root.pending ? "…" : "v"
-        size: 15
-        tint: root.pending ? root.tones.accent : root.tones.muted
-        rotation: root.down && !root.pending ? 180 : 0
-        Behavior on rotation {
-            enabled: root.tones.motionEnabled && !Style.reduced && !root.visualFocus && !root.pending
-            NumberAnimation {
-                duration: Style.navigationMs
-                easing.type: Easing.BezierSpline
-                easing.bezierCurve: Style.feedbackEase
+        Spinner {
+            anchors.centerIn: parent
+            visible: root.pending
+            tones: root.tones
+        }
+        Glyph {
+            visible: !root.pending
+            family: root.tones.family
+            icon: "󰅀"
+            fallback: "v"
+            size: 15
+            tint: root.tones.muted
+            rotation: root.down ? 180 : 0
+            Behavior on rotation {
+                enabled: root.tones.motionEnabled && !Style.reduced && !root.visualFocus && !root.pending
+                NumberAnimation {
+                    duration: Style.navigationMs
+                    easing.type: Easing.BezierSpline
+                    easing.bezierCurve: Style.feedbackEase
+                }
             }
         }
     }
