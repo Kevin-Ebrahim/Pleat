@@ -228,6 +228,7 @@ impl<'a> Catalog<'a> {
             bar: layout.styles.bar,
             islands: layout.islands,
             widgets,
+            trackpad_speed: layout.trackpad_speed,
             reduced: layout
                 .reduced
                 .as_bool()

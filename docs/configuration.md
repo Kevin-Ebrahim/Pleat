@@ -99,6 +99,24 @@ Click the highlighted icon again, click the close button or press Escape
 while the panel has focus. On Hyprland you can also click outside.
 Set `reduced_motion: true` at the top of the layout to fade panels in place.
 
+### Adjust two-finger scrolling
+
+Set `trackpad_speed` at the top of the layout for all scrollable panels,
+including notifications, Wi-Fi, Bluetooth and audio device lists. The default
+is `2`. Use `1` for one-to-one movement or a larger number for faster scrolling.
+The multiplier must be positive. Mouse wheel speed and adjustments to values
+such as volume and brightness stay the same.
+
+An individual widget can override the shared speed. This example keeps
+notifications at twice the reported distance and slows other panels down.
+
+```yaml
+trackpad_speed: 1.5
+widgets:
+  notifications:
+    trackpad_speed: 2
+```
+
 ### Review notifications
 
 Add `notifications` to an island in a personal layout. The bundled layouts
@@ -112,11 +130,6 @@ the list, use the arrow keys and press Enter.
 A dot marks a live popup. **Dismiss popups** appears when Omarchy records
 a live popup. It closes the visible popups and leaves saved history intact.
 Omarchy decides which messages to save.
-
-Two-finger scrolling in the panel defaults to twice the trackpad's reported
-distance. Set `widgets.notifications.trackpad_speed` to a positive multiplier
-such as `1` for one-to-one movement or `2.5` for faster scrolling. Mouse
-wheel speed stays the same.
 
 While the panel is open, Pleat reads Omarchy's live and saved messages under
 `~/.local/state/omarchy/notifications/`. It supports both the current lists

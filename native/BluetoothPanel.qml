@@ -170,9 +170,11 @@ Item {
             labelFor: root.deviceName
             hint: "Search devices"
             emptyMessage: root.scanning || root.stateSource.discovering ? "Looking for devices…" : "Scan to find nearby devices."
-            tones: root.tones
+            widget: root.stateSource
             onChosen: device => root.select(device)
             delegate: DeviceRow {
+                scrolling: picker.scrolling
+                onPressed: picker.stopScroll()
                 tones: root.tones
                 icon: root.deviceIcon(entry)
                 fallback: "BT"

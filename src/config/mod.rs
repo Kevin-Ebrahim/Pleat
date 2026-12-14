@@ -7,6 +7,7 @@ use crate::{
     Files, Object,
     widgets::{Catalog, Widget},
 };
+use anyhow::{Context, Result};
 use serde::Serialize;
 use serde_json::Value;
 use std::path::Path;
@@ -19,6 +20,14 @@ pub struct Configuration {
     pub(crate) islands: Vec<Value>,
     pub widgets: Vec<Widget>,
     pub(crate) reduced: bool,
+    pub(crate) trackpad_speed: f64,
+}
+
+pub(crate) fn trackpad_speed(value: &Value) -> Result<f64> {
+    value
+        .as_f64()
+        .filter(|speed| *speed > 0.0)
+        .context("trackpad_speed must be a positive number")
 }
 
 #[derive(Serialize)]

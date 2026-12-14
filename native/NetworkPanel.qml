@@ -155,9 +155,11 @@ Item {
             entries: root.nearby
             hint: "Search Wi-Fi"
             emptyMessage: root.stateSource.wireless ? "No other networks nearby" : "No networks found"
-            tones: root.tones
+            widget: root.stateSource
             onChosen: network => root.select(network)
             delegate: DeviceRow {
+                scrolling: picker.scrolling
+                onPressed: picker.stopScroll()
                 tones: root.tones
                 icon: root.stateSource.wifiIcon(entry.signalStrength)
                 fallback: "W"

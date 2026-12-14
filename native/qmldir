@@ -25,6 +25,7 @@ BatteryPanel 1.0 BatteryPanel.qml
 Surface 1.0 Surface.qml
 BarLayout 1.0 BarLayout.qml
 Island 1.0 Island.qml
+PanelScroll 1.0 PanelScroll.qml
 PanelField 1.0 PanelField.qml
 PanelButton 1.0 PanelButton.qml
 SearchList 1.0 SearchList.qml

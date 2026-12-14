@@ -521,20 +521,23 @@ fn notifications_detect_omarchy_and_expose_the_same_controls_to_custom_widgets()
 }
 
 #[test]
-fn trackpad_speed_is_a_positive_notifications_multiplier() {
+fn trackpad_speed_supports_a_shared_default_and_widget_overrides() {
     let f = Fixture::new();
-    let layout = "islands: [{widgets: [notifications, media]}]";
+    let layout = "islands: [{widgets: [notifications, network, media]}]";
+    assert_eq!(f.load(layout)["trackpad_speed"], 2.0);
     let custom = f.load(&format!(
-        "{layout}\nwidgets: {{notifications: {{trackpad_speed: 1.5}}}}"
+        "{layout}\ntrackpad_speed: 2.5\nwidgets: {{notifications: {{trackpad_speed: 1.5}}, network: {{trackpad_speed: 1}}}}"
     ));
+    assert_eq!(custom["trackpad_speed"], 2.5);
     assert_eq!(custom["widgets"][0]["trackpad_speed"], 1.5);
-    for (id, speed) in [
-        ("notifications", "0"),
-        ("notifications", "fast"),
-        ("media", "2"),
-    ] {
+    assert_eq!(custom["widgets"][1]["trackpad_speed"], 1);
+    for speed in ["0", "-1", "fast", "null"] {
         f.invalid(
-            &format!("{layout}\nwidgets: {{{id}: {{trackpad_speed: {speed}}}}}"),
+            &format!("{layout}\ntrackpad_speed: {speed}"),
+            "trackpad_speed",
+        );
+        f.invalid(
+            &format!("{layout}\nwidgets: {{network: {{trackpad_speed: {speed}}}}}"),
             "trackpad_speed",
         );
     }

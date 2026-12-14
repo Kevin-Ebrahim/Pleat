@@ -175,3 +175,31 @@ A QML syntax error appears in the panel when it loads. Imported child
 components can stay cached. Restart after changing those files if the
 old view persists. Keep slow work in a separate process. Custom QML runs
 on the bar's UI thread and can freeze the entire bar.
+
+### Scrolling in a custom panel
+
+Pleat scrolls a tall popup body automatically. For a separate vertical
+`ListView` or `Flickable` inside it, import `qs` and attach `PanelScroll`
+to `contentY`. Pass the widget to honour its override of the
+[shared trackpad speed](configuration.md#adjust-two-finger-scrolling).
+
+```qml
+import QtQuick
+import qs
+
+ListView {
+    id: list
+    required property var widget
+    implicitHeight: 160
+    clip: true
+    boundsBehavior: Flickable.StopAtBounds
+    PanelScroll on contentY { widget: list.widget }
+    model: 20
+    delegate: Text {
+        required property int index
+        height: 32
+        text: "Item " + (index + 1)
+        color: list.widget.tones.ink
+    }
+}
+```

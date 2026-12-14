@@ -15,6 +15,6 @@ WidgetState {
         outputs: playback.devices.length, inputs: capture.devices.length
     })
     panel: Component {
-        AudioPanel { tones: root.tones; playback: root.playback; capture: root.capture }
+        AudioPanel { widget: root; playback: root.playback; capture: root.capture }
     }
 }

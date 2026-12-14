@@ -147,10 +147,7 @@ pub(super) fn resolve(name: &str, w: &mut Object) -> Result<Source> {
         }
     }
     if let Some(speed) = w.get("trackpad_speed") {
-        ensure!(
-            source == Source::Notifications && speed.as_f64().is_some_and(|n| n > 0.0),
-            "{name}.trackpad_speed requires a positive number on a notifications widget"
-        );
+        crate::config::trackpad_speed(speed).with_context(|| name.to_owned())?;
     }
     let builtin_action = matches!(
         source,

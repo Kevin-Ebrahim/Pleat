@@ -4,7 +4,8 @@ import Quickshell.Services.Pipewire
 
 Item {
     id: root
-    property var tones: Style
+    property WidgetState widget: null
+    property var tones: widget?.tones ?? Style
     required property AudioDevice channel
     property bool choosing: false
     implicitHeight: 80 + choices.height
@@ -88,6 +89,7 @@ Item {
 
     Flickable {
         id: choices
+        PanelScroll on contentY { id: motion; widget: root.widget }
         y: 48
         width: parent.width
         height: Math.min(150, contentHeight)
@@ -104,7 +106,7 @@ Item {
                     width: choices.width
                     height: 30
                     radius: 7
-                    color: pointer.containsMouse ? root.tones.line : "transparent"
+                    color: pointer.containsMouse && !motion.scrolling ? root.tones.line : "transparent"
                     Text {
                         x: 7; width: parent.width - 14
                         anchors.verticalCenter: parent.verticalCenter
@@ -120,6 +122,7 @@ Item {
                         anchors.fill: parent
                         hoverEnabled: true
                         cursorShape: Qt.PointingHandCursor
+                        onPressed: motion.stop()
                         onClicked: {
                             if (root.channel.output) Pipewire.preferredDefaultAudioSink = option.modelData
                             else Pipewire.preferredDefaultAudioSource = option.modelData

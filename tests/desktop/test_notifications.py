@@ -40,6 +40,8 @@ esac
         self.env["PLEAT_SNAPSHOT"] = subprocess.check_output(
             [ROOT / "pleat", "check", "--json", "--config", layout], env=self.env, text=True)
         shell = shutil.copytree(ROOT / "native", self.home / "native")
+        panel = shell / "NotificationsPanel.qml"
+        panel.write_text(panel.read_text().replace("id: list", "id: list; readonly property alias scrollMotion: motion"))
         source = shell / "shell.qml"
         source.write_text(source.read_text().replace('target: "pleat"', """
             target: "pleat"
@@ -50,11 +52,11 @@ esac
                 function find(item) {
                     if (!item || !item.visible) return ""
                     if (item.currentItem && action.startsWith("scroll ")) {
-                        if (action === "scroll settled" && item.scrolling) return "moving"
+                        if (action === "scroll settled" && item.scrollMotion.scrolling) return "moving"
                         for (const input of action.slice(7).split(",")) {
-                            if (input === "wheel") item.scroll(-120, -15, Qt.NoScrollPhase)
-                            if (input === "finger") item.scroll(24, 2, Qt.ScrollUpdate)
-                            if (input === "tiny") item.scroll(3, 0, Qt.ScrollUpdate)
+                            if (input === "wheel") item.scrollMotion.scroll(-120, -15, Qt.NoScrollPhase)
+                            if (input === "finger") item.scrollMotion.scroll(24, 2, Qt.ScrollUpdate)
+                            if (input === "tiny") item.scrollMotion.scroll(3, 0, Qt.ScrollUpdate)
                         }
                         return String(Math.round(item.contentY - item.originY))
                     }
@@ -196,7 +198,11 @@ esac
         self.assertEqual(offset("settled"), "172")
 
         layout = self.home / "pleat.yaml"
-        layout.write_text("islands: [{widgets: [notifications], position: right}]\n"
-                          "widgets: {notifications: {popup: {duration: 0}, trackpad_speed: 1.5}}")
-        self.wait_for(lambda: json.loads(self.ipc("status").stdout)["config"]["revision"] > 1)
-        self.assertEqual(offset("finger"), "169")
+        original = layout.read_text()
+        layout.write_text("trackpad_speed: 3\n" + original)
+        self.wait_for(lambda: json.loads(self.ipc("status").stdout)["config"]["revision"] == 2)
+        self.assertEqual(offset("finger"), "166")
+
+        layout.write_text(layout.read_text().replace("popup:", "trackpad_speed: 1.5, popup:"))
+        self.wait_for(lambda: json.loads(self.ipc("status").stdout)["config"]["revision"] == 3)
+        self.assertEqual(offset("finger"), "163")

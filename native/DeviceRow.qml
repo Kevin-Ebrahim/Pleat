@@ -10,11 +10,13 @@ Rectangle {
     required property string status
     required property bool highlighted
     property bool connected: false
+    property bool scrolling: false
+    signal pressed()
     signal activated()
 
     width: ListView.view.width; height: 38
     radius: 9
-    color: mouse.containsMouse || activeFocus ? tones.line
+    color: (mouse.containsMouse && !scrolling) || activeFocus ? tones.line
         : connected ? Qt.alpha(tones.accent, 0.12) : "transparent"
     Accessible.name: label
     Accessible.description: status
@@ -56,6 +58,7 @@ Rectangle {
         anchors.fill: parent
         hoverEnabled: true
         cursorShape: Qt.PointingHandCursor
+        onPressed: root.pressed()
         onClicked: root.activated()
     }
 }
