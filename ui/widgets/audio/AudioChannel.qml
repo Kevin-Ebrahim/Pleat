@@ -96,11 +96,15 @@ Item {
         preventStealing: true
         cursorShape: Qt.PointingHandCursor
         activeFocusOnTab: true
-        readonly property int hot: containsMouse ? Math.floor(mouseX / width * bars.count) : -1
+        readonly property int inset: 8
+        readonly property real span: width - 2 * inset
+        readonly property real pitch: span / bars.count
+        readonly property int hot: containsMouse ? Math.floor((mouseX - inset) / pitch) : -1
         readonly property int filled: root.channel.level > 0 ? Math.max(1, Math.round(root.channel.level * bars.count / 100)) : 0
+        function seek(x) { root.channel.setVolume((x - inset) / span) }
         function adjust(delta) { root.channel.setVolume((root.channel.level + delta) / 100) }
-        onPressed: mouse => { forceActiveFocus(); root.channel.setVolume(mouse.x / width) }
-        onPositionChanged: mouse => { if (pressed) root.channel.setVolume(mouse.x / width) }
+        onPressed: mouse => { forceActiveFocus(); seek(mouse.x) }
+        onPositionChanged: mouse => { if (pressed) seek(mouse.x) }
         onWheel: wheel => { if (wheel.angleDelta.y) adjust(wheel.angleDelta.y / 24) }
         Keys.onRightPressed: adjust(1)
         Keys.onLeftPressed: adjust(-1)
@@ -114,20 +118,23 @@ Item {
 
         Rectangle {
             anchors.fill: parent
+            anchors.topMargin: -2
+            anchors.bottomMargin: -2
             visible: track.enabled && track.activeFocus && !track.pressed && !track.containsMouse
-            color: "transparent"
+            color: Qt.alpha(root.tones.accent, 0.05)
+            border.width: 2
             border.color: root.tones.accent
-            radius: 7
+            radius: 10
         }
         Repeater {
             id: bars
             model: 40
             delegate: Rectangle {
                 required property int index
-                x: Math.round(index * (track.width - width) / (bars.count - 1))
+                x: track.inset + (index + 0.5) * track.pitch - width / 2
                 anchors.verticalCenter: parent.verticalCenter
-                width: 4; height: 7 + index * 0.35
-                radius: 2
+                width: Math.min(4, track.pitch - 2); height: 7 + index * 0.35
+                radius: width / 2
                 color: index < track.filled
                     ? (root.channel.muted ? Qt.alpha(root.tones.muted, 0.65) : root.tones.accent)
                     : (track.containsMouse ? Qt.alpha(root.tones.ink, 0.25) : root.tones.line)
