@@ -133,3 +133,24 @@ fn missing_defaults_preserve_recovery_commands_and_the_error_snapshot() {
     fs::write(layout, "islands: []").unwrap();
     assert!(run(&["check"]).status.success());
 }
+
+#[test]
+fn checkout_launcher_follows_symlinks_from_path() {
+    let dir = tempfile::tempdir().unwrap();
+    let checkout = dir.path().join("my checkout");
+    fs::create_dir_all(checkout.join("target/release")).unwrap();
+    fs::copy("pleat", checkout.join("pleat")).unwrap();
+    symlink("/bin/echo", checkout.join("target/release/pleat")).unwrap();
+    symlink("my checkout/pleat", dir.path().join("pleat")).unwrap();
+    let out = Command::new("pleat")
+        .current_dir("/")
+        .env(
+            "PATH",
+            std::env::join_paths([dir.path(), Path::new("/usr/bin")]).unwrap(),
+        )
+        .args(["check", "--config", "my layout.yaml"])
+        .output()
+        .unwrap();
+    assert!(out.status.success(), "{out:?}");
+    assert_eq!(out.stdout, b"check --config my layout.yaml\n");
+}
