@@ -19,8 +19,9 @@ if ! grep -q '^export ' "$qml/Quickshell/Hyprland/qmldir"; then
     find "$stage/Quickshell" -name '*.qmltypes' -exec sed -i -E \
         '/Component \{ isTypeOpaque: true; name: "(UntypedObjectModel|QuickshellScreenInfo)"; accessSemantics: "value" \}/d' {} +
 fi
+shopt -s globstar
 /usr/lib/qt6/bin/qmllint --bare --ignore-settings -W 0 -I "$stage" -I "$qml" \
-    -i ui/qmldir ui/*.qml ui/*.js
+    -i ui/qmldir ui/**/*.qml ui/**/*.js
 cargo build --release --locked
 ./pleat check --config config/pleat.yaml
 

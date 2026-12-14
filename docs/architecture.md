@@ -23,15 +23,26 @@ terms used in both parts.
    a missing definition can repair the layout without another edit.
    Reordering ordinary keys leaves the revision unchanged. List order
    and the order of selection options affect the result.
-5. `ui/WidgetModel.qml` moves existing widgets and applies appearance
+5. `ui/widgets/WidgetModel.qml` moves existing widgets and applies appearance
    changes in place. Changes to a source, command, control field or polling
    interval replace that provider. The panel and icon share one provider.
-   `PopupHost.qml` owns focus, animation and dismissal.
+   `ui/popup/PopupHost.qml` owns focus, animation and dismissal.
 
 Rust validates the settings before launch. QML checks readings as they
 arrive. A command can fail independently. A custom panel runs inside
 Quickshell and can block the bar. See the [widget guide](widgets.md)
 for the command and panel interfaces.
+
+## UI components
+
+Each built-in widget keeps its provider and panel together under
+`ui/widgets/`. Shared controls live in `ui/components/`, bar layout in
+`ui/bar/` and popup handling in `ui/popup/`.
+
+Register QML types in `ui/qmldir`. When a nested file uses another Pleat
+type, import the UI root (`import ".."` or `import "../.."`), even for
+types in the same folder. Quickshell can miss these at runtime even when
+`qmllint` passes.
 
 ## Verify a change
 

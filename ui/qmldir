@@ -1,38 +1,38 @@
 module qs
-singleton Style 1.0 Style.qml
-AudioChannel 1.0 AudioChannel.qml
-AudioPanel 1.0 AudioPanel.qml
-CommandState 1.0 CommandState.qml
-Glyph 1.0 Glyph.qml
-StatusWidget 1.0 StatusWidget.qml
-Workspaces 1.0 Workspaces.qml
 singleton LiveConfig 1.0 LiveConfig.qml
-WidgetModel 1.0 WidgetModel.qml
-WidgetState 1.0 WidgetState.qml
-AudioDevice 1.0 AudioDevice.qml
-AudioState 1.0 AudioState.qml
-BatteryState 1.0 BatteryState.qml
-NetworkState 1.0 NetworkState.qml
-PopupHost 1.0 PopupHost.qml
-ControlPanel 1.0 ControlPanel.qml
-SliderControl 1.0 SliderControl.qml
-PopupPage 1.0 PopupPage.qml
-PopupCloseButton 1.0 PopupCloseButton.qml
-PopupShadow 1.0 PopupShadow.qml
-ChoiceList 1.0 ChoiceList.qml
-PowerProfileState 1.0 PowerProfileState.qml
-BatteryPanel 1.0 BatteryPanel.qml
-Surface 1.0 Surface.qml
-BarLayout 1.0 BarLayout.qml
-Island 1.0 Island.qml
-PanelField 1.0 PanelField.qml
-PanelButton 1.0 PanelButton.qml
-SearchList 1.0 SearchList.qml
-SwitchMark 1.0 SwitchMark.qml
-LinkSummary 1.0 LinkSummary.qml
-NetworkPanel 1.0 NetworkPanel.qml
-DeviceRow 1.0 DeviceRow.qml
-RadioToggle 1.0 RadioToggle.qml
-BluetoothState 1.0 BluetoothState.qml
-BluetoothPanel 1.0 BluetoothPanel.qml
-singleton BluetoothService 1.0 BluetoothService.qml
+singleton Style 1.0 Style.qml
+BarLayout 1.0 bar/BarLayout.qml
+Island 1.0 bar/Island.qml
+Workspaces 1.0 bar/Workspaces.qml
+ChoiceList 1.0 components/ChoiceList.qml
+DeviceRow 1.0 components/DeviceRow.qml
+Glyph 1.0 components/Glyph.qml
+PanelButton 1.0 components/PanelButton.qml
+PanelField 1.0 components/PanelField.qml
+RadioToggle 1.0 components/RadioToggle.qml
+SearchList 1.0 components/SearchList.qml
+SliderControl 1.0 components/SliderControl.qml
+Surface 1.0 components/Surface.qml
+SwitchMark 1.0 components/SwitchMark.qml
+ControlPanel 1.0 popup/ControlPanel.qml
+PopupCloseButton 1.0 popup/PopupCloseButton.qml
+PopupHost 1.0 popup/PopupHost.qml
+PopupPage 1.0 popup/PopupPage.qml
+PopupShadow 1.0 popup/PopupShadow.qml
+CommandState 1.0 widgets/CommandState.qml
+StatusWidget 1.0 widgets/StatusWidget.qml
+WidgetModel 1.0 widgets/WidgetModel.qml
+WidgetState 1.0 widgets/WidgetState.qml
+AudioChannel 1.0 widgets/audio/AudioChannel.qml
+AudioDevice 1.0 widgets/audio/AudioDevice.qml
+AudioPanel 1.0 widgets/audio/AudioPanel.qml
+AudioState 1.0 widgets/audio/AudioState.qml
+BatteryPanel 1.0 widgets/battery/BatteryPanel.qml
+BatteryState 1.0 widgets/battery/BatteryState.qml
+PowerProfileState 1.0 widgets/battery/PowerProfileState.qml
+BluetoothPanel 1.0 widgets/bluetooth/BluetoothPanel.qml
+singleton BluetoothService 1.0 widgets/bluetooth/BluetoothService.qml
+BluetoothState 1.0 widgets/bluetooth/BluetoothState.qml
+LinkSummary 1.0 widgets/network/LinkSummary.qml
+NetworkPanel 1.0 widgets/network/NetworkPanel.qml
+NetworkState 1.0 widgets/network/NetworkState.qml

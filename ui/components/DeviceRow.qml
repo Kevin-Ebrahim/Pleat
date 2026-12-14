@@ -1,0 +1,62 @@
+import QtQuick
+import ".."
+
+Rectangle {
+    id: root
+    required property var entry
+    required property var tones
+    required property string icon
+    required property string fallback
+    required property string label
+    required property string status
+    required property bool highlighted
+    property bool connected: false
+    signal activated()
+
+    width: ListView.view.width; height: 38
+    radius: 9
+    color: mouse.containsMouse || activeFocus ? tones.line
+        : connected ? Qt.alpha(tones.accent, 0.12) : "transparent"
+    Accessible.name: label
+    Accessible.description: status
+    Accessible.role: Accessible.Button
+    Accessible.onPressAction: if (enabled) activated()
+    Glyph {
+        x: 9
+        anchors.verticalCenter: parent.verticalCenter
+        icon: root.icon
+        family: root.tones.family
+        fallback: root.fallback
+        tint: root.connected ? root.tones.accent : root.tones.muted
+        size: 16
+    }
+    Text {
+        x: 36
+        width: Math.max(0, tag.x - x - 8)
+        anchors.verticalCenter: parent.verticalCenter
+        text: root.label
+        textFormat: Text.PlainText
+        elide: Text.ElideRight
+        font.family: root.tones.family
+        font.pixelSize: 14
+        color: root.tones.ink
+    }
+    Text {
+        id: tag
+        anchors.right: parent.right
+        anchors.rightMargin: 9
+        anchors.verticalCenter: parent.verticalCenter
+        text: root.status
+        textFormat: Text.PlainText
+        color: root.highlighted ? root.tones.accent : root.tones.muted
+        font.family: root.tones.family
+        font.pixelSize: 12
+    }
+    MouseArea {
+        id: mouse
+        anchors.fill: parent
+        hoverEnabled: true
+        cursorShape: Qt.PointingHandCursor
+        onClicked: root.activated()
+    }
+}
