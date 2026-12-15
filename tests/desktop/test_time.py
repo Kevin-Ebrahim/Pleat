@@ -250,7 +250,11 @@ bar:
         executable.write_text("""#!/bin/sh
 if [ "$1" != world-zones ]; then exec "$REAL_PLEAT" "$@"; fi
 echo catalog >> "$HOME/calls"
-cat "$HOME/catalog"
+cat "$HOME/catalog" || exit 1
+if [ -f "$HOME/hold" ]; then
+    touch "$HOME/started"
+    while [ -f "$HOME/hold" ]; do sleep .05; done
+fi
 """)
         executable.chmod(0o755)
         fallback = self.home / "date"
@@ -314,6 +318,58 @@ exec /usr/bin/date "$@"
         self.drive(f"tick:{self.jump + 3 * 1440}")
         self.wait_for(lambda: self.drive("text:Time zones unavailable") == "yes")
         self.wait_for(lambda: self.drive("bar:bar.clock") == "—")
+
+    def test_world_clock_tracks_atomic_system_zone_change(self):
+        directory = self.home / "etc"
+        directory.mkdir()
+        link = directory / "localtime"
+        link.symlink_to("/usr/share/zoneinfo/UTC")
+        source = self.shell / "widgets/time/TimeZones.qml"
+        source.write_text(source.read_text().replace("/etc/localtime", str(link)))
+        self.mock_zones()
+        self.catalog.write_text(self.rules)
+        self.drive("click:world-clock")
+        self.wait_for(lambda: self.drive("world:order") == "UTC,Asia/Tokyo")
+        self.catalog.write_text(json.dumps(dict(json.loads(self.rules), local="Asia/Tokyo")))
+        replacement = self.home / "next-zone"
+        replacement.symlink_to("/usr/share/zoneinfo/Asia/Tokyo")
+        replacement.replace(link)
+        self.wait_for(lambda: self.drive("world:order") == "Asia/Tokyo")
+
+    def test_wake_during_lookup_requests_one_fresh_catalog(self):
+        self.mock_zones()
+        self.catalog.write_text(self.rules)
+        hold = self.home / "hold"
+        hold.touch()
+        try:
+            self.drive("click:world-clock")
+            self.wait_for(lambda: (self.home / "started").exists())
+            self.catalog.write_text(json.dumps(dict(json.loads(self.rules), local="Asia/Tokyo")))
+            self.drive(f"tick:{self.jump + 120}")
+            self.drive(f"tick:{self.jump + 240}")
+        finally:
+            hold.unlink()
+        self.wait_for(lambda: self.drive("world:order") == "Asia/Tokyo")
+        self.assertEqual(self.calls.read_text().splitlines(), ["catalog", "catalog"])
+
+    def test_failed_catalog_only_retries_while_in_use(self):
+        self.mock_zones()
+        self.drive("zone:bar.clock:Asia/Tokyo")
+        self.wait_for(lambda: self.drive("bar:bar.clock") != "—")
+        self.drive("zone:bar.clock:UTC")
+        self.drive(f"tick:{self.jump}")
+        self.assertEqual(self.drive("zones"), "failed")
+        self.drive("click:world-clock")
+        self.wait_for(lambda: self.drive("text:Time zones unavailable") == "yes")
+        self.drive("click:world-clock")
+        self.wait_for(lambda: not self.drive("popup"))
+        self.drive(f"tick:{self.jump + 1}")
+        self.drive(f"tick:{self.jump + 2}")
+        self.assertEqual(self.drive("zones"), "failed")
+        self.catalog.write_text(self.rules)
+        self.drive("zone:bar.clock:Asia/Tokyo")
+        self.wait_for(lambda: self.drive("zones") == "ready")
+        self.assertEqual(self.calls.read_text().splitlines().count("catalog"), 3)
 
     def test_time_zone_search_stays_in_place_during_rapid_keyboard_navigation(self):
         self.drive("click:bar.clock")

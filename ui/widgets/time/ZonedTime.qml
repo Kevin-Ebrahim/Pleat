@@ -35,7 +35,11 @@ Process {
         requestedMinute = minute
         exec(["env", "TZ=" + zone, "date", "-d", "@" + minute * 60, "+%:z"])
     }
-    onNamedChanged: if (named) TimeZones.ensure()
+    onNamedChanged: {
+        if (named) TimeZones.acquire()
+        else TimeZones.release()
+    }
+    Component.onDestruction: if (named) TimeZones.release()
     onZoneChanged: Qt.callLater(refresh)
     onKnownChanged: if (known) Qt.callLater(refresh)
     onMinuteChanged: if (known) Qt.callLater(refresh)

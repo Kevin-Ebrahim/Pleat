@@ -20,7 +20,8 @@ FileView {
     onLoadFailed: failed = true
 
     property var catalog: null
-    property bool requested: false
+    property int users: 0
+    property bool dirty: true
     property bool loadFailed: false
     readonly property bool loading: lookup.running
     property SystemClock clock: SystemClock { precision: SystemClock.Minutes }
@@ -28,33 +29,53 @@ FileView {
     property double previous: 0
     property double loadedAt: 0
 
-    function ensure() {
-        if (!requested || loadFailed) refresh()
+    function acquire() {
+        if (!users) previous = minute
+        ++users
+        if (loadFailed && !lookup.running) dirty = true
+        load()
     }
-    function refresh() {
-        requested = true
-        previous = minute
-        if (!lookup.running) lookup.running = true
+    function release() {
+        --users
+    }
+    function invalidate() {
+        dirty = true
+        load()
+    }
+    function load() {
+        if (!users || !dirty || lookup.running) return
+        dirty = false
+        lookup.running = true
     }
     onMinuteChanged: {
-        if (!requested) return
         const newDay = Math.floor(minute / 1440) !== Math.floor(previous / 1440)
-        if (loadFailed || newDay || Math.abs(minute - previous) >= 60) refresh()
+        if (loadFailed || newDay || Math.abs(minute - previous) >= 60) invalidate()
         previous = minute
     }
-    property FileView localZone: FileView {
-        path: root.requested ? "/etc/localtime" : ""
-        watchChanges: true
-        printErrors: false
-        onFileChanged: {
-            reload()
-            root.refresh()
+
+    // A file watch follows the old target when /etc/localtime is replaced.
+    // Watch its directory too, as we do for symlinked icon assets.
+    readonly property string localPath: "/etc/localtime"
+    readonly property bool watching: users > 0 || !!catalog
+    property Instantiator localZone: Instantiator {
+        model: root.watching ? [root.localPath, root.localPath.slice(0, root.localPath.lastIndexOf("/"))] : []
+        delegate: FileView {
+            required property string modelData
+            path: modelData
+            watchChanges: true
+            printErrors: false
+            onFileChanged: Qt.callLater(root.invalidate)
         }
     }
     property Process lookup: Process {
         command: ["timeout", "10", Quickshell.env("PLEAT_EXECUTABLE") || Quickshell.shellDir + "/../pleat", "world-zones"]
         stdout: StdioCollector { id: output }
         onExited: code => {
+            // Coalesce invalidations during a lookup and discard its obsolete result.
+            if (root.dirty) {
+                Qt.callLater(root.load)
+                return
+            }
             let next
             try { next = code === 0 ? JSON.parse(output.text) : null }
             catch (error) { next = null }

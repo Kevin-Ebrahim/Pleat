@@ -49,7 +49,8 @@ Item {
         easing.bezierCurve: [0.22, 0.72, 0.24, 1, 1, 1]
     }
 
-    Component.onCompleted: TimeZones.ensure()
+    Component.onCompleted: TimeZones.acquire()
+    Component.onDestruction: TimeZones.release()
     Connections {
         target: root.world
         function onRefresh() {
