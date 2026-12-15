@@ -20,16 +20,20 @@ Item {
         width: parent.width; height: 36
         enabled: !!root.widget?.spec.action
         activeFocusOnTab: true
-        Keys.onSpacePressed: root.widget.trigger()
-        Keys.onReturnPressed: root.widget.trigger()
-        Keys.onEnterPressed: root.widget.trigger()
+        function activate(pointer = false) {
+            mark.animate = pointer
+            root.widget.trigger()
+        }
+        Keys.onSpacePressed: activate()
+        Keys.onReturnPressed: activate()
+        Keys.onEnterPressed: activate()
         hoverEnabled: enabled
         cursorShape: Qt.PointingHandCursor
-        onClicked: root.widget.trigger()
+        onClicked: activate(true)
         Accessible.name: root.widget?.title ?? ""
         Accessible.role: Accessible.CheckBox
         Accessible.checked: !!root.widget?.active
-        Accessible.onPressAction: root.widget.trigger()
+        Accessible.onPressAction: activate()
         FocusRing { tones: root.tones }
         Glyph {
             id: glyph
@@ -52,6 +56,7 @@ Item {
                   (root.widget?.active ? "On" : "Off")
         }
         SwitchMark {
+            id: mark
             visible: toggle.enabled
             anchors.right: parent.right
             anchors.rightMargin: 4

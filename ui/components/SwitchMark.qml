@@ -10,12 +10,13 @@ Rectangle {
     width: 42; height: 24; radius: 12
     color: checked ? tones.accent : tones.muted
     opacity: enabled ? 1 : 0.45
-    scale: pressed && !Style.reduced ? 0.96 : 1
+    scale: pressed && tones.motionEnabled && !Style.reduced ? 0.97 : 1
     Behavior on scale {
-        NumberAnimation { duration: 105; easing.type: Easing.OutCubic }
+        enabled: root.tones.motionEnabled && !Style.reduced
+        NumberAnimation { duration: root.pressed ? 125 : Style.feedbackMs; easing.type: Easing.OutCubic }
     }
     Behavior on color {
-        enabled: root.animate
+        enabled: root.animate && root.tones.motionEnabled
         ColorAnimation { duration: 130; easing.type: Easing.OutCubic }
     }
     Rectangle {
@@ -23,7 +24,7 @@ Rectangle {
         y: 3; width: 18; height: 18; radius: 9
         color: root.tones.paper
         Behavior on x {
-            enabled: root.animate && !Style.reduced
+            enabled: root.animate && root.tones.motionEnabled && !Style.reduced
             NumberAnimation {
                 duration: 165
                 easing.type: Easing.BezierSpline

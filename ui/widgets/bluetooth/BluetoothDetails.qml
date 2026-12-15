@@ -143,14 +143,18 @@ Column {
         Accessible.role: Accessible.CheckBox
         Accessible.name: "Trusted"
         Accessible.checked: !!root.device?.trusted
-        onActivated: root.stateSource.request(root.device, root.device.trusted ? "untrust" : "trust")
+        onActivated: {
+            trust.animate = pointerActivation
+            root.stateSource.request(root.device, root.device.trusted ? "untrust" : "trust")
+        }
         Label { height: parent.height; text: "Trusted" }
         SwitchMark {
+            id: trust
             anchors.verticalCenter: parent.verticalCenter
             anchors.right: parent.right; anchors.rightMargin: 4
             tones: root.tones
             checked: !!root.device?.trusted
-            pressed: false
+            pressed: parent.pressed
         }
     }
     Rectangle { width: parent.width; height: 1; color: root.tones.line }

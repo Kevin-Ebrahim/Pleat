@@ -105,7 +105,7 @@ Column {
         height: width; radius: width / 2
         anchors.verticalCenter: parent.verticalCenter
         scale: !root.animate ? 1 : pressed ? 0.96 : primary && hovered ? 1.04 : 1
-        Behavior on scale { enabled: root.animate; NumberAnimation { duration: 110; easing.type: Easing.OutCubic } }
+        Behavior on scale { enabled: root.animate; NumberAnimation { duration: button.pressed ? 125 : Style.feedbackMs; easing.type: Easing.OutCubic } }
         Glyph {
             anchors.centerIn: parent
             visible: !button.jump

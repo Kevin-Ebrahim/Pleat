@@ -38,11 +38,11 @@ Column {
             longitude = lon
         }
     }
-    function select(id) {
+    function select(id, pointer) {
         const point = panel.cities[id].point
         if (!point) return
         const delta = point[1] - longitude
-        turn(point[0], longitude + delta - 360 * Math.round(delta / 360), true)
+        turn(point[0], longitude + delta - 360 * Math.round(delta / 360), pointer)
         selected = id
     }
     ParallelAnimation {
@@ -65,6 +65,7 @@ Column {
     Canvas {
         id: disk
         readonly property real progress: root.panel.reveal
+        visible: root.panel.globe || progress > 0
         parent: progress < 1 && root.panel.globeOrigin ? root.panel.globeOrigin : dock
         width: dock.width; height: width
         readonly property point center: {
@@ -139,7 +140,7 @@ Column {
                 cursor = mapToGlobal(mouse.x, mouse.y)
                 if (!moved) {
                     const id = nearest(mouse)
-                    if (id) root.select(id)
+                    if (id) root.select(id, true)
                 } else if (Date.now() - stamp < 80) {
                     root.turn(root.latitude, root.longitude + Math.max(-40, Math.min(40, velocity * 80)), true)
                 }

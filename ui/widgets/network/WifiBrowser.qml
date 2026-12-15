@@ -11,22 +11,19 @@ Column {
     readonly property var tones: stateSource.tones
     property bool saved: false
     property bool searching: false
-    property real revealProgress: 1
     signal chosen(var entry, bool pointer)
     spacing: 8
 
     function reset() { search.input.clear() }
     function focusResults() { picker.focusResults() }
-    function toggleSearch(pointer) {
+    function toggleSearch() {
         searching = !searching
         reset()
         if (searching) search.input.forceActiveFocus()
         else find.forceActiveFocus()
-        if (pointer && tones.motionEnabled) reveal.restart()
-        else reveal.complete()
     }
     Keys.onEscapePressed: event => {
-        if (searching) toggleSearch(false)
+        if (searching) toggleSearch()
         else event.accepted = false
     }
 
@@ -34,7 +31,6 @@ Column {
         width: parent.width; height: 34
         SegmentedControl {
             id: tabs
-            opacity: root.revealProgress
             visible: !root.searching
             width: find.x - 5
             tones: root.tones
@@ -55,21 +51,12 @@ Column {
         }
         PanelField {
             id: search
-            opacity: root.revealProgress
             visible: root.searching
             width: tabs.width
             tones: root.tones
             hint: root.saved ? "Search saved" : "Search Wi-Fi"
             onMoveDown: picker.focusResults()
             onAccepted: if (picker.results.length === 1) root.chosen(picker.results[0], false)
-        }
-        NumberAnimation {
-            id: reveal
-            target: root; property: "revealProgress"
-            from: 0; to: 1
-            duration: Style.reduced ? Style.feedbackMs : Style.navigationMs
-            easing.type: Easing.BezierSpline
-            easing.bezierCurve: Style.feedbackEase
         }
         PanelIconButton {
             id: find
@@ -78,7 +65,7 @@ Column {
             label: root.searching ? "Close search" : "Search Wi-Fi"
             icon: root.searching ? "󰅖" : "󰍉"
             fallback: root.searching ? "×" : "?"
-            onActivated: root.toggleSearch(pointerActivation)
+            onActivated: root.toggleSearch()
         }
         PanelIconButton {
             x: parent.width - 32; y: 1

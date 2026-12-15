@@ -44,6 +44,7 @@ Item {
         wholePage = whole
         if (!byPointer || !navigation.duration) {
             navigation.complete()
+            resize.complete()
             return
         }
         if (navigation.running) navigation.stop()
@@ -53,8 +54,8 @@ Item {
 
     implicitHeight: details ? detailView.implicitHeight : content.implicitHeight
     Behavior on implicitHeight {
-        enabled: root.visible && root.enabled && !Style.reduced && root.stateSource.spec.popup?.duration !== 0
-        NumberAnimation { duration: 165; easing.type: Easing.OutCubic }
+        enabled: navigation.running && !Style.reduced
+        NumberAnimation { id: resize; duration: Style.navigationMs; easing.type: Easing.OutCubic }
     }
 
     readonly property var scanDevice: enabled && stateSource.canBrowse ? wifi : null

@@ -40,10 +40,6 @@ Item {
     height: Style.diameter
     width: clock ? (spec.padding === undefined ? Math.max(86, label.width + 40) : label.width + 2 * spec.padding)
          : label.text ? label.x + label.width + 3 + (spec.padding ?? 6) : cellWidth
-    Behavior on width {
-        enabled: root.counter && !Style.reduced && root.spec.popup?.duration !== 0
-        NumberAnimation { duration: 220; easing.type: Easing.BezierSpline; easing.bezierCurve: Style.feedbackEase }
-    }
     opacity: paint.opacity ?? 1
 
     Loader {
@@ -139,8 +135,6 @@ Item {
         font.letterSpacing: root.spec.letter_spacing ?? 0
         text: !root.clock && root.spec.show_label === false ? "" : root.provider?.suffix ?? ""
         color: (root.counter && root.active) || root.clock ? root.paint.color ?? Style.ink : root.paint.labelColor ?? Style.ink
-        opacity: !root.counter || x + width <= root.width + 1 ? 1 : 0
-        Behavior on opacity { enabled: root.counter && !Style.reduced; NumberAnimation { duration: Style.feedbackMs } }
     }
     MouseArea {
         id: pointer

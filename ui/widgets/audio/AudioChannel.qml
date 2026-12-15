@@ -21,12 +21,12 @@ Item {
             : pointer.containsMouse ? Qt.alpha(root.tones.ink, 0.22) : root.tones.line
         border.width: enabled && activeFocus ? root.tones.focusWidth : 0
         border.color: root.tones.accent
-        scale: pointer.pressed ? 0.96 : 1
+        scale: pointer.pressed && !Style.reduced && root.tones.motionEnabled ? 0.97 : 1
         Behavior on scale {
-            enabled: !Style.reduced
-            NumberAnimation { duration: 110; easing.type: Easing.OutCubic }
+            enabled: root.tones.motionEnabled && !Style.reduced
+            NumberAnimation { duration: pointer.pressed ? 125 : Style.feedbackMs; easing.type: Easing.OutCubic }
         }
-        Behavior on color { enabled: !Style.reduced && !mute.activeFocus; ColorAnimation { duration: 120 } }
+        Behavior on color { enabled: root.tones.motionEnabled && !Style.reduced && !mute.activeFocus; ColorAnimation { duration: 120 } }
         activeFocusOnTab: true
         Keys.onSpacePressed: root.channel.toggleMute()
         Keys.onReturnPressed: root.channel.toggleMute()
@@ -138,9 +138,9 @@ Item {
                 color: index < track.filled
                     ? (root.channel.muted ? Qt.alpha(root.tones.muted, 0.65) : root.tones.accent)
                     : (track.containsMouse ? Qt.alpha(root.tones.ink, 0.25) : root.tones.line)
-                scale: index === track.hot && !Style.reduced ? 1.22 : 1
+                scale: index === track.hot && root.tones.motionEnabled && !Style.reduced ? 1.22 : 1
                 Behavior on scale {
-                    enabled: !Style.reduced
+                    enabled: root.tones.motionEnabled && !Style.reduced
                     NumberAnimation { duration: 100; easing.type: Easing.OutCubic }
                 }
             }

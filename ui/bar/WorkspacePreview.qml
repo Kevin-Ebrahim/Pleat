@@ -20,9 +20,18 @@ Item {
     enabled: open
     visible: allowed && opacity > 0 && windows.length > 0
     opacity: open ? 1 : 0
+    transform: Scale {
+        origin.x: root.strip.x + (root.anchor?.center ?? 0) - root.x
+        origin.y: 0
+        xScale: Style.reduced ? 1 : 0.97 + 0.03 * root.opacity
+        yScale: xScale
+    }
     Behavior on opacity {
-        enabled: !Style.reduced
-        NumberAnimation { duration: root.open ? 125 : 85; easing.type: Easing.OutCubic }
+        NumberAnimation {
+            duration: root.open && !Style.reduced ? 150 : Style.feedbackMs
+            easing.type: Easing.BezierSpline
+            easing.bezierCurve: Style.feedbackEase
+        }
     }
     onOpacityChanged: if (!opacity && !open) anchor = null
     onAllowedChanged: if (!allowed) dismiss()

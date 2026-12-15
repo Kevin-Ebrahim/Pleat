@@ -38,7 +38,7 @@ Rectangle {
     }
     border.width: ListView.view.activeFocus && ListView.isCurrentItem ? tones.focusWidth : 0
     border.color: tones.accent
-    scale: expandable && pointer.pressed && !Style.reduced ? 0.985 : 1
+    scale: expandable && pointer.pressed && tones.motionEnabled && !Style.reduced ? 0.98 : 1
     transform: Translate {
         id: offset
         y: Style.reduced ? 0 : (card.presence - 1) * 8
@@ -50,10 +50,13 @@ Rectangle {
     Accessible.description: !expandable ? "" : expanded ? "Collapse message" : "Expand message"
     Accessible.onPressAction: if (expandable) toggle(false)
 
-    Behavior on color { ColorAnimation { duration: 90 } }
-    Behavior on scale { NumberAnimation { duration: 105; easing.type: Easing.OutCubic } }
+    Behavior on color { enabled: card.tones.motionEnabled; ColorAnimation { duration: Style.feedbackMs } }
+    Behavior on scale {
+        enabled: card.tones.motionEnabled && !Style.reduced
+        NumberAnimation { duration: pointer.pressed ? 125 : Style.feedbackMs; easing.type: Easing.OutCubic }
+    }
     Behavior on reveal {
-        enabled: card.animate && !Style.reduced
+        enabled: card.animate && card.tones.motionEnabled && !Style.reduced
         NumberAnimation {
             duration: card.expanded ? 190 : 145
             easing.type: Easing.BezierSpline
@@ -176,11 +179,11 @@ Rectangle {
         const distance = Math.abs(offset.x)
         const flick = distance >= 20 && Math.sign(offset.x) * velocity > 550
         if (canceled || (distance < width / 3 && !flick)) {
-            if (Style.reduced) offset.x = 0
+            if (Style.reduced || !tones.motionEnabled) offset.x = 0
             else settle.start()
             return
         }
-        if (!Style.reduced) exit.start()
+        if (tones.motionEnabled && !Style.reduced) exit.start()
         dismissed()
     }
     NumberAnimation {

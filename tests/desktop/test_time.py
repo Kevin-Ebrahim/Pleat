@@ -67,6 +67,11 @@ defaults: {popup: {duration: 0}}
                 if (op === "text") return find(page, item => item.text === action.slice(5)) ? "yes" : "no"
                 if (op === "world") {
                     const clock = find(page, item => item.world && item.order)
+                    if (id === "centered") {
+                        const globe = find(page, item => item.project && item.points)
+                        const point = globe.points.find(p => p.id === globe.selected)
+                        return String(!!point && Math.hypot(point.x, point.y) < 1)
+                    }
                     if (id === "order") return clock.order.join(",")
                     if (id === "preview") return String(clock.preview)
                     if (id === "shared") return clock.shared
@@ -428,6 +433,18 @@ bar:
         self.wait_for(lambda: self.drive("world:view") == "list")
         self.drive("Globe")
         self.assertEqual(self.drive("world:view"), "globe")
+
+        self.drive("Jump to city")
+        self.drive("search:Nepal")
+        self.assertEqual(self.drive("world:centered"), "true")
+
+    def test_reduced_motion_opens_globe_without_travel(self):
+        self.layout.write_text("reduced_motion: true\n" + self.layout.read_text().replace("duration: 0", "duration: 120"))
+        self.restart()
+        self.drive("click:world-clock")
+        self.wait_for(lambda: self.drive("world:view") == "list" and self.drive("text:Tokyo") == "yes")
+        self.assertEqual(self.drive("world:view:Globe"), "globe")
+        self.assertEqual(self.drive("world:view:Back"), "list")
 
     def test_world_clock_globe_order_and_home(self):
         self.drive("click:world-clock")

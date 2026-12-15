@@ -41,7 +41,7 @@ Item {
         globe = open
         if (pointer && animate) {
             morph.to = open ? 1 : 0
-            morph.duration = open ? 320 : 225
+            morph.duration = open ? 250 : 200
             morph.start()
         } else {
             reveal = open ? 1 : 0
@@ -204,7 +204,7 @@ Item {
                 PanelIconButton {
                     visible: !!root.catalog && root.reveal === 0
                     enabled: !root.globe
-                    scale: pressed && root.animate ? 0.92 : 1
+                    scale: pressed && root.animate ? 0.97 : 1
                     tones: root.tones
                     label: "Globe"
                     icon: "󰇧"; fallback: "◎"
@@ -287,7 +287,7 @@ Item {
         excluded: root.globe ? [] : root.order
         onBack: byPointer => root.closeSearch(byPointer)
         onPicked: (zone, byPointer) => {
-            if (root.globe) mapView.view.select(zone)
+            if (root.globe) mapView.view.select(zone, byPointer)
             else root.addCityId(zone)
             root.closeSearch(byPointer)
         }

@@ -12,6 +12,7 @@ Column {
     property string title: ""
     property string message: ""
     property bool busy: false
+    property bool byPointer: false
     property color accent: root.tones.accent
     signal chosen(var value)
     spacing: 3
@@ -62,8 +63,10 @@ Column {
             Keys.onReturnPressed: choose()
             Keys.onEnterPressed: choose()
             Keys.onSpacePressed: choose()
-            function choose() {
-                if (enabled && !root.busy) root.chosen(modelData.value)
+            function choose(mouse = false) {
+                if (!enabled || root.busy) return
+                root.byPointer = mouse
+                root.chosen(modelData.value)
             }
 
             Rectangle {
@@ -72,7 +75,7 @@ Column {
                 color: root.accent
                 opacity: row.selected ? 0.14 : 0
                 Behavior on opacity {
-                    enabled: !Style.reduced
+                    enabled: root.byPointer && root.tones.motionEnabled
                     NumberAnimation { duration: 145; easing.type: Easing.OutCubic }
                 }
             }
@@ -120,9 +123,9 @@ Column {
                         anchors.centerIn: parent
                         width: 7; height: width; radius: width / 2
                         color: root.accent
-                        scale: row.selected ? 1 : 0
-                        Behavior on scale {
-                            enabled: !Style.reduced
+                        opacity: row.selected ? 1 : 0
+                        Behavior on opacity {
+                            enabled: root.byPointer && root.tones.motionEnabled
                             NumberAnimation { duration: 145; easing.type: Easing.OutCubic }
                         }
                     }
@@ -133,7 +136,7 @@ Column {
                 anchors.fill: parent
                 hoverEnabled: true
                 cursorShape: root.busy ? Qt.BusyCursor : Qt.PointingHandCursor
-                onClicked: row.choose()
+                onClicked: row.choose(true)
             }
         }
     }

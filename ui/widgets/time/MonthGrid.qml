@@ -29,13 +29,18 @@ Column {
     function choose(day, pointer) {
         grid.keyboardNavigation = !pointer
         const difference = 12 * (day.getFullYear() - year) + day.getMonth() - month
+        const moving = transition.running
         transition.stop()
-        grid.x = 0
-        grid.opacity = 1
         picked = sameDay(day, today) ? null : day
         if (pointer && difference && tones.motionEnabled && !Style.reduced) {
-            slide.from = difference > 0 ? 14 : -14
+            if (!moving) {
+                grid.x = difference > 0 ? 14 : -14
+                grid.opacity = 0.6
+            }
             transition.start()
+        } else {
+            grid.x = 0
+            grid.opacity = 1
         }
     }
     function browse(delta, pointer) {
@@ -95,13 +100,12 @@ Column {
     ParallelAnimation {
         id: transition
         NumberAnimation {
-            id: slide
             target: grid; property: "x"; to: 0
             duration: 175
             easing.type: Easing.BezierSpline
             easing.bezierCurve: Style.feedbackEase
         }
-        NumberAnimation { target: grid; property: "opacity"; from: 0.6; to: 1; duration: 120 }
+        NumberAnimation { target: grid; property: "opacity"; to: 1; duration: 120 }
     }
     Item {
         width: parent.width; height: root.rows * root.step

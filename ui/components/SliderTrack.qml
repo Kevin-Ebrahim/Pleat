@@ -91,8 +91,11 @@ MouseArea {
         width: track.thumbSize; height: width; radius: width / 2
         border.width: 2; border.color: track.tones.paper
         color: track.tones.ink
-        scale: track.pressed ? 1.13 : track.containsMouse && !Style.reduced ? track.hoverScale : 1
-        Behavior on scale { enabled: track.tones.motionEnabled && !Style.reduced; NumberAnimation { duration: 95 } }
+        scale: Style.reduced || !track.tones.motionEnabled ? 1 : track.pressed ? 1.13 : track.containsMouse ? track.hoverScale : 1
+        Behavior on scale {
+            enabled: track.tones.motionEnabled && !Style.reduced
+            NumberAnimation { duration: track.pressed ? 125 : Style.feedbackMs; easing.type: Easing.OutCubic }
+        }
         Behavior on x {
             enabled: track.animateSeek && track.tones.motionEnabled && track.visible && !track.pressed && !Style.reduced
             NumberAnimation {

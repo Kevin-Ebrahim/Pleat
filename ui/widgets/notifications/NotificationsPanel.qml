@@ -116,7 +116,7 @@ Column {
             const reversing = running
             const currentHeight = stack.height
             stop()
-            if (!animate) {
+            if (!animate || !root.tones.motionEnabled) {
                 rows.refresh()
                 list.forceLayout()
                 return
@@ -263,7 +263,7 @@ Column {
                 radius: parent.radius
                 color: Qt.alpha(clearAll.tones.ink, 0.07)
             }
-            Behavior on color { ColorAnimation { duration: 100 } }
+            Behavior on color { enabled: root.tones.motionEnabled && !clearAll.activeFocus; ColorAnimation { duration: Style.feedbackMs } }
             onActivated: {
                 if (root.stateSource.canUndo) {
                     root.stateSource.undoClear()

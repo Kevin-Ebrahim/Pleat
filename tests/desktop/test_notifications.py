@@ -35,7 +35,7 @@ esac
         (self.home / "dnd").write_text("off")
         layout = self.home / "pleat.yaml"
         layout.write_text("islands: [{widgets: [notifications], position: right}]\n"
-                          "widgets: {notifications: {popup: {duration: 0}}}")
+                          "widgets: {notifications: {popup: {duration: 1}}}")
         self.env["PATH"] = f"{self.home}:{self.env['PATH']}"
         self.env["PLEAT_EXECUTABLE"] = str(ROOT / "pleat")
         self.env["PLEAT_SNAPSHOT"] = subprocess.check_output(
@@ -295,7 +295,7 @@ esac
 
     def test_nested_scroll_hands_off_at_both_ends(self):
         layout = self.home / "pleat.yaml"
-        layout.write_text(layout.read_text().replace("duration: 0", "duration: 0, height: 240"))
+        layout.write_text(layout.read_text().replace("duration: 1", "duration: 0, height: 240"))
         self.wait_for(lambda: json.loads(self.ipc("status").stdout)["config"]["revision"] == 2)
         now = time.time()
         self.write("history.json", [dict(key=str(i), ts=now - i, closed_ts=now, summary="Test")

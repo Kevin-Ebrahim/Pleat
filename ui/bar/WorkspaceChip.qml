@@ -44,10 +44,10 @@ Item {
     Item {
         width: chip.extent; height: chip.height
         x: (chip.presence - 1) * width / 2
-        scale: pointer.pressed ? 0.93 : 1
+        scale: pointer.pressed && !Style.reduced ? 0.97 : 1
         Behavior on scale {
             enabled: !Style.reduced
-            NumberAnimation { duration: Style.feedbackMs; easing.type: Easing.OutCubic }
+            NumberAnimation { duration: pointer.pressed ? 125 : Style.feedbackMs; easing.type: Easing.OutCubic }
         }
         Rectangle {
             anchors.fill: parent
