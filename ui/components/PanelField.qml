@@ -12,7 +12,12 @@ Rectangle {
     radius: 9
     color: "transparent"
     border.width: field.activeFocus ? tones.focusWidth : 1
-    border.color: field.activeFocus ? tones.accent : tones.line
+    border.color: field.activeFocus ? tones.accent : hover.hovered ? Qt.alpha(tones.ink, 0.26) : tones.line
+    HoverHandler {
+        id: hover
+        acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
+        cursorShape: Qt.IBeamCursor
+    }
     TextInput {
         id: field
         anchors.fill: parent
@@ -35,9 +40,12 @@ Rectangle {
     }
     Text {
         anchors.left: field.left
+        anchors.right: field.right
         anchors.verticalCenter: parent.verticalCenter
         visible: !field.text && !field.inputMethodComposing
         text: root.hint
+        textFormat: Text.PlainText
+        elide: Text.ElideRight
         color: root.tones.muted
         font: field.font
     }

@@ -49,7 +49,9 @@ awk -F, -v OFS=, -v name="$4" -v kind="$2" -v level="$6" '
         self.env["PLEAT_SNAPSHOT"] = json.dumps(snapshot(layout))
         shell = shutil.copytree(ROOT / "ui", self.home / "ui")
         source = shell / "shell.qml"
-        source.write_text(source.read_text().replace('target: "pleat"', """
+        source.write_text(source.read_text().replace("import QtQuick", "import QtQuick\nimport QtTest")
+                          .replace("id: panel", "id: panel; TestCase { id: keys; when: false }")
+                          .replace('target: "pleat"', """
             target: "pleat"
             function drive(action: string): string {
                 const widget = bar.findWidget("brightness")
@@ -81,6 +83,12 @@ awk -F, -v OFS=, -v name="$4" -v kind="$2" -v level="$6" '
                 }
                 case "editable": control("Edit Display brightness").activated(); break
                 case "delay": return String(prefs.idleMinutes)
+                case "delay arrows":
+                    control("Off").forceActiveFocus()
+                    keys.keyClick(Qt.Key_Left)
+                    if (!control("10 min").activeFocus || prefs.idleMinutes !== 10) return "left failed"
+                    keys.keyClick(Qt.Key_Right)
+                    return control("Off").activeFocus && !prefs.idleMinutes ? "ok" : "right failed"
                 case "remember":
                     automation.power = "ac"
                     prefs.remember = true
@@ -354,6 +362,7 @@ awk -F, -v OFS=, -v name="$4" -v kind="$2" -v level="$6" '
         self.expect(50)
         self.drive("open")
         self.drive("Brightness automation")
+        self.assertEqual(self.drive("delay arrows"), "ok")
         for label, minutes in [("1 min", 1), ("2 min", 2), ("5 min", 5), ("10 min", 10), ("Off", 0)]:
             self.drive(label)
             self.assertEqual(self.drive("delay"), str(minutes))

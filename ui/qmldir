@@ -12,6 +12,7 @@ FocusRing 1.0 components/FocusRing.qml
 Glyph 1.0 components/Glyph.qml
 PanelButton 1.0 components/PanelButton.qml
 PanelField 1.0 components/PanelField.qml
+PanelHint 1.0 components/PanelHint.qml
 PanelIconButton 1.0 components/PanelIconButton.qml
 PanelSelector 1.0 components/PanelSelector.qml
 RadioToggle 1.0 components/RadioToggle.qml
@@ -69,6 +70,7 @@ MediaState 1.0 widgets/media/MediaState.qml
 NotificationCard 1.0 widgets/notifications/NotificationCard.qml
 NotificationsPanel 1.0 widgets/notifications/NotificationsPanel.qml
 NotificationsState 1.0 widgets/notifications/NotificationsState.qml
+ListHover 1.0 components/ListHover.qml
 PanelScroll 1.0 components/PanelScroll.qml
 SliderTrack 1.0 components/SliderTrack.qml
 singleton TimeZones 1.0 widgets/time/TimeZones.qml

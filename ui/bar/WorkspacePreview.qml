@@ -137,7 +137,13 @@ Item {
                     tint: Style.accent
                     size: 18
                 }
+                PanelHint {
+                    tones: Style
+                    label: row.label
+                    requested: title.truncated && row.hovered && !row.pressed && !motion.scrolling
+                }
                 Text {
+                    id: title
                     x: 37; width: parent.width - x - 9
                     anchors.verticalCenter: parent.verticalCenter
                     text: row.label

@@ -37,7 +37,7 @@ class ReloadTest(SwayTest):
                     and [w["id"] for w in state["widgets"]] == ids)
         self.wait_for(matches)
 
-    def test_editing_audio_channel_reloads_the_shell(self):
+    def test_editing_widget_and_shared_scroll_behavior_reloads_the_shell(self):
         self.host.terminate()
         self.host.wait(5)
         shell = shutil.copytree(ROOT / "ui", self.home / "ui")
@@ -54,6 +54,15 @@ class ReloadTest(SwayTest):
         self.expect(1, ["audio", "network"], False)
         self.ipc("toggleAudio").check_returncode()
         self.wait_for(lambda: (self.home / "test.log").read_text().count("EDIT_SEEN") == 2)
+
+        # The popup owns a scroll behavior even before a widget is opened.
+        scroll = shell / "components/PanelScroll.qml"
+        scroll.write_text(scroll.read_text().replace(
+            "id: root", 'id: root\n    Component.onCompleted: console.log("SCROLL_RELOADED")', 1))
+        self.wait_for(lambda: "SCROLL_RELOADED" in (self.home / "test.log").read_text())
+        self.expect(1, ["audio", "network"], False)
+        self.ipc("toggleAudio").check_returncode()
+        self.expect(1, ["audio", "network"], True)
 
     def test_upgrade_preserves_previous_layout_while_yaml_is_invalid(self):
         self.host.terminate()

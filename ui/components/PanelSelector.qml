@@ -32,6 +32,7 @@ ComboBox {
     property bool outsidePress: false
     Keys.onPressed: event => {
         pointerDismissal = outsidePress = false
+        listHover.keyboardNavigation = true
         event.accepted = false
     }
     onEnabledChanged: if (!enabled) popup.close()
@@ -71,6 +72,11 @@ ComboBox {
     }
     contentItem: Text {
         text: root.displayText
+        PanelHint {
+            tones: root.tones
+            label: root.displayText
+            requested: root.hovered && !root.down && (root.contentItem as Text)?.truncated === true
+        }
         textFormat: Text.PlainText
         verticalAlignment: Text.AlignVCenter
         elide: Text.ElideRight
@@ -125,6 +131,7 @@ ComboBox {
         }
         onClosed: {
             clearPress()
+            listHover.keyboardNavigation = false
             resuming = false
             initialScale = 0.96
             initialOpacity = 0
@@ -187,6 +194,8 @@ ComboBox {
             border.color: Qt.alpha(root.tones.ink, 0.15)
         }
         contentItem: ListView {
+            id: list
+            ListHover { id: listHover; parent: list; scrollBehavior: motion }
             PanelScroll on contentY { id: motion; widget: root.widget }
             clip: true
             boundsBehavior: Flickable.StopAtBounds
@@ -209,6 +218,7 @@ ComboBox {
         required property var modelData
         required property int index
         readonly property bool selected: index === root.selectedIndex
+        readonly property bool pointed: pointer.hovered && listHover.hoverEnabled
         readonly property var details: root.describe(modelData)
         width: ListView.view.width; height: root.optionHeight
         padding: 8
@@ -223,8 +233,8 @@ ComboBox {
         background: Rectangle {
             radius: 8
             color: option.selected && root.tintSelection
-                 ? Qt.alpha(root.tones.accent, pointer.hovered && !motion.scrolling ? 0.26 : 0.14)
-                 : pointer.hovered && !motion.scrolling || (option.highlighted && root.visualFocus)
+                 ? Qt.alpha(root.tones.accent, option.pointed ? 0.26 : 0.14)
+                 : option.pointed || (option.highlighted && root.visualFocus)
                      ? Qt.alpha(root.tones.ink, 0.12) : "transparent"
             Behavior on color {
                 enabled: root.tones.motionEnabled && !root.visualFocus
@@ -234,7 +244,13 @@ ComboBox {
             border.color: root.tones.accent
         }
         contentItem: Text {
+            id: caption
             text: option.text
+            PanelHint {
+                tones: root.tones
+                label: [option.text, subtitle.text].filter(Boolean).join("\n")
+                requested: (caption.truncated || subtitle.truncated) && option.pointed && !option.down
+            }
             textFormat: Text.PlainText
             elide: Text.ElideRight
             verticalAlignment: Text.AlignVCenter

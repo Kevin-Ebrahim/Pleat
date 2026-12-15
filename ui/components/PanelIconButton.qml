@@ -14,7 +14,8 @@ PanelButton {
         family: root.tones.family
         icon: root.icon
         fallback: root.fallback
-        tint: root.tones.muted
+        scale: root.contentScale
+        tint: root.hovered || root.activeFocus ? root.tones.ink : root.tones.muted
         size: root.size
         opacity: 1 - spinner.opacity
     }

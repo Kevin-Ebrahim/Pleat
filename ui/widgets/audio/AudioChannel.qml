@@ -24,7 +24,7 @@ Item {
         scale: pointer.pressed && !Style.reduced && root.tones.motionEnabled ? 0.97 : 1
         Behavior on scale {
             enabled: root.tones.motionEnabled && !Style.reduced
-            NumberAnimation { duration: pointer.pressed ? 125 : Style.feedbackMs; easing.type: Easing.OutCubic }
+            NumberAnimation { duration: pointer.pressed ? Style.pressMs : Style.feedbackMs; easing.type: Easing.OutCubic }
         }
         Behavior on color { enabled: root.tones.motionEnabled && !Style.reduced && !mute.activeFocus; ColorAnimation { duration: 120 } }
         activeFocusOnTab: true

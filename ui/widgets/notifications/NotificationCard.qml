@@ -53,7 +53,7 @@ Rectangle {
     Behavior on color { enabled: card.tones.motionEnabled; ColorAnimation { duration: Style.feedbackMs } }
     Behavior on scale {
         enabled: card.tones.motionEnabled && !Style.reduced
-        NumberAnimation { duration: pointer.pressed ? 125 : Style.feedbackMs; easing.type: Easing.OutCubic }
+        NumberAnimation { duration: pointer.pressed ? Style.pressMs : Style.feedbackMs; easing.type: Easing.OutCubic }
     }
     Behavior on reveal {
         enabled: card.animate && card.tones.motionEnabled && !Style.reduced
@@ -119,6 +119,7 @@ Rectangle {
                 color: card.tones.accent
             }
             Caption {
+                id: appName
                 x: card.live ? 12 : 0
                 width: Math.max(0, stamp.x - x - 8)
                 text: card.app || "Notification"
@@ -150,6 +151,11 @@ Rectangle {
             visible: !!card.summary && !!card.body
             value: card.body
         }
+    }
+    PanelHint {
+        tones: card.tones
+        label: card.app
+        requested: appName.truncated && card.hovered && pointer.mouseY < 32 && !pointer.pressed
     }
     // Keep the list in charge of vertical flicks. A horizontal grab cancels
     // the pending click, including when a short pull returns to rest.

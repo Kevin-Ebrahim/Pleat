@@ -47,7 +47,7 @@ Item {
         scale: pointer.pressed && !Style.reduced ? 0.97 : 1
         Behavior on scale {
             enabled: !Style.reduced
-            NumberAnimation { duration: pointer.pressed ? 125 : Style.feedbackMs; easing.type: Easing.OutCubic }
+            NumberAnimation { duration: pointer.pressed ? Style.pressMs : Style.feedbackMs; easing.type: Easing.OutCubic }
         }
         Rectangle {
             anchors.fill: parent

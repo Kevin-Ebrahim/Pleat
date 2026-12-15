@@ -94,7 +94,7 @@ MouseArea {
         scale: Style.reduced || !track.tones.motionEnabled ? 1 : track.pressed ? 1.13 : track.containsMouse ? track.hoverScale : 1
         Behavior on scale {
             enabled: track.tones.motionEnabled && !Style.reduced
-            NumberAnimation { duration: track.pressed ? 125 : Style.feedbackMs; easing.type: Easing.OutCubic }
+            NumberAnimation { duration: track.pressed ? Style.pressMs : Style.feedbackMs; easing.type: Easing.OutCubic }
         }
         Behavior on x {
             enabled: track.animateSeek && track.tones.motionEnabled && track.visible && !track.pressed && !Style.reduced

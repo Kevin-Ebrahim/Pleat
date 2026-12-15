@@ -22,7 +22,12 @@ class WidgetSweep(SwayTest):
             return subprocess.run(["qs", "ipc", "--pid", str(host.pid), "call", "sweep", *args],
                                   env=self.env, text=True, capture_output=True, timeout=5)
 
-        self.wait_for(lambda: call("geometry").returncode == 0)
+        def ready():
+            self.assertIsNone(host.poll(), (self.home / "test.log").read_text())
+            result = call("geometry")
+            return result.returncode == 0 and result.stdout.lstrip().startswith("[")
+
+        self.wait_for(ready)
         for width in ("240", "320", "322", "800"):
             for mode, count in enumerate((3, 6, 0, 1, 1000)):
                 with self.subTest(width=width, mode=mode):

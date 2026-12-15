@@ -13,6 +13,8 @@ QtObject {
     readonly property bool reduced: config.reduced
     readonly property bool motionEnabled: true
     readonly property var feedbackEase: [0.23, 1, 0.32, 1, 1, 1]
+    property double lastHintClosed: 0
+    readonly property int pressMs: 125
     readonly property int feedbackMs: 100
     readonly property int navigationMs: 150
     readonly property int confirmationMs: 140

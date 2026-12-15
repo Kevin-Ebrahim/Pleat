@@ -30,6 +30,7 @@ Rectangle {
     }
     property bool byPointer: false
     Repeater {
+        id: buttons
         model: root.labels.length
         delegate: PanelButton {
             required property int index
@@ -40,8 +41,18 @@ Rectangle {
             labelColor: root.accented && Accessible.selected ? root.tones.accent : root.tones.ink
             fontSize: width < 85 ? 12 : 13
             labelOpacity: Accessible.selected ? 1 : 0.8
+            activeFocusOnTab: enabled && Accessible.selected
             Accessible.role: Accessible.PageTab
             Accessible.selected: root.selectedIndex === index
+            function move(step) {
+                const next = buttons.itemAt((index + step + buttons.count) % buttons.count) as PanelButton
+                if (next) {
+                    next.forceActiveFocus()
+                    next.activated()
+                }
+            }
+            Keys.onLeftPressed: move(-1)
+            Keys.onRightPressed: move(1)
             onActivated: {
                 if (Accessible.selected) return
                 root.byPointer = pointerActivation

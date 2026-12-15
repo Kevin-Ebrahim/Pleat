@@ -13,7 +13,7 @@ Rectangle {
     scale: pressed && tones.motionEnabled && !Style.reduced ? 0.97 : 1
     Behavior on scale {
         enabled: root.tones.motionEnabled && !Style.reduced
-        NumberAnimation { duration: root.pressed ? 125 : Style.feedbackMs; easing.type: Easing.OutCubic }
+        NumberAnimation { duration: root.pressed ? Style.pressMs : Style.feedbackMs; easing.type: Easing.OutCubic }
     }
     Behavior on color {
         enabled: root.animate && root.tones.motionEnabled

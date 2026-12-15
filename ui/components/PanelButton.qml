@@ -1,4 +1,5 @@
 import QtQuick
+import ".."
 
 Rectangle {
     id: root
@@ -10,17 +11,27 @@ Rectangle {
     property int fontSize: 12
     property real labelOpacity: 1
     property bool pointerActivation: false
-    readonly property bool hovered: mouse.containsMouse
-    readonly property bool pressed: mouse.pressed
+    readonly property bool hovered: enabled && hover.hovered
+    readonly property bool pressed: mouse.pressed && mouse.containsMouse
+    property real contentScale: pressed && tones.motionEnabled && !Style.reduced ? 0.97 : 1
+    Behavior on contentScale {
+        enabled: root.tones.motionEnabled && !Style.reduced
+        NumberAnimation {
+            duration: root.pressed ? Style.pressMs : Style.feedbackMs
+            easing.type: Easing.BezierSpline
+            easing.bezierCurve: Style.feedbackEase
+        }
+    }
     signal activated()
 
     implicitWidth: title.implicitWidth + 20
     implicitHeight: 29
     radius: 8
-    color: primary ? tones.accent : mouse.containsMouse || activeFocus ? tones.line : backgroundColor
+    color: primary ? (hovered ? Qt.tint(tones.accent, Qt.alpha(tones.ink, 0.12)) : tones.accent)
+        : hovered || activeFocus ? tones.line : backgroundColor
     border.width: enabled && activeFocus ? tones.focusWidth : 0
     border.color: primary ? tones.ink : tones.accent
-    opacity: !enabled ? 0.45 : mouse.pressed ? 0.7 : 1
+    opacity: !enabled ? 0.45 : pressed ? 0.78 : 1
     activeFocusOnTab: enabled
     Accessible.name: label
     Accessible.role: Accessible.Button
@@ -32,6 +43,11 @@ Rectangle {
     Text {
         id: title
         anchors.centerIn: parent
+        width: Math.min(implicitWidth, Math.max(0, parent.width - 6))
+        horizontalAlignment: Text.AlignHCenter
+        maximumLineCount: 1
+        elide: Text.ElideRight
+        scale: root.contentScale
         text: root.label
         opacity: root.labelOpacity
         textFormat: Text.PlainText
@@ -39,11 +55,14 @@ Rectangle {
         font.pixelSize: root.fontSize
         color: root.labelColor
     }
+    HoverHandler {
+        id: hover
+        acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
+        cursorShape: Qt.PointingHandCursor
+    }
     MouseArea {
         id: mouse
         anchors.fill: parent
-        hoverEnabled: true
-        cursorShape: Qt.PointingHandCursor
         onClicked: {
             root.pointerActivation = true
             try { root.activated() }

@@ -303,6 +303,7 @@ Column {
         }
         ListView {
             id: list
+            ListHover { id: listHover; parent: list; scrollBehavior: motion }
             visible: count > 0 || contentHeight > 0
             enabled: !batchMotion.running || batchMotion.restoring
             property bool animate: false
@@ -326,6 +327,10 @@ Column {
             clip: true
             boundsBehavior: Flickable.StopAtBounds
             activeFocusOnTab: true
+            Keys.onPressed: event => {
+                if (event.key === Qt.Key_Up || event.key === Qt.Key_Down) listHover.keyboardNavigation = true
+                event.accepted = false
+            }
             Keys.onReturnPressed: toggle(currentIndex)
             Keys.onEnterPressed: toggle(currentIndex)
             Keys.onSpacePressed: toggle(currentIndex)
@@ -360,7 +365,7 @@ Column {
                 age: root.age(time)
                 expanded: expandable && key === root.expandedKey
                 animate: list.animate
-                scrolling: motion.scrolling
+                scrolling: !listHover.hoverEnabled
                 presence: batchMotion.presence(index, key)
                 onPressed: motion.stop()
                 onDismissed: list.dismissCard(index)

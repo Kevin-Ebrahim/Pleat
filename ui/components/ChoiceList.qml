@@ -102,6 +102,7 @@ Column {
                     tint: row.selected ? root.accent : root.tones.muted
                 }
                 Text {
+                    id: name
                     x: glyph.visible ? 36 : 10
                     width: parent.width - x - 34
                     anchors.verticalCenter: parent.verticalCenter
@@ -130,6 +131,11 @@ Column {
                         }
                     }
                 }
+            }
+            PanelHint {
+                tones: root.tones
+                label: row.label
+                requested: name.truncated && pointer.containsMouse && !pointer.pressed
             }
             MouseArea {
                 id: pointer

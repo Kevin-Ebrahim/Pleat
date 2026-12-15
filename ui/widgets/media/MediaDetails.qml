@@ -1,6 +1,5 @@
 pragma ComponentBehavior: Bound
 import QtQuick
-import QtQuick.Controls.Basic
 import Quickshell.Widgets
 import Quickshell.Services.Mpris
 import "../.."
@@ -116,29 +115,9 @@ Item {
                 wrapMode: Text.Wrap
                 maximumLineCount: 2
                 elide: Text.ElideRight
-                HoverHandler { id: hover; enabled: title.truncated }
-                ToolTip {
-                    delay: 450
-                    visible: hover.hovered && details.visible
-                    width: root.width
-                    x: -title.parent.x
-                    y: title.height + 4
-                    padding: 8
-                    background: Rectangle {
-                        color: Qt.tint(root.tones.paper, Qt.alpha(root.tones.ink, 0.12))
-                        radius: 9
-                    }
-                    contentItem: Text {
-                        font.family: root.tones.family
-                        font.pixelSize: 13
-                        text: title.text
-                        textFormat: Text.PlainText
-                        wrapMode: Text.Wrap
-                        color: root.tones.ink
-                    }
-                }
             }
             Text {
+                id: artist
                 width: parent.width
                 font.family: root.tones.family
                 font.pixelSize: root.compact ? 12 : 13
@@ -150,6 +129,7 @@ Item {
                 visible: !!text
             }
             Text {
+                id: album
                 width: parent.width
                 font.family: root.tones.family
                 font.pixelSize: 12
@@ -161,6 +141,15 @@ Item {
                 text: details.track?.album ?? ""
                 visible: !!text
             }
+            HoverHandler {
+                id: hover
+                acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
+            }
+        }
+        PanelHint {
+            tones: root.tones
+            label: [title.text, artist.text, album.text].filter(Boolean).join("\n")
+            requested: hover.hovered && (title.truncated || artist.truncated || album.truncated)
         }
     }
     Details { id: a; opacity: root.second ? 0 : 1 }

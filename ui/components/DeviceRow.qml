@@ -71,12 +71,14 @@ Rectangle {
             size: 16
         }
         Text {
+            id: name
             x: 36
             width: Math.max(0, (root.trailingSpace ? parent.width - root.trailingSpace : tag.x) - x - 8)
             anchors.verticalCenter: parent.verticalCenter
             text: root.label
             textFormat: Text.PlainText
-            elide: Text.ElideRight
+            maximumLineCount: 1
+            elide: /[@_]|[0-9]$/.test(text) ? Text.ElideMiddle : Text.ElideRight
             font.family: root.tones.family
             font.pixelSize: 14
             color: root.tones.ink
@@ -103,6 +105,11 @@ Rectangle {
             tint: root.tones.muted
             family: root.tones.family
         }
+    }
+    PanelHint {
+        tones: root.tones
+        label: root.label
+        requested: name.truncated && root.hovered && !mouse.pressed
     }
     MouseArea {
         id: mouse
