@@ -22,7 +22,11 @@ Column {
         stateSource.expanded = true
         refresh()
     }
-    Component.onDestruction: if (stateSource) stateSource.expanded = false
+    Component.onDestruction: if (stateSource) {
+        if (loaded && !readFailed && !expandedKey && !batchMotion.running)
+            stateSource.historyHeight = list.height
+        stateSource.expanded = false
+    }
 
     function refresh() {
         if (!feed.running) feed.running = true
@@ -282,13 +286,14 @@ Column {
     Item {
         id: stack
         width: parent.width
-        height: batchMotion.running && !Style.reduced ? batchMotion.panelHeight : list.height
+        height: !root.loaded && root.stateSource.historyHeight ? root.stateSource.historyHeight
+            : batchMotion.running && !Style.reduced ? batchMotion.panelHeight : list.height
         clip: batchMotion.running
         Caption {
             id: empty
             width: parent.width; height: 86
             readonly property real blend: batchMotion.running ? 1 - contentFade.value : list.visible ? 0 : 1
-            y: Style.reduced ? 0 : (1 - blend) * 8
+            y: !root.loaded ? (stack.height - height) / 2 : Style.reduced ? 0 : (1 - blend) * 8
             opacity: blend * blend
             visible: opacity > 0
             horizontalAlignment: Text.AlignHCenter

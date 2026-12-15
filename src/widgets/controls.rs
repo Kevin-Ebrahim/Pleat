@@ -275,6 +275,11 @@ pub(super) fn resolve(name: &str, w: &mut Object) -> Result<Source> {
             "{key}.field needs a distinct status field"
         );
     }
+    // Match world-zones' local row before the full city catalog arrives.
+    if source == Source::WorldClock {
+        let local = jiff::tz::TimeZone::system();
+        w.insert("local_zone".into(), json!(local.iana_name()));
+    }
     if source == Source::Battery {
         w.insert(
             "profile_command".into(),

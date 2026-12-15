@@ -11,6 +11,7 @@ WidgetState {
     property string error: ""
     property string expected: ""
     property bool expanded: false
+    property real historyHeight: 0
     // Keep only identifiers across panel openings. Omarchy's dismiss-by-title
     // command can close unrelated popups with the same summary.
     readonly property var dismissedKeys: new Set()

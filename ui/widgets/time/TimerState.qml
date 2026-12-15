@@ -12,7 +12,7 @@ WidgetState {
     property double deadline: 0
     property double remaining: 0
     readonly property bool running: deadline > 0
-    readonly property string countdown: Duration.clock(Math.ceil(remaining / 1000))
+    readonly property string countdown: Duration.clock(Math.ceil(remaining / 1000), total >= 3600000)
     active: total > 0 || finished.running
     suffix: active ? countdown : ""
     data: ({running, remaining: Math.ceil(remaining / 1000)})

@@ -32,7 +32,8 @@ Item {
     property Item globeOrigin
     property real reveal: 0
     readonly property real globeSize: Math.min(width, 300)
-    implicitHeight: searching ? picker.implicitHeight : !catalog ? loading.implicitHeight
+    readonly property int pendingRows: world.cities.length + Number(!world.cities.includes(world.spec.local_zone))
+    implicitHeight: searching ? picker.implicitHeight : !catalog ? loading.height
         : list.implicitHeight + (mapView.implicitHeight - list.implicitHeight) * reveal
 
     function showGlobe(open, pointer) {
@@ -215,6 +216,10 @@ Item {
     Text {
         id: loading
         visible: !root.catalog
+        height: zones.running ? root.pendingRows * root.rowHeight + list.spacing + addCity.height : implicitHeight
+        width: parent.width
+        verticalAlignment: Text.AlignVCenter
+        horizontalAlignment: Text.AlignHCenter
         text: zones.running ? "Loading cities…" : "Time zones unavailable"
         color: root.tones.muted
         font.family: root.tones.family

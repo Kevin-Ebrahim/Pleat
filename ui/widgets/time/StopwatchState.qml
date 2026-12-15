@@ -13,7 +13,7 @@ WidgetState {
     property double elapsed: 0
     property var laps: []
     active: running || elapsed > 0
-    suffix: active ? Duration.clock(Math.floor(elapsed / 1000)) : ""
+    suffix: active ? Duration.clock(Math.floor(elapsed / 1000), true) : ""
     data: ({running, laps: laps.length})
     panel: Component { StopwatchPanel { watch: root } }
 

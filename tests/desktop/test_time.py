@@ -46,6 +46,7 @@ defaults: {popup: {duration: 0}}
                     return panel.WlrLayershell.keyboardFocus === WlrKeyboardFocus.OnDemand ? "on-demand" : "other"
                 }
                 if (op === "click") { widget.click(arg ?? "left"); return "ok" }
+                if (op === "height") return String(popup.height)
                 if (op === "bar") return widget.provider.suffix
                 if (op === "clipboard") return Quickshell.clipboardText
                 if (op === "popup") return popup.opened ? popup.owner.spec.id + "@" + popup.anchor.spec.id : ""
@@ -159,7 +160,7 @@ defaults: {popup: {duration: 0}}
         self.launch()
 
     def launch(self):
-        self.env["PLEAT_SNAPSHOT"] = json.dumps(snapshot(self.layout))
+        self.env["PLEAT_SNAPSHOT"] = json.dumps(snapshot(self.layout, self.env))
         self.host = self.start("qs", "-n", "-p", self.shell)
         self.wait_for(lambda: self.ipc("status").returncode == 0)
 
@@ -357,6 +358,24 @@ bar:
         self.assertEqual(self.drive("text:Lap 2"), "yes")
         self.drive("Reset")
         self.assertEqual(self.drive("bar:stopwatch"), "")
+
+    def test_world_clock_reserves_cities_including_local_once(self):
+        self.env["TZ"] = "Asia/Tokyo"
+        slow = self.home / "slow-catalog"
+        slow.write_text('#!/bin/sh\ntouch "$HOME/loading"\n'
+                        'while [ ! -f "$HOME/ready" ]; do sleep .05; done\n'
+                        'exec "$REAL_PLEAT" "$@"\n')
+        slow.chmod(0o755)
+        self.env.update(PLEAT_EXECUTABLE=str(slow), REAL_PLEAT=str(ROOT / "pleat"))
+        self.restart()
+        self.drive("click:world-clock")
+        try:
+            self.wait_for(lambda: (self.home / "loading").exists())
+            height = self.drive("height")
+        finally:
+            (self.home / "ready").touch()
+        self.wait_for(lambda: self.drive("text:Tokyo") == "yes")
+        self.assertEqual(self.drive("height"), height)
 
     def test_world_clock_city_search_and_removal(self):
         self.drive("click:world-clock")
