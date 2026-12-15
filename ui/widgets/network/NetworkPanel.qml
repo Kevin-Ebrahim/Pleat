@@ -63,7 +63,12 @@ Item {
     property var releaseScan: null
     Component.onDestruction: if (releaseScan) releaseScan()
 
-    Binding { target: root.stateSource; property: "browsing"; value: root.enabled }
+    Binding {
+        target: root.stateSource
+        property: "browsing"
+        value: root.enabled
+        Component.onDestruction: when = false
+    }
     Timer { id: joined; interval: 1200 }
     function showDetails(saved = null, byPointer = false) {
         if (stateSource.busy || (!saved && !connection)) return

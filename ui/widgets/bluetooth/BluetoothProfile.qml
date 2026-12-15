@@ -8,7 +8,12 @@ PanelSelector {
     required property BluetoothProfileState profiles
     readonly property var options: profiles.options
     readonly property bool rejected: !!address && profiles.rejectedAddress === address
-    Binding { target: root.profiles; property: "address"; value: root.address }
+    Binding {
+        target: root.profiles
+        property: "address"
+        value: root.address
+        Component.onDestruction: when = false
+    }
     Timer {
         interval: 3000
         repeat: true

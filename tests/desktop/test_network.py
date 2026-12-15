@@ -300,9 +300,9 @@ esac
             report(mock.wifi.scannerEnabled, page.item.nearby.map(n => n.name))
             page.active = false
 """, after="""
-            report(mock.wifi.scannerEnabled)
+            report(mock.wifi.scannerEnabled, provider.info.iface)
 """)
-        self.assertEqual(results, [[True, ["Workshop", "Guest", "Terrace", "Campus"]], [False]])
+        self.assertEqual(results, [[True, ["Workshop", "Guest", "Terrace", "Campus"]], [False, ""]])
 
     def test_late_scan_keeps_existing_rows_in_place(self):
         results = self.run_panel("""

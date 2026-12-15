@@ -253,10 +253,12 @@ exit {int(reject)}
                          "set-card-profile bluez_card.00_00_00_00_00_01 headset-head-unit-msbc\n")
 
     def test_headset_change_survives_closing_details(self):
-        self.run_panel("""
+        results = self.run_panel("""
             find(page.item, child => child instanceof BluetoothProfile).activated(1)
             page.item.goBack()
-        """, setup="page.item.select(mock.headphones)")
+        """, "report(provider.profiles.address, provider.profiles.pending)",
+            setup="page.item.select(mock.headphones)")
+        self.assertEqual(results, [["", False]])
         self.assertEqual((self.home / "profile").read_text().strip(), "headset-head-unit-msbc")
 
     def test_reopened_headset_reports_rejected_change(self):
