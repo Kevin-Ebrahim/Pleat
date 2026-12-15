@@ -5,7 +5,7 @@ import Quickshell.Io
 import "../.."
 import "WorldTime.js" as Time
 
-Column {
+Item {
     id: root
     required property var world
     readonly property var tones: world.tones
@@ -29,7 +29,31 @@ Column {
     readonly property double homeDay: Math.floor(homeTime / 1440) * 1440
     readonly property string shared: preview < 0 ? "" : Time.sharedHours(order.map(id => cities[id]), homeDay, twelve)
     property bool returning: false
-    spacing: 8
+    property Item globeOrigin
+    property real reveal: 0
+    readonly property real globeSize: Math.min(width, 300)
+    implicitHeight: searching ? picker.implicitHeight : !catalog ? loading.implicitHeight
+        : list.implicitHeight + (mapView.implicitHeight - list.implicitHeight) * reveal
+
+    function showGlobe(open, pointer) {
+        morph.stop()
+        globe = open
+        if (pointer && animate) {
+            morph.to = open ? 1 : 0
+            morph.duration = open ? 320 : 225
+            morph.start()
+        } else {
+            reveal = open ? 1 : 0
+        }
+        if (open) mapView.view.forceActiveFocus()
+        else forceActiveFocus()
+    }
+    NumberAnimation {
+        id: morph
+        target: root; property: "reveal"
+        easing.type: Easing.BezierSpline
+        easing.bezierCurve: [0.22, 0.72, 0.24, 1, 1, 1]
+    }
 
     SystemClock { id: clock; precision: SystemClock.Minutes }
     Process {
@@ -47,7 +71,8 @@ Column {
     Connections {
         target: root.world
         function onRefresh() {
-            root.searching = root.globe = false
+            root.searching = false
+            root.showGlobe(false, false)
             root.resetTime(false)
             picker.reset()
         }
@@ -67,6 +92,7 @@ Column {
         seek(instant + direction * step)
     }
     function openSearch() {
+        if (morph.running) showGlobe(globe, false)
         searching = true
         picker.searchField.input.forceActiveFocus()
     }
@@ -118,7 +144,7 @@ Column {
     }
     Keys.onEscapePressed: event => {
         if (searching) closeSearch(false)
-        else if (globe) { globe = false; forceActiveFocus() }
+        else if (globe) showGlobe(false, false)
         else if (preview >= 0) resetTime(false)
         else event.accepted = false
     }
@@ -131,15 +157,17 @@ Column {
         Item {
             PanelIconButton {
                 x: -8
-                visible: root.globe
+                visible: root.reveal > 0
+                enabled: root.globe
+                opacity: Math.max(0, (root.reveal - 0.5) * 2) * (pressed ? 0.7 : 1)
                 tones: root.tones
                 label: "Back"
                 icon: "󰅁"; fallback: "‹"; size: 22
-                onActivated: { root.globe = false; root.forceActiveFocus() }
+                onActivated: root.showGlobe(false, pointerActivation)
             }
             Text {
-                x: root.globe ? 29 : 0
-                width: parent.width - x - actions.width
+                x: 29 * root.reveal
+                width: now.x - x
                 height: parent.height
                 verticalAlignment: Text.AlignVCenter
                 text: root.preview < 0 ? root.world.title
@@ -153,79 +181,95 @@ Column {
                 elide: Text.ElideRight
                 color: root.tones.ink
             }
-            Row {
-                id: actions
+            PanelButton {
+                id: now
+                visible: root.preview >= 0
+                width: visible ? implicitWidth : 0
                 anchors.right: parent.right
-                spacing: 4
-                PanelButton {
-                    visible: root.preview >= 0
-                    height: 32
-                    label: "Now"
-                    tones: root.tones
-                    labelColor: tones.accent
-                    backgroundColor: Qt.alpha(tones.accent, 0.12)
-                    onActivated: root.resetTime(pointerActivation)
-                    Keys.onEscapePressed: root.resetTime(false)
-                }
+                anchors.rightMargin: (origin.width + 4) * (1 - root.reveal)
+                height: 32
+                label: "Now"
+                tones: root.tones
+                labelColor: tones.accent
+                backgroundColor: Qt.alpha(tones.accent, 0.12)
+                onActivated: root.resetTime(pointerActivation)
+                Keys.onEscapePressed: root.resetTime(false)
+            }
+            Item {
+                id: origin
+                anchors.right: parent.right
+                width: 32; height: 32
+                Component.onCompleted: root.globeOrigin = origin
                 PanelIconButton {
-                    visible: !root.globe && !!root.catalog
+                    visible: !!root.catalog && root.reveal === 0
+                    enabled: !root.globe
+                    scale: pressed && root.animate ? 0.92 : 1
                     tones: root.tones
                     label: "Globe"
                     icon: "󰇧"; fallback: "◎"
-                    onActivated: root.globe = true
+                    onActivated: root.showGlobe(true, pointerActivation)
                 }
             }
         }
     }
     Text {
+        id: loading
         visible: !root.catalog
         text: zones.running ? "Loading cities…" : "Time zones unavailable"
         color: root.tones.muted
         font.family: root.tones.family
         font.pixelSize: 13
     }
-    Item {
-        width: parent.width
-        height: root.order.length * root.rowHeight
-        visible: !root.searching && !root.globe
-        Repeater {
-            id: rows
-            model: root.order
-            delegate: WorldCity { panel: root }
-        }
-    }
-    Row {
-        visible: !root.searching && !root.globe && !!root.catalog
-        width: parent.width
+    Column {
+        id: list
+        width: root.width
         spacing: 8
-        PanelButton {
-            id: addCity
-            width: parent.width - (undo.running ? restore.width + 8 : 0)
-            height: 34
-            label: "+ Add city"
-            tones: root.tones
-            labelColor: tones.accent
-            backgroundColor: Qt.alpha(tones.ink, 0.065)
-            onActivated: root.openSearch()
+        visible: !root.searching && opacity > 0 && !!root.catalog
+        enabled: !root.globe
+        opacity: Math.max(0, 1 - root.reveal / 0.65)
+        y: root.reveal * root.globeSize
+        Item {
+            width: parent.width
+            height: root.order.length * root.rowHeight
+            Repeater {
+                id: rows
+                model: root.order
+                delegate: WorldCity { panel: root }
+            }
         }
-        PanelButton {
-            id: restore
-            visible: undo.running
-            height: 34
-            label: "Undo"
-            tones: root.tones
-            backgroundColor: Qt.alpha(tones.ink, 0.065)
-            onActivated: { undo.stop(); root.world.update(undo.cities, undo.home) }
+        Row {
+            width: parent.width
+            spacing: 8
+            PanelButton {
+                id: addCity
+                width: parent.width - (undo.running ? restore.width + 8 : 0)
+                height: 34
+                label: "+ Add city"
+                tones: root.tones
+                labelColor: tones.accent
+                backgroundColor: Qt.alpha(tones.ink, 0.065)
+                onActivated: root.openSearch()
+            }
+            PanelButton {
+                id: restore
+                visible: undo.running
+                height: 34
+                label: "Undo"
+                tones: root.tones
+                backgroundColor: Qt.alpha(tones.ink, 0.065)
+                onActivated: { undo.stop(); root.world.update(undo.cities, undo.home) }
+            }
         }
     }
     Loader {
         id: mapView
         width: parent.width
-        active: root.globe
+        active: root.globe || root.reveal > 0
         visible: active && !root.searching
+        enabled: root.globe
+        opacity: Math.max(0, (root.reveal - 0.65) / 0.35)
         readonly property WorldGlobe view: item as WorldGlobe
         sourceComponent: WorldGlobe { panel: root }
-        onLoaded: view.forceActiveFocus()
     }
     TimeZonePicker {
         id: picker

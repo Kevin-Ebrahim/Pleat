@@ -69,6 +69,15 @@ defaults: {popup: {duration: 0}}
                     if (id === "order") return clock.order.join(",")
                     if (id === "preview") return String(clock.preview)
                     if (id === "shared") return clock.shared
+                    if (id === "view") {
+                        if (popup.fold < 1) return "opening"
+                        if (arg) {
+                            const button = find(page, item => item.label === arg && item.activated)
+                            keys.mouseClick(button, button.width / 2, button.height / 2)
+                        }
+                        const disk = find(page, item => item instanceof Canvas)
+                        return !disk ? "list" : disk.scale === 1 ? "globe" : "moving"
+                    }
                     if (id === "right") keys.keyClick(Qt.Key_Right, arg ? Qt.ShiftModifier : Qt.NoModifier)
                     if (id === "escape") keys.keyClick(Qt.Key_Escape)
                     if (id === "drag" || id === "scrub") {
@@ -385,6 +394,21 @@ bar:
         self.assertEqual(self.drive("text:9:00 PM"), "yes")
         self.drive("Now")
         self.assertEqual(self.drive("world:preview"), "-1")
+
+    def test_world_clock_globe_transition(self):
+        self.layout.write_text(self.layout.read_text().replace("duration: 0", "duration: 120"))
+        self.restart()
+        self.drive("click:world-clock")
+        self.wait_for(lambda: self.drive("world:view") == "list" and self.drive("text:Tokyo") == "yes")
+        self.assertEqual(self.drive("world:view:Globe"), "moving")
+        self.drive("world:escape")
+        self.assertEqual(self.drive("world:view"), "list")
+        self.drive("world:view:Globe")
+        self.wait_for(lambda: self.drive("world:view") == "globe")
+        self.drive("world:view:Back")
+        self.wait_for(lambda: self.drive("world:view") == "list")
+        self.drive("Globe")
+        self.assertEqual(self.drive("world:view"), "globe")
 
     def test_world_clock_globe_order_and_home(self):
         self.drive("click:world-clock")

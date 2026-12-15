@@ -55,10 +55,28 @@ Column {
     Keys.onUpPressed: turn(latitude + 10, longitude, false)
     Keys.onDownPressed: turn(latitude - 10, longitude, false)
 
+    Item {
+        id: dock
+        anchors.horizontalCenter: parent.horizontalCenter
+        width: root.panel.globeSize; height: width
+    }
+    // Fly above the scrolling viewport, then dock in its normal layout.
+    // Keep the canvas at full resolution so only its transform changes.
     Canvas {
         id: disk
-        anchors.horizontalCenter: parent.horizontalCenter
-        width: Math.min(parent.width, 300); height: width
+        readonly property real progress: root.panel.reveal
+        parent: progress < 1 && root.panel.globeOrigin ? root.panel.globeOrigin : dock
+        width: dock.width; height: width
+        readonly property point center: {
+            if (parent === dock) return Qt.point(width / 2, height / 2)
+            const end = dock.mapToItem(parent, width / 2, height / 2)
+            return Qt.point(parent.width / 2 * (1 - progress) + end.x * progress,
+                            parent.height / 2 * (1 - progress) + end.y * progress)
+        }
+        x: center.x - width / 2
+        y: center.y - height / 2
+        scale: progress + (1 - progress) * 18 / Math.max(1, 2 * root.radius)
+        enabled: root.panel.globe && progress === 1
         antialiasing: true
         readonly property double instant: root.panel.instant
         readonly property var pins: root.points
@@ -186,6 +204,7 @@ Column {
     }
     Row {
         width: parent.width
+        enabled: root.panel.reveal > 0.65
         spacing: 8
         PanelButton {
             width: parent.width - (save.visible ? save.width + 8 : 0)
