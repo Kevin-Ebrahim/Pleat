@@ -31,9 +31,8 @@ Stop the portable bar with `./pleat stop` if it's running. Then run
 `./pleat install` inside the extracted folder. You can delete the extracted
 folder once installation succeeds.
 
-Pleat copies the executable, UI and default settings to
-`$XDG_DATA_HOME/pleat/app`, usually `~/.local/share/pleat/app`.
-It links `~/.local/bin/pleat` to the executable. If your shell can't find
+Pleat copies the executable, UI and default settings to `~/.local/lib/pleat/`.
+It links `~/.local/bin/pleat` to `~/.local/lib/pleat/pleat`. If your shell can't find
 `pleat`, add `~/.local/bin` to your `PATH` or run `~/.local/bin/pleat start`.
 
 Use `pleat` in place of `./pleat` throughout the guides. Run `pleat start`

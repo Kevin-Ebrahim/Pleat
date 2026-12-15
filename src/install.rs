@@ -19,13 +19,10 @@ pub struct Local {
 impl Local {
     pub fn locate() -> Result<Self> {
         let home = env::home_dir().context("could not locate your home directory")?;
-        let base = pleat::xdg("XDG_DATA_HOME", ".local/share").join("pleat");
-        ensure!(
-            home.is_absolute() && base.is_absolute(),
-            "HOME and XDG_DATA_HOME must be absolute"
-        );
+        ensure!(home.is_absolute(), "HOME must be absolute");
+        let base = home.join(".local/lib");
         Ok(Self {
-            app: base.join("app"),
+            app: base.join("pleat"),
             base,
             link: home.join(".local/bin/pleat"),
         })

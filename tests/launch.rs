@@ -186,7 +186,7 @@ fn managed_installation_preserves_personal_files_and_refuses_conflicts() {
     let dir = fixture();
     let home = dir.path();
     let link = home.join(".local/bin/pleat");
-    let app = home.join("data/pleat/app");
+    let app = home.join(".local/lib/pleat");
     let run = |binary: &Path, action: &str| {
         isolated(binary, home)
             .env("XDG_DATA_HOME", home.join("data"))
@@ -203,6 +203,7 @@ fn managed_installation_preserves_personal_files_and_refuses_conflicts() {
     let first = install();
     assert!(first.status.success(), "{first:?}");
     assert_eq!(link.canonicalize().unwrap(), app.join("pleat"));
+    assert!(!home.join("data/pleat").exists());
     assert!(run(&link, "check").status.success());
     let personal = home.join(".config/pleat/pleat.yaml");
     assert!(!personal.exists());
@@ -215,9 +216,10 @@ fn managed_installation_preserves_personal_files_and_refuses_conflicts() {
     fs::write(&personal, "islands: []").unwrap();
     assert!(install().status.success());
     assert!(!old.exists());
-    fs::write(home.join("data/pleat/other"), "").unwrap();
+    let sibling = home.join(".local/lib/other");
+    fs::write(&sibling, "").unwrap();
     assert!(run(&link, "uninstall").status.success());
     assert!(!link.is_symlink() && !app.exists());
-    assert!(home.join("data/pleat/other").exists());
+    assert!(sibling.exists());
     assert_eq!(fs::read_to_string(personal).unwrap(), "islands: []");
 }
