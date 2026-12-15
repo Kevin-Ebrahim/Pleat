@@ -223,7 +223,7 @@ Column {
             tones: root.tones
             labelColor: tones.accent
             backgroundColor: Qt.alpha(tones.accent, 0.12)
-            onActivated: root.panel.addCityId(root.selected)
+            onActivated: root.panel.world.add(root.selected)
         }
     }
 }

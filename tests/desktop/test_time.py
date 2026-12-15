@@ -396,6 +396,22 @@ bar:
         self.wait_for(lambda: self.drive("text:5h 45m ahead") == "yes"
                       or self.drive("text:Tomorrow · 5h 45m ahead") == "yes")
 
+    def test_world_clock_undo_survives_reopen_until_cities_change(self):
+        self.drive("click:world-clock")
+        self.wait_for(lambda: self.drive("text:Tokyo") == "yes")
+        self.drive("Set Tokyo as home")
+        self.drive("Remove Tokyo")
+        self.drive("click:world-clock")
+        self.wait_for(lambda: not self.drive("popup"))
+        self.drive("click:world-clock")
+        self.wait_for(lambda: self.drive("world:order") == "UTC")
+        self.drive("Undo")
+        self.assertEqual(self.drive("world:order"), "Asia/Tokyo,UTC")
+        self.drive("Remove Tokyo")
+        self.layout.write_text(self.layout.read_text().replace("Asia/Tokyo", "Australia/Sydney"))
+        self.wait_for(lambda: self.drive("text:Sydney") == "yes")
+        self.assertEqual(self.ipc("drive", "Undo").stdout.strip(), "missing")
+
     def test_world_clock_preview_and_format(self):
         self.drive("click:world-clock")
         self.wait_for(lambda: self.drive("text:Tokyo") == "yes")

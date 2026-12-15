@@ -9,7 +9,7 @@ FocusScope {
     required property string modelData
     required property int index
     readonly property var tones: panel.tones
-    readonly property var city: panel.cities[modelData]
+    readonly property var city: panel.world.cities[modelData]
     readonly property string name: TimeZones.city(modelData)
     readonly property double reading: Time.wall(city, panel.instant)
     readonly property double day: Math.floor(reading / 1440) * 1440

@@ -12,27 +12,22 @@ Item {
     readonly property bool animate: tones.motionEnabled && !Style.reduced
     property bool searching: false
     property bool globe: false
-    property var catalog: null
-    readonly property string local: catalog?.local ?? ""
-    readonly property var cities: catalog?.cities ?? ({})
-    readonly property string home: world.cities.includes(world.home) && cities[world.home] ? world.home : local
-    readonly property var order: {
-        if (!cities[home] || !cities[local]) return []
-        const pinned = home === local ? [home] : [home, local]
-        return pinned.concat(world.cities.filter(id => cities[id] && !pinned.includes(id)))
-    }
+    readonly property var catalog: world.catalog
+    readonly property string local: world.local
+    readonly property var cities: world.cities
+    readonly property var order: world.order
+    readonly property int firstMovable: world.firstMovable
     readonly property bool twelve: world.twelveHour
     readonly property double live: Math.floor(clock.date.getTime() / 60000)
     property double preview: -1
     readonly property double instant: preview < 0 ? live : preview
-    readonly property double homeTime: cities[home] ? Time.wall(cities[home], instant) : 0
+    readonly property double homeTime: cities[world.home] ? Time.wall(cities[world.home], instant) : 0
     readonly property double homeDay: Math.floor(homeTime / 1440) * 1440
     readonly property string shared: preview < 0 ? "" : Time.sharedHours(order.map(id => cities[id]), homeDay, twelve)
     property bool returning: false
     property Item globeOrigin
     property real reveal: 0
     readonly property real globeSize: Math.min(width, 300)
-    readonly property int pendingRows: world.cities.length + Number(!world.cities.includes(world.spec.local_zone))
     implicitHeight: searching ? picker.implicitHeight : !catalog ? loading.height
         : list.implicitHeight + (mapView.implicitHeight - list.implicitHeight) * reveal
 
@@ -63,7 +58,7 @@ Item {
         running: true
         stdout: StdioCollector {
             onStreamFinished: {
-                if (text.trim()) root.catalog = JSON.parse(text)
+                if (text.trim()) root.world.catalog = JSON.parse(text)
             }
         }
     }
@@ -104,44 +99,22 @@ Item {
         else if (pointer) forceActiveFocus()
         else addCity.forceActiveFocus()
     }
-    function addCityId(id) {
-        undo.stop()
-        if (id !== local && !world.cities.includes(id)) world.update([...world.cities, id])
-    }
     function remove(id) {
         forceActiveFocus()
-        undo.cities = world.cities
-        undo.home = world.home
-        world.update(world.cities.filter(zone => zone !== id), home === id ? "" : world.home)
-        undo.restart()
-    }
-    Timer {
-        id: undo
-        property var cities
-        property string home
-        interval: 5000
+        world.remove(id)
     }
     function pin(id) {
-        undo.stop()
         forceActiveFocus()
-        world.update(world.cities, id === local ? "" : id)
+        world.pin(id)
     }
 
     readonly property int rowHeight: 74
     property int dragged: -1
     property int targetRow: -1
     property real dragY: 0
-    readonly property int firstMovable: home === local ? 1 : 2
     function moveCity(from, to, keyboard = false) {
         dragged = -1
-        if (from === to || from < firstMovable || to < firstMovable || to >= order.length) return
-        undo.stop()
-        const ids = world.cities.slice()
-        const target = ids.indexOf(order[to])
-        const source = ids.indexOf(order[from])
-        ids.splice(target, 0, ids.splice(source, 1)[0])
-        world.update(ids)
-        if (keyboard) (rows.itemAt(to) as WorldCity)?.focusTime()
+        if (world.move(from, to) && keyboard) (rows.itemAt(to) as WorldCity)?.focusTime()
     }
     Keys.onEscapePressed: event => {
         if (searching) closeSearch(false)
@@ -216,7 +189,7 @@ Item {
     Text {
         id: loading
         visible: !root.catalog
-        height: zones.running ? root.pendingRows * root.rowHeight + list.spacing + addCity.height : implicitHeight
+        height: zones.running ? root.world.pendingRows * root.rowHeight + list.spacing + addCity.height : implicitHeight
         width: parent.width
         verticalAlignment: Text.AlignVCenter
         horizontalAlignment: Text.AlignHCenter
@@ -247,7 +220,7 @@ Item {
             spacing: 8
             PanelButton {
                 id: addCity
-                width: parent.width - (undo.running ? restore.width + 8 : 0)
+                width: parent.width - (root.world.canUndo ? restore.width + 8 : 0)
                 height: 34
                 label: "+ Add city"
                 tones: root.tones
@@ -257,12 +230,12 @@ Item {
             }
             PanelButton {
                 id: restore
-                visible: undo.running
+                visible: root.world.canUndo
                 height: 34
                 label: "Undo"
                 tones: root.tones
                 backgroundColor: Qt.alpha(tones.ink, 0.065)
-                onActivated: { undo.stop(); root.world.update(undo.cities, undo.home) }
+                onActivated: root.world.undo()
             }
         }
     }
@@ -288,7 +261,7 @@ Item {
         onBack: byPointer => root.closeSearch(byPointer)
         onPicked: (zone, byPointer) => {
             if (root.globe) mapView.view.select(zone, byPointer)
-            else root.addCityId(zone)
+            else root.world.add(zone)
             root.closeSearch(byPointer)
         }
     }

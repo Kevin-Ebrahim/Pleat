@@ -6,20 +6,64 @@ WidgetState {
     id: root
     property TimeStore store: TimeStore { spec: root.spec }
     readonly property string defaults: JSON.stringify(spec.cities ?? [])
-    property var cities: []
-    property string home: ""
+    property var session: ({cities: [], home: ""})
     property bool twelveHour: false
+    property var catalog: null
+    readonly property string local: catalog?.local ?? ""
+    readonly property var cities: catalog?.cities ?? ({})
+    readonly property string home: session.cities.includes(session.home) && cities[session.home] ? session.home : local
+    readonly property int pendingRows: session.cities.length + Number(!session.cities.includes(spec.local_zone))
+    readonly property int firstMovable: home === local ? 1 : 2
+    readonly property var order: {
+        if (!cities[home] || !cities[local]) return []
+        const pinned = home === local ? [home] : [home, local]
+        return pinned.concat(session.cities.filter(id => cities[id] && !pinned.includes(id)))
+    }
+
+    property Timer undoTimer: Timer {
+        id: removal
+        property var previous
+        interval: 5000
+    }
+    readonly property bool canUndo: removal.running
+
     function restore() {
+        removal.stop()
         const saved = store.load(null)
-        home = saved?.defaults === defaults ? saved.home ?? "" : ""
-        cities = saved?.defaults === defaults ? saved.cities : spec.cities ?? []
+        session = saved?.defaults === defaults ? saved : {cities: spec.cities ?? [], home: ""}
     }
     Component.onCompleted: restore()
-    onDefaultsChanged: if (store) restore()
-    function update(zones, base = home) {
-        home = base
-        cities = zones
-        store.save({defaults, cities, home})
+    onDefaultsChanged: if (store && undoTimer) restore()
+
+    function update(cities, home = session.home) {
+        removal.stop()
+        session = {defaults, cities, home}
+        store.save(session)
     }
+    function add(id) {
+        if (cities[id] && id !== local && !session.cities.includes(id)) update([...session.cities, id])
+    }
+    function remove(id) {
+        if (id === local || !session.cities.includes(id)) return
+        removal.previous = session
+        update(session.cities.filter(zone => zone !== id), home === id ? "" : session.home)
+        removal.restart()
+    }
+    function undo() {
+        if (canUndo) update(removal.previous.cities, removal.previous.home)
+    }
+    function pin(id) {
+        if (order.includes(id)) update(session.cities, id === local ? "" : id)
+    }
+    function move(from, to) {
+        if (from === to || Math.min(from, to) < firstMovable || Math.max(from, to) >= order.length) return false
+        const ids = session.cities.slice()
+        const target = ids.indexOf(order[to])
+        const source = ids.indexOf(order[from])
+        ids.splice(target, 0, ids.splice(source, 1)[0])
+        update(ids)
+        return true
+    }
+
     panel: Component { WorldClockPanel { world: root } }
 }
