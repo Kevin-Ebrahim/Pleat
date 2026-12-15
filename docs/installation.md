@@ -3,6 +3,61 @@
 Pleat runs on one screen in a Hyprland session. Install Quickshell 0.3.2
 and Qt 6.9 or newer. The `qs` executable must be on your path.
 
+## Use a Linux x86_64 archive
+
+Download `pleat-linux-x86_64.tar.gz` and `pleat-linux-x86_64.tar.gz.sha256`
+from the same [GitHub release](https://github.com/Kevin-Ebrahim/Pleat/releases).
+In the directory containing both files, check the archive before extracting it.
+
+```sh
+sha256sum --check pleat-linux-x86_64.tar.gz.sha256
+```
+
+If the check prints `OK`, extract the archive and start Pleat.
+
+```sh
+tar -xzf pleat-linux-x86_64.tar.gz
+cd pleat
+./pleat start
+```
+
+The portable copy uses the bundled layout until you create a personal one.
+Run `./pleat edit` to customise it or `./pleat stop` to quit. Keep `pleat`,
+`ui/` and `config/` together if you move the folder.
+
+## Install for your account
+
+Stop the portable bar with `./pleat stop` if it's running. Then run
+`./pleat install` inside the extracted folder. You can delete the extracted
+folder once installation succeeds.
+
+Pleat copies the executable, UI and default settings to
+`$XDG_DATA_HOME/pleat/app`, usually `~/.local/share/pleat/app`.
+It links `~/.local/bin/pleat` to the executable. If your shell can't find
+`pleat`, add `~/.local/bin` to your `PATH` or run `~/.local/bin/pleat start`.
+
+Use `pleat` in place of `./pleat` throughout the guides. Run `pleat start`
+to launch the installed bar. Only the copy you launched can control that bar.
+
+## Updates and removal
+
+Stop the installed bar before updating it.
+
+```sh
+pleat stop
+pleat update
+pleat start
+```
+
+`pleat update` checks GitHub for a newer stable release and verifies the
+archive against its SHA-256 digest. It uses `tar` to unpack the update and
+checks your layout with the new executable before replacing the old copy.
+You can also download a newer release and run `./pleat install` again.
+
+To remove the installed copy, run `pleat stop` and then `pleat uninstall`.
+Your [personal layout and widgets](configuration.md#choose-the-file) stay
+in place. To remove a portable copy, stop it and delete its extracted folder.
+
 ## Widget dependencies
 
 Choose the services you need for the widgets in your layout.
@@ -20,10 +75,17 @@ Choose the services you need for the widgets in your layout.
 | Battery | UPower for readings, `powerprofilesctl` for optional profile switching |
 | Night Light | Omarchy's Night Light commands and Hyprsunset |
 
+### Outside Omarchy
+
+Pleat uses its built-in colours and fonts when it can't find an Omarchy
+theme. It hides the bundled Night Light control when the `omarchy` command
+is missing. You can [supply your own commands](widgets.md#adjust-a-number).
+Notifications appear only when Pleat can connect to Omarchy Shell.
+
 ## Build from source
 
-Install Git and rustup. If you already have a checkout, run just the last
-command from its root.
+Install Git, rustup, a C compiler and CMake. If you already have a checkout,
+run just the last command from its root.
 
 ```sh
 git clone https://github.com/Kevin-Ebrahim/Pleat.git
@@ -34,36 +96,4 @@ cargo build --release --locked --target-dir target
 The checkout launcher runs `target/release/pleat`. Rebuild after changing
 Rust code. YAML and QML edits need no build.
 
-## Use a Linux x86_64 archive
-
-If you have the archive and its checksum file, put both in an empty
-directory. Check the archive before extracting it.
-
-```sh
-sha256sum --check pleat-linux-x86_64.tar.gz.sha256
-tar -xzf pleat-linux-x86_64.tar.gz
-cd pleat
-```
-
-Keep the executable, `ui/` and `config/` together.
-
-## First launch
-
-Follow the [quick start](../README.md#quick-start) to create your layout
-and start the bar. Pleat leaves your desktop's autostart settings alone.
-
-### Outside Omarchy
-
-The bundled Night Light widget calls Omarchy commands. After copying
-your [personal layout](../README.md#quick-start), remove `night-light`
-from the island's widget list. The default island then looks like this.
-
-```yaml
-islands:
-  - id: system
-    position: right
-    widgets: [bluetooth, network, audio, battery]
-```
-
-You can also [supply your own commands](widgets.md#adjust-a-number).
-Pleat uses its built-in colours when it cannot find an Omarchy theme.
+Follow the [quick start](../README.md#quick-start) from the checkout.
