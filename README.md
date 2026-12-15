@@ -1,6 +1,9 @@
-<h1 align="center">
-  <img src="docs/images/pleat-logo.svg" alt="Pleat" width="152">
-</h1>
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/pleat-logo-dark.svg">
+    <img src="docs/images/pleat-logo.svg" alt="Pleat" width="128">
+  </picture>
+</p>
 
 Pleat is a status bar for Hyprland. Group widgets into islands, open a
 panel from the bar and edit the layout in YAML while Pleat runs. The
