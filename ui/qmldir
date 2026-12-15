@@ -44,6 +44,7 @@ PowerProfileSelector 1.0 widgets/battery/PowerProfileSelector.qml
 PowerProfileState 1.0 widgets/battery/PowerProfileState.qml
 BluetoothBattery 1.0 widgets/bluetooth/BluetoothBattery.qml
 BluetoothDetails 1.0 widgets/bluetooth/BluetoothDetails.qml
+BluetoothProfileState 1.0 widgets/bluetooth/BluetoothProfileState.qml
 BluetoothProfile 1.0 widgets/bluetooth/BluetoothProfile.qml
 BluetoothPanel 1.0 widgets/bluetooth/BluetoothPanel.qml
 singleton BluetoothService 1.0 widgets/bluetooth/BluetoothService.qml

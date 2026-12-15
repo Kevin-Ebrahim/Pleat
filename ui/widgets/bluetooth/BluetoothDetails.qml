@@ -130,6 +130,7 @@ Column {
         enabled: !root.stateSource.busy && !root.confirming
         sourceComponent: BluetoothProfile {
             tones: root.tones
+            profiles: root.stateSource.profiles
             address: root.device?.address ?? ""
         }
     }

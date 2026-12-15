@@ -53,6 +53,7 @@ WidgetState {
     }
     panel: Component { BluetoothPanel { stateSource: root } }
 
+    readonly property BluetoothProfileState profiles: BluetoothProfileState {}
     property string operation: ""
     property string requestedName: ""
     signal renamed()

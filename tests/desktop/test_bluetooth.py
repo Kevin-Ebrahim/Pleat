@@ -82,6 +82,7 @@ ShellRoot {
         pactl.write_text("""#!/bin/sh
 if [ "$1" = set-card-profile ]; then
     echo "$*" >> "$HOME/profile_calls"
+    sleep 0.08
     if [ -e "$HOME/reject" ]; then exit 1; fi
     echo "$3" > "$HOME/profile"
     exit 0
@@ -250,6 +251,23 @@ exit {int(reject)}
                                    ["Headset + mic", False, False]])
         self.assertEqual((self.home / "profile_calls").read_text(),
                          "set-card-profile bluez_card.00_00_00_00_00_01 headset-head-unit-msbc\n")
+
+    def test_headset_change_survives_closing_details(self):
+        self.run_panel("""
+            find(page.item, child => child instanceof BluetoothProfile).activated(1)
+            page.item.goBack()
+        """, setup="page.item.select(mock.headphones)")
+        self.assertEqual((self.home / "profile").read_text().strip(), "headset-head-unit-msbc")
+
+    def test_reopened_headset_reports_rejected_change(self):
+        results = self.run_panel("""
+            find(page.item, child => child instanceof BluetoothProfile).activated(1)
+            page.active = false
+            page.active = true
+            page.item.select(mock.headphones)
+        """, 'report(shows("Music"), shows("Change failed"))',
+            setup="page.item.select(mock.headphones)", reject=True)
+        self.assertEqual(results, [[True, True]])
 
     def test_profile_rejection_keeps_current_mode(self):
         results = self.run_panel("""
