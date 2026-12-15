@@ -1,7 +1,5 @@
 pragma ComponentBehavior: Bound
 import QtQuick
-import Quickshell
-import Quickshell.Io
 import "../.."
 import "WorldTime.js" as Time
 
@@ -18,7 +16,7 @@ Item {
     readonly property var order: world.order
     readonly property int firstMovable: world.firstMovable
     readonly property bool twelve: world.twelveHour
-    readonly property double live: Math.floor(clock.date.getTime() / 60000)
+    readonly property double live: TimeZones.minute
     property double preview: -1
     readonly property double instant: preview < 0 ? live : preview
     readonly property double homeTime: cities[world.home] ? Time.wall(cities[world.home], instant) : 0
@@ -51,19 +49,7 @@ Item {
         easing.bezierCurve: [0.22, 0.72, 0.24, 1, 1, 1]
     }
 
-    SystemClock { id: clock; precision: SystemClock.Minutes }
-    Process {
-        id: zones
-        command: [Quickshell.env("PLEAT_EXECUTABLE") || Quickshell.shellDir + "/../pleat", "world-zones"]
-        running: true
-        stdout: StdioCollector {
-            onStreamFinished: {
-                if (text.trim()) root.world.catalog = JSON.parse(text)
-            }
-        }
-    }
-    readonly property int today: Math.floor(live / 1440)
-    onTodayChanged: if (catalog) zones.running = true
+    Component.onCompleted: TimeZones.ensure()
     Connections {
         target: root.world
         function onRefresh() {
@@ -189,11 +175,11 @@ Item {
     Text {
         id: loading
         visible: !root.catalog
-        height: zones.running ? root.world.pendingRows * root.rowHeight + list.spacing + addCity.height : implicitHeight
+        height: TimeZones.loading ? root.world.pendingRows * root.rowHeight + list.spacing + addCity.height : implicitHeight
         width: parent.width
         verticalAlignment: Text.AlignVCenter
         horizontalAlignment: Text.AlignHCenter
-        text: zones.running ? "Loading cities…" : "Time zones unavailable"
+        text: TimeZones.loading ? "Loading cities…" : "Time zones unavailable"
         color: root.tones.muted
         font.family: root.tones.family
         font.pixelSize: 13

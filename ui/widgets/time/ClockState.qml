@@ -20,7 +20,7 @@ WidgetState {
     property ZonedTime reading: ZonedTime { zone: root.zone; instant: root.clock.date }
     readonly property date today: reading.day
     suffix: reading.format(format)
-    data: ({date: Qt.formatDate(today, dateFormat), time: calendar ? Qt.formatTime(today, "HH:mm") : suffix})
+    data: ({date: reading.ready ? Qt.formatDate(today, dateFormat) : "—", time: calendar ? Qt.formatTime(today, "HH:mm") : suffix})
     panel: Component {
         ClockPanel {
             source: root

@@ -8,7 +8,7 @@ WidgetState {
     readonly property string defaults: JSON.stringify(spec.cities ?? [])
     property var session: ({cities: [], home: ""})
     property bool twelveHour: false
-    property var catalog: null
+    readonly property var catalog: TimeZones.catalog
     readonly property string local: catalog?.local ?? ""
     readonly property var cities: catalog?.cities ?? ({})
     readonly property string home: session.cities.includes(session.home) && cities[session.home] ? session.home : local

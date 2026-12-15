@@ -1,23 +1,30 @@
 import QtQuick
 import Quickshell.Io
 import "../.."
+import "WorldTime.js" as Time
 
 Process {
-    id: root
     required property string zone
     required property date instant
     readonly property double minute: Math.floor(instant.getTime() / 60000)
-    readonly property bool known: zone !== "" && TimeZones.zones.includes(zone)
+    readonly property bool named: !!zone && zone !== "UTC"
+    readonly property var city: named ? TimeZones.catalog?.cities[zone] : null
+    readonly property bool fallback: named && !city && (TimeZones.loadFailed || !!TimeZones.catalog)
+    readonly property bool known: fallback && TimeZones.zones.includes(zone)
     property string requested: ""
+    property double requestedMinute: -1
     property string result: ""
     property bool failed: false
-    readonly property bool unavailable: !!zone && zone !== "UTC" &&
-        (TimeZones.failed || (TimeZones.zones.length > 0 && !known) || (requested === zone && failed))
-    readonly property string offset: zone === "UTC" ? "+00:00" : known && requested === zone ? result : ""
-    readonly property int minutes: offset ? (Number(offset.slice(1, 3)) * 60 + Number(offset.slice(4)))
-        * (offset[0] === "-" ? -1 : 1) : 0
+    readonly property bool unavailable: fallback && (TimeZones.failed ||
+        (TimeZones.zones.length > 0 && !known) || (requested === zone && failed))
+    readonly property bool ready: !named || !!city || (known && requested === zone && !!result)
+    readonly property int minutes: {
+        if (city) return Time.offset(city, minute)
+        if (!named || !ready) return 0
+        return (Number(result.slice(1, 3)) * 60 + Number(result.slice(4))) * (result[0] === "-" ? -1 : 1)
+    }
+    readonly property string offset: zone && ready ? Time.isoOffset(minutes) : ""
 
-    // Ask tzdata for the offset once per minute, even on clocks showing seconds.
     function refresh() {
         if (!known || running) return
         if (requested !== zone) {
@@ -25,18 +32,19 @@ Process {
             failed = false
         }
         requested = zone
+        requestedMinute = minute
         exec(["env", "TZ=" + zone, "date", "-d", "@" + minute * 60, "+%:z"])
     }
-    onKnownChanged: Qt.callLater(refresh)
+    onNamedChanged: if (named) TimeZones.ensure()
     onZoneChanged: Qt.callLater(refresh)
+    onKnownChanged: if (known) Qt.callLater(refresh)
     onMinuteChanged: if (known) Qt.callLater(refresh)
-    onExited: if (requested !== zone) Qt.callLater(refresh)
-    stdout: StdioCollector {
-        onStreamFinished: {
-            const value = text.trim()
-            root.result = /^[+-]\d\d:\d\d$/.test(value) ? value : ""
-            root.failed = !root.result
-        }
+    stdout: StdioCollector { id: output }
+    onExited: code => {
+        const value = output.text.trim()
+        result = code === 0 && /^[+-]\d\d:\d\d$/.test(value) ? value : ""
+        failed = !result
+        if (requested !== zone || requestedMinute !== minute) Qt.callLater(refresh)
     }
 
     // A JS Date would reinterpret a remote wall time in the machine's local

@@ -48,6 +48,10 @@ defaults: {popup: {duration: 0}}
                 if (op === "click") { widget.click(arg ?? "left"); return "ok" }
                 if (op === "height") return String(popup.height)
                 if (op === "bar") return widget.provider.suffix
+                if (op === "zone") { widget.provider.setZone(arg); return "ok" }
+                if (op === "minute") { widget.provider.reading.instant = new Date(Number(arg) * 60000); return "ok" }
+                if (op === "tick") { TimeZones.minute = Number(id); return "ok" }
+                if (op === "zones") return TimeZones.loading ? "loading" : TimeZones.loadFailed ? "failed" : "ready"
                 if (op === "clipboard") return Quickshell.clipboardText
                 if (op === "popup") return popup.opened ? popup.owner.spec.id + "@" + popup.anchor.spec.id : ""
                 function find(item, match) {
@@ -232,6 +236,84 @@ bar:
         self.drive("Time zone")
         self.drive("search:UTC")
         self.wait_for(lambda: matches(0, "%H:%M:%S"))
+
+    def mock_zones(self):
+        self.jump = int(datetime(2026, 3, 8, 7, tzinfo=timezone.utc).timestamp() / 60)
+        self.calls = self.home / "calls"
+        self.calls.touch()
+        self.catalog = self.home / "catalog"
+        self.rules = json.dumps({"local": "UTC", "cities": {
+            "UTC": {"rules": [[0, 0]]}, "Asia/Tokyo": {"rules": [[0, 540]]},
+            "America/New_York": {"rules": [[0, -300], [self.jump, -240]]},
+        }})
+        executable = self.home / "catalog-helper"
+        executable.write_text("""#!/bin/sh
+if [ "$1" != world-zones ]; then exec "$REAL_PLEAT" "$@"; fi
+echo catalog >> "$HOME/calls"
+cat "$HOME/catalog"
+""")
+        executable.chmod(0o755)
+        fallback = self.home / "date"
+        fallback.write_text("""#!/bin/sh
+echo "$TZ" >> "$HOME/calls"
+[ -f "$HOME/fail-date" ] && exit 1
+exec /usr/bin/date "$@"
+""")
+        fallback.chmod(0o755)
+        self.env.update(PLEAT_EXECUTABLE=str(executable), REAL_PLEAT=str(ROOT / "pleat"))
+        self.layout.write_text(self.layout.read_text().replace("bar.clock, timer", "bar.clock, clock, timer"))
+        self.restart()
+        self.drive(f"tick:{self.jump - 1}")
+
+    def test_clocks_share_rules_across_daylight_saving_and_world_clock(self):
+        self.mock_zones()
+        self.catalog.write_text(self.rules)
+        self.drive("zone:clock:UTC")
+        self.drive(f"minute:bar.clock:{self.jump - 1}")
+        self.drive(f"minute:clock:{self.jump - 1}")
+        self.assertEqual(self.drive("bar:clock"), "06:59")
+        self.assertEqual(self.calls.read_text(), "")
+        self.drive("zone:bar.clock:America/New_York")
+        self.drive("zone:clock:Asia/Tokyo")
+        self.wait_for(lambda: self.drive("bar:bar.clock") == "01:59:00")
+        self.assertEqual(self.drive("bar:clock"), "15:59")
+        self.drive(f"minute:bar.clock:{self.jump}")
+        self.assertEqual(self.drive("bar:bar.clock"), "03:00:00")
+        self.drive("click:world-clock")
+        self.wait_for(lambda: self.drive("world:order") == "UTC,Asia/Tokyo")
+        self.assertEqual(self.calls.read_text().splitlines(), ["catalog"])
+
+        midnight = (self.jump // 1440 + 1) * 1440
+        self.drive(f"tick:{midnight - 1}")
+        self.wait_for(lambda: self.drive("zones") == "ready")
+        self.drive(f"tick:{midnight}")
+        self.wait_for(lambda: self.drive("zones") == "ready")
+        self.drive(f"tick:{midnight + 1}")
+        self.assertEqual(self.calls.read_text().splitlines(), ["catalog"] * 3)
+
+    def test_named_clock_recovers_from_fallback_and_keeps_valid_rules(self):
+        self.mock_zones()
+        self.drive(f"minute:bar.clock:{self.jump - 1}")
+        self.drive("zone:bar.clock:America/New_York")
+        self.wait_for(lambda: self.drive("bar:bar.clock") == "01:59:00")
+        self.assertEqual(self.calls.read_text().splitlines(), ["catalog", "America/New_York"])
+        (self.home / "fail-date").touch()
+        self.drive(f"minute:bar.clock:{self.jump}")
+        self.wait_for(lambda: self.drive("bar:bar.clock") == "—")
+        self.catalog.write_text(self.rules)
+        self.drive(f"tick:{self.jump}")
+        self.wait_for(lambda: self.drive("bar:bar.clock") == "03:00:00")
+        self.drive("click:world-clock")
+        self.wait_for(lambda: self.drive("text:Tokyo") == "yes")
+        self.catalog.write_text("broken")
+        self.drive(f"tick:{self.jump + 60}")
+        self.wait_for(lambda: self.drive("zones") == "failed")
+        self.drive(f"minute:bar.clock:{self.jump + 1}")
+        self.assertEqual(self.drive("bar:bar.clock"), "03:01:00")
+        self.assertEqual(self.calls.read_text().splitlines()[-2:], ["catalog", "catalog"])
+        self.drive(f"tick:{self.jump + 3 * 1440}")
+        self.wait_for(lambda: self.drive("text:Time zones unavailable") == "yes")
+        self.wait_for(lambda: self.drive("bar:bar.clock") == "—")
 
     def test_time_zone_search_stays_in_place_during_rapid_keyboard_navigation(self):
         self.drive("click:bar.clock")

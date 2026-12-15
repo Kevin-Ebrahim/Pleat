@@ -29,10 +29,12 @@ function format(reading, twelve) {
         + (twelve ? hour < 12 ? " AM" : " PM" : "")
 }
 
-function utc(minutes, pad = true) {
+function utc(minutes, pad = true) { return "UTC" + isoOffset(minutes, pad) }
+
+function isoOffset(minutes, pad = true) {
     const h = Math.floor(Math.abs(minutes) / 60)
     const m = Math.abs(minutes) % 60
-    return "UTC" + (minutes < 0 ? "-" : "+") + (pad ? two(h) : h) + ":" + two(m)
+    return (minutes < 0 ? "-" : "+") + (pad ? two(h) : h) + ":" + two(m)
 }
 
 function duration(minutes) {

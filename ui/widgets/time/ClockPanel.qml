@@ -14,7 +14,8 @@ Column {
     readonly property var tones: source.tones
     readonly property MonthGrid grid: month.item as MonthGrid
     readonly property date day: grid?.selected ?? display.today
-    readonly property string dateText: Qt.formatDate(day, source.dateFormat)
+    readonly property bool ready: display.reading.ready
+    readonly property string dateText: ready ? Qt.formatDate(day, source.dateFormat) : "—"
     spacing: 12
 
     Connections {
@@ -44,7 +45,7 @@ Column {
     Component {
         id: heading
         Text {
-            text: root.source.calendar
+            text: !root.ready ? (root.display.reading.unavailable ? "Unavailable" : "—") : root.source.calendar
                 ? Qt.formatDate(root.day, root.source.spec.date_format ?? (width < 220 ? "ddd, d MMM" : "dddd, d MMMM"))
                 : root.source.data.time
             textFormat: Text.PlainText
@@ -139,7 +140,7 @@ Column {
     Loader {
         id: month
         width: parent.width
-        active: root.source.calendar
+        active: root.source.calendar && root.ready
         visible: active && !root.searching
         sourceComponent: MonthGrid {
             tones: root.tones
@@ -149,7 +150,7 @@ Column {
     }
     Rectangle { visible: month.visible; width: parent.width; height: 1; color: root.tones.line }
     Item {
-        visible: month.visible
+        visible: root.source.calendar && !root.searching
         width: parent.width; height: 34
         PanelButton {
             visible: root.grid?.away ?? false
@@ -172,6 +173,7 @@ Column {
         }
         PanelButton {
             id: copyDate
+            enabled: root.ready
             anchors.right: parent.right
             width: 92; height: parent.height
             tones: root.tones
