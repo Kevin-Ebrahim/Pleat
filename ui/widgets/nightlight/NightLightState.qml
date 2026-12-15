@@ -22,22 +22,17 @@ CommandState {
 
     property SystemClock clock: SystemClock { precision: SystemClock.Minutes }
     property date now: clock.date
-    readonly property double time: now.getTime()
-    readonly property bool paused: prefs.pauseUntil > time
-    readonly property int minute: now.getHours() * 60 + now.getMinutes()
-    readonly property bool inside: prefs.start < prefs.end
-        ? minute >= prefs.start && minute < prefs.end
-        : minute >= prefs.start || minute < prefs.end
-    readonly property double boundary: prefs.daily ? nextTime(inside ? prefs.end : prefs.start) : 0
+    readonly property NightLightSchedule plan: NightLightSchedule {
+        prefs: root.prefs
+        now: root.now
+        onDue: {
+            root.resetRetries()
+            root.refresh()
+        }
+    }
+    readonly property bool paused: plan.paused
     readonly property int preferred: Math.max(slider.min, Math.min(slider.max, prefs.temperature || 4000))
     adjustmentValue: preview ?? (active ? value : preferred)
-
-    function nextTime(minutes) {
-        const date = new Date(time)
-        if (minutes <= minute) date.setDate(date.getDate() + 1)
-        date.setHours(Math.floor(minutes / 60), minutes % 60, 0, 0)
-        return date.getTime()
-    }
 
     function format(minutes) {
         return String(Math.floor(minutes / 60)).padStart(2, "0") + ":" + String(minutes % 60).padStart(2, "0")
@@ -45,19 +40,22 @@ CommandState {
 
     function schedule(daily, start, end) {
         if (start === end || busy) return
-        prefs.start = start
-        prefs.end = end
-        prefs.daily = daily
-        prefs.overrideUntil = 0
-        checkedBoundary = -1
-        refresh()
+        plan.configure(daily, start, end)
     }
 
-    // Recheck on wake or a local clock change. Act once per schedule window,
-    // so a manual change from outside Pleat also lasts until the next edge.
-    property double checkedBoundary: -1
-    onBoundaryChanged: if (checkedBoundary >= 0 && boundary !== checkedBoundary) refresh()
-    onPausedChanged: if (prefs.pauseUntil && !paused) refresh()
+    property int failures: 0
+    property Timer retry: Timer { onTriggered: root.refresh() }
+    function resetRetries() {
+        retry.stop()
+        failures = 0
+        error = ""
+    }
+    function retryLater() {
+        error = "Could not change Night Light"
+        if (++failures > 3) return
+        retry.interval = 250 * (1 << (failures - 1))
+        retry.start()
+    }
 
     property string intent: ""
     property int pauseMinutes: 0
@@ -67,6 +65,7 @@ CommandState {
     readonly property bool busy: writing || !!pending || !!intent || expected !== null
     function toggle() {
         if (busy) return
+        resetRetries()
         if (failed) {
             refresh()
             return
@@ -76,65 +75,62 @@ CommandState {
     }
     function pause(minutes) {
         if (busy || failed || !active) return
+        resetRetries()
         pauseMinutes = minutes
         intent = "pause"
         refresh()
     }
 
-    function rememberOverride() {
-        prefs.pauseUntil = 0
-        prefs.manualOn = active
-        prefs.overrideUntil = active !== inside ? boundary : 0
-    }
-
     onPreviewChanged: if (preview !== null) adjusted = true
     onFailedChanged: if (failed) {
+        if (expected !== null && !intent) retryLater()
         intent = ""
         expected = null
         adjusted = false
     }
 
-    function desiredState() {
-        const changed = checkedBoundary !== boundary
-        checkedBoundary = boundary
-        if (intent === "toggle") return !active
-        if (intent === "pause") return false
-        if (paused) return false
-        const resume = prefs.pauseUntil > 0
-        if (resume) prefs.pauseUntil = 0
-        if (!changed && !resume) return active
-        if (!prefs.daily) return resume || active
-        return prefs.overrideUntil > time ? prefs.manualOn : inside
-    }
-
     function confirmToggle() {
-        if (active !== expected) error = "Could not change Night Light"
-        else if (intent === "toggle") rememberOverride()
-        else if (intent === "pause") {
-            const until = time + pauseMinutes * 60000
-            prefs.pauseUntil = prefs.daily && inside ? Math.min(until, boundary) : until
-        }
+        const matched = active === expected
         expected = null
+        if (!matched) {
+            if (intent) error = "Could not change Night Light"
+            else retryLater()
+            intent = ""
+            return
+        }
+        if (intent === "toggle") plan.manual(active)
+        else if (intent === "pause") plan.pause(pauseMinutes)
+        else if (plan.desired(active) !== active) {
+            // The schedule changed while the command was in flight.
+            Qt.callLater(refresh)
+            return
+        } else plan.confirm()
+        resetRetries()
         intent = ""
-        if (!error && active && hasValue && reading !== preferred) setValue(preferred)
+        if (active && hasValue && reading !== preferred) setValue(preferred)
     }
 
-    // Read before using Omarchy's toggle and wait for confirmation before
-    // restoring a temperature or starting a pause.
+    // The command toggles, so even a failed write needs a fresh read before retrying.
     onObserved: {
-        error = ""
         if (expected !== null) {
             confirmToggle()
             return
         }
-        if (active && (adjusted || (paused && checkedBoundary === boundary))) rememberOverride()
+        if (active && (adjusted || (paused && plan.handled === plan.boundary))) {
+            plan.manual(active)
+            resetRetries()
+        }
         adjusted = false
-        if (active && hasValue && reading >= slider.min && reading <= slider.max)
+        if (!failures && active && hasValue && reading >= slider.min && reading <= slider.max)
             prefs.temperature = reading
 
-        const desired = desiredState()
-        if (desired === active) intent = ""
-        else {
+        const desired = intent === "toggle" ? !active : intent === "pause" ? false : plan.desired(active)
+        if (desired === active) {
+            plan.confirm()
+            intent = ""
+            if (failures && active && hasValue && reading !== preferred) setValue(preferred)
+            resetRetries()
+        } else if (!retry.running && failures <= 3) {
             expected = desired
             run(spec.action)
         }

@@ -24,8 +24,10 @@ if [ "$3" = --status ]; then
     printf '{"enabled":%s,"temperature":%s}' "$on" "$t"
 else
     echo toggle >> "$HOME/calls"
+    if [ -f "$HOME/reject-once" ]; then mv "$HOME/reject-once" "$HOME/rejected"; exit 1; fi
     [ -f "$HOME/reject" ] && exit 1
     if [ "$t" -lt 6000 ]; then echo 6500; else echo 4000; fi > "$HOME/temperature"
+    if [ -f "$HOME/lost-reply" ]; then exit 1; fi
 fi
 """,
             "hyprctl": """
@@ -65,8 +67,8 @@ ShellRoot {
         interval: 120; running: true; repeat: true
         onTriggered: {
             if (light.busy || light.probe.running) return
-            if (index < actions.length) actions[index++]()
-            else Qt.quit()
+            if (index >= actions.length) Qt.quit()
+            else if (actions[index]() !== false) ++index
         }
     }
 }
@@ -130,3 +132,27 @@ ShellRoot {
         (self.home / "reject").touch()
         self.assertEqual(self.run_light(600, "light.pause(30)", "report(); light.refresh()", "report()"),
                          [["Unavailable", 3700, False], ["On", 3700, False]])
+
+    def test_scheduled_start_recovers_from_a_rejected_toggle(self):
+        (self.home / "reject-once").touch()
+        self.assertEqual(self.run_light(1199, "light.schedule(true, 1200, 420)", "at(1200)",
+            "if (!light.active || light.failed) return false; report()"), [["On until 07:00", 4000, True]])
+        self.assertEqual((self.home / "calls").read_text().splitlines(), ["toggle", "toggle"])
+
+    def test_new_schedule_edge_supersedes_a_failed_start(self):
+        (self.home / "reject-once").touch()
+        self.assertEqual(self.run_light(1199, "light.schedule(true, 1200, 420)", "at(1200)",
+            "at(1440 + 420)", "light.refresh()", "report()"), [["Off until 20:00", 4000, True]])
+        self.assertEqual((self.home / "calls").read_text().splitlines(), ["toggle"])
+
+    def test_expired_pause_retries_until_confirmed(self):
+        (self.home / "temperature").write_text("3700")
+        self.run_light(600, "light.pause(30)")
+        (self.home / "reject-once").touch()
+        self.assertEqual(self.run_light(630, "if (!light.active || light.failed) return false; report()"), [["On", 3700, False]])
+
+    def test_lost_reply_does_not_toggle_twice(self):
+        (self.home / "lost-reply").touch()
+        self.assertEqual(self.run_light(1199, "light.schedule(true, 1200, 420)", "at(1200)",
+            "if (!light.active || light.failed) return false; report()"), [["On until 07:00", 4000, True]])
+        self.assertEqual((self.home / "calls").read_text().splitlines(), ["toggle"])

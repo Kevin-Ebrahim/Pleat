@@ -56,6 +56,7 @@ WifiDetails 1.0 widgets/network/WifiDetails.qml
 WifiInfo 1.0 widgets/network/WifiInfo.qml
 WifiTraffic 1.0 widgets/network/WifiTraffic.qml
 NightLightPanel 1.0 widgets/nightlight/NightLightPanel.qml
+NightLightSchedule 1.0 widgets/nightlight/NightLightSchedule.qml
 NightLightState 1.0 widgets/nightlight/NightLightState.qml
 Backlight 1.0 widgets/brightness/Backlight.qml
 BrightnessAutomation 1.0 widgets/brightness/BrightnessAutomation.qml
