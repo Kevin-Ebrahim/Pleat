@@ -9,6 +9,7 @@ Item {
     required property PopupHost host
     required property var monitor
     readonly property alias workspace: workspaces.current
+    readonly property real clockOffset: (clock.leftExtension - clock.rightExtension) / 2
     readonly property real clockWidth: clock.width + 2 * clock.padding
     readonly property var clockFill: plan.dynamic?.surface.style.background ?? Style.paper
     readonly property color clockColor: Array.isArray(clockFill) ? clockFill[0] : clockFill
@@ -67,12 +68,12 @@ Item {
     ActivitySlot {
         id: leftActivities
         side: "left"
-        owner: root.host.trigger === clock ? root.host.owner : null
+        owner: root.host.pinned ? root.host.owner : null
     }
     ActivitySlot {
         id: rightActivities
         side: "right"
-        owner: root.host.trigger === clock ? root.host.owner : null
+        owner: root.host.pinned ? root.host.owner : null
     }
 
     // Region.item does not account for the bar's scale. Use the same
@@ -88,6 +89,7 @@ Item {
 
     function memberRegion(id) {
         if (id === "bar.workspaces") return workspaces.hitRegion
+        if (id === "bar.clock" && plan.dynamic) return clock.hitRegion
         return findWidget(id)?.hitRegion
     }
 
@@ -108,7 +110,8 @@ Item {
         rightActivities.configure(activities, findWidget)
         if (host.owner && (!providers.includes(host.owner) || !host.owner.spec.popup
                            || !providers.includes(host.anchor) || !host.anchor.visible
-                           || (host.trigger === clock && host.owner !== leftActivities.current && host.owner !== rightActivities.current)))
+                           || (host.trigger === clock && !activities)
+                           || (host.pinned && host.owner !== leftActivities.current && host.owner !== rightActivities.current)))
             host.dismiss()
     }
 
@@ -129,7 +132,8 @@ Item {
             required property int index
             group: root.plan.surfaces[index] ?? {}
             readonly property bool dynamic: group.id === root.plan.dynamic?.surface.id
-            extension: dynamic ? clock.extension : 0
+            leftExtension: dynamic ? clock.leftExtension : 0
+            rightExtension: dynamic ? clock.rightExtension : 0
             drop: dynamic && root.host.joined ? root.host.height : 0
             region.regions: transparent && group.members ? group.members.map(root.memberRegion).filter(Boolean) : []
             shoulder: root.plan.surfaces.length === 1 ? 14 : Math.min(14, root.plan.gap / 2)
@@ -148,14 +152,15 @@ Item {
     BarClock {
         id: clock
         z: 1
+        readonly property Region hitRegion: MemberRegion { member: clock }
         timeWidget: root.findWidget("bar.clock")
         leftSlot: leftActivities
         rightSlot: rightActivities
         host: root.host
         dynamic: root.plan.dynamic
-        onPopupRequested: target => root.host.toggle(target, timeWidget, clock)
+        onPopupRequested: (target, immediate) => root.host.toggle(target, timeWidget, clock, true, immediate)
         visible: !!dynamic && !!timeWidget
-        x: (root.plan.items["bar.clock"] ?? 0) - extension
+        x: (root.plan.items["bar.clock"] ?? 0) - leftExtension
         y: Style.top
     }
 
@@ -189,13 +194,15 @@ Item {
                 widget: slot.provider
                 selected: root.host.owner === slot
                 host: root.host
-                width: (joined ? root.clockSpace : Math.min(options.width ?? 322, root.host.maxWidth)) - 42
+                width: joined && !selected ? previousWidth : (joined ? root.clockSpace : Math.min(options.width ?? 322, root.host.maxWidth)) - 42
                 height: Math.min(options.height ?? implicitHeight, root.host.maxHeight)
             }
             onPopupRequested: id => {
                 const target = root.findWidget(id)
-                const activity = leftActivities.members.includes(target) || rightActivities.members.includes(target)
-                root.host.toggle(target, slot, dynamicClock && activity && target.provider instanceof MediaState ? clock : null)
+                const player = target?.provider instanceof MediaState
+                const member = leftActivities.members.includes(target) || rightActivities.members.includes(target)
+                const island = dynamicClock && !!target?.provider?.compactPanel && (!player || member)
+                root.host.toggle(target, slot, island ? clock : null, island && player)
             }
             onVisibleChanged: if (!visible && root.host.anchor === slot) root.host.dismiss()
             Connections {

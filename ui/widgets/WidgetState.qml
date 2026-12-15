@@ -7,6 +7,7 @@ QtObject {
     property bool active: false
     property string activitySide: "right"
     property bool activityActive: active
+    property string activityText: ""
     property bool failed: false
     property string symbol: ""
     property string suffix: ""

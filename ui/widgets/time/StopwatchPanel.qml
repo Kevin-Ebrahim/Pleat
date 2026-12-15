@@ -65,6 +65,7 @@ Column {
         delegate: Item {
             id: lap
             required property int index
+            readonly property real nameWidth: Math.max(46, width * 0.22)
             readonly property int number: root.watch.laps.length - index
             readonly property real total: root.watch.laps[number - 1] ?? 0
             width: history.width; height: 34
@@ -77,17 +78,17 @@ Column {
                 minimumPixelSize: 8
                 color: root.tones.ink
                 horizontalAlignment: Text.AlignRight
-                width: lap.width * 0.365
+                width: (lap.width - lap.nameWidth - 20) / 2
             }
             Label {
-                width: lap.width * 0.24
+                width: lap.nameWidth
                 x: 4
                 text: "Lap " + lap.number
                 horizontalAlignment: Text.AlignLeft
                 color: root.tones.muted
             }
             Label {
-                x: lap.width * 0.245
+                x: lap.nameWidth + 8
                 text: Duration.stopwatch(lap.total - (root.watch.laps[lap.number - 2] ?? 0))
             }
             Label {

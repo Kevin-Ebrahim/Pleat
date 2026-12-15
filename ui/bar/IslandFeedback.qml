@@ -6,7 +6,6 @@ Item {
     id: root
     required property var dynamic
     required property real extension
-    required property real reveal
     required property real clockWidth
     required property string family
     required property color ink
@@ -33,7 +32,7 @@ Item {
     }
     Timer { id: expiry; interval: root.dynamic?.feedback_ms ?? 1500 }
 
-    // Keep the time, close target and the body of an open player stationary.
+    // Keep the time and the open panel stationary.
     opacity: Math.max(0, Math.min(1, progress * 2 - 1, (width - clockWidth - 144) / 24))
     visible: opacity > 0
     Row {
@@ -58,7 +57,7 @@ Item {
     Rectangle {
         anchors.verticalCenter: parent.verticalCenter
         anchors.right: parent.right
-        anchors.rightMargin: 16 + 30 * root.reveal
+        anchors.rightMargin: 16
         width: Math.min(64, Math.max(0, (root.width - root.clockWidth) / 2 - anchors.rightMargin - 10))
         height: 5
         radius: height / 2

@@ -17,11 +17,14 @@ Surface {
     property StatusWidget owner: null
     // A second trigger can open the same widget's page from another position.
     property Item trigger: null
+    property bool pinned: false
+    property bool switchingPages: false
+    property real clockOffset: 0
     property bool changingSurface: false
     required property real clockSpace
     required property real clockWidth
     readonly property bool joined: !!trigger && !!widget?.compactPanel && !options.qml && clockSpace >= 240
-    readonly property real reveal: joined ? (Style.reduced ? 1 : fold * transfer) : 0
+    readonly property real reveal: joined ? (Style.reduced ? 1 : fold * (switchingPages ? 1 : transfer)) : 0
     property StatusWidget anchor: null
     onAnchorChanged: if (!anchor) dismiss(true)
     Connections {
@@ -29,7 +32,7 @@ Surface {
         function onAvailableChanged() { if (!root.widget?.available) root.dismiss() }
     }
     property bool opened: false
-    property bool instantDismissal: false
+    property bool instant: false
     readonly property alias viewport: content
     readonly property WidgetState widget: owner?.provider ?? null
     readonly property var options: owner?.spec.popup ?? ({})
@@ -72,14 +75,18 @@ Surface {
     // Retarget from what is on screen, including a partially completed switch.
     function select(target, island) {
         exchange.stop()
-        const switchLayout = !!owner && (joined || !!island)
-        if (owner && target.spec.popup.duration !== 0) {
+        switchingPages = joined && island === trigger && !!target.provider.compactPanel && !target.spec.popup.qml
+        const switchLayout = (joined || !!island) && !switchingPages
+        if (owner && !instant && target.spec.popup.duration !== 0) {
             startWidth = fullWidth
             startHeight = fullHeight
             startX = x
             for (const child of content.children) {
                 const page = child as PopupPage
-                if (page.selected) page.startX = x
+                if (page.selected) {
+                    page.startX = x
+                    page.previousWidth = page.width
+                }
                 // The clock and side buttons have different page layouts.
                 page.startBlend = switchLayout ? 0 : page.blend
             }
@@ -91,15 +98,16 @@ Surface {
         if (transfer < 1) exchange.start()
     }
 
-    function toggle(target, source = target, island = null) {
+    function toggle(target, source = target, island = null, pin = false, immediate = false) {
         if (!source?.visible || !target?.provider?.available || !target.spec.popup) return
         if (owner === target && anchor === source && trigger === island && opened) {
-            dismiss()
+            dismiss(immediate)
             return
         }
+        instant = immediate
         if (owner !== target || trigger !== island) select(target, island)
+        pinned = pin
         anchor = source
-        instantDismissal = false
         opened = true
         forceActiveFocus()
         widget.refresh()
@@ -107,7 +115,7 @@ Surface {
 
     function dismiss(immediate = false) {
         if (!opened) return
-        instantDismissal = immediate
+        instant = immediate
         opened = false
     }
 
@@ -115,6 +123,8 @@ Surface {
         if (opened || (Style.reduced ? opacity > 0 : fold > 0 || dock > 0)) return
         exchange.stop()
         transfer = 1
+        switchingPages = false
+        pinned = false
         setPage(null, null, joined)
         anchor = null
     }
@@ -128,15 +138,15 @@ Surface {
     focus: opened
     Keys.onEscapePressed: dismiss(true)
 
-    x: joined ? origin - width / 2 : interpolate(startX, (origin - triggerWidth / 2) * (1 - fold) + targetX * fold)
+    x: joined ? origin - width / 2 - clockOffset : interpolate(startX, (origin - triggerWidth / 2) * (1 - fold) + targetX * fold)
     y: Style.top * barScale + (joined ? triggerSize : (triggerSize + 10) * dock)
     width: joined ? clockWidth : triggerWidth + (fullWidth - triggerWidth) * fold
-    height: joined ? targetHeight * reveal : triggerSize + (fullHeight - triggerSize) * fold
+    height: joined ? (switchingPages ? fullHeight : targetHeight) * reveal : triggerSize + (fullHeight - triggerSize) * fold
     radius: Math.min(height / 2, 48 * (1 - fold) + (options.radius ?? 21) * fold)
     clip: !Style.reduced
     opacity: Style.reduced && !opened ? 0 : 1
     Behavior on opacity {
-        enabled: !root.instantDismissal
+        enabled: !root.instant
         NumberAnimation { duration: 180 * root.speed }
     }
 
@@ -148,27 +158,28 @@ Surface {
     transitions: [
         Transition {
             to: "open"
+            enabled: !root.instant
             NumberAnimation {
                 property: "fold"; duration: Math.round(285 * root.speed)
                 easing.type: Easing.BezierSpline
                 easing.bezierCurve: root.widget instanceof BatteryState ? Style.feedbackEase : [0.34, 0.1, 0.28, 1, 1, 1]
             }
             NumberAnimation {
-                property: "dock"; duration: Math.round(215 * root.speed)
+                property: "dock"; duration: root.joined ? 0 : Math.round(215 * root.speed)
                 easing.type: Easing.BezierSpline
                 easing.bezierCurve: [0.22, 0.75, 0.26, 1, 1, 1]
             }
         },
         Transition {
             from: "open"
-            enabled: !root.instantDismissal
+            enabled: !root.instant
             NumberAnimation {
                 property: "fold"; duration: Math.round(245 * root.speed)
                 easing.type: Easing.BezierSpline
                 easing.bezierCurve: [0.34, 0.1, 0.28, 1, 1, 1]
             }
             NumberAnimation {
-                property: "dock"; duration: Math.round(260 * root.speed)
+                property: "dock"; duration: root.joined ? 0 : Math.round(260 * root.speed)
                 easing.type: Easing.BezierSpline
                 easing.bezierCurve: [0.72, 0, 0.6, 1, 1, 1]
             }
@@ -194,7 +205,7 @@ Surface {
         opacity: root.joined ? Math.max(0, (root.reveal - 0.62) / 0.38)
                : root.widget instanceof BatteryState ? root.fold : Math.max(0, (root.fold - 0.38) / 0.62)
         transformOrigin: root.joined ? Item.Top : Item.Center
-        scale: root.width / width
+        scale: root.joined ? 1 : root.width / width
         visible: opacity > 0
         enabled: root.opened && opacity * root.opacity >= 0.5
     }

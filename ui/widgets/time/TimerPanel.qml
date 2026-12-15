@@ -134,6 +134,8 @@ Column {
             text: root.timer.countdown
             font.family: root.tones.family
             font.pixelSize: root.digits + 2
+            fontSizeMode: Text.HorizontalFit
+            minimumPixelSize: 16
             font.bold: true
             color: root.tones.accent
         }

@@ -9,9 +9,12 @@ Loader {
     required property WidgetState widget
     required property bool selected
     required property PopupHost host
-    readonly property bool joined: selected && host.joined
+    property real previousWidth: 0
+    // Keep the outgoing layout until the loader releases it. Switching back
+    // at zero opacity would build the standalone panel on the final frame.
+    readonly property bool joined: host.joined
     property real scrollOffset: 0
-    readonly property real transfer: host.transfer
+    readonly property real transfer: selected || startBlend > 0 ? host.transfer : 1
     property real startX: 0
     property real startBlend: 0
     readonly property real blend: selected ? startBlend + (1 - startBlend) * transfer
@@ -24,12 +27,13 @@ Loader {
     enabled: selected
     // Dim overlapping labels faster than the panel changes shape.
     opacity: Style.reduced ? blend : blend * blend
-    x: Style.reduced && !selected ? startX - host.x + 21 : parent.width - width - 21
-    transformOrigin: Item.TopRight
+    x: joined ? (parent.width - width) / 2 : Style.reduced && !selected ? startX - host.x + 21 : parent.width - width - 21
+    transformOrigin: joined ? Item.Top : Item.TopRight
     scale: Style.reduced ? 1 : 0.95 + 0.05 * blend
 
     sourceComponent: Item {
-        implicitHeight: body.implicitHeight + (page.joined ? 22 : 80)
+        readonly property real headerHeight: page.joined && header.item ? 40 : 0
+        implicitHeight: body.implicitHeight + (page.joined ? 22 + headerHeight : 80)
         // Keep both shadows behind all pages, including their overlap.
         PopupShadow {
             options: page.options
@@ -57,10 +61,10 @@ Loader {
         }
         Loader {
             id: header
-            y: 14; height: 32
-            width: parent.width - 36
+            y: page.joined ? 5 : 14; height: 32
+            width: parent.width - (page.joined ? 0 : 36)
             readonly property var panel: body.item
-            sourceComponent: panel?.panelHeader ?? null
+            sourceComponent: page.joined && page.widget?.spec.source === "clock" && !panel?.searching ? null : panel?.panelHeader ?? null
         }
         Text {
             visible: !page.joined && !header.item
@@ -80,7 +84,7 @@ Loader {
             Binding { target: page; property: "scrollOffset"; value: scroll.contentY }
             PanelScroll on contentY { id: motion; widget: page.widget }
             readonly property alias panelScroll: motion
-            y: page.joined ? 8 : 59
+            y: page.joined ? 8 + parent.headerHeight : 59
             width: parent.width
             height: parent.height - y - (page.joined ? 6 : 13)
             contentWidth: width

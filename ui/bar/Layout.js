@@ -47,18 +47,20 @@ function arrange(islands, widths, available, spacing) {
     place(lanes.left, 0)
     place(lanes.center, Math.max(start, Math.min(end, Math.round((width - center) / 2))))
     place(lanes.right, right)
-    // Expand symmetrically into unused space, without feeding the animated
+    // Measure the free space on each side, without feeding the animated
     // width back into placement or changing the scale of the row.
     if (dynamic) {
         const clock = dynamic.surface
-        let room = Math.min(clock.x, width - clock.x - clock.width)
+        let leftRoom = clock.x
+        let rightRoom = width - clock.x - clock.width
         for (const group of surfaces) {
             if (group === clock) continue
-            const distance = group.x < clock.x ? clock.x - group.x - group.width
-                                               : group.x - clock.x - clock.width
-            room = Math.min(room, distance - gap)
+            if (group.x < clock.x) leftRoom = Math.min(leftRoom, clock.x - group.x - group.width - gap)
+            else rightRoom = Math.min(rightRoom, group.x - clock.x - clock.width - gap)
         }
-        dynamic.room = Math.max(0, room)
+        dynamic.leftRoom = Math.max(0, leftRoom)
+        dynamic.rightRoom = Math.max(0, rightRoom)
+        dynamic.room = Math.min(dynamic.leftRoom, dynamic.rightRoom)
     }
     return { surfaces, items, scale, gap, dynamic }
 }

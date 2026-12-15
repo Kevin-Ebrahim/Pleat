@@ -38,6 +38,7 @@ class MediaTest(SwayTest):
                 if (action === "watchSide") { button.provider.panel = standalone; return "" }
                 if (action === "sideLoads") return String(panel.standaloneLoads)
                 if (action === "unfolded") return String(popup.fold === 1)
+                if (action === "switched") return String(popup.transfer === 1)
                 if (action === "settled") return String(!popup.owner)
                 if (action === "right") { button.click("right"); return "" }
                 if (action === "open") { button.click("left"); return "" }
@@ -51,8 +52,17 @@ class MediaTest(SwayTest):
                                     action === "middleClock" ? Qt.MiddleButton : Qt.RightButton)
                     return ""
                 }
+                if (action === "clockCenter") {
+                    const time = bar.findWidget("bar.clock")
+                    return String(time.mapToItem(panel.contentItem, time.width / 2, 0).x)
+                }
+                if (action === "joined") return String(popup.joined)
+                if (action.startsWith("at ")) {
+                    keys.mouseClick(bar, bar.width / 2 + Number(action.slice(3)), bar.height / 2)
+                    return ""
+                }
                 if (action === "clock" || action === "art") {
-                    keys.mouseClick(bar, bar.width / 2 - (action === "art" ? 50 : 0), bar.height / 2)
+                    keys.mouseClick(bar, bar.width / 2 - (action === "art" ? 82 : 0), bar.height / 2)
                     return ""
                 }
                 if (action === "panelCenter") return String(popup.x + popup.width / 2)
@@ -61,8 +71,9 @@ class MediaTest(SwayTest):
                     popup.fold = Number(action.slice(5))
                     return keys.waitForRendering(popup, 1000) ? String(popup.height) : "missing"
                 }
-                if (action === "close") {
-                    keys.mouseClick(bar, bar.width / 2 + popup.width / 2 - 20, bar.height / 2)
+                if (action === "close" || action === "headerEnd") {
+                    const edge = popup.width / 2 - 23
+                    keys.mouseClick(bar, bar.width / 2 + (action === "close" ? -edge : edge), bar.height / 2)
                     return ""
                 }
                 function find(item, match) {
@@ -72,7 +83,15 @@ class MediaTest(SwayTest):
                         if (result) return result
                     }
                 }
-                const page = button.page.item
+                if (action === "enterActivity") {
+                    const hit = find(bar, i => i.transport === false && i.visible && i.enabled)
+                    if (!hit) return "waiting"
+                    hit.forceActiveFocus()
+                    keys.keyClick(Qt.Key_Return)
+                    return popup.joined && popup.fold === 1 ? "open" : "opening"
+                }
+                if (action === "escape") { keys.keyClick(Qt.Key_Escape); return String(popup.fold) }
+                const page = popup.owner?.page.item
                 if (popup.joined && action === "players") {
                     find(page, i => i.toggle).toggle()
                     return ""
@@ -198,6 +217,55 @@ widgets: {media: {popup: {duration: DURATION}}}
         self.drive("clock")
         self.assertIsNone(self.expect()["popup"])
 
+    def test_activity_readings_and_player_share_the_clock_surface(self):
+        path = self.dynamic_layout()
+        path.write_text(path.read_text().replace('left: "popup:media"',
+            'left: "popup:calendar", middle: "popup:timer", right: "popup:stopwatch"')
+            .replace("activities: [media]", "activities: [media, timer, stopwatch]")
+            + "reduced_motion: true\ndefaults: {popup: {duration: 0}}\n")
+        self.wait_for(lambda: self.expect()["config"]["revision"] == 3)
+        idle = self.expect()["layout"]["islands"][1]
+        self.drive("clock")
+        self.assertEqual(self.drive("joined"), "true")
+        self.drive("headerEnd")
+        self.assertEqual(self.expect()["popup"], "calendar")
+        self.drive("middleClock")
+        self.assertEqual(self.drive("joined"), "true")
+        self.drive("Start")
+        self.drive("middleClock")
+        timer = self.expect()["layout"]["islands"][1]
+        self.assertEqual(timer["x"], idle["x"])
+        self.assertGreater(timer["width"], idle["width"] + 50)
+        self.player("Music", "Playing")
+        self.expect(playing=True)
+        self.drive("at -54")
+        self.expect(playing=False)
+        self.drive("at -54")
+        self.expect(playing=True)
+        for click, target in [("art", "media"), ("at 64", "timer"), ("rightClock", "stopwatch"),
+                              ("clock", "calendar"), ("art", "media")]:
+            self.drive(click)
+            self.assertEqual(self.expect()["popup"], target)
+            self.assertEqual(self.drive("joined"), "true")
+            self.assertEqual(float(self.drive("clockCenter")), 640)
+            self.assertEqual(float(self.drive("panelTop")), 0)
+        self.assertNotRegex((self.home / "test.log").read_text(),
+                            r"TypeError|ReferenceError|Binding loop|Unable to assign|Cannot assign")
+
+    def test_keyboard_opens_and_closes_the_activity_without_a_fold(self):
+        self.dynamic_layout(duration=285)
+        self.player("Music", "Playing")
+        self.expect(playing=True)
+
+        def enter_when_visible():
+            state = self.drive("enterActivity")
+            return state if state != "waiting" else None
+
+        self.assertEqual(self.wait_for(enter_when_visible), "open")
+        self.assertEqual(self.expect()["popup"], "media")
+        self.assertEqual(self.drive("escape"), "0")
+        self.assertIsNone(self.expect()["popup"])
+
     def test_clock_shares_media_panel_and_preserves_layout(self):
         path = self.dynamic_layout()
         self.drive("clock")
@@ -213,7 +281,8 @@ widgets: {media: {popup: {duration: DURATION}}}
 
         before = self.wait_for(expanded)
         self.assertEqual([before[0], before[2]], [left, right])
-        self.assertEqual(before[1]["x"] + before[1]["width"] / 2, 640)
+        self.assertEqual(before[1]["x"] + before[1]["width"], idle["x"] + idle["width"])
+        self.assertEqual(float(self.drive("clockCenter")), 640)
         self.drive("art")
         state = self.expect()
         self.assertEqual(state["popup"], "media")
@@ -278,8 +347,10 @@ widgets: {media: {popup: {duration: DURATION}}}
         self.assertGreater(half, 0)
         self.assertAlmostEqual(half * 2, full)
 
-    def test_folding_up_does_not_load_the_side_panel(self):
-        self.dynamic_layout()
+    def test_folding_up_or_switching_does_not_load_the_side_panel(self):
+        path = self.dynamic_layout()
+        path.write_text(path.read_text().replace('left: "popup:media"', 'left: "popup:media", middle: "popup:timer"'))
+        self.wait_for(lambda: self.expect()["config"]["revision"] == 3)
         self.player("Music", "Playing")
         self.expect(playing=True)
         self.drive("watchSide")
@@ -287,6 +358,11 @@ widgets: {media: {popup: {duration: DURATION}}}
         self.assertEqual(self.expect()["popup"], "media")
         self.drive("clock")
         self.wait_for(lambda: self.drive("settled") == "true")
+        self.assertEqual(self.drive("sideLoads"), "0")
+        self.drive("clock")
+        self.drive("middleClock")
+        self.assertEqual(self.expect()["popup"], "timer")
+        self.wait_for(lambda: self.drive("switched") == "true")
         self.assertEqual(self.drive("sideLoads"), "0")
         self.drive("clock")
         self.ipc("toggleAudio").check_returncode()

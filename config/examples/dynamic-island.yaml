@@ -1,7 +1,10 @@
 # Middle-click the time for Timer. Right-click it for Stopwatch.
 bar:
   clock:
-    interactions: {middle: "popup:timer", right: "popup:stopwatch"}
+    interactions:
+      left: "popup:calendar"
+      middle: "popup:timer"
+      right: "popup:stopwatch"
 
 islands:
   - id: now

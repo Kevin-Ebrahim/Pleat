@@ -122,7 +122,7 @@ Item {
     }
     Text {
         id: label
-        scale: root.dynamicClock && pointer.pressed && !Style.reduced ? 0.97 : 1
+        scale: root.dynamicClock && pointer.pressed && !Style.reduced && root.provider?.tones.motionEnabled ? 0.97 : 1
         Behavior on scale {
             enabled: root.dynamicClock && !Style.reduced && root.provider?.tones.motionEnabled
             NumberAnimation {

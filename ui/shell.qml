@@ -42,10 +42,10 @@ ShellRoot {
 
         PopupShadow {
             options: popup.options
-            anchors.fill: popup
+            anchors.fill: popup.joined ? null : popup
             visible: !Style.reduced && popup.visible && !popup.joined && opacity > 0
-            opacity: popup.opacity * Math.max(0, popup.fold * 2 - 1)
-            radius: popup.radius
+            opacity: popup.joined ? 0 : popup.opacity * Math.max(0, popup.fold * 2 - 1)
+            radius: popup.joined ? 0 : popup.radius
         }
         PopupHost {
             id: popup
@@ -53,6 +53,7 @@ ShellRoot {
             z: joined ? 2 : 0
             clockSpace: bar.clockSpace
             clockWidth: bar.clockWidth
+            clockOffset: bar.clockOffset
             maxHeight: Math.max(120, panel.screen.height - Style.top - Style.diameter - 40)
             edge: bar.x
             barScale: bar.scale

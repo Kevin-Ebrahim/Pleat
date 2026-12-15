@@ -51,6 +51,15 @@ WidgetState {
     available: !!player
     active: !!player?.isPlaying
     activitySide: "left"
+    property MprisPlayer pausedHere: null
+    activityActive: active || (!!player && player === pausedHere)
+    onPlayerChanged: pausedHere = null
+    onActiveChanged: if (active) pausedHere = null
+    function toggleCompact() {
+        if (!player?.canTogglePlaying) return
+        if (active) pausedHere = player
+        trigger()
+    }
     symbol: "󰎆"
     suffix: spec.show_label ? track || playerName : ""
     onTrigger: if (player?.canTogglePlaying) player.togglePlaying()

@@ -13,11 +13,18 @@ Column {
     onSelectableChanged: if (!selectable) choosing = false
 
     component Caption: Text {
+        id: caption
         font.family: root.tones.family
         font.pixelSize: 13
         textFormat: Text.PlainText
         elide: Text.ElideRight
         maximumLineCount: 1
+        HoverHandler { id: hover; enabled: caption.truncated }
+        PanelHint {
+            tones: root.tones
+            label: caption.text
+            requested: hover.hovered && caption.truncated
+        }
         color: root.tones.muted
     }
 
@@ -147,9 +154,8 @@ Column {
         Accessible.name: description
         width: primary ? 38 : 32; height: width; radius: width / 2
         anchors.verticalCenter: parent.verticalCenter
-        scale: primary && hovered ? 1.05 : 1
-        Behavior on scale { enabled: !Style.reduced; NumberAnimation { duration: 130; easing.type: Easing.OutCubic } }
         Glyph {
+            scale: button.contentScale
             anchors.centerIn: parent
             family: root.tones.family
             icon: button.symbol

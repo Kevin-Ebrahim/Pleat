@@ -89,7 +89,10 @@ timer or stopwatch.
 ```yaml
 bar:
   clock:
-    interactions: {middle: "popup:timer", right: "popup:stopwatch"}
+    interactions:
+      left: "popup:calendar"
+      middle: "popup:timer"
+      right: "popup:stopwatch"
 
 islands:
   - id: now
@@ -100,10 +103,13 @@ islands:
       activities: [media, timer, stopwatch]
 ```
 
-Play some music to see the cover on the left. Middle-click the time to
-start a timer or right-click it to start the stopwatch. Their icons appear
-on the right. Click an icon to reopen its panel. These shortcuts replace
-the clock's usual middle and right clicks in this example.
+Click the time for Calendar, middle-click for Timer or right-click for
+Stopwatch. All three bindings work independently of the activities.
+The dynamic clock skips the date tooltip. The plain clock keeps it.
+
+Start a timer and the countdown appears on the right. Click the reading
+to reopen the controls. Each side expands independently, keeping the
+time in place. If space is tight, Pleat shows just the icon.
 
 The first activity on each side keeps its place. If you start the stopwatch
 while the timer is running, the timer stays visible, even if you pause it.
@@ -132,19 +138,19 @@ the plain clock.
 
 ### Open the player
 
-Click the clock or artwork to fold the player down from the island,
-even when paused. Seek, change tracks or switch players without moving
-the clock or side controls. Pausing keeps the player open. Click the
-clock, use the close button or press Escape to fold it back up.
+Click the artwork to open the player. Click the sound bars to pause,
+then click the pause mark to resume. To open the player from the time
+even when playback is paused, set `bar.clock.interactions.left` to
+`"popup:media"`. Click the player name or press Escape to fold it back up.
 
 For playback alone, use `activities: [media]`. The widget icon stands in
 for missing artwork. If you also place Media in another island, its button
 opens the [Media panel](#control-playback) with the same player selection.
-The fold-down player uses the island background
-and fits the configured popup width into the available space. If the bar
-is scaled, the island is transparent, a custom QML panel is configured or
-there's too little room for a 240 px player, the clock opens a separate
-panel below it.
+
+Media, Timer, Stopwatch and Calendar share one fold-down panel. Click
+another reading or use a clock shortcut to switch. A scaled bar, a
+transparent island, a custom QML panel or too little room for a 240 px
+panel opens the controls in a separate popup below the clock.
 
 ### Show volume and brightness
 
