@@ -36,6 +36,50 @@ QtObject {
     onPowerChanged: if (prefs?.remember) refresh()
     onIdleChanged: refresh()
 
+    property int pendingLevel: -1
+    property int originalLevel: -1
+    property int retries: 0
+    property bool retryDue: false
+    property Timer retry: Timer {
+        onTriggered: {
+            root.retryDue = true
+            root.refresh()
+        }
+    }
+    property Connections input: Connections {
+        target: root.display
+        function onManualInput() {
+            root.cancelRetry()
+            root.prefs.restore = -1
+        }
+        function onNameChanged() { root.cancelRetry() }
+    }
+
+    function cancelRetry() {
+        retry.stop()
+        retryDue = false
+        retries = 0
+        pendingLevel = -1
+    }
+
+    // Re-read before each retry so a hardware key can supersede the write.
+    function awaitingWrite(next, inactive) {
+        if (pendingLevel < 0) return false
+        if (display.level !== originalLevel || next !== source || inactive !== wasIdle) {
+            cancelRetry()
+            return false
+        }
+        if (retryDue) {
+            retryDue = false
+            ++retries
+            display.setLevel(pendingLevel, true)
+        } else if (!retry.running && retries < 3) {
+            retry.interval = 250 * (1 << retries)
+            retry.start()
+        }
+        return true
+    }
+
     function setPercent(profile, percent) {
         if (!prefs.remember || !display.available || !power || source !== power) return
         const level = display.clamp(percent * display.maximum / 100)
@@ -50,6 +94,7 @@ QtObject {
         if (!display.available || !display.settled) return
         const device = display.name + "/" + display.maximum
         if (prefs.device !== device) {
+            cancelRetry()
             source = ""
             wasIdle = false
             prefs.restore = prefs.ac = prefs.battery = -1
@@ -57,6 +102,8 @@ QtObject {
         }
         const dim = display.clamp(display.maximum * 0.10)
         const inactive = prefs.idleMinutes > 0 && idle
+        const next = prefs.remember ? power : ""
+        if (awaitingWrite(next, inactive)) return
         let target = display.level
         if (prefs.restore >= 0) {
             // A hardware key or another program may have taken over.
@@ -64,22 +111,26 @@ QtObject {
             else prefs.restore = -1
         }
 
-        const next = prefs.remember ? power : ""
         if (next !== source) {
             const saved = next ? prefs[next] : -1
             if (source && !display.failed) prefs[source] = target
             source = next
             if (saved >= 0) target = saved
+            if (saved === display.level) display.failed = false
         }
         if (source && !display.failed && prefs[source] !== target) prefs[source] = target
 
         if (inactive && (!wasIdle || prefs.restore >= 0) && target > dim) {
             prefs.restore = target
             target = dim
-        } else {
+        } else if (target === display.level) {
             prefs.restore = -1
         }
         wasIdle = inactive
-        if (target !== display.level && !display.failed) display.setLevel(target)
+        if (target !== display.level) {
+            originalLevel = display.level
+            pendingLevel = target
+            display.setLevel(target, true)
+        }
     }
 }

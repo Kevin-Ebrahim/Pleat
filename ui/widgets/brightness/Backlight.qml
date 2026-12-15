@@ -19,6 +19,7 @@ QtObject {
     property int lastLit: 0
     readonly property bool settled: !writer.running && !flush.running && preview < 0 && !pending.length
     signal refresh()
+    signal manualInput()
 
     function toggle() {
         setLevel(value > 0 ? 0 : lastLit || maximum)
@@ -56,8 +57,9 @@ QtObject {
         return Math.max(minimum, Math.min(maximum, Math.round(raw)))
     }
 
-    function setLevel(raw) {
+    function setLevel(raw, automatic = false) {
         if (!available || !Number.isFinite(raw)) return
+        if (!automatic) manualInput()
         pending = []
         const target = clamp(raw)
         failed = false
@@ -75,6 +77,7 @@ QtObject {
 
     function nudge(steps, fine = false) {
         if (!available || !steps) return
+        manualInput()
         if (preview >= 0) {
             setLevel(stepped(preview, steps, fine))
             return

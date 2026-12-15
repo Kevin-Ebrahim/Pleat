@@ -453,6 +453,57 @@ awk -F, -v OFS=, -v name="$4" -v kind="$2" -v level="$6" '
         self.drive("disable")
         self.expect(43)
 
+    def test_wake_retries_an_unconfirmed_write(self):
+        self.launch("screen,backlight,76,76%,100\n")
+        self.expect(76)
+        self.drive("idle")
+        self.expect(10)
+        ignored = self.home / "ignore"
+        ignored.touch()
+        self.drive("wake")
+        self.expect(10, failed=True)
+        self.levels("", -1, -1, 76)
+        ignored.unlink()
+        self.expect(76)
+        self.levels("", -1, -1)
+
+    def test_hardware_change_supersedes_failed_wake(self):
+        self.launch("screen,backlight,72,72%,100\n")
+        self.expect(72)
+        self.drive("idle")
+        self.expect(10)
+        reject = self.home / "reject"
+        reject.touch()
+        self.drive("wake")
+        self.expect(10, failed=True)
+        self.set_devices("screen,backlight,43,43%,100\n")
+        reject.unlink()
+        self.expect(43)
+        self.levels("", -1, -1)
+        self.assertEqual(len(self.calls.read_text().splitlines()), 2)
+
+    def test_power_change_recovers_after_retry_limit(self):
+        self.launch("screen,backlight,50,50%,100\n")
+        self.expect(50)
+        self.drive("remember")
+        self.levels("ac", 50, -1)
+        self.drive("open")
+        self.drive("Brightness automation")
+        self.drive("Edit Battery brightness")
+        self.drive("type 35")
+        reject = self.home / "reject"
+        reject.touch()
+        self.drive("battery")
+        self.wait_for(lambda: self.calls.exists() and len(self.calls.read_text().splitlines()) == 4)
+        self.expect(50, failed=True)
+        self.levels("battery", 50, 35)
+        reject.unlink()
+        self.drive("ac")
+        self.levels("ac", 50, 35)
+        self.expect(50)
+        self.drive("battery")
+        self.expect(35)
+
     def test_restart_during_idle_recovers_the_saved_display_level(self):
         self.launch("screen,backlight,72,72%,100\n")
         self.expect(72)
