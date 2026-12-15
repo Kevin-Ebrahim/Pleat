@@ -1,123 +1,240 @@
 # Designing for Pleat
 
-Pleat should feel quiet at rest and quick under the pointer. On a laptop,
-you can glance at the bar, open one panel, make a change and return to
-work. The other icons stay where your hand expects them.
+Pleat is usually the second most important thing on the screen. Someone
+is writing code, watching a video or about to join a call. They reach for
+the bar because they need to know something or change something. Design
+for the moment they can turn their attention back to what they were doing.
 
-## What belongs on screen
+The bar should feel quiet at rest, immediate under the hand and familiar
+by the second use. A little delight belongs here too. Opening a globe to
+see who is awake across the world is a pleasure. Waiting for it to spin
+every time you move down a list of cities gets old quickly.
 
-Use [Battery](ui/widgets/battery/BatteryPanel.qml) to judge how much
-information to show. Its bar icon and percentage answer "How much is left?"
-Open it and you can see how long that will last or change the power profile.
-Only **Show details** brings in the graph, health and cycle count.
+## Start with the moment someone reaches for the bar
 
-Keep the summary in place as details unfold below it. Give longer tasks
-a page with a visible way back, as Brightness does for automation.
+Before drawing a panel, finish this sentence.
 
-<!-- 2026-12-15: "hide the graph and extra details until i expand" -->
+> I'm in the middle of [task]. I need to [action]. I can get back to work when [outcome].
 
-Give independently useful tools their own placements. Clock, Calendar,
-World Clock, Timer and Stopwatch can each stand alone. A clock click can
-still open Calendar. Let the selected date lead there so the grid stays
-close to the top.
+Be specific. "Manage audio" could justify almost any control. "My call
+starts in ten seconds and I need to know which microphone is live" tells
+you to show the input name and mute state together. It also tells you why
+adjusting the level must leave a muted microphone muted.
 
-<!-- 2026-12-15: "its own separate widget. More flexible" and "Is there a need for the time to show here?" -->
+Sketch the path from opening the panel to closing it. Take a step out.
+What did you lose? If it was a click to start editing a value, good.
+If it was the chance to see that forgetting a network will disconnect
+you, put it back. "Forget this network and disconnect?" earns a click
+that "Are you sure?" wastes.
 
-## Visual character
+When borrowing from another bar, name the part that made the interaction
+good. Was it the information on screen, the order you saw it in, or the
+distance your hand had to travel? Bring that quality into Pleat. The
+reference may have solved a different problem with the rest of its layout.
 
-The [default bar](config/pleat.yaml) floats in compact, rounded islands.
-Inside a popup, most rows sit directly on the same surface. Separate
-sections with space and thin dividers. A subtle fill groups a notification
-or a connected network with its actions.
+## Decide what deserves to be visible
 
-Use the [shared controls](ui/components) for their proportions. These are
-defaults in logical pixels. Honour [theme and layout overrides](docs/styling.md).
+For each reading, ask **what would someone do differently if they knew this?**
 
-| Element | Reference |
-| --- | --- |
-| Bar | 36 px high. Reserve room for changing readings so adjacent targets stay put. |
-| Popup | At 322 px wide, the 21 px side insets leave 280 px for content. `PopupPage` already supplies the insets, header and close control. |
-| Corners | 21 px on the popup, 12 px on notification cards, 8 to 10 px on buttons and fields. |
-| Type | Monospace by default. Use 17 px bold for the standard title, 13 to 15 px for controls and 11 to 12 px for supporting text. Save large digits for the main reading. |
-
-Read colours and type from `widget.tones`. Use `paper` for the surface,
-`ink` for primary text, `muted` for context and `line` for dividers and
-hover fills. Use `family` for text and `Glyph` with a fallback for icons.
-
-Let the accent pick out the current value, selection or primary action.
-Opening a widget tints its icon and adds a faint background. The label
-keeps its usual colour. Night Light gets its warmth from `active_color`
-so the same controls can follow another theme.
-
-## Choosing a control
-
-| Decision | Control | Example |
+| If it changes... | Put it... | In Battery |
 | --- | --- | --- |
-| On or off | A labelled row with `SwitchMark` on the right | Do Not Disturb |
-| Short choices fit side by side | `SegmentedControl` | Dim when idle |
-| Show the current choice and keep alternatives nearby | `PanelSelector` anchored above or below its trigger | Power profile or audio device |
-| Find an item by name | `SearchList` with separate space for status | Wi-Fi networks or cities |
-| Set an exact level | Edit the displayed value in place | Saved battery and AC brightness |
+| Whether I need to open the panel | In the bar | Charge percentage |
+| What I'll do in the next few seconds | In the opening view | Time remaining and power profile |
+| How I investigate something unusual | Behind a disclosure | Power history, health and cycle count |
 
-<!-- 2026-12-15: "we'll do the anchored dropdown" and "Why can't I edit these fields directly?" -->
+Try removing the most visually interesting part. If the common task gets
+easier, you've found a good candidate for disclosure. The graph was worth
+building in [Battery](ui/widgets/battery/BatteryPanel.qml). It just took
+up more space than the answer to "Will I make it through this meeting?"
 
-Align **Min, 25%, 50%, 75%, Max** with the brightness track. On hardware
-with only a few levels, show the actual steps. Centre each label inside
-its highlight. Move the whole button to align it with the track so both
-endpoints have the same padding as the middle values.
+**Keep the context the next decision needs.** Expand in place when someone
+will compare details with the summary above them. Give a task its own page
+when it needs a sequence of decisions, as Brightness does for automation.
+Give it an independent widget when someone might reasonably put it in the
+bar by itself. A timer is useful with the clock hidden. A clock click can
+still open Calendar.
 
-<!-- 2026-12-15: "The highlight padding looks strange cus Min and Max are left and right aligned" -->
+There's a cost to hiding things, too. If people open a section on every
+visit, move the useful part up. If they keep opening it for one number,
+move just that number.
 
-## Pointer, keyboard and scrolling
+## Give the eye somewhere to land
 
-- Make settings reachable by left-click. Right-click is a shortcut for
-  actions such as muting Audio or toggling Night Light.
-- Give every enabled menu row hover feedback. Keep the check beside
-  the selected option as the pointer moves over other choices.
-- Put focus where the first arrow key will work. Calendar opens on the
-  date grid. Tab reaches the selected segment in a group. Left and Right
-  move within it.
-- Use `FocusRing` or bind an existing border to `tones.focusWidth` (1.5 px).
-  A parked pointer must never hide keyboard focus or highlight a second
-  row during key repeat. Attach `ListHover` to the visual list to resume
-  hover when the pointer moves or scrolling resumes.
-- Use `PanelScroll on contentY` for vertical lists and popup bodies.
-  Wheel ticks glide. Precise trackpad input takes over immediately.
-  Nested lists pass scrolling to the parent at either end.
+Look at the panel for a second, then look away. What do you remember?
+If it's the heading, a bright button or a row of identical boxes, check
+whether that's what you wanted someone to see first.
 
-<!-- 2026-12-15: "If I am scrolling with arrow key, ignore cursor highlight" -->
+- **Choose the emphasis to suit the task.** Make a countdown large enough
+  to read at a distance. In a list of world times, give the digits a
+  common right edge. Making one city enormous would slow comparison.
+- **Group by distance first.** Put a value close to its unit and leave
+  more room before the next setting. Add a fine divider if the groups
+  still run together. Give something its own surface when it behaves as
+  a unit. A notification earns its rounded background because you can
+  expand or swipe the whole thing.
+- **Try it without the accent.** Can you still find the selected row,
+  tell which switch is on and read the most important value? Restore the
+  accent where it saves a glance. A check can keep showing the selection
+  while a quieter fill shows which row the pointer would activate.
+- **Look at the empty space inside a highlight.** Brightness looked
+  aligned along the track until hovering Min and Max exposed the uneven
+  padding. Centre the label in its button, then position the whole button.
+  Check the first, middle and last controls with the pointer over each.
 
-## Motion and feedback
+Pleat pairs soft, rounded islands with precise, mostly monospaced text.
+Let the [theme](docs/styling.md) supply colour and type through
+`widget.tones`. Start with `ink` for the answer and `muted` for context on
+a single `paper` surface. If the hierarchy feels weak, adjust spacing and
+weight first. Check a second theme before introducing a new colour.
 
-Show where a surface came from. A workspace preview grows from its chip
-even when the screen edge shifts it sideways. The [World Clock globe](ui/widgets/time/WorldGlobe.qml)
-expands from the header button. A second click reverses the transition
-from the visible frame.
+### Where can the widget have some character?
 
-Use [Style.qml](ui/Style.qml) for short interactions. `PanelButton` scales
-its contents to 97% over `pressMs` (125 ms) and releases over `feedbackMs`
-(100 ms) with `feedbackEase`. Its hit area stays fixed. The selected
-segment moves over `navigationMs` (150 ms) on a click and immediately
-on a key press.
+Look for a detail that teaches you how the control works. The gradient
+on Night Light tells you which way is warmer before you read the labels.
+In Audio, the bar under the pointer grows slightly to show where a click
+will land. Either detail would lose its meaning on an unrelated button.
+Keep the surrounding controls familiar so that one detail stands out.
 
-For pending work, use the shared `Spinner`. In a selector it occupies the
-chevron's slot and fades out over `confirmationMs` (140 ms) as the chevron
-returns. Mark a requested value as pending until the device confirms it.
-Show failures beside the affected control.
+## Choose the interaction by trying the alternatives
 
-<!-- 2026-12-15: "make it a shared component so other widgets can use it" and "Can you make the spinner settle a bit smoother?" -->
+### Would I want to see the other choices before I click?
 
-With `Style.reduced`, remove travel, rotation and scale. A short fade can
-still show what changed. When `tones.motionEnabled` is false, settle
-immediately.
+Four idle delays and Off fit in a row and you can compare them at a glance.
+Three power profiles have longer names, and most of the time you only
+want to check which one is active. **The number of choices alone is a
+poor way to pick a control.**
 
-## Check the result
+Try the real labels at the narrowest supported width. Use
+`SegmentedControl` when direct comparison is useful and every choice
+still has comfortable padding. Use an anchored `PanelSelector` when the
+current value tells most of the story. If someone will come looking for
+a particular name in a changing list, give them `SearchList`.
 
-- Try a 240 px popup with a long name and a trailing action. Keep actions
-  and units readable. Use `PanelHint` to reveal clipped names.
-- Check empty, single and long lists in the [widget gallery](tests/desktop/sweep.qml).
-  In the time zone picker, park the pointer over a result and hold Down.
-- Switch panels while data loads. Watch the neighbouring icons as a track
-  changes or a timer crosses an hour.
-- Reverse an opening animation. Repeat with reduced motion and with the
-  popup duration set to zero. The same controls should be reachable.
+### Does the value already look like the place to change it?
+
+If someone points to "50%" when you ask where they'd edit brightness,
+let them edit it there. A slider is good for finding a comfortable level
+by feel. Typing is good for getting back to exactly 35%. Both can share
+one row.
+
+A row of equally spaced presets suggests equal steps. Walk along it and
+read the values aloud. A first jump from 10% to 25% followed by jumps
+of 25 points feels arbitrary. Use Min and Max for the hardware limits,
+quarter steps in between, or the actual levels on a coarse device.
+
+### What happens on the hundredth use?
+
+Make the first use discoverable and the hundredth short. Left-click opens
+Night Light settings. Once you know the control, right-click toggles it.
+A shortcut is worthwhile even if it saves only one click on a frequent
+task. Keep a visible way to reach the same action.
+
+A useful delay on the first interaction can be irritating on the second.
+[PanelHint](ui/components/PanelHint.qml) waits 450 ms to avoid opening
+while the pointer passes through. Move to the next label within 250 ms
+and the hint appears immediately. The user has already shown their intent.
+
+## Keep up with the hand
+
+**Once someone starts aiming, keep the target still.** Point at the
+control beside a timer and watch it cross an hour. Open a panel before
+its data arrives. If you have to correct your aim, reserve enough space
+for the changing value or keep the previous measurement while refreshing.
+Animating a moving target still makes it a moving target.
+
+Follow the input the person is using now.
+
+- Open Calendar and press Right. The date should move on the first press.
+  In a segmented control, Tab enters the group and the arrows move within it.
+- Park the pointer over a list and hold Down. Only the keyboard target
+  should look focused. Use `ListHover` on the list to suppress hover until
+  the pointer moves or scrolling resumes. A pointer resting on a slider
+  must never hide its focus outline. Use `FocusRing` or bind the existing
+  border to `tones.focusWidth` (1.5 px).
+- Give each enabled menu option hover feedback, including the selected
+  one. Keep the selection mark visible when the pointer moves away.
+- Move diagonally from a workspace marker into its preview. If it closes
+  while crossing the gap, allow a little time to get there.
+- Use `PanelScroll on contentY` for vertical scrolling. A wheel tick can
+  glide. A precise trackpad gesture should take over mid-glide and stop
+  with the fingers. At the end of a nested list, keep scrolling the page.
+
+## Decide whether to animate
+
+Start with the interaction working instantly. Add motion where the
+instant version makes a change hard to follow. Ask these questions in
+order.
+
+1. **How often will I see it?** Keep keyboard selection, repeated steps
+   and live readings immediate. A deliberate change of view can take
+   longer than a control someone presses several times in a row.
+2. **What should the first frame tell me?** A button should acknowledge
+   the press now, even if the device takes a second to respond. Start
+   fast and ease out. If the control feels late, check when it first
+   moves before shortening the whole animation.
+3. **Where did this come from?** Expand a menu from the edge nearest its
+   trigger. When it opens upwards, the origin moves to the bottom. A
+   workspace preview still grows from its chip when the screen edge
+   pushes the preview sideways.
+4. **Can I change my mind halfway through?** Click twice, switch panels
+   or press Escape mid-transition. Reverse from the visible frame. Never
+   make someone wait for the entrance to finish before they can leave.
+
+Use [Style.qml](ui/Style.qml) as a starting point. A press on `PanelButton`
+shrinks its contents to 97% over `pressMs` (125 ms). The hit area stays
+fixed. The quicker release uses `feedbackMs` (100 ms). A small selection
+move uses `navigationMs` (150 ms). Use `feedbackEase` for a prompt start.
+
+Give a larger movement more time only when the eye needs it. The
+[World Clock globe](ui/widgets/time/WorldClockPanel.qml) takes 250 ms to
+expand from the header button and 200 ms to return. On the way back you
+already know where you're going.
+
+With `Style.reduced`, keep a short fade or colour change where it helps
+explain state. Remove travel, rotation and scale. When
+`tones.motionEnabled` is false, settle immediately.
+
+## What if the device takes a second to respond?
+
+Give feedback on press. Show success only when the device confirms the
+change. Try the design with a slow command, then one that fails. At what
+point would someone be tempted to click again?
+
+For a profile change, let the shared `Spinner` occupy the chevron's slot.
+Keep the pending value distinct from the confirmed one. Crossfade the
+chevron back over `confirmationMs` (140 ms) so the spinner can finish
+without snapping to its starting angle. If the change fails, show the
+problem beside the control and make it clear which profile is still active.
+
+Leave the panel while the command runs. When you come back, the result
+should make sense even if you missed every frame of the transition.
+
+## Try the reasoning on a new widget
+
+Imagine a weather widget for someone about to walk home. The first sketch
+has a large temperature, a weather icon, humidity, wind and a graph.
+Cover the graph. Can you tell whether it's worth waiting ten minutes
+before leaving?
+
+If the forecast supports it, "Rain easing in 10 min" might deserve the
+most prominent line. Let the hourly forecast expand below. Now try a
+day when it rains on and off. A small graph might answer the question
+faster than a sentence. That's a good reason to bring the graph back.
+
+## How to review your own work
+
+Try two versions with the same data. Change one decision between them.
+Use each at normal speed, in the bar, with a real task waiting behind it.
+Describe the difference in terms of what your eyes or hands had to do.
+
+| If it feels... | Try this | Watch for |
+| --- | --- | --- |
+| Busy | Remove the strongest fill | Can you still tell what belongs together? |
+| Cramped | Try a 240 px popup with a long device name | Keep the action and units readable. Shorten the name and let a hint reveal it. |
+| Sluggish | Disable motion, then repeat the action quickly | If the delay remains, look for a late response to input or a wait on the device. |
+| Jumpy | Replay the interaction slowly and pause at the handoff | Check whether the label, icon or target moves when its neighbour changes. |
+| Polished only with demo data | Try empty, single and crowded states in the [widget gallery](tests/desktop/sweep.qml) | Does each state still offer a sensible next action? |
+
+When two versions work equally well, keep the one that asks less of the
+person using it. Reuse the [shared controls](ui/components) so what they
+learn in one widget carries over to the next.
