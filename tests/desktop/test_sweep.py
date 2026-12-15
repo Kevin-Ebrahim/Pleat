@@ -33,4 +33,8 @@ class WidgetSweep(SwayTest):
                 with self.subTest(width=width, mode=mode):
                     call("display", str(mode), width).check_returncode()
                     self.assertEqual(json.loads(call("geometry").stdout), [mode, count, []])
-        self.assertNotIn("WARN", (self.home / "test.log").read_text())
+        # Quickshell also logs host package and D-Bus warnings in this stream.
+        self.assertNotRegex(
+            (self.home / "test.log").read_text(),
+            r"TypeError|ReferenceError|Binding loop|Cannot assign|Unable to assign|WARN.*\b(?:qml|js)\b",
+        )
