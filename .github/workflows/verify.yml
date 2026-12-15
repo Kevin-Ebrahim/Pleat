@@ -72,3 +72,37 @@ jobs:
           gh release create "$GITHUB_REF_NAME" "$archive" "$archive.sha256" \
             --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes \
             --title "Pleat $GITHUB_REF_NAME"
+
+  upgrade:
+    needs: release
+    runs-on: ubuntu-latest
+    container: archlinux:base
+    timeout-minutes: 10
+    steps:
+      - name: Download the previous stable release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          pacman -Syu --noconfirm --needed github-cli tar gzip
+          previous=$(gh release list --repo "$GITHUB_REPOSITORY" --limit 2 \
+            --exclude-drafts --exclude-pre-releases --json tagName,isLatest \
+            --jq '.[] | select(.isLatest == false) | .tagName')
+          test -n "$previous"
+          gh release download "$previous" --repo "$GITHUB_REPOSITORY" \
+            --pattern 'pleat-linux-x86_64.tar.gz*'
+          sha256sum --check pleat-linux-x86_64.tar.gz.sha256
+      - name: Upgrade an existing installation and check its layout
+        run: |
+          tar -xzf pleat-linux-x86_64.tar.gz
+          ./pleat/pleat install
+          export PATH="$HOME/.local/bin:$PATH"
+          test "$(pleat --version)" != "pleat ${GITHUB_REF_NAME#v}"
+          layout=$(pleat init)
+          printf 'islands: [{widgets: [timer]}]\n' > "$layout"
+          sha256sum "$layout" > layout.sha256
+          pleat update
+          test "$(pleat --version)" = "pleat ${GITHUB_REF_NAME#v}"
+          sha256sum --check layout.sha256
+          pleat check
+          pleat uninstall
+          sha256sum --check layout.sha256

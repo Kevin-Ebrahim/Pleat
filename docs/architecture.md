@@ -67,6 +67,11 @@ When you push the tag, GitHub Actions verifies the build and publishes the
 tested archive and checksum to GitHub Releases. Only the release job has
 write access. If verification fails, download the log from the workflow run.
 
+After publication, a separate job installs the previous stable release and
+runs `pleat update`. It checks that the new version loads a custom layout
+and that uninstalling Pleat preserves the file. If this check fails, the
+release is already public.
+
 ## Why Quickshell
 
 Pleat runs independently of Omarchy's plugin registry. Quickshell exposes
