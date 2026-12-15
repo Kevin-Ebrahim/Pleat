@@ -108,6 +108,14 @@ class WorkspaceTest(SwayTest):
         self.drive("occupied:[1,3,5,12]")
         self.wait_for(lambda: 12 in self.drive()["ids"])
 
+    def test_external_switch_supersedes_pending_wheel_destination(self):
+        self.assertEqual(self.drive("wheel:-120")["requested"], 2)
+        self.assertEqual(self.drive("wheel:-120")["requested"], 3)
+        # A delayed acknowledgement of our first command is still part of the burst.
+        self.assertEqual(self.drive("current:2")["requested"], 3)
+        self.assertEqual(self.drive("current:5")["requested"], 0)
+        self.assertEqual(self.drive("wheel:120")["requested"], 4)
+
     def test_switching_and_trackpad(self):
         self.assertEqual(self.drive("click:3")["requested"], 3)
         moving = self.drive("current:3")

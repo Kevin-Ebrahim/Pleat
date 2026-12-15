@@ -54,14 +54,29 @@ Item {
     Timer {
         id: pending
         interval: 600
-        onTriggered: root.requested = 0
+        property var sent: []
+        function clear() {
+            stop()
+            sent = []
+            root.requested = 0
+        }
+        onTriggered: clear()
     }
     onCurrentChanged: {
         switching()
+        if (!requested) return
+        // Only actual dispatches can produce intermediate acknowledgements.
+        const index = pending.sent.indexOf(current)
+        if (index >= 0) pending.sent.splice(0, index + 1)
         if (current === requested) Qt.callLater(acknowledge)
+        else if (index < 0) {
+            pending.clear()
+            wheel.remainder = 0
+            if (dispatch.queued?.[0] === "workspace") dispatch.queued = null
+        }
     }
     function acknowledge() {
-        if (current === requested) requested = 0
+        if (current === requested) pending.clear()
     }
     function focusWindow(window) {
         if (window.wayland) window.wayland.activate()
@@ -82,11 +97,13 @@ Item {
             }
             kind = action
             target = value
+            if (action === "workspace") pending.sent.push(Number(value))
             exec(["hyprctl", "dispatch", 'hl.dsp.focus({ ' + kind + ' = "' + target + '" })'])
         }
         stdout: StdioCollector { id: reply }
         onExited: code => {
-            if (code !== 0 || reply.text.trim() === "Invalid dispatcher")
+            if ((kind !== "workspace" || pending.sent.includes(Number(target)))
+                    && (code !== 0 || reply.text.trim() === "Invalid dispatcher"))
                 Hyprland.dispatch((kind === "window" ? "focuswindow " : "workspace ") + target)
             if (queued) {
                 const next = queued
