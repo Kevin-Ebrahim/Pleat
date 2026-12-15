@@ -95,4 +95,5 @@ cargo build --release --locked --target-dir target
 The checkout launcher runs `target/release/pleat`. Rebuild after changing
 Rust code. YAML and QML edits need no build.
 
-Follow the [quick start](../README.md#quick-start) from the checkout.
+Run `./pleat start` from the repository root. You can now
+[use the bar](../README.md#using-the-bar) or [install it for your account](#install-for-your-account).
