@@ -38,7 +38,14 @@ Column {
             visible: !root.searching
             width: find.x - 5
             tones: root.tones
-            labels: ["Nearby", root.info.profilesFailed || width < 170 ? "Saved" : "Saved (" + root.info.profiles.length + ")"]
+            TextMetrics {
+                id: savedLabel
+                font.family: root.tones.family
+                font.pixelSize: 13
+                text: "Saved (" + root.info.profiles.length + ")"
+            }
+            labels: ["Nearby", root.info.profilesFailed || width / 2 < savedLabel.advanceWidth + 13
+                ? "Saved" : savedLabel.text]
             selectedIndex: Number(root.saved)
             onChosen: value => {
                 root.saved = !!value

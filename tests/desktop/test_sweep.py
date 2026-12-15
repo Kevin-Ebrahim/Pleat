@@ -1,0 +1,31 @@
+"""Exercise the developer gallery against the same components as the release."""
+
+import json
+import shutil
+import subprocess
+from pathlib import Path
+
+from .pleat_cli import ROOT, snapshot
+from .sway import SwayTest
+
+
+class WidgetSweep(SwayTest):
+    def test_content_extremes(self):
+        layout = self.home / "layout.yaml"
+        layout.write_text("islands: []")
+        self.env.update(PLEAT_SNAPSHOT=json.dumps(snapshot(layout, self.env)), PLEAT_EXECUTABLE=str(ROOT / "pleat"))
+        shell = shutil.copytree(ROOT / "ui", self.home / "ui")
+        shutil.copy(Path(__file__).with_name("sweep.qml"), shell / "shell.qml")
+        host = self.start("qs", "-n", "-p", shell)
+
+        def call(*args):
+            return subprocess.run(["qs", "ipc", "--pid", str(host.pid), "call", "sweep", *args],
+                                  env=self.env, text=True, capture_output=True, timeout=5)
+
+        self.wait_for(lambda: call("geometry").returncode == 0)
+        for width in ("240", "320", "322", "800"):
+            for mode, count in enumerate((3, 6, 0, 1, 1000)):
+                with self.subTest(width=width, mode=mode):
+                    call("display", str(mode), width).check_returncode()
+                    self.assertEqual(json.loads(call("geometry").stdout), [mode, count, []])
+        self.assertNotIn("WARN", (self.home / "test.log").read_text())

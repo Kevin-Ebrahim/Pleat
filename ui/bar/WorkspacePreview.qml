@@ -124,7 +124,7 @@ Item {
                     x: 9
                     anchors.verticalCenter: parent.verticalCenter
                     choices: [row.desktop?.icon, row.app, row.app.toLowerCase()].filter(Boolean).map(name => "app:" + name)
-                    fallback: (row.app || row.label).charAt(0).toUpperCase()
+                    fallback: row.app && /^[a-z0-9]/i.test(row.app) ? row.app[0].toUpperCase() : "□"
                     tint: Style.accent
                     size: 18
                 }

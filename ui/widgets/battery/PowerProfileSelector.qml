@@ -28,7 +28,8 @@ PanelSelector {
             font.family: root.tones.family
             font.pixelSize: 12
             color: root.tones.muted
-            text: root.power.failedProfile && !root.pending ? "Change failed" : "Power profile"
+            text: root.power.failedProfile && !root.pending ? "Change failed"
+                : width < 96 ? "Profile" : "Power profile"
         }
         Row {
             id: value

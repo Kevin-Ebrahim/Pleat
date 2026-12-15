@@ -80,7 +80,7 @@ Rectangle {
                 if (!rate.readings.length) return "—"
                 let value = rate.readings[rate.readings.length - 1]
                 let unit = 0
-                while (value >= 1024 && unit < 3) { value /= 1024; ++unit }
+                while (unit < 3 && Number(value.toFixed(unit ? 1 : 0)) >= 1024) { value /= 1024; ++unit }
                 return value.toFixed(unit ? 1 : 0) + [" B/s", " KiB/s", " MiB/s", " GiB/s"][unit]
             }
             color: root.tones.ink

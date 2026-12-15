@@ -43,7 +43,8 @@ Item {
         tones: root.tones
         icon: root.light.icon
         fallback: root.light.fallback
-        label: root.status
+        label: width < 246 ? root.status.replace(" until ", " → ") : root.status
+        Accessible.name: root.status
         trailingSpace: pause.visible ? 40 : 0
         busy: root.light.busy
         checked: root.light.active
@@ -75,13 +76,18 @@ Item {
     }
     Rectangle { width: parent.width; y: 46; height: 1; color: root.tones.line }
     SliderControl {
+        id: temperature
         y: 65
         width: parent.width
         command: root.light
         tones: root.tones
         enabled: root.light.expected === null && !root.light.intent
     }
-    Rectangle { width: parent.width; y: 156; height: 1; color: root.tones.line }
+    Rectangle {
+        id: divider
+        width: parent.width; y: temperature.y + temperature.height + 8
+        height: 1; color: root.tones.line
+    }
 
     component Label: Text {
         color: root.tones.muted
@@ -93,13 +99,13 @@ Item {
     Label {
         id: error
         visible: !!text && !root.light.failed
-        y: 162; height: 22; width: parent.width
+        y: divider.y + 6; height: 22; width: parent.width
         color: root.tones.accent
         text: root.light.error
     }
     PanelButton {
         id: disclosure
-        y: 167 + (error.visible ? error.height : 0)
+        y: divider.y + 11 + (error.visible ? error.height : 0)
         width: parent.width; height: 34
         tones: root.tones
         label: "Schedule"
@@ -116,7 +122,7 @@ Item {
         }
         Label {
             id: title
-            x: 32; height: parent.height
+            x: parent.width < 230 ? 24 : 32; height: parent.height
             text: disclosure.label
             color: root.tones.ink
         }
@@ -129,7 +135,8 @@ Item {
             fontSizeMode: Text.HorizontalFit
             minimumPixelSize: 10
             opacity: 1 - root.reveal
-            text: root.prefs.daily ? root.light.format(root.prefs.start) + " – " + root.light.format(root.prefs.end) : "Off"
+            text: root.prefs.daily ? root.light.format(root.prefs.start)
+                + (width < 100 ? "–" : " – ") + root.light.format(root.prefs.end) : "Off"
         }
         Glyph {
             anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter

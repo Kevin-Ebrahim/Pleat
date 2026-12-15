@@ -49,6 +49,7 @@ Column {
                 font.bold: true
                 color: root.tones.ink
                 text: root.settings ? "Automation" : root.stateSource.title
+                textFormat: Text.PlainText
             }
             PanelIconButton {
                 id: gear

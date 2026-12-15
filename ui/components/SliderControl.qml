@@ -11,11 +11,22 @@ Item {
     readonly property bool adjustable: !!command?.hasValue
     readonly property real fraction: adjustable ? Math.max(0, Math.min(1,
         (command.adjustmentValue - settings.min) / (settings.max - settings.min))) : 0
-    implicitHeight: 83
+    // Choose the layout for the range, so dragging across a digit boundary
+    // doesn't move the track out from under the pointer.
+    TextMetrics {
+        id: longest
+        font: reading.font
+        readonly property real magnitude: Math.max(Math.abs(root.settings.min), Math.abs(root.settings.max))
+        text: [(root.settings.min < 0 ? "-" : "") + magnitude, root.settings.unit].join(" ").trim()
+    }
+    readonly property bool stacked: caption.implicitWidth + Math.max(reading.implicitWidth, longest.advanceWidth) + 10 > width
+    implicitHeight: track.y + 59
 
     Text {
-        width: parent.width - reading.width - 10
-        elide: Text.ElideRight
+        id: caption
+        width: root.stacked ? parent.width : Math.max(0, parent.width - reading.width - 10)
+        textFormat: Text.PlainText
+        wrapMode: Text.Wrap
         font.family: root.tones.family
         font.pixelSize: 14
         color: root.tones.ink
@@ -23,7 +34,11 @@ Item {
     }
     Text {
         id: reading
-        anchors.right: parent.right
+        width: Math.min(implicitWidth, parent.width)
+        x: root.stacked ? 0 : parent.width - width
+        y: root.stacked ? caption.height + 3 : 0
+        textFormat: Text.PlainText
+        wrapMode: Text.Wrap
         font.family: root.tones.family
         font.pixelSize: 14
         font.bold: true
@@ -32,7 +47,7 @@ Item {
     }
     SliderTrack {
         id: track
-        width: parent.width; y: 24
+        width: parent.width; y: Math.max(24, reading.y + reading.height + 6)
         enabled: root.adjustable
         tones: root.tones
         label: root.settings.label ?? root.settings.field ?? ""
@@ -43,7 +58,7 @@ Item {
         onNudge: steps => root.command.nudge(steps)
     }
     Row {
-        y: 64
+        y: track.y + 40
         width: parent.width
         Repeater {
             model: [root.settings.low_label ?? "", root.settings.high_label ?? ""]
@@ -53,6 +68,7 @@ Item {
                 width: track.width / 2
                 horizontalAlignment: index ? Text.AlignRight : Text.AlignLeft
                 text: modelData
+                textFormat: Text.PlainText
                 font.family: root.tones.family
                 font.pixelSize: 12
                 color: root.tones.muted
