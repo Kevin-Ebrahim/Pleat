@@ -63,12 +63,7 @@ QtObject {
     }
 
     // Re-read before each retry so a hardware key can supersede the write.
-    function awaitingWrite(next, inactive) {
-        if (pendingLevel < 0) return false
-        if (display.level !== originalLevel || next !== source || inactive !== wasIdle) {
-            cancelRetry()
-            return false
-        }
+    function retryWrite() {
         if (retryDue) {
             retryDue = false
             ++retries
@@ -77,7 +72,6 @@ QtObject {
             retry.interval = 250 * (1 << retries)
             retry.start()
         }
-        return true
     }
 
     function setPercent(profile, percent) {
@@ -103,14 +97,21 @@ QtObject {
         const dim = display.clamp(display.maximum * 0.10)
         const inactive = prefs.idleMinutes > 0 && idle
         const next = prefs.remember ? power : ""
-        if (awaitingWrite(next, inactive)) return
         let target = display.level
-        if (prefs.restore >= 0) {
+        if (pendingLevel >= 0 && display.level === originalLevel && next === source) {
+            if (inactive === wasIdle) {
+                retryWrite()
+                return
+            }
+            // Idle changes the temporary output, not the intended awake level.
+            target = prefs.restore >= 0 ? prefs.restore : pendingLevel
+        } else if (prefs.restore >= 0) {
             // A hardware key or another program may have taken over.
             if (display.level === dim) target = prefs.restore
             else prefs.restore = -1
         }
 
+        if (pendingLevel >= 0) cancelRetry()
         if (next !== source) {
             const saved = next ? prefs[next] : -1
             if (source && !display.failed) prefs[source] = target

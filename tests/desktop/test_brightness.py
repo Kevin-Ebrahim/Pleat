@@ -482,6 +482,27 @@ awk -F, -v OFS=, -v name="$4" -v kind="$2" -v level="$6" '
         self.levels("", -1, -1)
         self.assertEqual(len(self.calls.read_text().splitlines()), 2)
 
+    def test_idle_preserves_unconfirmed_power_profile(self):
+        self.launch("screen,backlight,50,50%,100\n")
+        self.expect(50)
+        self.drive("remember")
+        self.levels("ac", 50, -1)
+        self.drive("open")
+        self.drive("Brightness automation")
+        self.drive("Edit Battery brightness")
+        self.drive("type 35")
+        reject = self.home / "reject"
+        reject.touch()
+        self.drive("battery")
+        self.expect(50, failed=True)
+        reject.unlink()
+        self.drive("idle")
+        self.expect(10)
+        self.levels("battery", 50, 35, 35)
+        self.drive("wake")
+        self.expect(35)
+        self.levels("battery", 50, 35)
+
     def test_power_change_recovers_after_retry_limit(self):
         self.launch("screen,backlight,50,50%,100\n")
         self.expect(50)
