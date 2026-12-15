@@ -9,7 +9,7 @@ Pleat is a status bar for Hyprland. Group widgets into islands, open a
 panel from the bar and edit the layout in YAML while Pleat runs. The
 current prototype supports one screen.
 
-![Pleat with numbered workspaces, a centred clock and the Night Light panel open at 3800 K](docs/images/pleat.png)
+[![Pleat demo showing the Night Light schedule, volume controls, calendar and workspace switching](docs/images/pleat-demo.webp)](docs/images/pleat-demo.mp4 "Watch the 60 fps recording")
 
 ## Features
 
