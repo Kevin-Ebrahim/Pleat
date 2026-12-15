@@ -61,8 +61,9 @@ class MediaTest(SwayTest):
                     keys.mouseClick(bar, bar.width / 2 + Number(action.slice(3)), bar.height / 2)
                     return ""
                 }
-                if (action === "clock" || action === "art") {
-                    keys.mouseClick(bar, bar.width / 2 - (action === "art" ? 82 : 0), bar.height / 2)
+                if (action === "clock" || action === "wave" || action === "middleWave") {
+                    keys.mouseClick(bar, bar.width / 2 - (action === "clock" ? 0 : 48), bar.height / 2,
+                                    action === "middleWave" ? Qt.MiddleButton : Qt.LeftButton)
                     return ""
                 }
                 if (action === "panelCenter") return String(popup.x + popup.width / 2)
@@ -83,10 +84,15 @@ class MediaTest(SwayTest):
                         if (result) return result
                     }
                 }
-                if (action === "enterActivity") {
-                    const hit = find(bar, i => i.transport === false && i.visible && i.enabled)
+                if (action === "wavePhase") {
+                    const wave = find(bar, i => i.visible && i.moving && i.phase !== undefined)
+                    return wave ? String(wave.phase) : "still"
+                }
+                if (action === "enterActivity" || action === "spaceActivity") {
+                    const hit = find(bar, i => i.activeFocusOnTab && i.visible && i.enabled && i.parent?.media === button.provider)
                     if (!hit) return "waiting"
                     hit.forceActiveFocus()
+                    if (action === "spaceActivity") { keys.keyClick(Qt.Key_Space); return "" }
                     keys.keyClick(Qt.Key_Return)
                     return popup.joined && popup.fold === 1 ? "open" : "opening"
                 }
@@ -237,13 +243,16 @@ widgets: {media: {popup: {duration: DURATION}}}
         self.assertEqual(timer["x"], idle["x"])
         self.assertGreater(timer["width"], idle["width"] + 50)
         self.player("Music", "Playing")
+        playing = self.expect(playing=True)["layout"]
+        self.assertEqual(self.drive("wavePhase"), "still")
+        self.drive("middleWave")
+        paused = self.expect(playing=False)
+        self.assertIsNone(paused["popup"])
+        self.assertEqual(paused["layout"], playing)
+        self.drive("middleWave")
         self.expect(playing=True)
-        self.drive("at -54")
-        self.expect(playing=False)
-        self.drive("at -54")
-        self.expect(playing=True)
-        for click, target in [("art", "media"), ("at 64", "timer"), ("rightClock", "stopwatch"),
-                              ("clock", "calendar"), ("art", "media")]:
+        for click, target in [("wave", "media"), ("at 64", "timer"), ("rightClock", "stopwatch"),
+                              ("clock", "calendar"), ("wave", "media")]:
             self.drive(click)
             self.assertEqual(self.expect()["popup"], target)
             self.assertEqual(self.drive("joined"), "true")
@@ -252,17 +261,21 @@ widgets: {media: {popup: {duration: DURATION}}}
         self.assertNotRegex((self.home / "test.log").read_text(),
                             r"TypeError|ReferenceError|Binding loop|Unable to assign|Cannot assign")
 
-    def test_keyboard_opens_and_closes_the_activity_without_a_fold(self):
+    def test_wave_moves_only_during_visible_playback_and_keyboard_controls_are_immediate(self):
         self.dynamic_layout(duration=285)
         self.player("Music", "Playing")
         self.expect(playing=True)
-
-        def enter_when_visible():
-            state = self.drive("enterActivity")
-            return state if state != "waiting" else None
-
-        self.assertEqual(self.wait_for(enter_when_visible), "open")
+        self.wait_for(lambda: self.drive("wavePhase") != "still")
+        phase = self.drive("wavePhase")
+        self.wait_for(lambda: self.drive("wavePhase") not in ("still", phase))
+        self.wait_for(lambda: self.drive("spaceActivity") != "waiting")
+        self.expect(playing=False)
+        self.assertEqual(self.drive("wavePhase"), "still")
+        self.assertEqual(self.drive("spaceActivity"), "")
+        self.expect(playing=True)
+        self.assertEqual(self.drive("enterActivity"), "open")
         self.assertEqual(self.expect()["popup"], "media")
+        self.assertEqual(self.drive("wavePhase"), "still")
         self.assertEqual(self.drive("escape"), "0")
         self.assertIsNone(self.expect()["popup"])
 
@@ -277,13 +290,13 @@ widgets: {media: {popup: {duration: DURATION}}}
 
         def expanded():
             groups = self.expect()["layout"]["islands"]
-            return groups if groups[1]["width"] == idle["width"] + 56 else None
+            return groups if groups[1]["width"] == idle["width"] + 28 else None
 
         before = self.wait_for(expanded)
         self.assertEqual([before[0], before[2]], [left, right])
         self.assertEqual(before[1]["x"] + before[1]["width"], idle["x"] + idle["width"])
         self.assertEqual(float(self.drive("clockCenter")), 640)
-        self.drive("art")
+        self.drive("wave")
         state = self.expect()
         self.assertEqual(state["popup"], "media")
         opened = state["layout"]["islands"]
@@ -438,7 +451,7 @@ widgets: {media: {popup: {duration: DURATION}}}
             left, clock, right = self.wait_for(resized)
             self.assertLess(left["x"] + left["width"], clock["x"])
             self.assertLess(clock["x"] + clock["width"], right["x"])
-            self.assertEqual(clock["width"], 86 if width == 400 else 142)
+            self.assertEqual(clock["width"], 86 if width == 400 else 114)
             self.drive("clock")
             self.assertEqual(self.expect()["popup"], "media")
             self.assertEqual(float(self.drive("panelTop")) == 0, width == 1280)

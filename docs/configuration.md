@@ -138,10 +138,13 @@ the plain clock.
 
 ### Open the player
 
-Click the artwork to open the player. Click the sound bars to pause,
-then click the pause mark to resume. To open the player from the time
-even when playback is paused, set `bar.clock.interactions.left` to
-`"popup:media"`. Click the player name or press Escape to fold it back up.
+Click the waveform to open the player. Middle-click it to pause or
+resume playback. With the waveform focused, press Enter to open the
+player or Space to pause or resume. Click the player name or press
+Escape to close it.
+
+To open the player from the time even when playback is paused, set
+`bar.clock.interactions.left` to `"popup:media"`.
 
 For playback alone, use `activities: [media]`. The widget icon stands in
 for missing artwork. If you also place Media in another island, its button

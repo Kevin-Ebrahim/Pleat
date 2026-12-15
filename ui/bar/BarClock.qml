@@ -14,7 +14,6 @@ Item {
     readonly property Text label: timeWidget?.clockLabel ?? null
     readonly property real restingWidth: timeWidget?.width ?? 0
 
-    readonly property int artSize: Math.round(height * 0.61)
     readonly property real needed: Math.max(40, (label?.width ?? 0) / 2 + 48 - restingWidth / 2)
     readonly property real reveal: panelActive ? host.reveal : 0
     readonly property real padding: dynamic?.surface.style.padding ?? 9

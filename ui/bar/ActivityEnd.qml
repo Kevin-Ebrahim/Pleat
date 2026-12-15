@@ -21,8 +21,15 @@ Item {
     readonly property real coverFold: media && clock.panelActive && clock.host.switchingPages && !Style.reduced
         ? clock.reveal * target.page.blend : playerOpen ? clock.reveal : 0
     readonly property bool animate: !Style.reduced && !!provider?.tones.motionEnabled
-    readonly property real full: media ? clock.artSize + 34 : 36 + Math.ceil(measure.advanceWidth)
-    readonly property real minimum: media ? clock.artSize + 8 : 28
+    // The clock normally has 20 px of space beside its digits. Share the
+    // outermost 4 px with the activity, keeping at least 16 px by the time.
+    readonly property real outer: Math.max(8, 14 - clock.padding)
+    readonly property real overlap: Math.min(4, Math.floor((clock.restingWidth - (clock.label?.width ?? 0)) / 2) - 16)
+    readonly property real contentX: leading ? outer : 0
+    readonly property int iconSize: media ? 18 : 12
+    readonly property int textGap: 6
+    readonly property real minimum: outer + iconSize - overlap
+    readonly property real full: minimum + (media ? 0 : textGap + Math.ceil(measure.advanceWidth))
     readonly property real compact: room >= full ? full : room >= minimum ? minimum : 0
     readonly property bool running: !!current && (current.provider?.activityActive || clock.host.opened)
     property real extent: running ? compact : 0
@@ -36,11 +43,11 @@ Item {
         }
     }
     readonly property real space: leading ? clock.leftExtension : clock.rightExtension
-    // Reserve both hit areas from the start. The animated edge only reveals them.
+    // The hit area stays fixed while the edge reveals it.
     readonly property real size: compact === full && (!clock.panelActive || clock.openExtension >= full) ? full : minimum
     readonly property real fade: Math.max(0, Math.min(1, (space - size + 12) / 12, 1 - clock.feedback.progress * 2))
-    x: leading ? clock.leftExtension - size : clock.leftExtension + clock.restingWidth
-    width: size
+    x: leading ? clock.leftExtension - size : clock.leftExtension + clock.restingWidth - overlap
+    width: size + overlap
     height: clock.height
     visible: !!provider && (fade > 0 || coverFold > 0)
 
@@ -52,10 +59,11 @@ Item {
         text: end.provider?.activityText.replace(/[0-9]/g, "8") ?? ""
     }
 
-    component Hit: MouseArea {
+    MouseArea {
         id: hit
+        anchors.fill: parent
         property StatusWidget pressedTarget: null
-        property bool transport: false
+        readonly property bool canToggle: !!end.media?.player?.canTogglePlaying
         property real contentScale: pressed && containsMouse && end.animate ? 0.97 : 1
         Behavior on contentScale {
             enabled: end.animate
@@ -65,54 +73,65 @@ Item {
                 easing.bezierCurve: Style.feedbackEase
             }
         }
-        height: end.height
-        enabled: !!end.current && end.fade > 0.9 && !end.coverFold && (!transport || !!end.media?.player?.canTogglePlaying)
+        enabled: !!end.current && end.fade > 0.9 && !end.coverFold
+        acceptedButtons: canToggle ? Qt.LeftButton | Qt.MiddleButton : Qt.LeftButton
         hoverEnabled: enabled
         cursorShape: Qt.PointingHandCursor
         activeFocusOnTab: enabled
         Accessible.role: Accessible.Button
-        Accessible.name: transport ? (end.media?.active ? "Pause" : "Play")
-            : [end.provider?.title, end.provider?.activityText].filter(Boolean).join(" ")
+        Accessible.name: [end.provider?.title, end.provider?.activityText].filter(Boolean).join(" ")
         function activate(immediate) {
-            if (!enabled) return
-            if (transport) end.media.toggleCompact()
-            else end.clock.popupRequested(end.current, immediate)
+            if (enabled) end.clock.popupRequested(end.current, immediate)
         }
         onPressed: pressedTarget = end.current
-        onClicked: if (pressedTarget === end.current) activate(false)
+        onClicked: mouse => {
+            if (pressedTarget !== end.current) return
+            if (mouse.button === Qt.MiddleButton) end.media?.toggleCompact()
+            else activate(false)
+        }
         Keys.onReturnPressed: activate(true)
         Keys.onEnterPressed: activate(true)
-        Keys.onSpacePressed: activate(true)
+        Keys.onSpacePressed: canToggle ? end.media.toggleCompact() : activate(true)
         Accessible.onPressAction: activate(true)
         FocusRing { tones: end.provider?.tones ?? Style; radius: height / 2 }
     }
 
-    Hit {
-        id: open
-        width: end.size - wave.width
-        x: end.leading ? 0 : wave.width
-    }
-    Hit {
-        id: wave
-        transport: true
-        visible: width > 0 && opacity > 0
-        width: end.media && end.size === end.full ? 26 : 0
-        x: end.leading ? end.width - width : 0
+    Loader {
+        active: !!end.media
+        x: end.contentX
+        anchors.verticalCenter: parent.verticalCenter
+        width: end.iconSize; height: width
+        scale: hit.contentScale
         opacity: end.fade * Math.max(0, 1 - end.coverFold * 3)
-        Row {
-            anchors.centerIn: parent
-            spacing: 2
-            height: 18
-            scale: wave.contentScale
+        visible: opacity > 0
+        sourceComponent: Item {
+            id: wave
+            readonly property bool playing: !!end.media?.active
+            readonly property bool moving: visible && playing && end.animate && !!end.current
+            property real phase: 0
+            NumberAnimation on phase {
+                running: wave.moving
+                from: 0; to: 2 * Math.PI
+                duration: 800
+                loops: Animation.Infinite
+                easing.type: Easing.Linear
+            }
             Repeater {
-                model: !end.media ? [] : end.media.active ? [6, 14, 10, 16, 7] : [12, 12]
+                model: wave.playing ? [6, 14, 10, 16, 8] : [12, 12]
                 Rectangle {
+                    id: stem
+                    required property int index
                     required property int modelData
                     anchors.verticalCenter: parent.verticalCenter
-                    width: end.media?.active ? 2 : 4
+                    x: wave.playing ? index * 4 : 3 + index * 8
+                    width: wave.playing ? 2 : 4
                     height: modelData
                     radius: 1
-                    color: wave.containsMouse ? Style.ink : end.provider?.tones.accent ?? Style.accent
+                    color: hit.containsMouse ? Style.ink : end.provider?.tones.accent ?? Style.accent
+                    transform: Scale {
+                        origin.y: stem.height / 2
+                        yScale: wave.moving ? 1 + 0.2 * Math.sin(wave.phase + stem.index * 4 * Math.PI / 5) : 1
+                    }
                 }
             }
         }
@@ -120,18 +139,20 @@ Item {
 
     Loader {
         active: !!end.provider && !end.media
-        anchors.centerIn: parent
+        anchors.verticalCenter: parent.verticalCenter
+        x: end.contentX
         opacity: end.fade
-        scale: open.contentScale
+        scale: hit.contentScale
         sourceComponent: Row {
-            spacing: 7
+            spacing: end.textGap
             Glyph {
                 anchors.verticalCenter: parent.verticalCenter
                 choices: end.provider?.iconChoices ?? []
                 fallback: end.provider?.fallback ?? ""
+                width: end.iconSize
                 size: 16
                 family: measure.font.family
-                tint: open.containsMouse ? Style.ink : end.provider?.tint ?? Style.accent
+                tint: hit.containsMouse ? Style.ink : end.provider?.tint ?? Style.accent
             }
             Text {
                 visible: end.size === end.full
@@ -144,26 +165,25 @@ Item {
         }
     }
 
-    // Keep one thumbnail through the fold and follow a scrolled player page.
+    // Reveal the artwork from the waveform only as the player unfolds.
     Loader {
-        active: !!end.media
-        readonly property real start: open.x + (open.width - end.clock.artSize) / 2
-        x: start * (1 - end.coverFold) + (21 - end.x - end.clock.padding) * end.coverFold - 7
+        active: end.playerOpen || end.coverFold > 0
+        x: end.contentX * (1 - end.coverFold) + (21 - end.x - end.clock.padding) * end.coverFold - 7
         y: end.height * end.coverFold
         width: 72; height: 72
         clip: end.coverFold > 0
-        opacity: Math.max(end.fade, Math.min(1, end.coverFold * 2))
+        opacity: Math.min(1, end.coverFold * 3)
         sourceComponent: Item {
             MediaTile {
                 media: end.media
                 paper: end.clock.dynamic?.surface.style.background ?? Style.paper
                 x: 7
-                y: (end.height - end.clock.artSize) / 2 * (1 - end.coverFold)
+                y: (end.height - end.iconSize) / 2 * (1 - end.coverFold)
                     + (8 - (end.target?.page.scrollOffset ?? 0)) * end.coverFold
                 // Render the image and its rounded mask once at the open size.
                 width: 58
                 transformOrigin: Item.TopLeft
-                scale: (end.clock.artSize * open.contentScale * (1 - end.coverFold) / width) + end.coverFold
+                scale: end.iconSize / width * (1 - end.coverFold) + end.coverFold
             }
         }
     }
