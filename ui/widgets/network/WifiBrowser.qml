@@ -97,10 +97,10 @@ Column {
             label: entry.name
             fallback: "W"
             icon: entry.uuid ? "󰃀" : root.stateSource.wifiIcon(entry.signalStrength)
-            status: entry.uuid ? (entry.uuid === root.info.uuid ? "Connected" : "")
+            status: entry.uuid ? (root.info.isActive(entry.uuid) ? "Connected" : "")
                                : root.stateSource.securityLabel(entry)
             locked: !entry.uuid && !entry.known && entry.security !== WifiSecurityType.Open
-            highlighted: !!entry.known || entry.uuid === root.info.uuid
+            highlighted: !!entry.known || root.info.isActive(entry.uuid)
             onActivated: root.chosen(entry, pointerActivation)
         }
     }

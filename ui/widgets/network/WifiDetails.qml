@@ -12,6 +12,10 @@ Column {
     required property string message
     readonly property var tones: stateSource.tones
     readonly property string uuid: profile?.uuid ?? info.uuid
+    readonly property bool connected: !profile || info.isActive(uuid)
+    readonly property bool canForget: !!uuid && info.identityKnown
+    onCanForgetChanged: confirming = false
+    onConnectedChanged: confirming = false
     property bool confirming: false
     onUuidChanged: confirming = false
     onVisibleChanged: confirming = false
@@ -36,12 +40,12 @@ Column {
             color: root.tones.accent
             fontSizeMode: Text.HorizontalFit
             minimumPixelSize: 10
-            text: root.profile ? "Forget this saved network?" : "Forget this network and disconnect?"
+            text: root.connected ? "Forget this network and disconnect?" : "Forget this saved network?"
         }
         Spinner {
             anchors.right: parent.right
             anchors.verticalCenter: parent.verticalCenter
-            active: !!root.profile && root.stateSource.busy
+            active: !root.connected && root.stateSource.busy
             tones: root.tones
         }
         Rectangle {
@@ -54,11 +58,11 @@ Column {
             x: 17; height: parent.height
             color: root.tones.accent
             visible: !root.confirming
-            text: root.profile ? "Saved network" : "Connected"
+            text: root.connected ? "Connected" : "Saved network"
         }
         Label {
             anchors.right: parent.right
-            visible: !root.profile && !root.confirming
+            visible: root.connected && !root.confirming
             height: parent.height
             text: [root.info.band, root.signalLabel].filter(Boolean).join("  ·  ")
             font.pixelSize: root.width < 255 ? 10 : 12
@@ -66,7 +70,7 @@ Column {
     }
     WifiTraffic {
         width: parent.width
-        visible: !root.profile
+        visible: root.connected
         tones: root.tones
         iface: root.info.iface
     }
@@ -112,7 +116,7 @@ Column {
         onValueChanged: copied.stop()
     }
     Column {
-        visible: !root.profile
+        visible: root.connected
         width: parent.width
         Metric { label: "IP address"; value: root.info.address; copyable: true }
         Metric { label: "Gateway"; value: root.info.gateway; copyable: true }
@@ -134,7 +138,7 @@ Column {
         PanelButton {
             id: forget
             y: 2; height: 34
-            enabled: !!root.uuid
+            enabled: root.canForget
             label: root.confirming ? "Cancel" : "Forget…"
             tones: root.tones
             fontSize: 13
@@ -148,12 +152,13 @@ Column {
             y: 2; height: 34
             width: Math.min(121, parent.width - forget.width - 4)
             anchors.right: parent.right
-            label: root.confirming ? "Forget" : root.profile ? "Connect" : "Disconnect"
+            enabled: root.connected || root.info.identityKnown
+            label: root.confirming ? "Forget" : root.connected ? "Disconnect" : "Connect"
             tones: root.tones
             backgroundColor: Qt.alpha(tones.ink, 0.08)
             fontSize: 13
             onActivated: {
-                if (root.confirming || root.profile) root.stateSource.useProfile(root.uuid, root.confirming)
+                if (root.confirming || !root.connected) root.stateSource.useProfile(root.uuid, root.confirming)
                 else root.stateSource.leave(root.stateSource.wifi)
                 root.confirming = false
             }

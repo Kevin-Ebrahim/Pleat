@@ -10,6 +10,9 @@ Item {
     property string address: ""
     property string gateway: ""
     property string uuid: ""
+    readonly property bool identityKnown: !connection || !!uuid
+    function isActive(id) { return !!connection && !!uuid && uuid === id }
+
     property int frequency: 0
     property string speed: ""
     readonly property string band: frequency >= 5925 ? "6 GHz" : frequency >= 4900 ? "5 GHz"

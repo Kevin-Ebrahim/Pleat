@@ -17,6 +17,13 @@ WidgetState {
     readonly property bool canToggle: !!wifi?.nmManaged && service.wifiHardwareEnabled
     readonly property bool canBrowse: canToggle && radio && wifi.mode !== WifiDeviceMode.AccessPoint
 
+    property bool browsing: false
+    readonly property WifiInfo info: WifiInfo {
+        device: root.browsing && root.canBrowse ? root.wifi : null
+        connection: root.canBrowse && root.wireless ? root.current ?? root.wifi : null
+        onScanFailed: root.error = "Could not refresh networks"
+    }
+
     function adapter(type) {
         const matches = devices.filter(d => d.type === type)
         return matches.find(d => d.connected)
@@ -137,6 +144,7 @@ WidgetState {
     // Profile names can be edited and need not match the broadcast SSID.
     function useProfile(uuid, forget) {
         if (busy || !canBrowse || profileRequest.running || !uuid) return
+        if (!info.identityKnown || (!forget && info.isActive(uuid))) return
         begin(forget ? "forget" : "activate", wifi)
         profileUuid = uuid
         profileRequest.command = forget

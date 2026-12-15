@@ -13,7 +13,7 @@ from .pleat_cli import DEFAULTS, ROOT, snapshot
 
 @unittest.skipUnless(shutil.which("qs"), "requires Quickshell")
 class NetworkTest(unittest.TestCase):
-    def run_panel(self, scenario, after="", setup="", *, delay=100, reject_radio=False):
+    def run_panel(self, scenario, after="", setup="", *, delay=100, reject_radio=False, link_delay=0):
         home = Path(self.enterContext(tempfile.TemporaryDirectory()))
         shell = shutil.copytree(ROOT / "ui", home / "ui")
         shutil.copy(Path(__file__).with_name("network_fixture.qml"), shell / "MockService.qml")
@@ -87,6 +87,7 @@ ShellRoot {
 case "$*" in
     'radio wifi off') exit {int(reject_radio)} ;;
     '-t -f GENERAL.CON-UUID,IP4.ADDRESS,IP4.GATEWAY device show test-wifi')
+        sleep {link_delay}
         echo GENERAL.CON-UUID:11111111-1111-1111-1111-111111111111
         echo IP4.GATEWAY:192.0.2.1
         if [ -f "$HOME/seen" ]; then echo 'IP4.ADDRESS[1]:192.0.2.38/24'
@@ -224,6 +225,31 @@ esac
             report(page.item.details, provider.busy, provider.error, mock.home.connected)
 """, delay=200)
         self.assertEqual(results, [[True, "Library: guest"], [False, True], ["forget"], [False, False, "", True]])
+
+    def test_saved_profile_waits_for_active_identity(self):
+        results = self.run_panel("""
+            press("Saved (2)")
+            const list = find(item => item instanceof SearchList)
+            list.chosen(list.results.find(entry => entry.name === "Studio 5G"))
+            report(find(item => item.label === "Forget…").enabled, !!find(item => item.enabled && item.label === "Connect"))
+""", after="""
+            press("Forget…")
+            report(!!find(item => item.text === "Forget this network and disconnect?"))
+""", link_delay=0.35, delay=550)
+        self.assertEqual(results, [[False, False], [True]])
+
+    def test_connecting_invalidates_saved_forget_confirmation(self):
+        results = self.run_panel("""
+            press("Saved (2)")
+            const list = find(item => item instanceof SearchList)
+            list.chosen(list.results.find(entry => entry.name === "Studio 5G"))
+            press("Forget…")
+            report(!!find(item => item.label === "Forget"))
+            mock.home.connected = true
+""", setup="mock.home.connected = false", after="""
+            report(!!find(item => item.label === "Forget"), !!find(item => item.label === "Disconnect"))
+""")
+        self.assertEqual(results, [[True], [False, True]])
 
     def test_failed_saved_activation_keeps_the_current_network(self):
         results = self.run_panel("""

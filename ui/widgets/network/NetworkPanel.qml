@@ -22,7 +22,8 @@ Item {
         activate: "Connecting…", forget: "Forgetting network…"
     })[stateSource.operation] || (!selected && stateSource.service.connectivity === NetworkConnectivity.Portal
                                   ? "Sign in via browser" : "")
-    readonly property var connection: stateSource.canBrowse && stateSource.wireless ? stateSource.current ?? wifi : null
+    readonly property WifiInfo wifiInfo: stateSource.info
+    readonly property var connection: wifiInfo.connection
     readonly property string signalLabel: stateSource.current ? stateSource.data.strength + (width < 265 ? "%" : "% signal") : ""
     property bool details: false
     property var profile: null
@@ -62,12 +63,7 @@ Item {
     property var releaseScan: null
     Component.onDestruction: if (releaseScan) releaseScan()
 
-    WifiInfo {
-        id: wifiInfo
-        device: root.scanDevice
-        connection: root.connection
-        onScanFailed: root.stateSource.error = "Could not refresh networks"
-    }
+    Binding { target: root.stateSource; property: "browsing"; value: root.enabled }
     Timer { id: joined; interval: 1200 }
     function showDetails(saved = null, byPointer = false) {
         if (stateSource.busy || (!saved && !connection)) return
@@ -139,7 +135,7 @@ Item {
         }
         function onProfileRemoved(uuid) {
             if (root.profile?.uuid === uuid || (root.details && !root.profile)) root.closeDetails()
-            wifiInfo.refreshProfiles()
+            root.wifiInfo.refreshProfiles()
         }
         function onPasswordNeeded(network) {
             if (root.enabled) root.select(network, true)
@@ -205,7 +201,7 @@ Item {
         opacity: root.progress
         transform: Translate { x: root.slide }
         stateSource: root.stateSource
-        info: wifiInfo
+        info: root.wifiInfo
         profile: root.profile
         signalLabel: root.signalLabel
         message: root.message
@@ -287,14 +283,14 @@ Item {
                     width: Math.min(implicitWidth, parent.width)
                     wrapMode: Text.NoWrap
                     elide: Text.ElideRight
-                    text: wifiInfo.address || root.wifi?.name || ""
+                    text: root.wifiInfo.address || root.wifi?.name || ""
                     font.pixelSize: 12
                 }
                 Note {
                     width: implicitWidth
                     x: ipAddress.width + 8
-                    visible: !!wifiInfo.band && x + width <= parent.width
-                    text: "·  " + wifiInfo.band
+                    visible: !!root.wifiInfo.band && x + width <= parent.width
+                    text: "·  " + root.wifiInfo.band
                     font.pixelSize: 12
                 }
             }
@@ -341,9 +337,9 @@ Item {
             transform: Translate { x: root.wholePage ? 0 : root.slide }
             nearby: root.nearby
             stateSource: root.stateSource
-            info: wifiInfo
+            info: root.wifiInfo
             onChosen: (entry, pointer) => {
-                if (entry.uuid) root.showDetails(entry.uuid === wifiInfo.uuid ? null : entry, pointer)
+                if (entry.uuid) root.showDetails(entry, pointer)
                 else root.select(entry, false, pointer)
             }
         }
