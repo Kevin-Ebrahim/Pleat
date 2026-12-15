@@ -21,11 +21,23 @@ Item {
     property bool profilesFailed: false
     readonly property bool scanning: scan.running
     signal scanFailed()
+    signal identityChecked(bool valid)
+    property bool checking: false
+
+    function verifyIdentity() {
+        checking = true
+        // A poll started before confirmation cannot authorize a deletion.
+        ip.read(true)
+    }
 
     // Invalidate pending replies even if we reconnect on the same interface.
     property int generation: 0
     function reset() {
         ++generation
+        if (checking) {
+            checking = false
+            identityChecked(false)
+        }
         address = gateway = uuid = speed = ""
         frequency = 0
         pending.restart()
@@ -45,7 +57,7 @@ Item {
     }
     function readLink() {
         if (!iface || !connection) return
-        ip.read()
+        if (!checking) ip.read()
         radio.read()
     }
     Timer {
@@ -61,8 +73,9 @@ Item {
         property int revision
         property bool again
         signal result(string output, bool success)
-        function read() {
+        function read(fresh = false) {
             if (running) {
+                if (fresh) revision = -1
                 again = true
                 return
             }
@@ -74,16 +87,21 @@ Item {
         stdout: StdioCollector { id: response }
         onExited: code => {
             if (revision === root.generation) result(code === 0 ? response.text : "", code === 0)
-            if (again && root.iface && (probe === saved || root.connection)) read()
+            if (again && root.iface && (probe === saved || root.connection || (probe === ip && root.checking))) read()
         }
     }
     Probe {
         id: ip
         args: ["nmcli", "-t", "-f", "GENERAL.CON-UUID,IP4.ADDRESS,IP4.GATEWAY", "device", "show", root.iface]
-        onResult: output => {
+        onResult: (output, success) => {
             root.address = output.match(/^IP4\.ADDRESS\[1\]:([\d.]+)/m)?.[1] ?? ""
             root.gateway = output.match(/^IP4\.GATEWAY:([\d.]+)/m)?.[1] ?? ""
             root.uuid = output.match(/^GENERAL\.CON-UUID:([\da-f-]{36})$/mi)?.[1] ?? ""
+            if (root.checking) {
+                root.checking = false
+                const disconnected = /^GENERAL\.CON-UUID:(?:--)?$/m.test(output)
+                root.identityChecked(success && (root.connection ? !!root.uuid : disconnected))
+            }
         }
     }
     Probe {

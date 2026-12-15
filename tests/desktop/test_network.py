@@ -13,7 +13,8 @@ from .pleat_cli import DEFAULTS, ROOT, snapshot
 
 @unittest.skipUnless(shutil.which("qs"), "requires Quickshell")
 class NetworkTest(unittest.TestCase):
-    def run_panel(self, scenario, after="", setup="", *, delay=100, reject_radio=False, link_delay=0):
+    def run_panel(self, scenario, after="", setup="", *, delay=100, reject_radio=False, link_delay=0,
+                  active_uuid="11111111-1111-1111-1111-111111111111", next_uuid=None):
         home = Path(self.enterContext(tempfile.TemporaryDirectory()))
         shell = shutil.copytree(ROOT / "ui", home / "ui")
         shutil.copy(Path(__file__).with_name("network_fixture.qml"), shell / "MockService.qml")
@@ -82,13 +83,16 @@ ShellRoot {
     }
 }
 """)
+        if next_uuid is None:
+            next_uuid = active_uuid
         nmcli = home / "nmcli"
         nmcli.write_text(f"""#!/bin/sh
 case "$*" in
     'radio wifi off') exit {int(reject_radio)} ;;
     '-t -f GENERAL.CON-UUID,IP4.ADDRESS,IP4.GATEWAY device show test-wifi')
         sleep {link_delay}
-        echo GENERAL.CON-UUID:11111111-1111-1111-1111-111111111111
+        if [ -f "$HOME/seen" ]; then echo 'GENERAL.CON-UUID:{next_uuid}'
+        else echo 'GENERAL.CON-UUID:{active_uuid}'; fi
         echo IP4.GATEWAY:192.0.2.1
         if [ -f "$HOME/seen" ]; then echo 'IP4.ADDRESS[1]:192.0.2.38/24'
         else touch "$HOME/seen"; echo 'IP4.ADDRESS[1]:192.0.2.37/24'; fi ;;
@@ -96,7 +100,7 @@ case "$*" in
         echo '11111111-1111-1111-1111-111111111111:802-11-wireless:Studio 5G'
         echo '22222222-2222-2222-2222-222222222222:802-11-wireless:Library: guest'
         echo '33333333-3333-3333-3333-333333333333:802-3-ethernet:Office' ;;
-    '-w 8 connection delete uuid 22222222-2222-2222-2222-222222222222') exit 0 ;;
+    '-w 8 connection delete uuid 22222222-2222-2222-2222-222222222222') touch "$HOME/deleted"; exit 0 ;;
     '-g IN-USE device wifi list ifname test-wifi --rescan yes') exit 0 ;;
     *) exit 2 ;;
 esac
@@ -110,6 +114,7 @@ esac
                    PATH=f"{home}:{os.environ['PATH']}", LANG="C.UTF-8")
         result = subprocess.run(["qs", "-n", "-p", shell], env=env, capture_output=True, text=True,
                                 timeout=5 + delay / 1000)
+        self.deleted = (home / "deleted").exists()
         output = result.stdout + result.stderr
         self.assertEqual(result.returncode, 0, output)
         self.assertNotRegex(output, r"TypeError|ReferenceError|Binding loop|Cannot assign|Unable to assign")
@@ -225,6 +230,36 @@ esac
             report(page.item.details, provider.busy, provider.error, mock.home.connected)
 """, delay=200)
         self.assertEqual(results, [[True, "Library: guest"], [False, True], ["forget"], [False, False, "", True]])
+
+    def test_forget_checks_disconnected_adapter(self):
+        self.run_panel("""
+            press("Saved (2)")
+            const list = find(item => item instanceof SearchList)
+            list.chosen(list.results.find(entry => entry.name === "Library: guest"))
+            press("Forget…")
+            press("Forget")
+""", setup="mock.home.connected = false", active_uuid="", delay=250)
+        self.assertTrue(self.deleted)
+
+    def test_forget_rechecks_profile_even_on_the_same_network(self):
+        for uuid in ("22222222-2222-2222-2222-222222222222", ""):
+            with self.subTest(uuid=uuid):
+                results = self.run_panel("""
+                    press("Saved (2)")
+                    const list = find(item => item instanceof SearchList)
+                    list.chosen(list.results.find(entry => entry.name === "Library: guest"))
+                    press("Forget…")
+                    report(!!find(item => item.text === "Forget this saved network?"))
+                    press("Forget")
+""", after="""
+                    report(page.item.details, provider.busy, !!provider.error)
+                    if (provider.info.identityKnown) {
+                        press("Forget…")
+                        report(!!find(item => item.text === "Forget this network and disconnect?"))
+                    } else report(find(item => item.label === "Forget…").enabled)
+""", next_uuid=uuid, delay=250)
+                self.assertFalse(self.deleted)
+                self.assertEqual(results, [[True], [True, False, True], [bool(uuid)]])
 
     def test_saved_profile_waits_for_active_identity(self):
         results = self.run_panel("""

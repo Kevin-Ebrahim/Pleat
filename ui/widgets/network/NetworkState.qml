@@ -22,6 +22,7 @@ WidgetState {
         device: root.browsing && root.canBrowse ? root.wifi : null
         connection: root.canBrowse && root.wireless ? root.current ?? root.wifi : null
         onScanFailed: root.error = "Could not refresh networks"
+        onIdentityChecked: valid => root.confirmForget(valid)
     }
 
     function adapter(type) {
@@ -147,10 +148,27 @@ WidgetState {
         if (!info.identityKnown || (!forget && info.isActive(uuid))) return
         begin(forget ? "forget" : "activate", wifi)
         profileUuid = uuid
-        profileRequest.command = forget
-            ? ["nmcli", "-w", "8", "connection", "delete", "uuid", uuid]
-            : ["nmcli", "-w", "40", "connection", "up", "uuid", uuid, "ifname", wifi.name]
-        profileRequest.running = true
+        if (forget) {
+            forgetActive = info.isActive(uuid)
+            info.verifyIdentity()
+        } else {
+            profileRequest.exec(["nmcli", "-w", "40", "connection", "up", "uuid", uuid, "ifname", wifi.name])
+        }
+    }
+
+    property bool forgetActive: false
+    function confirmForget(valid) {
+        if (operation !== "forget") return
+        if (!valid || !canBrowse || wifi !== adapterInUse) {
+            finish("Could not verify the active Wi-Fi profile")
+            return
+        }
+        if (info.isActive(profileUuid) !== forgetActive) {
+            finish("Connection changed. Confirm Forget again.")
+            return
+        }
+        timeout.restart()
+        profileRequest.exec(["nmcli", "-w", "8", "connection", "delete", "uuid", profileUuid])
     }
 
     property string profileUuid
