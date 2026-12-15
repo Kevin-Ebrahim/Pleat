@@ -69,7 +69,11 @@ fn run(args: Args) -> Result<ExitCode> {
         } else {
             for entry in &entries {
                 let id = &entry.id;
-                let state = if entry.placed { "placed" } else { "available" };
+                let state = match (entry.placed, entry.activity) {
+                    (true, _) => "placed",
+                    (false, true) => "activity",
+                    (false, false) => "available",
+                };
                 print!("{id:<20} {state:<10} ");
                 match &entry.definition {
                     Definition::Resolved { path, .. } => println!("{}", path.display()),

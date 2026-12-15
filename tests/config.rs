@@ -124,7 +124,7 @@ fn shipped_layout_works_without_omarchy() {
 }
 
 #[test]
-fn dynamic_islands_reference_existing_media_widgets() {
+fn dynamic_islands_validate_activity_and_feedback_sources() {
     let f = Fixture::new();
     f.write("widgets/music.yaml", "source: media");
     let layout = "islands:
@@ -160,10 +160,23 @@ fn dynamic_islands_reference_existing_media_widgets() {
     );
     f.invalid(&feedback.replace("800", "0"), "feedback_ms");
     for (options, error) in [
-        ("activities: [media]", "placed media widget"),
-        ("activities: [audio]", "placed media widget"),
+        ("activities: [missing]", "missing: no definition"),
+        ("activities: [audio]", "dynamic activity 'audio'"),
+        ("activities: [battery]", "dynamic activity 'battery'"),
         ("activities: []", "nonempty list"),
         ("activities: [music, music]", "duplicate activity"),
+        ("activities: {left: [], right: []}", "nonempty list"),
+        ("activities: {left: music}", "activities.left needs a list"),
+        (
+            "activities: {right: ['']}",
+            "activities.right needs widget IDs",
+        ),
+        ("activities: {center: [music]}", "unknown option"),
+        (
+            "activities: {left: [music], right: [music]}",
+            "duplicate activity",
+        ),
+        ("appearance: wide", "appearance must be joined"),
         ("mode: wide", "mode must be compact"),
         ("activity: music", "unknown option"),
     ] {
@@ -174,6 +187,49 @@ fn dynamic_islands_reference_existing_media_widgets() {
         &layout.replace("[bar.clock]", "[bar.clock, bar.workspaces]"),
         "only bar.clock",
     );
+}
+
+#[test]
+fn activities_share_providers_with_buttons_and_popup_shortcuts() {
+    let f = Fixture::new();
+    f.write("widgets/focus.yaml", "source: timer");
+    let layout = r#"
+bar:
+  clock:
+    interactions: {middle: "popup:focus"}
+islands:
+  - position: center
+    widgets: [bar.clock]
+    dynamic:
+      appearance: joined
+      activities: [media, stopwatch, focus]
+  - widgets: [stopwatch]
+widgets:
+  focus: {label: Study}
+"#;
+    for yaml in [
+        layout.to_owned(),
+        layout.replace(
+            "[media, stopwatch, focus]",
+            "{left: [media], right: [stopwatch, focus]}",
+        ),
+    ] {
+        let config = f.load(&yaml);
+        let extra = config["auxiliary"].as_array().unwrap();
+        assert_eq!(
+            extra.iter().map(|w| &w["id"]).collect::<Vec<_>>(),
+            ["bar.clock", "focus", "media"]
+        );
+        assert_eq!(extra[1]["label"], "Study");
+        assert_eq!(config["widgets"].as_array().unwrap().len(), 1);
+        assert_eq!(config["widgets"][0]["id"], "stopwatch");
+    }
+    let catalogue = f.run("widgets");
+    let entries = catalogue.as_array().unwrap();
+    let focus = entries.iter().find(|e| e["id"] == "focus").unwrap();
+    assert_eq!(focus["placed"], false);
+    assert_eq!(focus["activity"], true);
+    assert_eq!(entries[0]["activity"], true);
 }
 
 #[test]

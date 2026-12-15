@@ -19,7 +19,7 @@ cp -n config/pleat.yaml "$dir/pleat.yaml"
 ```
 
 Restart Pleat to switch files. A running instance watches its selected file,
-placed widget definitions, local assets and the current Omarchy palette.
+the widget definitions it uses, local assets and the current Omarchy palette.
 `./pleat reload` asks it to check that same layout again. Use
 `./pleat check --config config/examples/split.yaml` to check another file without
 applying it. Add `--json` to inspect resolved settings and watched paths.
@@ -79,45 +79,74 @@ reduces gaps and finally scales the row. Unavailable widgets and empty
 islands take no space. Check `layout` in `./pleat status` for bounds and
 scale. Moving a widget keeps its open panel and current reading.
 
-## Show playback around the clock
+## Show activities around the clock
 
-Try `./pleat --config config/examples/dynamic-island.yaml` or add the `now` entry
-below to your layout. Keep your existing Media widget in its usual place.
+Try the [dynamic island example](../config/examples/dynamic-island.yaml).
+Each activity uses a widget ID. You can leave its regular button off the
+bar or keep both. The button and the activity share the same player,
+timer or stopwatch.
 
 ```yaml
+bar:
+  clock:
+    interactions: {middle: "popup:timer", right: "popup:stopwatch"}
+
 islands:
   - id: now
     position: center
     padding: 0
     widgets: [bar.clock]
     dynamic:
-      mode: compact
-      activities: [media]
-  - id: system
-    widgets: [media, audio]
+      activities: [media, timer, stopwatch]
 ```
 
-During playback, the clock grows on both sides to show cover art and a
-playback indicator. The widget icon stands in for missing artwork. On
-narrow screens the clock stays small to leave room for other controls.
+Play some music to see the cover on the left. Middle-click the time to
+start a timer or right-click it to start the stopwatch. Their icons appear
+on the right. Click an icon to reopen its panel. These shortcuts replace
+the clock's usual middle and right clicks in this example.
+
+The first activity on each side keeps its place. If you start the stopwatch
+while the timer is running, the timer stays visible, even if you pause it.
+The stopwatch takes over when the timer finishes or you cancel it.
+An open activity panel keeps its icon until you close the panel. If several
+activities are already running at startup, list order breaks the tie.
+
+To choose sides yourself, replace the `dynamic` block with this one.
+
+```yaml
+dynamic:
+  appearance: joined
+  activities:
+    left: [timer, stopwatch]
+    right: [media]
+```
+
+Use each ID once. You can omit either side. Run `./pleat status` and
+look under `activities` for the current and active IDs on each side.
+Use `./pleat widgets` to find widgets marked `activity` that have no bar button.
+
+Keep `bar.clock` alone in a centre island. Both `capsule` and `notch` work.
+The island uses the compact, joined layout. On narrow screens the clock
+stays small to leave room for other controls. Remove `dynamic` to restore
+the plain clock.
+
+### Open the player
 
 Click the clock or artwork to fold the player down from the island,
 even when paused. Seek, change tracks or switch players without moving
 the clock or side controls. Pausing keeps the player open. Click the
 clock, use the close button or press Escape to fold it back up.
 
-The side icon still opens the [Media panel](#control-playback) and shares
-the same player selection. The fold-down player uses the island background
+For playback alone, use `activities: [media]`. The widget icon stands in
+for missing artwork. If you also place Media in another island, its button
+opens the [Media panel](#control-playback) with the same player selection.
+The fold-down player uses the island background
 and fits the configured popup width into the available space. If the bar
 is scaled, the island is transparent, a custom QML panel is configured or
 there's too little room for a 240 px player, the clock opens a separate
 panel below it.
 
-Use a dedicated centre island containing only `bar.clock`. Both `capsule`
-and `notch` work. The only mode currently available is `compact`, the
-default. List the IDs of placed `source: media` widgets under `activities`.
-The first playing widget wins. If none are playing, clicking opens the
-first available one. Remove `dynamic` to restore the plain clock.
+### Show volume and brightness
 
 For a brief meter beside the time, add `feedback: [audio, brightness]`
 under `dynamic`. Use the IDs of widgets already in the bar. The meter

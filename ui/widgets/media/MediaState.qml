@@ -50,6 +50,7 @@ WidgetState {
 
     available: !!player
     active: !!player?.isPlaying
+    activitySide: "left"
     symbol: "󰎆"
     suffix: spec.show_label ? track || playerName : ""
     onTrigger: if (player?.canTogglePlaying) player.togglePlaying()

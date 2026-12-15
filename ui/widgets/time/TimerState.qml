@@ -14,6 +14,7 @@ WidgetState {
     readonly property bool running: deadline > 0
     readonly property string countdown: Duration.clock(Math.ceil(remaining / 1000), total >= 3600000)
     active: total > 0 || finished.running
+    activityActive: total > 0
     suffix: active ? countdown : ""
     data: ({running, remaining: Math.ceil(remaining / 1000)})
     panel: Component { TimerPanel { timer: root } }

@@ -41,6 +41,11 @@ defaults: {popup: {duration: 0}}
             function drive(action: string): string {
                 const [op, id, arg] = action.split(":")
                 const widget = bar.findWidget(id)
+                if (op === "activity") {
+                    const clock = bar.findWidget("bar.clock")
+                    keys.mouseClick(clock, id === "right" ? clock.width + 14 : -14, clock.height / 2)
+                    return "ok"
+                }
                 if (op === "openWithGrab") {
                     widget.click("left")
                     return panel.WlrLayershell.keyboardFocus === WlrKeyboardFocus.OnDemand ? "on-demand" : "other"
@@ -461,6 +466,77 @@ exec /usr/bin/date "$@"
         self.assertEqual(self.drive("bar:timer"), "06:00")
         self.drive("Cancel")
         self.assertEqual(self.drive("bar:timer"), "")
+
+    def test_activities_keep_the_first_running_widget_until_it_ends(self):
+        layout = """
+reduced_motion: true
+defaults: {popup: {duration: 0}}
+bar:
+  clock:
+    interactions: {middle: "popup:timer", right: "popup:stopwatch"}
+islands:
+  - position: center
+    widgets: [bar.clock]
+    dynamic: {activities: [timer, stopwatch]}
+"""
+        self.layout.write_text(layout)
+
+        def slots():
+            return json.loads(self.ipc("status").stdout).get("activities")
+
+        self.wait_for(slots)
+        self.assertIsNone(slots()["right"]["current"])
+        self.drive("click:bar.clock:right")
+        self.drive("Start")
+        self.drive("click:bar.clock:middle")
+        self.drive("Start")
+        self.drive("Pause")
+        self.assertEqual(slots()["right"], {"current": "stopwatch", "active": ["timer", "stopwatch"]})
+        self.layout.write_text(layout.replace("[timer, stopwatch]", "{right: [stopwatch, timer]}"))
+        self.wait_for(lambda: slots()["right"]["active"] == ["stopwatch", "timer"])
+        self.assertEqual(self.drive("popup"), "timer@bar.clock")
+        self.layout.write_text(layout)
+        self.wait_for(lambda: slots()["right"]["active"] == ["timer", "stopwatch"])
+        self.drive("activity:right")
+        self.assertEqual(self.drive("popup"), "stopwatch@bar.clock")
+        self.drive("Pause")
+        self.drive("Reset")
+        self.assertEqual(slots()["right"], {"current": "stopwatch", "active": ["timer"]})
+        self.drive("activity:right")
+        self.wait_for(lambda: slots()["right"]["current"] == "timer")
+        self.drive("activity:right")
+        self.assertEqual(self.drive("popup"), "timer@bar.clock")
+        self.drive("Cancel")
+        self.drive("activity:right")
+        self.wait_for(lambda: slots()["right"]["current"] is None)
+
+    def test_restored_activities_use_list_order_and_can_move_to_opposite_sides(self):
+        self.drive("click:stopwatch")
+        self.drive("Start")
+        self.drive("click:timer")
+        self.drive("Start")
+        layout = """
+reduced_motion: true
+islands:
+  - position: center
+    widgets: [bar.clock]
+    dynamic: {activities: [timer, stopwatch]}
+"""
+        self.layout.write_text(layout)
+        self.restart()
+
+        def slots():
+            return json.loads(self.ipc("status").stdout)["activities"]
+
+        self.assertEqual(slots()["right"], {"current": "timer", "active": ["timer", "stopwatch"]})
+        self.layout.write_text(layout.replace("[timer, stopwatch]", "{left: [timer], right: [stopwatch]}"))
+        self.wait_for(lambda: slots()["left"]["current"] == "timer")
+        self.assertEqual(slots()["right"]["current"], "stopwatch")
+        self.drive("activity:left")
+        self.assertEqual(self.drive("popup"), "timer@bar.clock")
+        self.layout.write_text(layout.replace("[timer, stopwatch]", "[stopwatch]"))
+        self.wait_for(lambda: not self.drive("popup"))
+        self.assertEqual(slots()["right"]["current"], "stopwatch")
 
     def test_move_calendar_into_the_bar_without_replacing_its_open_panel(self):
         self.drive("click:bar.clock")

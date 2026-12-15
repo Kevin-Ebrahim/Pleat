@@ -203,7 +203,7 @@ widgets: {media: {popup: {duration: DURATION}}}
         self.drive("Pause")
         self.expect(playing=False)
         path.write_text(path.read_text().replace("[media]", "[audio]"))
-        self.wait_for(lambda: "placed media widget" in self.expect()["config"]["error"])
+        self.wait_for(lambda: "dynamic activity 'audio'" in self.expect()["config"]["error"])
         self.assertEqual(self.expect()["layout"]["islands"], opened)
         self.drive("close")
         self.wait_for(lambda: self.expect()["layout"]["islands"][1] == idle)
@@ -216,6 +216,31 @@ widgets: {media: {popup: {duration: DURATION}}}
         self.expect(playing=True)
         music.terminate()
         self.assertIsNone(self.expect(players=0)["popup"])
+
+    def test_activity_only_player_keeps_its_open_panel_when_moved_to_the_bar(self):
+        path = self.dynamic_layout()
+        placed = path.read_text()
+        path.write_text(placed.replace("[media, audio]", "[audio]"))
+
+        def status():
+            return json.loads(self.ipc("status").stdout)
+
+        self.wait_for(lambda: status()["config"]["revision"] == 3)
+        self.assertEqual([w["id"] for w in status()["widgets"]], ["audio"])
+        music = self.player("Music", "Playing")
+        self.wait_for(lambda: status()["activities"]["left"]["current"] == "media")
+        self.drive("clock")
+        self.drive("Pause")
+        self.wait_for(lambda: not status()["activities"]["left"]["active"])
+        self.assertEqual(status()["activities"]["left"]["current"], "media")
+        path.write_text(placed)
+        self.wait_for(lambda: status()["config"]["revision"] == 4)
+        self.assertEqual(self.expect(playing=False)["popup"], "media")
+        self.drive("Play")
+        self.expect(playing=True)
+        music.terminate()
+        self.wait_for(lambda: not status()["activities"]["left"]["current"])
+        self.assertIsNone(status()["popup"])
 
     def test_revealing_playback_controls_preserves_fold_height(self):
         self.dynamic_layout()

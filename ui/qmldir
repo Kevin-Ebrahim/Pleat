@@ -1,6 +1,7 @@
 module qs
 MediaTile 1.0 widgets/media/MediaTile.qml
 IslandFeedback 1.0 bar/IslandFeedback.qml
+ActivitySlot 1.0 bar/ActivitySlot.qml
 BarClock 1.0 bar/BarClock.qml
 singleton LiveConfig 1.0 LiveConfig.qml
 singleton Style 1.0 Style.qml

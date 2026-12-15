@@ -96,6 +96,7 @@ ShellRoot {
                 return JSON.stringify(Object.assign({
                     config: {path: LiveConfig.snapshot.path, revision: LiveConfig.revision, error: LiveConfig.error},
                     screen: panel.screen.name, workspace: bar.workspace, layout: bar.describe(), widgets,
+                    activities: bar.describeActivities(),
                     popup: popup.opened ? popup.owner?.spec.id : null,
                     audio: popup.opened && popup.owner?.spec.source === "audio"
                 }, audio))

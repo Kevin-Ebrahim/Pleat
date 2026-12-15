@@ -28,6 +28,7 @@ pub struct Widget {
 pub struct Entry {
     pub id: String,
     pub placed: bool,
+    pub activity: bool,
     #[serde(flatten)]
     pub definition: Definition,
 }
@@ -180,7 +181,7 @@ impl<'a> Catalog<'a> {
     }
 
     fn describe(&self) -> Vec<Entry> {
-        let mut names = BTreeSet::new();
+        let mut names = self.layout.activities.clone();
         for dir in &self.directories {
             for entry in fs::read_dir(dir).into_iter().flatten().flatten() {
                 if let Some(filename) = entry.file_name().to_str()
@@ -209,6 +210,7 @@ impl<'a> Catalog<'a> {
                 Entry {
                     id: id.clone(),
                     placed: index < placed.len(),
+                    activity: self.layout.activities.contains(id),
                     definition,
                 }
             })
@@ -257,13 +259,25 @@ impl<'a> Catalog<'a> {
             .filter_map(|binding| binding.as_str()?.strip_prefix("popup:"))
             .map(str::to_owned)
             .collect::<BTreeSet<_>>();
-        for id in targets {
-            if let Some(placed) = widgets.iter().chain(&auxiliary).find(|w| w.id == id) {
-                ensure!(placed.settings.contains_key("popup"), "{id} has no popup");
-            } else {
-                let (_, widget) = self.resolve(&id, files)?;
+        // A bar button, a popup shortcut and an activity share one provider by ID.
+        for id in targets.union(&self.layout.activities) {
+            if !widgets.iter().chain(&auxiliary).any(|w| w.id == *id) {
+                auxiliary.push(self.resolve(id, files)?.1);
+            }
+        }
+        for widget in widgets.iter().chain(&auxiliary) {
+            let id = &widget.id;
+            if self.layout.activities.contains(id) {
+                ensure!(
+                    matches!(
+                        widget.source,
+                        Source::Media | Source::Timer | Source::Stopwatch
+                    ),
+                    "dynamic activity '{id}' needs a media, timer or stopwatch widget"
+                );
+            }
+            if targets.contains(id) {
                 ensure!(widget.settings.contains_key("popup"), "{id} has no popup");
-                auxiliary.push(widget);
             }
         }
         ensure!(
@@ -277,17 +291,6 @@ impl<'a> Catalog<'a> {
         );
         let layout = self.layout;
         for island in &layout.islands {
-            if let Some(ids) = island["dynamic"]["activities"].as_array() {
-                for id in ids {
-                    ensure!(
-                        widgets
-                            .iter()
-                            .any(|w| w.id == *id && w.source == Source::Media),
-                        "island {}: dynamic activity {id} must reference a placed media widget",
-                        island["id"]
-                    );
-                }
-            }
             if let Some(ids) = island["dynamic"]["feedback"].as_array() {
                 for id in ids {
                     ensure!(

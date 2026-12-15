@@ -55,17 +55,24 @@ Item {
         }
     }
 
+    function describeActivities() {
+        if (!plan.dynamic) return undefined
+        return {left: leftActivities.describe(), right: rightActivities.describe()}
+    }
+
     function findWidget(id) {
         return providers.find(button => button?.spec.id === id) ?? null
     }
 
-    // Keep the chosen player reachable after pausing, including from the
-    // resting clock. An open centre panel keeps its owner until it folds.
-    readonly property StatusWidget activity: {
-        const ids = plan.dynamic?.activities ?? []
-        if (host.trigger === clock && host.owner && ids.includes(host.owner.spec.id)) return host.owner
-        const candidates = ids.map(id => findWidget(id)).filter(button => button?.visible)
-        return candidates.find(button => button.active) ?? candidates[0] ?? null
+    ActivitySlot {
+        id: leftActivities
+        side: "left"
+        owner: root.host.trigger === clock ? root.host.owner : null
+    }
+    ActivitySlot {
+        id: rightActivities
+        side: "right"
+        owner: root.host.trigger === clock ? root.host.owner : null
     }
 
     // Region.item does not account for the bar's scale. Use the same
@@ -96,9 +103,12 @@ Item {
         for (let i = 0; i < repeater.count; ++i) delegates.push(repeater.itemAt(i))
         providers = delegates
         buttons = delegates.slice(0, config.widgets.length)
+        const activities = config.islands.find(island => island.dynamic)?.dynamic.activities
+        leftActivities.configure(activities, findWidget)
+        rightActivities.configure(activities, findWidget)
         if (host.owner && (!providers.includes(host.owner) || !host.owner.spec.popup
                            || !providers.includes(host.anchor) || !host.anchor.visible
-                           || (host.trigger === clock && host.owner !== activity)))
+                           || (host.trigger === clock && host.owner !== leftActivities.current && host.owner !== rightActivities.current)))
             host.dismiss()
     }
 
@@ -139,11 +149,11 @@ Item {
         id: clock
         z: 1
         timeWidget: root.findWidget("bar.clock")
-        activity: root.activity
+        leftSlot: leftActivities
+        rightSlot: rightActivities
         host: root.host
         dynamic: root.plan.dynamic
-        panelActive: root.host.trigger === clock && root.host.owner === activity
-        onPopupRequested: root.host.toggle(activity, timeWidget, clock)
+        onPopupRequested: target => root.host.toggle(target, timeWidget, clock)
         visible: !!dynamic && !!timeWidget
         x: (root.plan.items["bar.clock"] ?? 0) - extension
         y: Style.top

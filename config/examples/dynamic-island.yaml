@@ -1,16 +1,19 @@
-# The clock shares the player and panel of the Media widget on the right.
+# Middle-click the time for Timer. Right-click it for Stopwatch.
+bar:
+  clock:
+    interactions: {middle: "popup:timer", right: "popup:stopwatch"}
+
 islands:
   - id: now
     position: center
     padding: 0
     widgets: [bar.clock]
     dynamic:
-      mode: compact
-      activities: [media]
+      activities: [media, timer, stopwatch]
       feedback: [audio, brightness]
   - id: system
     position: right
-    widgets: [media, notifications, brightness, bluetooth, network, night-light, audio, battery]
+    widgets: [notifications, brightness, bluetooth, network, night-light, audio, battery]
 
 widgets:
   night-light:
