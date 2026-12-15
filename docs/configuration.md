@@ -21,8 +21,25 @@ cp -n config/pleat.yaml "$dir/pleat.yaml"
 Restart Pleat to switch files. A running instance watches its selected file,
 placed widget definitions, local assets and the current Omarchy palette.
 `./pleat reload` asks it to check that same layout again. Use
-`./pleat check --config examples/split.yaml` to check another file without
+`./pleat check --config config/examples/split.yaml` to check another file without
 applying it. Add `--json` to inspect resolved settings and watched paths.
+
+## Preview a layout
+
+Stop the running bar with `./pleat stop` before trying another layout.
+Run one of these commands in the foreground. Press Ctrl+C to finish,
+then run `./pleat start` to return to your personal layout.
+
+| Layout | Command |
+| --- | --- |
+| Split controls | `./pleat --config config/examples/split.yaml` |
+| Top notch | `./pleat --config config/examples/notch.yaml` |
+| Individual pills | `./pleat --config config/examples/pills.yaml` |
+| Clock and time tools | `./pleat --config config/examples/time.yaml` |
+
+All four examples include [Night Light](installation.md#outside-omarchy).
+To customise an example, copy it to a new file and pass that path with
+`--config`. Save your changes to see them on the bar.
 
 ## Arrange the bar
 
@@ -51,7 +68,7 @@ standalone element with `bar.clock.visible` or `bar.workspaces.visible` set
 to `false`. Use `islands: []` to show only the standalone elements. Keep
 at least one island or standalone element visible.
 
-The default `capsule` leaves a top margin. A [notch](../examples/notch.yaml)
+The default `capsule` leaves a top margin. A [notch](../config/examples/notch.yaml)
 meets the top edge. Try `shape: notch` with `bar.top` set to `0`. See
 [styling](styling.md) for padding, colours, typography and live rules.
 
@@ -61,43 +78,130 @@ reduces gaps and finally scales the row. Unavailable widgets and empty
 islands take no space. Check `layout` in `./pleat status` for bounds and
 scale. Moving a widget keeps its open panel and current reading.
 
-## Use the controls
+## Workspaces
 
-- Click a workspace number to switch workspaces.
-- Click the music icon to [control playback](#control-playback). Right-click
-  it to play or pause.
-- Click Brightness to adjust the display and keyboard backlights. Scroll
-  over the bar icon to adjust the display.
-- Click the speaker to open Audio. Drag a meter, click a channel icon
-  to mute it or click a device name to switch devices. On the bar, scroll
-  over the speaker for volume or right-click to mute.
-- Click Bluetooth to switch the radio on or off and manage devices.
-  On Omarchy with one adapter, Pleat uses `omarchy-bluetooth-power` to
-  remember the setting across reboots. The switch can bring the adapter
-  back if turning it off removes it from BlueZ. With multiple adapters or
-  without the helper, Pleat changes only the displayed adapter via BlueZ.
-  If a saved block hides the radio at login, open Bluetooth. When rfkill
-  reports a single software-blocked Bluetooth switch, turn on Bluetooth
-  to unblock just that switch. Hardware blocks need to be cleared first.
-- Click Network to toggle Wi-Fi, join a network or disconnect. Plug in an
-  Ethernet cable to see its controls. Each connected adapter shows signal
-  strength or link speed and its first local IPv4 address when available.
-  Pleat refreshes the address every three seconds while the panel is open.
-- Click Battery to see charge, energy, capacity and health. Pleat uses
-  UPower's time estimate when available. Otherwise it estimates time to
-  full or empty from the remaining energy and power in watts.
-- Choose a power profile in Battery. The list comes from `powerprofilesctl`.
-  Omarchy remembers separate choices for AC and battery. Elsewhere Pleat
-  calls `powerprofilesctl set`. Battery readings work without profiles.
-- Left-click Night Light for Omarchy's toggle. Right-click for its panel.
-  Scroll up for warmer light and down for cooler light. Hyprsunset changes
-  the display temperature in steps of 100 K between 2500 and 5500 K.
-  Toggling it back on restores Omarchy's default. Outside Omarchy, remove
-  `night-light` from the island or [replace its commands](widgets.md).
+Set `bar.workspaces` in your layout. Save the file to try another marker
+style or change how many workspaces appear.
 
-Click the highlighted icon again, click the close button or press Escape
-while the panel has focus. On Hyprland you can also click outside.
-Set `reduced_motion: true` at the top of the layout to fade panels in place.
+```yaml
+bar:
+  workspaces:
+    indicator: frame
+    visibility: fixed
+    count: 5
+    show_occupancy: true
+    urgent_color: orange
+    scroll: true
+    preview: windows
+```
+
+| Visibility | Workspaces shown |
+| --- | --- |
+| `fixed` (default) | Five slots plus the current workspace and any occupied workspaces on this monitor. Set `count: 10` for ten slots, or choose a number from 1 to 30. |
+| `occupied` | The current workspace and those with windows on this monitor. |
+| `dynamic` | The occupied workspaces and one empty destination. If the current workspace is empty, it fills that role. |
+
+Fixed slots follow the active group of ten. For example, workspace 12
+shows slots 11 to 15 with the default count. Counts above ten use groups
+of that size. The strip skips special workspaces.
+
+Choose `numbers` (default), `frame`, `underline`, `kanji`, `roman` or
+`custom` for text markers. Use `dots`, `bars`, `pills` or `aurora` for
+compact markers. Text markers accept individual labels by workspace ID.
+A label can be a short name, a glyph or a system icon with the `app:`
+prefix. Unlabelled slots in `custom` show their numbers.
+
+```yaml
+bar:
+  workspaces:
+    indicator: custom
+    labels:
+      1: "app:firefox"
+      2: Code
+      3: ""
+```
+
+Set `show_occupancy: false` to keep empty markers at full brightness,
+`scroll: false` to disable scrolling between workspaces or `preview: none`
+to hide window titles. Set `bar.workspaces.trackpad_speed` to override
+the [shared two-finger speed](#adjust-two-finger-scrolling) for the strip
+and its window list.
+
+## Clock and time tools
+
+The [bundled layout](../config/pleat.yaml) keeps the time in the centre.
+Click it to open Calendar. Hover to see the date. To use the clock as a
+shortcut without adding more icons, bind a click to another widget's ID.
+
+```yaml
+bar:
+  clock:
+    format: "HH:mm"
+    interactions:
+      left: "popup:calendar"
+      middle: "popup:timer"
+islands: [{widgets: [audio, battery]}]
+```
+
+With no bindings, a click on `bar.clock` opens its own time and date panel.
+You can place `bar.clock` anywhere in an island. The standalone `clock`
+widget replaces the automatic centre clock and takes its settings from
+`widgets.clock`. Both support [Qt date and time formats](https://doc.qt.io/qt-6/qml-qtqml-qt.html#formatDateTime-method).
+Try `"h:mm AP"` for a 12-hour clock, `"HH:mm:ss"` for seconds or
+`"ddd d MMM · HH:mm"` to include the date. Changing `format` takes
+precedence over a saved 12-hour or 24-hour choice. Set `date_format`
+to change the date in the panel and the hover tooltip.
+
+The default right-click binding is `action`, which switches between
+12-hour and 24-hour time. If you open Calendar from a clock, Calendar
+uses that clock's time zone. A separate Calendar uses the system zone.
+
+To see a running timer or stopwatch in the bar, place its widget in
+an island. This [example](../config/examples/time.yaml) groups all five
+controls. You can split them across islands or leave any of them out.
+
+```yaml
+islands:
+  - id: time
+    position: center
+    widgets: [calendar, bar.clock]
+  - id: tools
+    widgets: [timer, stopwatch, world-clock]
+widgets:
+  calendar:
+    format: "ddd d"
+    date_format: "yyyy-MM-dd"
+    week_start: sunday
+  world-clock:
+    cities: [Europe/London, America/New_York, Asia/Tokyo]
+```
+
+Calendar starts the week on Monday by default. World Clock uses time zone
+IDs from `/usr/share/zoneinfo/zone.tab`. The `cities` list sets the initial
+selection. Changing the list resets the saved cities, their order and
+the home city. See [World clock](usage.md#world-clock) for controls.
+
+## Widget definitions and overrides
+
+The [bundled definitions](../config/widgets/) supply each widget's icon,
+actions and default settings. To change just the speaker size, add
+`audio` under the top-level `widgets` key in your layout.
+
+```yaml
+widgets:
+  audio:
+    size: 20
+```
+
+Keep the existing entries under that key. The `widgets` list inside an
+island controls placement. An override alone won't put Audio on the bar.
+
+To [write a new widget](widgets.md), save its definition in a `widgets/`
+directory beside your layout. Run `./pleat widgets` to see which files
+Pleat uses and which widgets appear in the layout.
+
+Set `reduced_motion: true` at the top level to fade panels in place.
+See [Use the bar](usage.md) for clicks, scrolling and keyboard controls.
 
 ### Adjust two-finger scrolling
 
@@ -152,11 +256,20 @@ it already. The icon appears when a player connects through MPRIS and
 takes the accent colour during playback. For a fixed-width track title
 beside the icon, set `widgets.media.show_label` to `true`.
 
-The panel shows the current track, artist and album. It loads cover art
-from local files or HTTPS links supplied by the player. Use the previous,
-play or pause, and next buttons. Drag the timeline to preview a position
-and release to seek. The arrow keys move five seconds at a time when the
-timeline has focus. Available controls depend on the player.
+Hover over a shortened title to read it in full. Click the cover to bring
+the player forward if it supports that action. Pleat loads artwork from
+local files or HTTPS links supplied by the player.
+
+Hover over the timeline to preview a time. Drag to seek and release to
+commit. Hold Shift while dragging for finer control. With the timeline
+focused, the left and right arrow keys move five seconds at a time.
+Click the time on the right to switch between time remaining and total
+duration. Click the speed between the times to change it.
+
+If you can seek but the player has no previous or next track controls,
+the buttons beside Play jump ten seconds back or forward. Shuffle, repeat
+and playback speed appear only when the player supports them. Repeat
+cycles through all tracks, one track and off.
 
 With several players open, click the player name to choose one. The choice
 lasts until that player disconnects, you select **Automatic**, or Pleat
@@ -165,11 +278,29 @@ paused when nothing else is playing.
 
 ### Adjust brightness
 
-Drag the display slider, use the arrow keys or choose a percentage.
-Scrolling changes the display by five percentage points, with finer steps
-near the bottom. Pleat keeps the display above zero. Keyboard backlights
-with up to four levels above Off get a button for each level. Keyboards
-with more levels get a slider.
+Drag the slider or click **Min**, **25%**, **50%**, **75%** or **Max**.
+For an exact value, click the percentage next to Display, type a number
+and press Enter. Escape cancels the edit. Pleat rounds to a level the
+display supports and keeps the backlight above zero.
+
+Scroll over the bar icon or slider, or use the arrow keys on the slider.
+Hold Shift for smaller steps or a finer drag.
+
+Click the keyboard icon to switch the backlight off or restore its last
+level. Keyboards with up to four levels above Off show a button for each
+level. Other keyboards get a slider.
+
+Open the gear in Brightness to set up automation. Both options start off.
+
+- **Remember brightness** saves separate display levels for battery and
+  AC power. Click the percentage or **Set** beside either source, type
+  a value from 1 to 100 and press Enter. Escape cancels the edit. The
+  active source changes the display immediately. The other level takes
+  effect when you switch power sources. Pleat keeps learning from manual
+  adjustments.
+- **Dim when idle** lowers the display to 10% after 1, 2, 5 or 10 minutes.
+  A dimmer screen stays as it is. Activity restores the previous level
+  unless you changed it while idle. Apps that inhibit idle prevent dimming.
 
 Pleat controls Linux backlights listed by `brightnessctl -m -l`. External
 monitors that require DDC/CI are outside this widget's scope. Missing
@@ -190,42 +321,6 @@ widgets:
 
 A pinned control stays hidden if that device is absent. `show_label`
 adds a fixed-width percentage beside the bar icon.
-
-### Connect a Bluetooth device
-
-Bluetooth lists devices on the default adapter, starting with connected
-and paired devices. Choose **Scan** to look for nearby devices for up to
-20 seconds. New results appear at the end. Choose **Stop**, open a device
-or leave the panel to end the scan.
-
-Type in **Search devices** and press Enter on a single match, or click a
-device. For a new device, choose **Pair**. Choose **Connect** if the device
-doesn't connect automatically. Connected devices show a battery percentage
-when available.
-
-**Before pairing a device that needs a PIN or passkey**, make an interactive
-Bluetooth agent the default. Omarchy's background `NoInputNoOutput` agent
-cannot display a code or ask you to enter or confirm one. Pleat relies on
-the default agent for those prompts.
-
-Use **Trust** or **Untrust** to change trust separately. **Disconnect**
-keeps the pairing. To remove it, choose **Forget…** and confirm.
-
-### Join a Wi-Fi network
-
-Network opens with saved networks first. New results appear at the end so
-the rows stay in place while you browse. Type in **Search Wi-Fi** to filter
-the list. Press Enter on a single result or select a row to review it, then
-choose **Connect**.
-
-Open and saved networks use NetworkManager directly. For new WPA/WPA2
-Personal and WPA3-SAE networks, enter the password in the masked field.
-Pleat passes it to NetworkManager. Set up hidden and enterprise networks
-in NetworkManager first.
-
-Pleat shows one adapter of each type, preferring connected adapters.
-When both are connected, the bar shows Ethernet. A connected link does
-not guarantee internet access.
 
 ## Recover from an edit
 

@@ -9,15 +9,21 @@ use serde_json::{Value, json};
 use std::env;
 
 #[derive(serde::Serialize, Clone, Copy, PartialEq)]
-#[serde(rename_all = "lowercase")]
+#[serde(rename_all = "kebab-case")]
 pub(super) enum Source {
     Command,
     Audio,
     Battery,
     Bluetooth,
     Brightness,
+    Clock,
+    Calendar,
+    Timer,
+    Stopwatch,
+    WorldClock,
     Media,
     Network,
+    NightLight,
     Notifications,
 }
 
@@ -129,12 +135,54 @@ pub(super) fn resolve(name: &str, w: &mut Object) -> Result<Source> {
             Some("battery") => Source::Battery,
             Some("bluetooth") => Source::Bluetooth,
             Some("brightness") => Source::Brightness,
+            Some("clock") => Source::Clock,
+            Some("calendar") => Source::Calendar,
+            Some("timer") => Source::Timer,
+            Some("stopwatch") => Source::Stopwatch,
+            Some("world-clock") => Source::WorldClock,
             Some("media") => Source::Media,
             Some("network") => Source::Network,
+            Some("night-light") => Source::NightLight,
             Some("notifications") => Source::Notifications,
             _ => anyhow::bail!("{name}: unknown source"),
         },
     };
+    for key in ["format", "date_format"] {
+        if let Some(value) = w.get(key) {
+            ensure!(
+                matches!(source, Source::Clock | Source::Calendar)
+                    && value.as_str().is_some_and(|s| !s.trim().is_empty()),
+                "{name}.{key} needs nonempty text on a clock or calendar"
+            );
+        }
+    }
+    if let Some(start) = w.get("week_start") {
+        ensure!(
+            source == Source::Calendar && matches!(start.as_str(), Some("monday" | "sunday")),
+            "{name}.week_start needs monday or sunday on a calendar"
+        );
+    }
+    if let Some(cities) = w.get("cities") {
+        let list = cities
+            .as_array()
+            .filter(|_| source == Source::WorldClock)
+            .with_context(|| {
+                format!("{name}.cities needs a list of time zone IDs on a world clock")
+            })?;
+        let zones = std::fs::read_to_string("/usr/share/zoneinfo/zone.tab")
+            .with_context(|| format!("{name}.cities needs tzdata"))?;
+        let mut available: std::collections::HashSet<_> = zones
+            .lines()
+            .filter(|line| !line.starts_with('#'))
+            .filter_map(|line| line.split('\t').nth(2))
+            .collect();
+        for city in list {
+            ensure!(
+                city.as_str().is_some_and(|zone| available.remove(zone)),
+                "{name}.cities: unknown or duplicate time zone {city}"
+            );
+        }
+    }
     for key in ["display_device", "keyboard_device"] {
         if let Some(device) = w.get(key) {
             ensure!(
@@ -151,11 +199,19 @@ pub(super) fn resolve(name: &str, w: &mut Object) -> Result<Source> {
     }
     let builtin_action = matches!(
         source,
-        Source::Audio | Source::Media | Source::Notifications
+        Source::Audio | Source::Clock | Source::Media | Source::Notifications
     );
     match source {
-        Source::Command => {
-            if w.contains_key("selection") {
+        Source::Command | Source::NightLight => {
+            if source == Source::NightLight {
+                ensure!(
+                    w.contains_key("slider")
+                        && w.contains_key("action")
+                        && !w.contains_key("selection"),
+                    "{name}: night-light needs a temperature slider and toggle action without a selection"
+                );
+            }
+            if source == Source::NightLight || w.contains_key("selection") {
                 w.entry("popup").or_insert(json!({}));
             }
             ensure!(
@@ -174,7 +230,12 @@ pub(super) fn resolve(name: &str, w: &mut Object) -> Result<Source> {
                 }
             }
         }
-        Source::Audio
+        Source::Clock
+        | Source::Calendar
+        | Source::Timer
+        | Source::Stopwatch
+        | Source::WorldClock
+        | Source::Audio
         | Source::Media
         | Source::Notifications
         | Source::Network
@@ -214,6 +275,11 @@ pub(super) fn resolve(name: &str, w: &mut Object) -> Result<Source> {
             "{key}.field needs a distinct status field"
         );
     }
+    // Match world-zones' local row before the full city catalog arrives.
+    if source == Source::WorldClock {
+        let local = jiff::tz::TimeZone::system();
+        w.insert("local_zone".into(), json!(local.iana_name()));
+    }
     if source == Source::Battery {
         w.insert(
             "profile_command".into(),
@@ -230,7 +296,16 @@ pub(super) fn resolve(name: &str, w: &mut Object) -> Result<Source> {
     if source == Source::Notifications {
         w.insert("omarchy_shell".into(), json!(has_helper("omarchy-shell")));
     }
-    if builtin_action || source == Source::Battery {
+    if builtin_action
+        || matches!(
+            source,
+            Source::Battery
+                | Source::Calendar
+                | Source::Timer
+                | Source::Stopwatch
+                | Source::WorldClock
+        )
+    {
         w.entry("popup").or_insert(json!({}));
     }
     let popup = section(w, "popup", &format!("{name}.popup"))?;
@@ -277,7 +352,11 @@ pub(super) fn resolve(name: &str, w: &mut Object) -> Result<Source> {
         let allowed = if gesture == "scroll" {
             binding == "adjust" && adjust
         } else {
-            (binding == "popup" && popup) || (binding == "action" && action)
+            (binding == "popup" && popup)
+                || (binding == "action" && action)
+                || binding
+                    .as_str()
+                    .is_some_and(|s| s.starts_with("popup:") && s.len() > 6)
         };
         ensure!(
             binding == "none" || allowed,

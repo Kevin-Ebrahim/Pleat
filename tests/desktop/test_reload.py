@@ -6,7 +6,7 @@ import shutil
 import subprocess
 import unittest
 
-from .pleat_cli import ROOT
+from .pleat_cli import ROOT, snapshot
 from .sway import SwayTest
 
 
@@ -25,7 +25,7 @@ class ReloadTest(SwayTest):
     def expect(self, revision, ids, opened, error=None):
         def matches():
             result = self.ipc("status")
-            if result.returncode:
+            if result.returncode or not result.stdout.lstrip().startswith("{"):
                 return False
             state = json.loads(result.stdout)
             config = state["config"]
@@ -37,18 +37,43 @@ class ReloadTest(SwayTest):
                     and [w["id"] for w in state["widgets"]] == ids)
         self.wait_for(matches)
 
+    def test_editing_widget_and_shared_scroll_behavior_reloads_the_shell(self):
+        self.host.terminate()
+        self.host.wait(5)
+        shell = shutil.copytree(ROOT / "ui", self.home / "ui")
+        self.env["PLEAT_EXECUTABLE"] = str(ROOT / "pleat")
+        self.env["PLEAT_SNAPSHOT"] = json.dumps(snapshot(self.layout, self.env))
+        self.host = self.start("qs", "-n", "-p", shell)
+        self.expect(1, ["audio", "network"], False)
+        self.ipc("toggleAudio").check_returncode()
+        self.expect(1, ["audio", "network"], True)
+
+        channel = shell / "widgets/audio/AudioChannel.qml"
+        channel.write_text(channel.read_text().replace(
+            "id: root", 'id: root\n    Component.onCompleted: console.log("EDIT_SEEN")', 1))
+        self.expect(1, ["audio", "network"], False)
+        self.ipc("toggleAudio").check_returncode()
+        self.wait_for(lambda: (self.home / "test.log").read_text().count("EDIT_SEEN") == 2)
+
+        # The popup owns a scroll behavior even before a widget is opened.
+        scroll = shell / "components/PanelScroll.qml"
+        scroll.write_text(scroll.read_text().replace(
+            "id: root", 'id: root\n    Component.onCompleted: console.log("SCROLL_RELOADED")', 1))
+        self.wait_for(lambda: "SCROLL_RELOADED" in (self.home / "test.log").read_text())
+        self.expect(1, ["audio", "network"], False)
+        self.ipc("toggleAudio").check_returncode()
+        self.expect(1, ["audio", "network"], True)
+
     def test_upgrade_preserves_previous_layout_while_yaml_is_invalid(self):
         self.host.terminate()
         self.host.wait(5)
         self.layout.write_text("islands: [{widgets: [audio, network], gap: 12, padding: 4}]")
-        saved = json.loads(subprocess.check_output(
-            ["./pleat", "check", "--json", "--config", self.layout], cwd=ROOT, env=self.env
-        ))
+        saved = snapshot(self.layout, self.env)
         config = saved["config"]
         config["island"] = config.pop("islands")[-1]["style"]
         self.env["PLEAT_SNAPSHOT"] = json.dumps(saved)
         self.layout.write_text("islands: [")
-        self.host = self.start("qs", "-n", "-p", ROOT / "native")
+        self.host = self.start("qs", "-n", "-p", ROOT / "ui")
         self.wait_for(lambda: self.ipc("status").stdout.lstrip().startswith("{"))
         self.ipc("reload").check_returncode()
         self.expect(1, ["audio", "network"], False, "pleat.yaml")
@@ -726,3 +751,32 @@ islands:
             self.assertEqual(layout["scale"] < 1, width == 360)
             self.assertTrue(self.status()["audio"])
         self.assertEqual(layout["islands"], initial)
+
+
+class LauncherMigrationTest(SwayTest):
+    def test_manage_old_instance_after_native_directory_moves(self):
+        binary = self.home / "pleat"
+        built = ROOT / "target/release/pleat"
+        shutil.copy2(built if built.exists() else ROOT / "pleat", binary)
+        shutil.copytree(ROOT / "config", self.home / "config")
+        legacy = shutil.copytree(ROOT / "ui", self.home / "native")
+        layout = self.home / "layout.yaml"
+        layout.write_text("islands: []")
+        self.env.update(PLEAT_EXECUTABLE=str(binary), PLEAT_SNAPSHOT=json.dumps(snapshot(layout, self.env)))
+        host = self.start("qs", "-n", "-p", legacy)
+        self.wait_for(lambda: subprocess.run(
+            ["qs", "ipc", "--pid", str(host.pid), "call", "pleat", "status"],
+            env=self.env, capture_output=True, timeout=3).stdout.startswith(b"{"))
+        legacy.rename(self.home / "ui")
+
+        def run(action):
+            return subprocess.run([binary, action], env=self.env, text=True, capture_output=True, timeout=4)
+
+        self.assertEqual(json.loads(run("status").stdout)["config"]["path"], str(layout))
+        run("reload").check_returncode()
+        for action in ("start", "run"):
+            blocked = run(action)
+            self.assertNotEqual(blocked.returncode, 0)
+            self.assertIn("pleat stop", blocked.stderr)
+        run("stop").check_returncode()
+        host.wait(timeout=4)

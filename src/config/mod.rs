@@ -19,6 +19,7 @@ pub struct Configuration {
     pub(crate) bar: Object,
     pub(crate) islands: Vec<Value>,
     pub widgets: Vec<Widget>,
+    pub(crate) auxiliary: Vec<Widget>,
     pub(crate) reduced: bool,
     pub(crate) trackpad_speed: f64,
 }

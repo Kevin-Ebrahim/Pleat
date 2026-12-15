@@ -1,0 +1,7 @@
+source: calendar
+label: Calendar
+icon: "󰃭"
+fallback: D
+format: "dd"
+week_start: monday
+popup: {width: 342}

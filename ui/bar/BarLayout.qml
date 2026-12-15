@@ -1,0 +1,149 @@
+pragma ComponentBehavior: Bound
+import QtQuick
+import Quickshell
+import ".."
+import "Layout.js" as Layout
+
+Item {
+    id: root
+    required property PopupHost host
+    required property var monitor
+    readonly property alias workspace: workspaces.current
+    readonly property Region input: Region {
+        x: preview.open ? root.x + preview.x * root.scale : root.host.x
+        y: preview.open ? preview.y * root.scale : root.host.y
+        width: preview.open ? preview.width * root.scale
+            : root.host.visible && root.host.opacity > 0 ? root.host.width : 0
+        height: preview.open ? preview.height * root.scale : root.host.height
+        radius: preview.open ? 0 : root.host.radius
+    }
+    property var buttons: []
+    property var providers: []
+    // Keep room for the minimum panel width even with large edge margins.
+    x: Math.min(Style.edge, Math.max(0, (parent.width - 240) / 2))
+    width: Math.max(1, parent.width - 2 * x)
+    height: Style.top + Style.diameter
+    transformOrigin: Item.TopLeft
+    scale: plan.scale
+
+    readonly property var plan: {
+        const widths = Object.create(null)
+        widths["bar.workspaces"] = workspaces.width
+        for (const button of providers) {
+            if (button?.visible) widths[button.spec.id] = button.width
+        }
+        return Layout.arrange(Style.config.islands ?? [], widths, width, Style.bar.gap ?? 8)
+    }
+
+    function describe() {
+        return {
+            scale,
+            islands: plan.surfaces.map(group => ({
+                id: group.id, x: x + group.x * scale, width: group.width * scale, widgets: group.members
+            }))
+        }
+    }
+
+    function findWidget(id) {
+        return providers.find(button => button?.spec.id === id) ?? null
+    }
+
+    // Region.item does not account for the bar's scale. Use the same
+    // window coordinates as the islands, including the inset of each pill.
+    component MemberRegion: Region {
+        required property Item member
+        property real inset: 0
+        x: root.x + (member.x + inset) * root.scale
+        y: (member.y + inset) * root.scale
+        width: (member.width - 2 * inset) * root.scale
+        height: (member.height - 2 * inset) * root.scale
+    }
+
+    function memberRegion(id) {
+        if (id === "bar.workspaces") return workspaces.hitRegion
+        return findWidget(id)?.hitRegion
+    }
+
+    // A single model owns every provider, even when an entire island moves.
+    function syncWidgets() {
+        const config = LiveConfig.config
+        // A shell reload can begin with a snapshot from before clock providers.
+        const extra = config.auxiliary ?? (config.bar.clock.visible === false ? [] : [
+            Object.assign({}, config.bar.clock, {id: "bar.clock", source: "clock", interactions: {left: "popup", right: "action"}, popup: {}})
+        ])
+        widgetModel.sync([...config.widgets, ...extra])
+        const delegates = []
+        for (let i = 0; i < repeater.count; ++i) delegates.push(repeater.itemAt(i))
+        providers = delegates
+        buttons = delegates.slice(0, config.widgets.length)
+        if (host.owner && (!providers.includes(host.owner) || !host.owner.spec.popup
+                           || !providers.includes(host.anchor) || !host.anchor.visible))
+            host.dismiss()
+    }
+
+    WidgetModel { id: widgetModel }
+    Component.onCompleted: syncWidgets()
+    Connections {
+        target: LiveConfig
+        function onConfigChanged() { root.syncWidgets() }
+    }
+
+    Repeater {
+        model: root.plan.surfaces.length
+        onItemAdded: (index, item) => root.input.regions.push((item as Island).region)
+        onItemRemoved: (index, item) => root.input.regions.splice(index, 1)
+        delegate: Island {
+            bar: root
+            required property int index
+            group: root.plan.surfaces[index] ?? {}
+            region.regions: transparent && group.members ? group.members.map(root.memberRegion).filter(Boolean) : []
+            shoulder: root.plan.surfaces.length === 1 ? 14 : Math.min(14, root.plan.gap / 2)
+        }
+    }
+
+    Workspaces {
+        id: workspaces
+        readonly property Region hitRegion: MemberRegion { member: workspaces }
+        monitor: root.monitor
+        visible: root.plan.items["bar.workspaces"] !== undefined
+        x: root.plan.items["bar.workspaces"] ?? 0
+        y: Style.top
+    }
+
+    WorkspacePreview {
+        id: preview
+        strip: workspaces
+        available: !root.host.visible
+    }
+
+    Repeater {
+        id: repeater
+        model: widgetModel
+        delegate: StatusWidget {
+            id: slot
+            required property string definition
+            spec: JSON.parse(definition)
+            twelveHour: spec.source === "world-clock"
+                && ((root.providers.find(button => button?.spec.source === "clock")?.provider as ClockState)?.twelveHour ?? false)
+            visible: !!provider?.available && (spec.id === "bar.clock" || root.buttons.includes(slot))
+            readonly property Region hitRegion: MemberRegion {
+                member: slot
+                inset: slot.pillInset
+                radius: slot.hitRadius * root.scale
+            }
+            x: root.plan.items[spec.id] ?? 0
+            y: Style.top
+            popupOpen: root.host.opened && root.host.anchor === slot
+            page: PopupPage {
+                parent: root.host.viewport
+                widget: slot.provider
+                selected: root.host.owner === slot
+                host: root.host
+                width: Math.min(options.width ?? 322, root.host.maxWidth) - 42
+                height: Math.min(options.height ?? implicitHeight, root.host.maxHeight)
+            }
+            onPopupRequested: id => root.host.toggle(root.findWidget(id), slot)
+            onVisibleChanged: if (!visible && root.host.anchor === slot) root.host.dismiss()
+        }
+    }
+}

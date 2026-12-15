@@ -1,63 +1,84 @@
-# Pleat
+<h1 align="center">
+  <img src="docs/images/pleat-logo.svg" alt="Pleat" width="152">
+</h1>
 
-Pleat is a status bar for Hyprland. Group controls into islands, click an
-icon to open its panel and edit the layout in YAML while the bar runs.
-This prototype supports one screen. It includes layouts for
-[split controls](examples/split.yaml), a [notch](examples/notch.yaml)
-and [individual pills](examples/pills.yaml).
+Pleat is a status bar for Hyprland. Group widgets into islands, open a
+panel from the bar and edit the layout in YAML while Pleat runs. The
+current prototype supports one screen.
 
-## Get started
+![Pleat with numbered workspaces, a centred clock and the Night Light panel open at 3800 K](docs/images/pleat.png)
 
-Use Hyprland with Quickshell 0.3.2 and Qt 6.9 or newer. Audio uses PipeWire
-and WirePlumber. NetworkManager handles Wi-Fi and Ethernet. Pleat uses
-`nmcli` to toggle Wi-Fi and show local IPv4 addresses. Bluetooth uses BlueZ
-and `gdbus` (Arch's `glib2` package). UPower supplies battery readings.
-Install `brightnessctl` for [display and keyboard backlights](docs/configuration.md#adjust-brightness).
-[Media controls](docs/configuration.md#control-playback) use Quickshell's built-in MPRIS support.
-The [notification panel](docs/configuration.md#review-notifications) uses Omarchy's running notification service.
-Outside Omarchy, [replace or remove Night Light](docs/configuration.md#use-the-controls)
-before starting.
+## Features
 
-From a Git checkout, install Rust through rustup and build the CLI.
+- Arrange widgets in [separate groups](config/examples/split.yaml),
+  [a notch](config/examples/notch.yaml) or [individual pills](config/examples/pills.yaml).
+- Control audio, Bluetooth, Wi-Fi, power profiles and Night Light from the bar.
+- Adjust brightness, control media playback and review notifications.
+- Follow your Omarchy theme or choose your own colours and fonts.
+- Add widgets with shell commands and build custom panels in QML.
+
+## Installation
+
+Use Hyprland with Quickshell 0.3.2 and Qt 6.9 or newer. See the
+[installation guide](docs/installation.md) for widget dependencies and
+[archive instructions](docs/installation.md#use-a-linux-x86_64-archive).
+
+To build from a checkout with Rust installed through rustup, run this in
+the repository root.
 
 ```sh
 cargo build --release --locked --target-dir target
 ```
 
-The checkout launcher runs `target/release/pleat`. Rebuild it after changing
-Rust code. YAML and QML edits need no build.
+## Quick start
 
-If you have a Linux x86_64 archive, keep the executable, `native/` and
-`config/` together. Check the download and extract it in an empty directory.
+Run these commands from the checkout or extracted directory. The copy
+leaves an existing personal layout untouched.
 
 ```sh
-sha256sum --check pleat-linux-x86_64.tar.gz.sha256
-tar -xzf pleat-linux-x86_64.tar.gz
-cd pleat
+dir="${XDG_CONFIG_HOME:-$HOME/.config}/pleat"
+mkdir -p "$dir"
+cp -n config/pleat.yaml "$dir/pleat.yaml"
 ```
 
-## Run the bar
+Outside Omarchy, [remove Night Light](docs/installation.md#outside-omarchy)
+from your layout before starting.
 
 ```sh
 ./pleat check
-./pleat widgets
 ./pleat start
-./pleat status
 ```
 
-Run `./pleat` in the foreground to see logs. Use `./pleat stop` to stop
-the instance started from this directory. Pleat leaves autostart alone.
+Click the speaker to open Audio. Scroll over the speaker to change the
+volume. Keep Pleat running for the next step. To quit, run `./pleat stop`.
 
-To try a different layout, stop the current instance and run
-`./pleat --config examples/pills.yaml`. Save an edit to apply it.
-If the layout stops updating, `./pleat status` shows the active file,
-revision and last error. Fix the file and save again. The previous bar
-stays usable during a failed edit.
+## Customise the bar
+
+Open `~/.config/pleat/pleat.yaml` (or `$dir/pleat.yaml` if you set
+`XDG_CONFIG_HOME`). In the default layout, replace the `islands` section
+with these two groups to separate connectivity from audio and power.
+
+```yaml
+islands:
+  - id: connectivity
+    widgets: [bluetooth, network]
+  - id: controls
+    widgets: [audio, battery]
+```
+
+On Omarchy, add `night-light` to either group to keep it on the bar.
+Save the file. The icons regroup while the clock and workspaces stay in
+place. If an edit fails, the previous layout stays on screen. Run
+`./pleat status` to see the error.
 
 ## Guides
 
-- [Choose a layout and use the controls](docs/configuration.md)
-- [Style the bar and its panels](docs/styling.md)
-- [Add a widget or write a QML panel](docs/widgets.md)
-- [Follow an edit through the code](docs/architecture.md) or [run the release checks](AGENTS.md)
-- [Read the design goals](PRODUCT.md) or [try the offline browser studies](docs/visuals/README.md)
+- [Use the bar](docs/usage.md) to connect devices, switch networks and adjust power settings.
+- [Configure the layout](docs/configuration.md) to move widgets or try another example.
+- [Style the bar and panels](docs/styling.md) with colours, typography and rules.
+- [Write a widget](docs/widgets.md) with a command or a custom QML panel.
+
+For contributors, see [how Pleat works](docs/architecture.md),
+[how to verify a change](docs/architecture.md#verify-a-change) and the
+[design goals](PRODUCT.md). The [glossary](docs/glossary.md) explains
+the terms used in the guides.

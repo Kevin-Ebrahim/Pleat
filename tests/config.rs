@@ -113,7 +113,11 @@ fn shipped_layout_works_without_omarchy() {
         ]
     );
     let night = &widgets[5];
-    assert_eq!(night["source"], "command");
+    assert_eq!(night["source"], "night-light");
+    assert_eq!(
+        night["interactions"],
+        json!({"left":"popup","right":"action","scroll":"adjust"})
+    );
     let mut command = night["action"].as_array().unwrap().clone();
     command.push(json!("--status"));
     assert_eq!(night["status"], json!(command));
@@ -292,7 +296,7 @@ widgets:
     assert_eq!(night["slider"]["step"], 250);
     assert_eq!(
         night["interactions"],
-        json!({"left":"action","right":"none","middle":"popup","scroll":"adjust"})
+        json!({"left":"popup","right":"none","middle":"popup","scroll":"adjust"})
     );
     assert_ne!(night["icon"], night["active_icon"]);
     assert_eq!(
@@ -726,6 +730,36 @@ fn layout_rejects_conflicting_placements() {
 }
 
 #[test]
+fn workspace_styles_and_navigation_are_validated() {
+    let f = Fixture::new();
+    let layout = |fields: &str| format!("islands: []\nbar:\n  workspaces: {{{fields}}}");
+    let config = f.load(&layout(
+        "indicator: custom, count: 8, labels: {1: Code, '2': '󰈹'}, preview: windows, scroll: true, trackpad_speed: 1.5, show_occupancy: false, urgent_color: orange",
+    ));
+    let strip = &config["bar"]["workspaces"];
+    assert_eq!(strip["labels"], json!({"1":"Code","2":"󰈹"}));
+    assert_eq!(strip["urgent_color"], config["theme"]["palette"]["orange"]);
+    for mode in ["fixed", "occupied", "dynamic"] {
+        f.load(&layout(&format!("visibility: {mode}")));
+    }
+    for field in [
+        "visibility: all",
+        "count: 0",
+        "count: 1.5",
+        "preview: true",
+        "labels: {0: Code}",
+        "labels: {1: ''}",
+        "scroll: 1",
+        "trackpad_speed: 0",
+        "show_occupancy: 5",
+    ] {
+        f.invalid(&layout(field), "bar.workspaces");
+    }
+    f.invalid(&layout("labels: {1: A, '1': B}"), "duplicate");
+    f.invalid("bar: {1: bad}", "text key");
+}
+
+#[test]
 fn clock_and_workspaces_can_run_without_status_providers() {
     let f = Fixture::new();
     let config = f.load("islands: []");
@@ -1075,4 +1109,61 @@ defaults:
     for key in ["1.0_1", "12:30.5"] {
         f.invalid(&format!("islands: []\nstyles: {{{key}: {{}}}}"), "text key");
     }
+}
+
+#[test]
+fn time_widgets_are_independent_and_popup_targets_are_shared() {
+    let f = Fixture::new();
+    let settings = f.load(
+        r#"
+bar:
+  clock:
+    format: "HH:mm:ss"
+    interactions: {left: "popup:calendar", middle: "popup:timer"}
+islands: [{widgets: [bar.clock, timer, stopwatch, world-clock]}]
+widgets:
+  calendar: {week_start: sunday, format: "ddd d", popup: {width: 310}}
+  stopwatch: {interactions: {middle: "popup:calendar"}}
+"#,
+    );
+    let extra = settings["auxiliary"].as_array().unwrap();
+    assert_eq!(extra.len(), 2);
+    assert_eq!(extra[0]["id"], "bar.clock");
+    assert_eq!(extra[0]["format"], "HH:mm:ss");
+    assert_eq!(extra[0]["interactions"]["right"], "action");
+    assert_eq!(extra[1]["id"], "calendar");
+    assert!(extra[1]["interactions"]["right"].is_null());
+    assert_eq!(extra[1]["week_start"], "sunday");
+    assert_eq!(extra[1]["popup"]["width"], 310);
+    let explicit = f.load("islands: [{id: time, widgets: [clock, calendar]}]");
+    assert_eq!(explicit["auxiliary"], json!([]));
+    assert_eq!(explicit["widgets"][0]["source"], "clock");
+    assert_eq!(explicit["widgets"][0]["interactions"]["right"], "action");
+    assert_eq!(explicit["islands"].as_array().unwrap().len(), 2);
+    let custom = f.load("islands: []\nbar: {clock: {interactions: {right: none}}}");
+    assert_eq!(custom["auxiliary"][0]["interactions"]["right"], "none");
+}
+
+#[test]
+fn bad_time_settings_and_missing_popup_targets_fail_validation() {
+    let f = Fixture::new();
+    f.write("widgets/plain.yaml", "icon: P\naction: [echo]");
+    for (option, reason) in [
+        ("calendar: {week_start: tuesday}", "week_start"),
+        ("timer: {format: dd}", "timer.format"),
+        ("world-clock: {cities: [Not/AZone]}", "cities"),
+        ("timer: {interactions: {middle: 'popup:plain'}}", "no popup"),
+        (
+            "timer: {interactions: {left: 'popup:missing'}}",
+            "no definition",
+        ),
+    ] {
+        f.invalid(
+            &format!(
+                "islands: [{{widgets: [calendar, timer, world-clock]}}]\nwidgets:\n  {option}"
+            ),
+            reason,
+        );
+    }
+    f.invalid("islands: []\nbar: {clock: {format: 5}}", "bar.clock.format");
 }

@@ -1,0 +1,21 @@
+# Move any of these widgets to its own island or remove it.
+islands:
+  - id: time
+    position: center
+    widgets: [calendar, bar.clock, timer, stopwatch, world-clock]
+  - id: system
+    widgets: [media, notifications, brightness, bluetooth, network, night-light, audio, battery]
+
+bar:
+  clock:
+    format: "HH:mm"
+    interactions: {middle: "popup:timer"}
+
+widgets:
+  calendar:
+    format: "ddd d"
+    week_start: monday
+  world-clock:
+    cities: [Europe/London, America/New_York, Asia/Tokyo]
+  night-light:
+    active_color: "#ffb47f"

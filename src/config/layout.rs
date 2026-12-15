@@ -11,6 +11,7 @@ pub struct Layout {
     pub styles: Styles,
     pub islands: Vec<Value>,
     pub names: Vec<String>,
+    pub clock_placed: bool,
     pub overrides: Object,
     pub reduced: Value,
     pub trackpad_speed: f64,
@@ -112,6 +113,7 @@ impl Layout {
         Ok(Self {
             styles,
             islands: implicit,
+            clock_placed: seen.contains("bar.clock"),
             names,
             overrides: section(&data, "widgets", "widgets")?.clone(),
             reduced: data.get("reduced_motion").cloned().unwrap_or(false.into()),

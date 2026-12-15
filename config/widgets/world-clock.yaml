@@ -1,0 +1,6 @@
+source: world-clock
+label: World clock
+icon: "󰇧"
+fallback: W
+popup:
+  width: 352

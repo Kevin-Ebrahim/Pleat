@@ -25,8 +25,9 @@ with an error. The active layout can still load. To change just part of
 a definition, use `widgets.<id>` in the layout. You can override settings
 such as `label`, `icon`, `fallback` and [styles](styling.md#inheritance).
 Set `source` in the definition only. It defaults to `command`. The built-in
-providers are `audio`, `battery`, `bluetooth`, `brightness`, `media`, `network`
-and `notifications`.
+providers are `audio`, `battery`, `bluetooth`, `brightness`, `calendar`, `clock`,
+`media`, `network`, `night-light`, `notifications`, `stopwatch`, `timer` and
+`world-clock`.
 Use at most one Audio control.
 
 Use `source: notifications` for the [Omarchy notification panel](configuration.md#review-notifications).
@@ -70,15 +71,19 @@ and mutes on right-click.
 
 | Setting | Supported values |
 | --- | --- |
-| `interactions.left`, `interactions.right`, `interactions.middle` | `action`, `popup`, `none` |
+| `interactions.left`, `interactions.right`, `interactions.middle` | `action`, `popup`, `popup:<widget-id>`, `none` |
 | `interactions.scroll` | `adjust`, `none` |
 
+For example, `left: "popup:calendar"` opens Calendar under the widget
+you clicked. The target needs a popup and can be absent from the bar.
+If you also place it in an island, both shortcuts share the same state.
 Pleat checks that the widget supports each binding. See
 [panel settings](styling.md#popups) for size, motion and colours.
 
 ## Adjust a number
 
-The [Night Light definition](../config/widgets/night-light.yaml) reads a
+The [Night Light definition](../config/widgets/night-light.yaml) uses
+`source: night-light` to add scheduling to a command widget. It reads a
 response like `{"enabled":true,"temperature":4000}`. Its `slider.field` is
 `temperature`. The slider needs a numeric field distinct from the boolean
 `enabled`. Return `null` to disable adjustment until a reading is available.
@@ -168,7 +173,8 @@ Item {
 `widget.spec` holds resolved settings and `widget.data` holds the latest
 reading. `widget.refresh()` asks for a new reading. A slider exposes
 `hasValue`, `value` and `setValue(number)`. Use `widget.tones` for the
-[panel palette and font](styling.md#popups).
+[panel palette and font](styling.md#popups). Use `widget.tones.focusWidth`
+for focus outlines so custom controls match Pleat's built-in widgets.
 
 Pleat reloads the named file in place. A missing file fails validation.
 A QML syntax error appears in the panel when it loads. Imported child

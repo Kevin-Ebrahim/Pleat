@@ -3,6 +3,10 @@ theme:
   font: system
   icons: system
 
+bar:
+  clock:
+    interactions: {left: "popup:calendar"}
+
 islands:
   - id: system
     position: right

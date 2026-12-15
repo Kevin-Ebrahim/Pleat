@@ -19,7 +19,7 @@ class BatteryTest(unittest.TestCase):
             (home / "down").touch()
         if fail_save_once:
             (home / "fail-save").touch()
-        shell = shutil.copytree(ROOT / "native", home / "native")
+        shell = shutil.copytree(ROOT / "ui", home / "ui")
         (shell / "shell.qml").write_text("""
 import QtQuick
 import Quickshell
@@ -36,6 +36,15 @@ ShellRoot {
     function report() { console.log("RESULT", JSON.stringify(device.data)) }
 """ + body + "\n}")
         for name, script in {
+            "busctl": """
+echo "$*" >> "$HOME/history-calls"
+case "$*" in
+    *GetHistory*)
+        now=$(date +%s)
+        printf '{"data":[[[%s,10.2,2],[%s,11.3,2],[%s,12.4,2]]]}\\n' "$((now-60))" "$((now-300))" "$((now-7200))" ;;
+    *ChargeCycles*) echo '{"data":418}' ;;
+esac
+""",
             "powerprofilesctl": """
 [ -f "$HOME/down" ] && exit 1
 if [ -f "$HOME/saved" ]; then
@@ -63,6 +72,7 @@ fi
         result = subprocess.run(["qs", "-n", "-p", shell], env=env, capture_output=True, text=True, timeout=6)
         output = result.stdout + result.stderr
         self.assertEqual(result.returncode, 0, output)
+        self.assertNotRegex(output, r"TypeError|ReferenceError|Binding loop|Unable to assign")
         return [json.loads(line.split("RESULT ")[1]) for line in output.splitlines() if "RESULT " in line], home
 
     def test_reported_times_rate_fallback_and_stale_estimates(self):
@@ -113,8 +123,8 @@ fi
         self.assertGreater(positions[0], 0)
         self.assertEqual(len(set(positions)), 1)
 
-    def test_narrow_panel_keeps_battery_health_and_rate(self):
-        readings, _ = self.run_provider("""
+    def test_narrow_panel_discloses_details_on_demand(self):
+        readings, home = self.run_provider("""
     Loader {
         id: panel
         width: 280 - 42
@@ -131,14 +141,64 @@ fi
                           state: UPowerDeviceState.Discharging}
         Qt.callLater(() => {
             console.log("RESULT", JSON.stringify(labels(panel)))
-            Qt.quit()
+            panel.item.toggle(false)
+            Qt.callLater(() => {
+                console.log("RESULT", JSON.stringify(labels(panel)))
+                panel.item.toggle(false)
+                console.log("RESULT", JSON.stringify(labels(panel)))
+                Qt.quit()
+            })
         })
     }
 """)
-        self.assertIn("Health 87%", readings[0])
-        self.assertIn("10.0 W", " ".join(readings[0]))
+        compact, expanded, closed = readings
+        for labels in [compact, closed]:
+            self.assertIn("Show details", labels)
+            self.assertIn("10.0 W out", labels)
+            self.assertNotIn("Battery health", labels)
+            self.assertNotIn("Power draw", labels)
+        for label in ["Hide details", "Battery health", "87%", "30.0 / 50.0 Wh", "Power draw", "1h", "6h"]:
+            self.assertIn(label, expanded)
+        self.assertFalse((home / "history-calls").exists())
 
-    def test_focus_scrolls_profile_rows_into_view_in_both_directions(self):
+    def test_history_ranges_share_one_request_for_the_physical_pack(self):
+        readings, home = self.run_provider("""
+    Window {
+        visible: true
+        width: 320; height: 300
+        BatteryDetails {
+            id: details
+            width: parent.width
+            tones: Style
+            info: device.data
+            accent: Style.accent
+            device: "BAT0"
+        }
+        Timer {
+            interval: 25; running: true; repeat: true
+            onTriggered: {
+                if (details.cycles !== 418 || !details.samples.length) return
+                for (const graph of details.children) {
+                    if (!(graph instanceof BatteryGraph)) continue
+                    for (const hours of [1, 6, 1]) {
+                        // A keyboard selection must settle even during a pointer transition.
+                        graph.selectRange(hours === 1 ? 6 : 1, true)
+                        graph.selectRange(hours)
+                        console.log("RESULT", JSON.stringify([graph.blend, graph.points.map(p => p[1])]))
+                    }
+                }
+                Qt.quit()
+            }
+        }
+    }
+""")
+        self.assertEqual(readings, [[0, [11.3, 10.2]], [1, [12.4, 11.3, 10.2]], [0, [11.3, 10.2]]])
+        calls = (home / "history-calls").read_text()
+        self.assertEqual(calls.count("GetHistory suu rate 21600"), 1)
+        self.assertEqual(calls.count("ChargeCycles"), 1)
+        self.assertEqual(calls.count("/devices/battery_BAT0"), 2)
+
+    def test_focus_scrolls_profile_and_disclosure_into_view_in_both_directions(self):
         positions, _ = self.run_provider("""
     Window {
         width: 320; height: 200
@@ -169,10 +229,34 @@ fi
         }
     }
 """)
-        self.assertEqual([p[0] for p in positions], ["Power saver", "Balanced", "Power saver"])
+        self.assertEqual([p[0] for p in positions], ["Power profile", "Battery details", "Power profile"])
         for name, top, bottom in positions:
             self.assertGreaterEqual(top, 59, name)
             self.assertLessEqual(bottom, 120 - 13, name)
+
+    def test_busy_choice_ignores_activation_until_ready(self):
+        readings, _ = self.run_provider("""
+    Window {
+        visible: true
+        width: 320; height: 200
+        ChoiceList {
+            id: choices
+            width: parent.width
+            options: [{label: "Power saver", value: "power-saver"}]
+            current: "balanced"
+            busy: true
+            onChosen: value => console.log("RESULT", JSON.stringify(value))
+        }
+        Component.onCompleted: Qt.callLater(() => {
+            const row = choices.nextItemInFocusChain(true)
+            row.choose()
+            choices.busy = false
+            row.choose()
+            Qt.quit()
+        })
+    }
+""")
+        self.assertEqual(readings, ["power-saver"])
 
     def test_missing_service_leaves_profiles_unavailable(self):
         readings, home = self.run_provider("""
@@ -221,6 +305,33 @@ fi
         self.assertEqual([r["profile"] for r in readings], ["balanced", "power-saver", "power-saver"])
         self.assertEqual(readings[-1]["profileMessage"], "Change failed")
         self.assertEqual((home / "calls").read_text().splitlines(), ["power-saver", "balanced"])
+
+    def test_selector_previews_request_and_returns_to_confirmed_profile_on_failure(self):
+        readings, _ = self.run_provider("""
+    PowerProfileSelector { id: selector; power: device.power; tones: Style; width: 280 }
+    function record() {
+        console.log("RESULT", JSON.stringify([selector.profile.label, selector.pending,
+                                               selector.enabled, device.power.current]))
+    }
+    Timer {
+        property int step: 0
+        interval: 25; running: true; repeat: true
+        onTriggered: {
+            if (device.power.busy) return
+            record()
+            if (step === 2) { Qt.quit(); return }
+            device.power.choose(step++ === 0 ? "power-saver" : "balanced")
+            record()
+        }
+    }
+""")
+        self.assertEqual(readings, [
+            ["Balanced", False, True, "balanced"],
+            ["Power saver", True, False, "balanced"],
+            ["Power saver", False, True, "power-saver"],
+            ["Balanced", True, False, "power-saver"],
+            ["Power saver", False, True, "power-saver"],
+        ])
 
     def test_retry_active_profile_after_save_failure(self):
         readings, home = self.run_provider("""
