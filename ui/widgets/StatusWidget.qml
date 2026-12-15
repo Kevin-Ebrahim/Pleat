@@ -21,6 +21,7 @@ Item {
     required property PopupPage page
     signal popupRequested(string id)
     readonly property alias clockLabel: label
+    property bool dynamicClock: false
     readonly property bool clock: spec.source === "clock"
     readonly property bool counter: spec.source === "timer" || spec.source === "stopwatch"
 
@@ -31,7 +32,7 @@ Item {
     readonly property int pillInset: 3
     // Keep the hit target stable when hover or pressed styles change the radius.
     readonly property real hitRadius: Math.min(pill.width / 2, pill.height / 2, spec.radius ?? pill.baseRadius)
-    readonly property var paint: Style.paint(provider, pointer.containsMouse, popupOpen, pointer.pressed)
+    readonly property var paint: Style.paint(provider, !dynamicClock && pointer.containsMouse, popupOpen, pointer.pressed)
     readonly property int cellWidth: spec.padding === undefined ? Style.diameter
         : Math.max(30, glyph.size + 6 + spec.padding * 2)
     readonly property int labelInset: spec.padding ?? (counter || spec.source === "calendar" ? 7 : 0)
@@ -121,6 +122,15 @@ Item {
     }
     Text {
         id: label
+        scale: root.dynamicClock && pointer.pressed && !Style.reduced ? 0.97 : 1
+        Behavior on scale {
+            enabled: root.dynamicClock && !Style.reduced && root.provider?.tones.motionEnabled
+            NumberAnimation {
+                duration: pointer.pressed ? Style.pressMs : Style.feedbackMs
+                easing.type: Easing.BezierSpline
+                easing.bezierCurve: Style.feedbackEase
+            }
+        }
         // Reserve the same space across track changes, including short titles.
         width: root.spec.source === "media" ? 10 * font.pixelSize : labelSize.advanceWidth
         horizontalAlignment: root.spec.source === "media" ? Text.AlignLeft : Text.AlignHCenter
@@ -141,9 +151,9 @@ Item {
         id: pointer
         anchors.fill: parent
         enabled: root.clock || root.interactive || !!root.spec.states?.hover
-        hoverEnabled: enabled
+        hoverEnabled: enabled && !root.dynamicClock
         Loader {
-            active: root.clock && pointer.containsMouse && !root.popupOpen
+            active: root.clock && !root.dynamicClock && pointer.containsMouse && !root.popupOpen
             sourceComponent: ToolTip {
                 parent: pointer
                 visible: true

@@ -46,6 +46,11 @@ class MediaTest(SwayTest):
                     const meter = popup.trigger.feedback
                     return meter.visible && meter.muted ? "Muted" : ""
                 }
+                if (action === "middleClock" || action === "rightClock") {
+                    keys.mouseClick(bar, bar.width / 2, bar.height / 2,
+                                    action === "middleClock" ? Qt.MiddleButton : Qt.RightButton)
+                    return ""
+                }
                 if (action === "clock" || action === "art") {
                     keys.mouseClick(bar, bar.width / 2 - (action === "art" ? 50 : 0), bar.height / 2)
                     return ""
@@ -161,6 +166,7 @@ class MediaTest(SwayTest):
     def dynamic_layout(self, feedback="[]", duration=0):
         path = self.home / "pleat.yaml"
         path.write_text("""
+bar: {clock: {interactions: {left: "popup:media"}}}
 islands:
   - id: now
     position: center
@@ -172,6 +178,25 @@ widgets: {media: {popup: {duration: DURATION}}}
 """.replace("FEEDBACK", feedback).replace("DURATION", str(duration)))
         self.wait_for(lambda: self.expect()["config"]["revision"] == 2)
         return path
+
+    def test_dynamic_clock_respects_each_binding_even_with_a_paused_player(self):
+        path = self.dynamic_layout()
+        layout = path.read_text().replace('left: "popup:media"',
+            'left: "popup:calendar", middle: "popup:timer", right: "popup:stopwatch"')
+        path.write_text(layout)
+        self.wait_for(lambda: self.expect()["config"]["revision"] == 3)
+        self.drive("clock")
+        self.assertEqual(self.expect()["popup"], "calendar")
+        self.player("Music", "Paused")
+        self.expect(player="Music")
+        for click, target in [("clock", None), ("middleClock", "timer"), ("rightClock", "stopwatch"),
+                              ("clock", "calendar"), ("clock", None)]:
+            self.drive(click)
+            self.assertEqual(self.expect()["popup"], target)
+        path.write_text(layout.replace('left: "popup:calendar"', 'left: none'))
+        self.wait_for(lambda: self.expect()["config"]["revision"] == 4)
+        self.drive("clock")
+        self.assertIsNone(self.expect()["popup"])
 
     def test_clock_shares_media_panel_and_preserves_layout(self):
         path = self.dynamic_layout()

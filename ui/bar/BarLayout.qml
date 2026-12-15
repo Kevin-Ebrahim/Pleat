@@ -172,6 +172,7 @@ Item {
             id: slot
             required property string definition
             spec: JSON.parse(definition)
+            dynamicClock: spec.id === "bar.clock" && !!root.plan.dynamic
             twelveHour: spec.source === "world-clock"
                 && ((root.providers.find(button => button?.spec.source === "clock")?.provider as ClockState)?.twelveHour ?? false)
             visible: !!provider?.available && (spec.id === "bar.clock" || root.buttons.includes(slot))
@@ -182,7 +183,7 @@ Item {
             }
             x: root.plan.items[spec.id] ?? 0
             y: Style.top
-            popupOpen: root.host.opened && root.host.anchor === slot
+            popupOpen: root.host.opened && root.host.anchor === slot && (!dynamicClock || root.host.owner === slot)
             page: PopupPage {
                 parent: root.host.viewport
                 widget: slot.provider
@@ -191,7 +192,11 @@ Item {
                 width: (joined ? root.clockSpace : Math.min(options.width ?? 322, root.host.maxWidth)) - 42
                 height: Math.min(options.height ?? implicitHeight, root.host.maxHeight)
             }
-            onPopupRequested: id => root.host.toggle(root.findWidget(id), slot)
+            onPopupRequested: id => {
+                const target = root.findWidget(id)
+                const activity = leftActivities.members.includes(target) || rightActivities.members.includes(target)
+                root.host.toggle(target, slot, dynamicClock && activity && target.provider instanceof MediaState ? clock : null)
+            }
             onVisibleChanged: if (!visible && root.host.anchor === slot) root.host.dismiss()
             Connections {
                 target: root.plan.dynamic?.feedback?.includes(slot.spec.id) ? slot.provider : null

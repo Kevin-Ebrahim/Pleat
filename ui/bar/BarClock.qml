@@ -109,36 +109,19 @@ Item {
         }
     }
 
-    MouseArea {
-        id: pointer
-        property StatusWidget pressedPlayer: null
-        anchors.fill: parent
-        anchors.leftMargin: -root.padding
-        anchors.rightMargin: -root.padding
-        anchors.topMargin: root.dynamic?.surface.shape === "notch" ? -Style.top : 0
-        enabled: !!root.dynamic && root.players.length > 0
-        hoverEnabled: enabled
-        cursorShape: root.playerWidget ? Qt.PointingHandCursor : Qt.ArrowCursor
-        onPressed: pressedPlayer = root.playerWidget
-        onClicked: if (pressedPlayer === root.playerWidget) root.popupRequested(root.playerWidget)
-        Accessible.role: Accessible.Button
-        Accessible.name: (root.label?.text ?? "") + " " + (root.playerWidget?.provider?.title ?? "")
-        Accessible.onPressAction: root.popupRequested(root.playerWidget)
-    }
-
-    // Activities without a custom compact view use their widget icon and panel.
     component ActivityButton: MouseArea {
         id: button
         required property ActivitySlot slot
-        readonly property StatusWidget target: root.presented[slot === root.leftSlot ? 0 : 1] ?? null
+        readonly property StatusWidget target: root.presented[slot === root.leftSlot ? 0 : 1]
+            ?? (root.showingMedia ? root.playerWidget : null)
         readonly property WidgetState provider: target?.provider ?? null
         property StatusWidget pressedTarget: null
         width: root.extension + root.padding + Math.min(8, root.inset)
         height: root.height
         x: slot === root.leftSlot ? -root.padding : root.width + root.padding - width
         opacity: Math.max(0, root.fold - root.reveal * 3 - meter.progress * 2)
-        visible: !!provider && target !== root.playerWidget && opacity > 0 && root.room >= root.needed
-        enabled: visible && slot.current === target && root.reveal === 0 && meter.progress === 0
+        visible: !!provider && opacity > 0 && root.room >= root.needed
+        enabled: visible && root.selection.includes(target) && root.reveal === 0 && meter.progress === 0
         cursorShape: Qt.PointingHandCursor
         onPressed: pressedTarget = target
         onClicked: if (pressedTarget === target) root.popupRequested(target)
@@ -147,7 +130,7 @@ Item {
         Accessible.onPressAction: root.popupRequested(target)
         Loader {
             anchors.centerIn: parent
-            active: button.visible
+            active: button.visible && button.target !== root.playerWidget
             sourceComponent: Glyph {
                 choices: button.provider?.iconChoices ?? []
                 fallback: button.provider?.fallback ?? ""
