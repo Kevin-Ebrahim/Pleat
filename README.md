@@ -6,8 +6,8 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/Kevin-Ebrahim/Pleat/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/Kevin-Ebrahim/Pleat?color=6479a4"></a>
-  <a href="https://github.com/Kevin-Ebrahim/Pleat/actions/workflows/verify.yml"><img alt="Build and desktop tests" src="https://github.com/Kevin-Ebrahim/Pleat/actions/workflows/verify.yml/badge.svg?branch=main"></a>
+  <a href="https://github.com/Kevin-Ebrahim/Pleat/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/Kevin-Ebrahim/Pleat?labelColor=393e49&amp;color=586e99"></a>
+  <a href="https://github.com/Kevin-Ebrahim/Pleat/actions/workflows/verify.yml"><img alt="Build" src="https://img.shields.io/github/actions/workflow/status/Kevin-Ebrahim/Pleat/verify.yml?branch=main&amp;label=build&amp;labelColor=393e49"></a>
 </p>
 
 Pleat is a status bar for Hyprland. Switch workspaces, join Wi-Fi networks
