@@ -806,3 +806,21 @@ class FirstLaunchTest(SwayTest):
         self.wait_for(lambda: [w["id"] for w in state()["widgets"]] == ["audio"])
         run("stop")
         host.wait(timeout=4)
+
+    def test_installed_command_owns_its_bar_and_preserves_the_layout(self):
+        def run(*args):
+            return subprocess.run(args, cwd=self.home, env=self.env,
+                                  text=True, capture_output=True, timeout=5)
+
+        self.env["PATH"] = f"{self.home}/.local/bin:{self.env['PATH']}"
+        run(ROOT / "pleat", "install").check_returncode()
+        run("pleat", "init").check_returncode()
+        layout = self.home / ".config/pleat/pleat.yaml"
+        layout.write_text("islands: [{widgets: [audio]}]")
+        run("pleat", "start").check_returncode()
+        self.wait_for(lambda: run("pleat", "status").returncode == 0)
+        self.assertIn("pleat stop", run("pleat", "uninstall").stderr)
+        run("pleat", "stop").check_returncode()
+        self.wait_for(lambda: run("pleat", "status").returncode != 0)
+        run("pleat", "uninstall").check_returncode()
+        self.assertEqual(layout.read_text(), "islands: [{widgets: [audio]}]")

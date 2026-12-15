@@ -3,8 +3,8 @@ use pleat::Snapshot;
 use std::{env, io, os::unix::process::CommandExt, path::PathBuf, process::Command};
 
 pub struct Installation {
-    executable: PathBuf,
-    shell: PathBuf,
+    pub executable: PathBuf,
+    pub shell: PathBuf,
     pub defaults: PathBuf,
 }
 

@@ -180,3 +180,44 @@ fn edit_initialises_the_personal_layout_once_and_passes_a_single_path() {
     run("edit");
     assert_eq!(fs::read_to_string(file).unwrap(), "islands: []");
 }
+
+#[test]
+fn managed_installation_preserves_personal_files_and_refuses_conflicts() {
+    let dir = fixture();
+    let home = dir.path();
+    let link = home.join(".local/bin/pleat");
+    let app = home.join("data/pleat/app");
+    let run = |binary: &Path, action: &str| {
+        isolated(binary, home)
+            .env("XDG_DATA_HOME", home.join("data"))
+            .arg(action)
+            .output()
+            .unwrap()
+    };
+    let install = || run(Path::new(BINARY), "install");
+    fs::create_dir_all(link.parent().unwrap()).unwrap();
+    fs::write(&link, "unrelated").unwrap();
+    assert!(!install().status.success());
+    assert_eq!(fs::read_to_string(&link).unwrap(), "unrelated");
+    fs::remove_file(&link).unwrap();
+    let first = install();
+    assert!(first.status.success(), "{first:?}");
+    assert_eq!(link.canonicalize().unwrap(), app.join("pleat"));
+    assert!(run(&link, "check").status.success());
+    let personal = home.join(".config/pleat/pleat.yaml");
+    assert!(!personal.exists());
+    assert!(run(&link, "init").status.success());
+    let old = app.join("ui/previous.qml");
+    fs::write(&old, "").unwrap();
+    fs::write(&personal, "invalid: [").unwrap();
+    assert!(!install().status.success());
+    assert!(old.exists());
+    fs::write(&personal, "islands: []").unwrap();
+    assert!(install().status.success());
+    assert!(!old.exists());
+    fs::write(home.join("data/pleat/other"), "").unwrap();
+    assert!(run(&link, "uninstall").status.success());
+    assert!(!link.is_symlink() && !app.exists());
+    assert!(home.join("data/pleat/other").exists());
+    assert_eq!(fs::read_to_string(personal).unwrap(), "islands: []");
+}

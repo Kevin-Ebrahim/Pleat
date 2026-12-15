@@ -1,6 +1,8 @@
+mod install;
 mod launcher;
 mod layout;
 mod notifications;
+mod release;
 mod world_zones;
 
 use anyhow::{Result, bail};
@@ -10,14 +12,29 @@ use std::{path::PathBuf, process::ExitCode};
 
 #[derive(Clone, Copy, ValueEnum)]
 enum Action {
+    /// Run in the foreground
     Run,
+    /// Start the bar in the background
     Start,
+    /// Install this copy for the current user
+    Install,
+    /// Update the installed copy from GitHub Releases
+    Update,
+    /// Remove the installed copy and keep your layout
+    Uninstall,
+    /// Create a personal layout if needed and print its path
     Init,
+    /// Open your layout in VISUAL or EDITOR
     Edit,
+    /// Validate the layout
     Check,
+    /// List placed and available widgets
     Widgets,
+    /// Recheck the running bar's layout
     Reload,
+    /// Show the running bar's state
     Status,
+    /// Stop this copy of the bar
     Stop,
     #[value(hide = true)]
     NotificationFeed,
@@ -47,6 +64,19 @@ fn run(args: Args) -> Result<ExitCode> {
                 "--json requires check or widgets",
             )
             .exit()
+    }
+    if matches!(args.command, Install | Update | Uninstall) {
+        if args.config.is_some() {
+            bail!("--config cannot be used to manage an installation");
+        }
+        let local = install::Local::locate()?;
+        match args.command {
+            Install => local.install(&launcher::Installation::locate()?)?,
+            Update => local.update()?,
+            Uninstall => local.uninstall()?,
+            _ => unreachable!(),
+        }
+        return Ok(ExitCode::SUCCESS);
     }
     let installation = launcher::Installation::locate()?;
     match args.command {
