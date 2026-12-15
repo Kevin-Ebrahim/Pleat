@@ -1,84 +1,144 @@
-<h1 align="center">
-  <img src="docs/images/pleat-logo.svg" alt="Pleat" width="152">
-</h1>
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/pleat-logo-dark.svg">
+    <img src="docs/images/pleat-logo.svg" alt="Pleat" width="128">
+  </picture>
+</p>
 
-Pleat is a status bar for Hyprland. Group widgets into islands, open a
-panel from the bar and edit the layout in YAML while Pleat runs. The
-current prototype supports one screen.
+Pleat is a status bar for Hyprland. Switch workspaces, join Wi-Fi networks
+and change audio devices from the bar. Group widgets into *islands* and
+edit the layout in YAML. Pleat applies your changes when you save.
 
-![Pleat with numbered workspaces, a centred clock and the Night Light panel open at 3800 K](docs/images/pleat.png)
+[![Pleat demo showing the Night Light schedule, volume controls, calendar and workspace switching](docs/images/pleat-demo.webp)](docs/images/pleat-demo.mp4 "Watch the 60 fps recording")
 
-## Features
-
-- Arrange widgets in [separate groups](config/examples/split.yaml),
-  [a notch](config/examples/notch.yaml) or [individual pills](config/examples/pills.yaml).
-- Control audio, Bluetooth, Wi-Fi, power profiles and Night Light from the bar.
-- Adjust brightness, control media playback and review notifications.
-- Follow your Omarchy theme or choose your own colours and fonts.
-- Add widgets with shell commands and build custom panels in QML.
-
-## Installation
-
-Use Hyprland with Quickshell 0.3.2 and Qt 6.9 or newer. See the
-[installation guide](docs/installation.md) for widget dependencies and
-[archive instructions](docs/installation.md#use-a-linux-x86_64-archive).
-
-To build from a checkout with Rust installed through rustup, run this in
-the repository root.
-
-```sh
-cargo build --release --locked --target-dir target
-```
+[Quick start](#quick-start) · [Using the bar](#using-the-bar) · [Customisation](#customise-the-bar) · [Troubleshooting](#troubleshooting) · [Guides](#guides) · [Development](#development)
 
 ## Quick start
 
-Run these commands from the checkout or extracted directory. The copy
-leaves an existing personal layout untouched.
+Pleat runs on one screen in a Hyprland session. Install Quickshell 0.3.2
+and Qt 6.9 or newer. Make sure `qs` is on your `PATH`.
+
+### Run the portable version
+
+Download `pleat-linux-x86_64.tar.gz` from [GitHub Releases](https://github.com/Kevin-Ebrahim/Pleat/releases).
+If no release is available, follow the [source build instructions](docs/installation.md#build-from-source).
+
+For the archive, [verify the checksum](docs/installation.md#use-a-linux-x86_64-archive)
+and run these commands in the download folder.
 
 ```sh
-dir="${XDG_CONFIG_HOME:-$HOME/.config}/pleat"
-mkdir -p "$dir"
-cp -n config/pleat.yaml "$dir/pleat.yaml"
-```
-
-Outside Omarchy, [remove Night Light](docs/installation.md#outside-omarchy)
-from your layout before starting.
-
-```sh
-./pleat check
+tar -xzf pleat-linux-x86_64.tar.gz
+cd pleat
 ./pleat start
 ```
 
-Click the speaker to open Audio. Scroll over the speaker to change the
-volume. Keep Pleat running for the next step. To quit, run `./pleat stop`.
+The default layout shows workspaces on the left, the clock in the centre
+and system controls on the right. Click the clock to open the calendar.
+Run `./pleat stop` to quit.
+
+### Install for your account
+
+You can keep running Pleat from the extracted folder. To run it from
+any directory, stop the portable copy and install it once.
+
+```sh
+./pleat stop
+./pleat install
+pleat start
+```
+
+The installer adds `pleat` to `~/.local/bin`. It leaves your existing bar
+and login settings alone. To start Pleat at login, add `pleat start` to
+your Hyprland autostart commands.
+
+> Each copy controls its own bar. Use `pleat stop` for the installed copy
+> and `./pleat stop` for the one you started from a folder or checkout.
+> The examples below use `pleat`. Substitute `./pleat` if you skipped installation.
+
+## Using the bar
+
+Click a widget to open its panel. Click it again or press Escape while
+the panel has focus to close it.
+
+| Task | Default controls |
+| --- | --- |
+| Switch windows | Hover over an occupied workspace and click a window title. |
+| Change workspaces | Click a workspace number or scroll over the strip. |
+| Change the time format | Right-click the clock to switch between 12-hour and 24-hour time. |
+| Adjust audio | Scroll over the speaker for volume, right-click to mute or click to choose a device. |
+| Join Wi-Fi | Open Network, select a network under **Nearby** and choose **Connect**. |
+| Pair a device | Open Bluetooth, choose **Pair new device**, select the device and choose **Pair**. |
+
+The [usage guide](docs/usage.md) covers [power profiles](docs/usage.md#battery-and-power-profiles),
+[Night Light schedules](docs/usage.md#night-light) and [world clocks](docs/usage.md#world-clock).
 
 ## Customise the bar
 
-Open `~/.config/pleat/pleat.yaml` (or `$dir/pleat.yaml` if you set
-`XDG_CONFIG_HOME`). In the default layout, replace the `islands` section
-with these two groups to separate connectivity from audio and power.
+Run `pleat edit` to open your layout. On the first edit, Pleat copies
+the [default layout](config/pleat.yaml) to
+[`~/.config/pleat/pleat.yaml`](docs/configuration.md#choose-the-file).
+
+To put a timer beside the clock, replace just the `islands` section
+with the following YAML. Keep the top-level `widgets` section below it.
 
 ```yaml
 islands:
-  - id: connectivity
-    widgets: [bluetooth, network]
-  - id: controls
-    widgets: [audio, battery]
+  - id: time
+    position: center
+    widgets: [bar.clock, timer]
+  - id: system
+    position: right
+    widgets: [media, notifications, brightness, bluetooth, network, night-light, audio, battery]
 ```
 
-On Omarchy, add `night-light` to either group to keep it on the bar.
-Save the file. The icons regroup while the clock and workspaces stay in
-place. If an edit fails, the previous layout stays on screen. Run
-`./pleat status` to see the error.
+Save the file. Click the timer beside the clock, choose a preset and
+press **Start**. The countdown stays visible when you close the panel.
+
+Run `pleat widgets` to list placed and available widgets.
+You can also [preview a layout](docs/configuration.md#preview-a-layout)
+with [split controls](config/examples/split.yaml), a [notch](config/examples/notch.yaml)
+or [individual pills](config/examples/pills.yaml) without changing your file.
+
+Pleat follows your Omarchy theme when available. You can also
+[set your own colours and fonts](docs/styling.md#colours).
+
+## Troubleshooting
+
+| Symptom | What to check |
+| --- | --- |
+| `pleat` is missing after installation | Run `~/.local/bin/pleat --version`. If it works, add `~/.local/bin` to your `PATH`. |
+| The bar won't start | Run `pleat check` to validate the layout, then `pleat` in the foreground to see logs. Press Ctrl+C to quit. |
+| A saved change doesn't appear | Run `pleat status` to see the active file and last error. Pleat keeps the last valid layout. Fix the error and save again. |
+| A widget is missing | Run `pleat widgets` to check placement, then check the [widget dependencies](docs/installation.md#widget-dependencies). Media only appears when a compatible player is available. |
 
 ## Guides
 
-- [Use the bar](docs/usage.md) to connect devices, switch networks and adjust power settings.
-- [Configure the layout](docs/configuration.md) to move widgets or try another example.
-- [Style the bar and panels](docs/styling.md) with colours, typography and rules.
-- [Write a widget](docs/widgets.md) with a command or a custom QML panel.
+- [Update or remove Pleat](docs/installation.md#updates-and-removal) without losing your layout.
+- [Use the bar](docs/usage.md) to manage devices, networks and time zones.
+- [Configure the layout](docs/configuration.md) to move widgets, change workspace markers or bind clicks.
+- [Style the bar and panels](docs/styling.md) with colours, fonts and rules for live readings.
+- [Write a widget](docs/widgets.md) with a shell command or a custom QML panel.
 
-For contributors, see [how Pleat works](docs/architecture.md),
-[how to verify a change](docs/architecture.md#verify-a-change) and the
-[design goals](PRODUCT.md). The [glossary](docs/glossary.md) explains
-the terms used in the guides.
+## Development
+
+[Install the build tools](docs/installation.md#build-from-source), then run
+these commands from the repository root. Stop any installed bar first
+with `pleat stop`.
+
+```sh
+cargo build --release --locked --target-dir target
+./pleat --config config/examples/split.yaml
+```
+
+This runs the checkout in the foreground with a sample layout. Press
+Ctrl+C to quit. Without `--config`, the checkout and installed release
+share your personal layout. Rebuild after Rust changes. YAML and QML
+changes load while Pleat runs.
+
+See [how Pleat works](docs/architecture.md), [how to verify a change](docs/architecture.md#verify-a-change)
+and the [design goals](PRODUCT.md). The [glossary](docs/glossary.md)
+explains the terms used in the guides.
+
+## Licence
+
+Pleat is available under the [MIT licence](LICENSE).

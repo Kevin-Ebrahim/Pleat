@@ -56,7 +56,7 @@ Item {
             case "bluetooth": return bluetooth
             case "media": return media
             case "network": return network
-            case "night-light": return nightLight
+            case "night-light": return root.spec.missing_omarchy ? null : nightLight
             case "notifications": return notifications
             case "battery": return battery
             default: return command

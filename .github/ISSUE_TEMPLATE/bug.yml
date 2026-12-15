@@ -1,0 +1,30 @@
+name: Bug report
+description: Report a problem with Pleat.
+body:
+  - type: textarea
+    id: behaviour
+    attributes:
+      label: What happened?
+      description: Describe what you saw and what you expected instead.
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: Steps to reproduce
+      description: Include the smallest layout or widget definition that triggers the problem, if relevant.
+    validations:
+      required: true
+  - type: textarea
+    id: environment
+    attributes:
+      label: Versions and installation
+      description: Include your distribution, Pleat version or commit, Quickshell version and how you installed Pleat.
+      placeholder: Run pleat --version or ./pleat --version and qs --version.
+    validations:
+      required: true
+  - type: textarea
+    id: evidence
+    attributes:
+      label: Logs or screenshots
+      description: Share relevant errors only. Remove personal details such as file paths, network names and notification text.

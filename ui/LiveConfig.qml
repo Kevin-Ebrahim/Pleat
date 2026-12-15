@@ -28,6 +28,7 @@ QtObject {
     property string error: ""
     property int revision: 1
     property var paths: snapshot.watch
+    property bool bundled: Quickshell.env("PLEAT_BUNDLED_LAYOUT") === "1"
 
     function reload() {
         debounce.restart()
@@ -73,7 +74,8 @@ QtObject {
             if (JSON.stringify(paths) !== JSON.stringify(next.watch)) paths = next.watch
             // Creating a state directory can move a watch closer to a missing
             // theme file without changing any of the resolved settings.
-            if (sameSettings(snapshot.config, next.config, false)) {
+            if (next.path !== snapshot.path) bundled = false
+            if (next.path === snapshot.path && sameSettings(snapshot.config, next.config, false)) {
                 snapshot.watch = next.watch
                 return
             }
@@ -107,7 +109,7 @@ QtObject {
     }
     property Process validator: Process {
         command: [Quickshell.env("PLEAT_EXECUTABLE") || Quickshell.shellDir + "/../pleat",
-                  "check", "--json", "--config", root.snapshot.path]
+                  "check", "--json"].concat(root.bundled ? [] : ["--config", root.snapshot.path])
         stdout: StdioCollector { onStreamFinished: root.receive(text) }
     }
 }

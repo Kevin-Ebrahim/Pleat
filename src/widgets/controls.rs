@@ -296,6 +296,12 @@ pub(super) fn resolve(name: &str, w: &mut Object) -> Result<Source> {
     if source == Source::Notifications {
         w.insert("omarchy_shell".into(), json!(has_helper("omarchy-shell")));
     }
+    if source == Source::NightLight
+        && w.get("status").and_then(|args| args.get(0)) == Some(&json!("omarchy"))
+        && !has_helper("omarchy")
+    {
+        w.insert("missing_omarchy".into(), json!(true));
+    }
     if builtin_action
         || matches!(
             source,

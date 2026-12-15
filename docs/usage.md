@@ -189,8 +189,8 @@ at startup. It leaves your Hyprsunset configuration alone. See the
 
 ## Start and stop Pleat
 
-Run these commands from the checkout or extracted directory you used to
-launch the bar.
+Use these commands from the checkout or extracted directory you launched
+the bar from. For an installed copy, replace `./pleat` with `pleat`.
 
 | Command | Effect |
 | --- | --- |

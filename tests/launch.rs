@@ -154,3 +154,72 @@ fn checkout_launcher_follows_symlinks_from_path() {
     assert!(out.status.success(), "{out:?}");
     assert_eq!(out.stdout, b"check --config my layout.yaml\n");
 }
+
+#[test]
+fn edit_initialises_the_personal_layout_once_and_passes_a_single_path() {
+    let home = fixture();
+    let dir = home.path().join("user files");
+    let file = dir.join("pleat/pleat.yaml");
+    let run = |action| {
+        let result = isolated(Path::new(BINARY), home.path())
+            .env("XDG_CONFIG_HOME", &dir)
+            .env("EDITOR", "/bin/echo --wait")
+            .arg(action)
+            .output()
+            .unwrap();
+        assert!(result.status.success(), "{result:?}");
+        String::from_utf8(result.stdout).unwrap()
+    };
+    assert_eq!(run("edit"), format!("--wait {}\n", file.display()));
+    assert_eq!(
+        fs::read(&file).unwrap(),
+        fs::read("config/pleat.yaml").unwrap()
+    );
+    fs::write(&file, "islands: []").unwrap();
+    run("init");
+    run("edit");
+    assert_eq!(fs::read_to_string(file).unwrap(), "islands: []");
+}
+
+#[test]
+fn managed_installation_preserves_personal_files_and_refuses_conflicts() {
+    let dir = fixture();
+    let home = dir.path();
+    let link = home.join(".local/bin/pleat");
+    let app = home.join(".local/lib/pleat");
+    let run = |binary: &Path, action: &str| {
+        isolated(binary, home)
+            .env("XDG_DATA_HOME", home.join("data"))
+            .arg(action)
+            .output()
+            .unwrap()
+    };
+    let install = || run(Path::new(BINARY), "install");
+    fs::create_dir_all(link.parent().unwrap()).unwrap();
+    fs::write(&link, "unrelated").unwrap();
+    assert!(!install().status.success());
+    assert_eq!(fs::read_to_string(&link).unwrap(), "unrelated");
+    fs::remove_file(&link).unwrap();
+    let first = install();
+    assert!(first.status.success(), "{first:?}");
+    assert_eq!(link.canonicalize().unwrap(), app.join("pleat"));
+    assert!(!home.join("data/pleat").exists());
+    assert!(run(&link, "check").status.success());
+    let personal = home.join(".config/pleat/pleat.yaml");
+    assert!(!personal.exists());
+    assert!(run(&link, "init").status.success());
+    let old = app.join("ui/previous.qml");
+    fs::write(&old, "").unwrap();
+    fs::write(&personal, "invalid: [").unwrap();
+    assert!(!install().status.success());
+    assert!(old.exists());
+    fs::write(&personal, "islands: []").unwrap();
+    assert!(install().status.success());
+    assert!(!old.exists());
+    let sibling = home.join(".local/lib/other");
+    fs::write(&sibling, "").unwrap();
+    assert!(run(&link, "uninstall").status.success());
+    assert!(!link.is_symlink() && !app.exists());
+    assert!(sibling.exists());
+    assert_eq!(fs::read_to_string(personal).unwrap(), "islands: []");
+}
