@@ -22,7 +22,8 @@ class WorkspaceTest(SwayTest):
                         PATH=f"{self.home}:{self.env['PATH']}")
         shell = shutil.copytree(ROOT / "ui", self.home / "ui")
         strip = shell / "bar/Workspaces.qml"
-        strip.write_text(strip.read_text().replace("Hyprland.workspaces.values", "monitor.list"))
+        strip.write_text(strip.read_text().replace("Hyprland.workspaces.values", "monitor.list")
+                         .replace("Hyprland.dispatch(", "root.monitor.dispatch("))
         source = shell / "shell.qml"
         source.write_text(source.read_text().replace("import QtQuick", "import QtQuick\nimport QtTest")
                           .replace("monitor: Hyprland.monitorFor(panel.screen)", "monitor: fake")
@@ -34,6 +35,8 @@ class WorkspaceTest(SwayTest):
             property int current: 1
             property var activeWorkspace: ({id: current})
             property string focused: ""
+            property var fallbacks: []
+            function dispatch(command) { fallbacks.push(command) }
             property var occupied: [1, 3, 5]
             property var list: [...occupied, 4, 8, -1].map(id => ({
                 id, monitor: id === 8 ? null : fake, urgent: id === 5,
@@ -59,7 +62,7 @@ class WorkspaceTest(SwayTest):
                 if (op === "enter") pointer.mouseMove(preview, 65, 62)
                 if (op === "focus") pointer.mouseClick(preview, 65, 62)
                 return JSON.stringify({
-                    revision: LiveConfig.revision, ids: strip.ids,
+                    revision: LiveConfig.revision, ids: strip.ids, fallbacks: fake.fallbacks,
                     labels: markers.map(c => c.label), occupied: markers.filter(c => c.occupied).map(c => c.number),
                     urgent: markers.filter(c => c.urgent).map(c => c.number),
                     active: strip.selected?.number, selectedX: strip.selectionCenter,
@@ -115,6 +118,32 @@ class WorkspaceTest(SwayTest):
         self.assertEqual(self.drive("current:2")["requested"], 3)
         self.assertEqual(self.drive("current:5")["requested"], 0)
         self.assertEqual(self.drive("wheel:120")["requested"], 4)
+
+    def test_delayed_legacy_fallback_respects_external_switches(self):
+        ctl = self.home / "hyprctl"
+        ctl.write_text("""#!/bin/sh
+while [ -f "$HOME/hold" ]; do sleep .05; done
+echo "Invalid dispatcher"
+""")
+        hold = self.home / "hold"
+        hold.touch()
+        try:
+            self.assertEqual(self.drive("click:3")["requested"], 3)
+            self.wait_for(lambda: not self.drive()["requested"])
+            self.drive("current:5")
+        finally:
+            hold.unlink()
+        self.assertEqual(self.drive("click:4")["requested"], 4)
+        self.wait_for(lambda: self.drive()["fallbacks"])
+        self.assertEqual(self.drive()["fallbacks"], ["workspace 4"])
+
+        hold.touch()
+        try:
+            self.assertEqual(self.drive("click:2")["requested"], 2)
+            self.wait_for(lambda: not self.drive()["requested"])
+        finally:
+            hold.unlink()
+        self.wait_for(lambda: self.drive()["fallbacks"] == ["workspace 4", "workspace 2"])
 
     def test_switching_and_trackpad(self):
         self.assertEqual(self.drive("click:3")["requested"], 3)

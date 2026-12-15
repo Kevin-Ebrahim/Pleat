@@ -60,11 +60,15 @@ Item {
             sent = []
             root.requested = 0
         }
-        onTriggered: clear()
+        onTriggered: {
+            // Expire the wheel destination, but a slow dispatch can still need fallback.
+            root.requested = 0
+            if (!dispatch.running) sent = []
+        }
     }
     onCurrentChanged: {
         switching()
-        if (!requested) return
+        if (!requested && !pending.sent.length) return
         // Only actual dispatches can produce intermediate acknowledgements.
         const index = pending.sent.indexOf(current)
         if (index >= 0) pending.sent.splice(0, index + 1)
@@ -109,7 +113,7 @@ Item {
                 const next = queued
                 queued = null
                 send(next[0], next[1])
-            }
+            } else if (!root.requested) pending.sent = []
         }
     }
 
