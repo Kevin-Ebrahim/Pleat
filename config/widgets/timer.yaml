@@ -1,0 +1,4 @@
+source: timer
+label: Timer
+icon: "󰔟"
+fallback: T

@@ -35,14 +35,15 @@ esac
         (self.home / "dnd").write_text("off")
         layout = self.home / "pleat.yaml"
         layout.write_text("islands: [{widgets: [notifications], position: right}]\n"
-                          "widgets: {notifications: {popup: {duration: 0}}}")
+                          "widgets: {notifications: {popup: {duration: 1}}}")
         self.env["PATH"] = f"{self.home}:{self.env['PATH']}"
         self.env["PLEAT_EXECUTABLE"] = str(ROOT / "pleat")
         self.env["PLEAT_SNAPSHOT"] = subprocess.check_output(
             [ROOT / "pleat", "check", "--json", "--config", layout], env=self.env, text=True)
-        shell = shutil.copytree(ROOT / "native", self.home / "native")
-        panel = shell / "NotificationsPanel.qml"
-        panel.write_text(panel.read_text().replace("id: list", "id: list; readonly property alias scrollMotion: motion"))
+        shell = shutil.copytree(ROOT / "ui", self.home / "ui")
+        panel = shell / "widgets" / "notifications" / "NotificationsPanel.qml"
+        panel.write_text(panel.read_text().replace(
+            "id: list\n", "id: list; readonly property alias scrollMotion: motion\n", 1))
         source = shell / "shell.qml"
         source.write_text(source.read_text().replace("import QtQuick", "import QtQuick\nimport QtTest")
                           .replace("id: panel", "id: panel; TestCase { id: pointer; when: false }")
@@ -136,7 +137,6 @@ esac
             }
         """))
         self.host = self.start("qs", "-n", "-p", shell)
-        self.wait_for(lambda: self.ipc("status").returncode == 0)
         self.expect(False)
 
     def ipc(self, *args):
@@ -148,7 +148,11 @@ esac
 
     def expect(self, dnd):
         def matches():
-            widget = json.loads(self.ipc("status").stdout)["widgets"][0]
+            self.assertIsNone(self.host.poll(), (self.home / "test.log").read_text())
+            result = self.ipc("status")
+            if result.returncode or not result.stdout.lstrip().startswith("{"):
+                return False
+            widget = json.loads(result.stdout)["widgets"][0]
             return widget["visible"] and widget["notifications"] == {"available": dnd is not None, "dnd": dnd}
         self.wait_for(matches)
 
@@ -295,7 +299,7 @@ esac
 
     def test_nested_scroll_hands_off_at_both_ends(self):
         layout = self.home / "pleat.yaml"
-        layout.write_text(layout.read_text().replace("duration: 0", "duration: 0, height: 240"))
+        layout.write_text(layout.read_text().replace("duration: 1", "duration: 0, height: 240"))
         self.wait_for(lambda: json.loads(self.ipc("status").stdout)["config"]["revision"] == 2)
         now = time.time()
         self.write("history.json", [dict(key=str(i), ts=now - i, closed_ts=now, summary="Test")

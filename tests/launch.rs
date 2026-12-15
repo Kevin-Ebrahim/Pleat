@@ -27,7 +27,7 @@ fn loose_binary_reports_missing_resources() {
     let result = isolated(&binary, dir.path()).arg("check").output().unwrap();
     assert!(!result.status.success(), "{result:?}");
     assert!(
-        String::from_utf8_lossy(&result.stderr).contains("native/shell.qml"),
+        String::from_utf8_lossy(&result.stderr).contains("ui/shell.qml"),
         "{result:?}"
     );
 }
@@ -38,8 +38,8 @@ fn moved_checkout_and_package_use_their_own_defaults_and_shell() {
     let root = dir.path().join("moved tree");
     fs::create_dir_all(root.join("target/release")).unwrap();
     fs::create_dir_all(root.join("config/widgets")).unwrap();
-    fs::create_dir(root.join("native")).unwrap();
-    for name in ["native/shell.qml", "native/qmldir", "Cargo.toml"] {
+    fs::create_dir(root.join("ui")).unwrap();
+    for name in ["ui/shell.qml", "ui/qmldir", "Cargo.toml"] {
         fs::write(root.join(name), "").unwrap();
     }
     let layout = root.join("config/pleat.yaml");
@@ -57,7 +57,7 @@ fn moved_checkout_and_package_use_their_own_defaults_and_shell() {
         let snapshot: Value = serde_json::from_str(&run(&["check", "--json"])).unwrap();
         assert_eq!(snapshot["path"], layout.to_str().unwrap());
         assert_eq!(snapshot["config"]["widgets"][0]["id"], "local");
-        let shell = root.join("native");
+        let shell = root.join("ui");
         assert_eq!(run(&["start"]), format!("-d -n -p {}\n", shell.display()));
         assert_eq!(
             run(&["reload"]),
@@ -98,7 +98,7 @@ fn oversized_launch_snapshot_explains_the_environment_limit() {
 fn missing_defaults_preserve_recovery_commands_and_the_error_snapshot() {
     let dir = fixture();
     let root = dir.path();
-    let shell = root.join("native");
+    let shell = root.join("ui");
     fs::create_dir(&shell).unwrap();
     for name in ["shell.qml", "qmldir"] {
         fs::write(shell.join(name), "").unwrap();

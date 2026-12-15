@@ -22,12 +22,12 @@ class MediaTest(SwayTest):
                           "widgets: {media: {show_label: true, popup: {duration: 0, width: 240}}}")
         self.env["PLEAT_SNAPSHOT"] = json.dumps(snapshot(layout))
         self.env["PLEAT_EXECUTABLE"] = str(ROOT / "pleat")
-        shell = shutil.copytree(ROOT / "native", self.home / "native")
+        shell = shutil.copytree(ROOT / "ui", self.home / "ui")
         source = shell / "shell.qml"
         source.write_text(source.read_text().replace("import QtQuick", "import QtQuick\nimport QtTest")
                           .replace("id: panel", """
             id: panel
-            TestCase { id: pointer; when: false }
+            TestCase { id: keys; when: false }
             property int standaloneLoads: 0
             Component { id: standalone; Item { Component.onCompleted: panel.standaloneLoads++ } }
         """)
@@ -37,6 +37,7 @@ class MediaTest(SwayTest):
                 const button = bar.findWidget("media")
                 if (action === "watchSide") { button.provider.panel = standalone; return "" }
                 if (action === "sideLoads") return String(panel.standaloneLoads)
+                if (action === "unfolded") return String(popup.fold === 1)
                 if (action === "settled") return String(!popup.owner)
                 if (action === "right") { button.click("right"); return "" }
                 if (action === "open") { button.click("left"); return "" }
@@ -46,36 +47,74 @@ class MediaTest(SwayTest):
                     return meter.visible && meter.muted ? "Muted" : ""
                 }
                 if (action === "clock" || action === "art") {
-                    pointer.mouseClick(bar, bar.width / 2 - (action === "art" ? 50 : 0), bar.height / 2)
+                    keys.mouseClick(bar, bar.width / 2 - (action === "art" ? 50 : 0), bar.height / 2)
                     return ""
                 }
                 if (action === "panelCenter") return String(popup.x + popup.width / 2)
                 if (action === "panelTop") return String(popup.y - bar.height)
                 if (action.startsWith("fold ")) {
                     popup.fold = Number(action.slice(5))
-                    return pointer.waitForRendering(popup, 1000) ? String(popup.height) : "missing"
+                    return keys.waitForRendering(popup, 1000) ? String(popup.height) : "missing"
                 }
                 if (action === "close") {
-                    pointer.mouseClick(bar, bar.width / 2 + popup.width / 2 - 20, bar.height / 2)
+                    keys.mouseClick(bar, bar.width / 2 + popup.width / 2 - 20, bar.height / 2)
                     return ""
                 }
-                const label = action.replace(/^(focus|caption) /, "")
-                function find(item) {
-                    if (item.description === action || item.choose && item.label === label
-                        || item.visible && item.text === label && action.startsWith("caption ")
-                        || item.choose && item.focus && action === "confirm"
-                        || item.label === "Playback position" && action.startsWith("seek")
-                        || item.toggle && action === "players") return item
+                function find(item, match) {
+                    if (match(item)) return item
                     for (const child of item.children) {
-                        const result = find(child)
+                        const result = find(child, match)
                         if (result) return result
                     }
                 }
-                const item = find(button.page.item)
+                const page = button.page.item
+                if (popup.joined && action === "players") {
+                    find(page, i => i.toggle).toggle()
+                    return ""
+                }
+                if (popup.joined && action.startsWith("choose ")) {
+                    find(page, i => i.choose && i.label.startsWith(action.slice(7) + " · ")).choose()
+                    return ""
+                }
+                const players = find(page, item => item.describe && item.alignRight)
+                if (action === "players") {
+                    players.forceActiveFocus()
+                    keys.keyClick(Qt.Key_Space)
+                    return players.popup.visible ? "" : "missing"
+                }
+                if (action === "focus Radio") {
+                    keys.keyClick(Qt.Key_Down)
+                    return players.model[players.highlightedIndex]?.player?.identity ?? "missing"
+                }
+                if (action === "confirm") { keys.keyClick(Qt.Key_Return); return "" }
+                if (action.startsWith("choose ")) {
+                    if (!players.popup.visible) return "missing"
+                    const index = players.model.findIndex(row => players.describe(row).label === action.slice(7))
+                    const row = players.popup.contentItem.itemAtIndex(index)
+                    if (!row) return "missing"
+                    keys.mouseClick(row)
+                    return ""
+                }
+                if (action.startsWith("caption ")) {
+                    const text = action.slice(8)
+                    const item = find(players.popup.contentItem, i => i.visible && i.text === text)
+                        ?? find(page, i => i.visible && i.text === text)
+                    return item ? String(item.mapToItem(page, 0, 0).y) : "missing"
+                }
+                if (action === "speed") {
+                    const speed = find(page, i => i.describe && !i.alignRight && i.visible)
+                    if (!speed) return "missing"
+                    speed.forceActiveFocus()
+                    keys.keyClick(Qt.Key_Space)
+                    keys.keyClick(Qt.Key_Down)
+                    keys.keyClick(Qt.Key_Down)
+                    keys.keyClick(Qt.Key_Return)
+                    return speed.model.join(",")
+                }
+                const item = find(page, i => i.description === action || i.label === action ||
+                    (i.label === "Playback position" && action.startsWith("seek")))
                 if (!item) return "missing"
-                if (!item.enabled) return "disabled"
-                if (action.startsWith("caption ")) return String(item.mapToItem(button.page.item, 0, 0).y)
-                if (action.startsWith("focus ")) { item.forceActiveFocus(); return "" }
+                if (!item.enabled || !item.visible) return "disabled"
                 if (action === "seekMotion" || action === "seekSettled") {
                     const span = item.width - item.thumbSize
                     const handle = item.children.find(child => child.width === item.thumbSize)
@@ -86,10 +125,11 @@ class MediaTest(SwayTest):
                     item.seek((start + 20) / span)
                     return JSON.stringify([small, handle.x - start])
                 }
-                if (action === "players") item.toggle()
-                else if (action === "seekStart") item.seek(0.5)
+                if (action === "seekStart") item.seek(0.5)
                 else if (action === "seekEnd") item.released(null)
-                else if (item.choose) item.choose()
+                else if (action === "seekPreview") keys.mouseMove(item, item.width / 2, 18)
+                else if (action === "seekFine") keys.mouseDrag(item, 30, 18, 92, 0, Qt.LeftButton, Qt.ShiftModifier)
+                else if (action === "seekKey") keys.keyClick(Qt.Key_Left)
                 else item.activated()
                 return ""
             }
@@ -118,7 +158,7 @@ class MediaTest(SwayTest):
                 return state
         return self.wait_for(matches)
 
-    def dynamic_layout(self, feedback="[]"):
+    def dynamic_layout(self, feedback="[]", duration=0):
         path = self.home / "pleat.yaml"
         path.write_text("""
 islands:
@@ -128,8 +168,8 @@ islands:
     padding: 0
     dynamic: {activities: [media], feedback: FEEDBACK}
   - widgets: [media, audio]
-widgets: {media: {popup: {duration: 0}}}
-""".replace("FEEDBACK", feedback))
+widgets: {media: {popup: {duration: DURATION}}}
+""".replace("FEEDBACK", feedback).replace("DURATION", str(duration)))
         self.wait_for(lambda: self.expect()["config"]["revision"] == 2)
         return path
 
@@ -206,10 +246,11 @@ widgets: {media: {popup: {duration: 0}}}
         self.assertEqual(self.drive("sideLoads"), "1")
 
     def test_subpixel_progress_is_immediate_but_larger_seeks_animate(self):
-        self.dynamic_layout()
+        self.dynamic_layout(duration=125)
         self.player("Music", "Paused")
         self.expect(player="Music", canSeek=True)
         self.drive("clock")
+        self.wait_for(lambda: self.drive("unfolded") == "true")
         # Read both positions in one event, before animation time advances.
         small, large = json.loads(self.drive("seekMotion"))
         self.assertAlmostEqual(small, 0.5)
@@ -226,7 +267,7 @@ widgets: {media: {popup: {duration: 0}}}
         self.drive("seekStart")
         self.drive("seekEnd")
         self.drive("players")
-        self.drive("Radio · Live")
+        self.drive("choose Radio")
         self.expect(player="Radio", playing=False)
         self.ipc("toggleAudio").check_returncode()
         self.assertEqual(self.expect()["popup"], "audio")
@@ -319,10 +360,10 @@ widgets: {media: {popup: {duration: 0}}}
         self.expect(player="Music", players=2)
         self.drive("open")
         self.drive("players")
-        self.drive("focus Radio · Live")
+        self.assertEqual(self.drive("focus Radio"), "Radio")
         self.drive("Next track")
         self.expect(title="Another Longer Song.wav")
-        self.drive("caption Music · Another Longer Song.wav")
+        self.drive("caption Another Longer Song.wav")
         self.drive("confirm")
         self.expect(player="Radio")
 
@@ -337,13 +378,13 @@ widgets: {media: {popup: {duration: 0}}}
         self.drive("Play")
         self.expect(player="Music", playing=True)
         self.drive("players")
-        self.drive("Radio · Live")
+        self.drive("choose Radio")
         self.expect(player="Radio", playing=False)
         self.drive("players")
-        self.drive("Automatic")
+        self.drive("choose Automatic")
         self.expect(player="Music", playing=True)
         self.drive("players")
-        self.drive("Radio · Live")
+        self.drive("choose Radio")
         self.expect(player="Radio", playing=False)
         self.assertEqual(self.drive("Next track"), "disabled")
         self.assertEqual(self.drive("seekStart"), "disabled")
@@ -353,3 +394,44 @@ widgets: {media: {popup: {duration: 0}}}
                          ["Music Pause", "Music Play", "Radio Play"])
         radio.terminate()
         self.assertEqual(self.expect(player="Music", players=1)["popup"], "media")
+
+    def test_preview_fine_drag_and_keyboard_seek(self):
+        self.player("Music", "Paused")
+        self.expect(player="Music")
+        self.drive("open")
+        self.drive("seekPreview")
+        self.drive("caption 2:00")
+        self.assertFalse((self.home / "commands").exists())
+        self.drive("seekFine")
+        self.drive("seekKey")
+        # The pointer travelled half the track. Shift scales the change to a tenth.
+        self.assertEqual((self.home / "commands").read_text().splitlines(), [
+            "Music SetPosition /track/Night 107000000", "Music SetPosition /track/Night 102000000",
+        ])
+
+    def test_video_jumps_remaining_time_speed_and_raise(self):
+        self.player("Chromium", "Paused")
+        self.expect(player="Chromium")
+        self.drive("open")
+        self.drive("caption 1:01:34")
+        self.drive("−11:41")
+        self.drive("1:13:15")
+        self.drive("Back 10 seconds")
+        self.drive("Forward 10 seconds")
+        self.assertEqual(self.drive("speed"), "0.75,1,1.25,1.5")
+        self.drive("Open Chromium")
+        self.assertEqual((self.home / "commands").read_text().splitlines(), [
+            "Chromium SetPosition /track/How 3684000000", "Chromium SetPosition /track/How 3694000000",
+            "Chromium Rate 1.5", "Chromium Raise",
+        ])
+
+    def test_shuffle_and_repeat(self):
+        self.player("Music", "Paused")
+        self.expect(player="Music")
+        self.drive("open")
+        for action in ("Shuffle", "Shuffle", "Repeat off", "Repeat all", "Repeat one"):
+            self.drive(action)
+        self.assertEqual((self.home / "commands").read_text().splitlines(), [
+            "Music Shuffle True", "Music Shuffle False", "Music LoopStatus Playlist",
+            "Music LoopStatus Track", "Music LoopStatus None",
+        ])

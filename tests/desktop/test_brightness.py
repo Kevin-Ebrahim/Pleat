@@ -43,31 +43,70 @@ awk -F, -v OFS=, -v name="$4" -v kind="$2" -v level="$6" '
         selector.write_text("#!/bin/sh\necho panel\n")
         selector.chmod(0o755)
         self.env["PATH"] = f"{self.home}:{self.env['PATH']}"
+        self.env["DBUS_SYSTEM_BUS_ADDRESS"] = f"unix:path={self.home}/no-system-bus"
         layout = self.home / "pleat.yaml"
         layout.write_text("islands: " + islands + "\nwidgets:\n  brightness: " + overrides)
         self.env["PLEAT_SNAPSHOT"] = json.dumps(snapshot(layout))
-        shell = shutil.copytree(ROOT / "native", self.home / "native")
+        shell = shutil.copytree(ROOT / "ui", self.home / "ui")
         source = shell / "shell.qml"
-        source.write_text(source.read_text().replace('target: "pleat"', """
+        source.write_text(source.read_text().replace("import QtQuick", "import QtQuick\nimport QtTest")
+                          .replace("id: panel", "id: panel; TestCase { id: keys; when: false }")
+                          .replace('target: "pleat"', """
             target: "pleat"
             function drive(action: string): string {
                 const widget = bar.findWidget("brightness")
                 const light = widget.provider
                 function control(label, item = widget.page.item) {
-                    if (item.label === label) return item
+                    if (item.visible && item.label === label) return item
                     for (const child of item.children) {
                         const match = control(label, child)
                         if (match) return match
                     }
                 }
+                const automation = light.automation
+                const prefs = automation.prefs
+                if (action.startsWith("type ")) {
+                    const input = widget.page.Window.activeFocusItem
+                    input.text = action.slice(5)
+                    input.accepted()
+                    return ""
+                }
                 switch (action) {
+                case "fine": light.scroll(120, true); break
+                case "fine drag": {
+                    const track = control("Display")
+                    track.dragRatio = track.fraction
+                    track.lastX = 0
+                    for (const x of [0.25, 0.5, 1])
+                        track.move({x: x * (track.width - track.thumbSize), modifiers: Qt.ShiftModifier})
+                    break
+                }
+                case "editable": control("Edit Display brightness").activated(); break
+                case "delay": return String(prefs.idleMinutes)
+                case "delay arrows":
+                    control("Off").forceActiveFocus()
+                    keys.keyClick(Qt.Key_Left)
+                    if (!control("10 min").activeFocus || prefs.idleMinutes !== 10) return "left failed"
+                    keys.keyClick(Qt.Key_Right)
+                    return control("Off").activeFocus && !prefs.idleMinutes ? "ok" : "right failed"
+                case "remember":
+                    automation.power = "ac"
+                    prefs.remember = true
+                    break
+                case "ac": case "battery": automation.power = action; break
+                case "idle": prefs.idleMinutes = 2; automation.idle = true; break
+                case "wake": automation.idle = false; break
+                case "disable": prefs.idleMinutes = 0; break
+                case "levels": return JSON.stringify([automation.source, prefs.ac, prefs.battery, prefs.restore])
+
                 case "open": togglePopup("brightness"); break
+                case "visible": return String(widget.page.visible)
                 case "arrow": control("Display").nudge(1); break
                 case "wheel": control("Keyboard").scroll(120); break
                 case "midpoint": control("Display").seek(0.5); break
                 case "presets": return JSON.stringify(control("50%").parent.children
                     .filter(item => item.label).map(item => [item.label, item.primary]))
-                case "selected": return String(control("10%").primary)
+                case "selected": return String(control("25%").primary)
                 case "refresh": light.refresh(); break
                 case "up": light.scroll(60); light.scroll(60); break
                 case "down": light.scroll(-120); break
@@ -82,7 +121,10 @@ awk -F, -v OFS=, -v name="$4" -v kind="$2" -v level="$6" '
                 return ""
             }
         """))
-        self.host = self.start("qs", "-n", "-p", shell)
+        self.start_shell()
+
+    def start_shell(self):
+        self.host = self.start("qs", "-n", "-p", self.home / "ui")
         self.wait_for(lambda: self.ipc("status").returncode == 0)
 
     def ipc(self, *args):
@@ -92,6 +134,8 @@ awk -F, -v OFS=, -v name="$4" -v kind="$2" -v level="$6" '
     def drive(self, action):
         result = self.ipc("drive", action)
         result.check_returncode()
+        if action == "open":
+            self.wait_for(lambda: self.drive("visible") == "true")
         return result.stdout.strip()
 
     def expect(self, percent, keys=None, failed=False):
@@ -182,9 +226,9 @@ awk -F, -v OFS=, -v name="$4" -v kind="$2" -v level="$6" '
         self.launch("screen,backlight,8,53%,15\n")
         self.expect(53)
         self.drive("open")
-        self.drive("10%")
-        self.expect(13)
-        self.assertEqual(self.calls.read_text().strip(), "-c backlight -d screen set 2")
+        self.drive("25%")
+        self.expect(27)
+        self.assertEqual(self.calls.read_text().strip(), "-c backlight -d screen set 4")
         self.assertEqual(self.drive("selected"), "true")
 
     def test_clicking_selected_preset_restores_level_after_hardware_change(self):
@@ -289,3 +333,225 @@ awk -F, -v OFS=, -v name="$4" -v kind="$2" -v level="$6" '
         self.drive("refresh")
         self.expect(None, 32)
         self.assertFalse(self.calls.exists())
+
+    def test_scale_and_numeric_entry(self):
+        self.launch("screen,backlight,50,50%,100\n", "{popup: {duration: 0}}")
+        self.expect(50)
+        self.drive("open")
+        self.assertEqual(json.loads(self.drive("presets")), [
+            ["Min", False], ["25%", False], ["50%", True], ["75%", False], ["Max", False],
+        ])
+        self.drive("Min")
+        self.expect(1)
+        self.drive("Max")
+        self.expect(100)
+        self.drive("editable")
+        self.drive("type 37")
+        self.expect(37)
+
+    def test_fine_scroll_and_drag(self):
+        self.launch("screen,backlight,40,40%,100\n")
+        self.expect(40)
+        self.drive("open")
+        self.drive("fine")
+        self.expect(41)
+        self.drive("fine drag")
+        self.expect(61)
+        self.set_devices("screen,backlight,32,32%,100\n")
+        self.drive("refresh")
+        self.expect(32)
+
+    def test_toggle_restores_keyboard_level(self):
+        self.launch("screen,backlight,50,50%,100\nkbd_backlight,leds,1,33%,3\n")
+        self.expect(50, 1)
+        self.drive("open")
+        self.drive("Turn keyboard light off")
+        self.expect(50, 0)
+        self.drive("Restore keyboard light")
+        self.expect(50, 1)
+        self.drive("High")
+        self.expect(50, 3)
+
+    def test_idle_delay_is_selectable_inline(self):
+        self.launch("screen,backlight,50,50%,100\n", "{popup: {duration: 0}}")
+        self.expect(50)
+        self.drive("open")
+        self.drive("Brightness automation")
+        self.assertEqual(self.drive("delay arrows"), "ok")
+        for label, minutes in [("1 min", 1), ("2 min", 2), ("5 min", 5), ("10 min", 10), ("Off", 0)]:
+            self.drive(label)
+            self.assertEqual(self.drive("delay"), str(minutes))
+        self.assertFalse(self.calls.exists())
+
+    def levels(self, source, ac, battery, restore=-1):
+        self.wait_for(lambda: json.loads(self.drive("levels")) == [source, ac, battery, restore])
+
+    def test_edit_both_profiles_and_keep_learning(self):
+        self.launch("screen,backlight,100,50%,200\n")
+        self.expect(50)
+        self.drive("remember")
+        self.levels("ac", 100, -1)
+        self.drive("open")
+        self.drive("Brightness automation")
+        self.drive("Edit Battery brightness")
+        self.drive("type 101")
+        self.levels("ac", 100, -1)
+        self.drive("type 35")
+        self.levels("ac", 100, 70)
+        self.assertFalse(self.calls.exists())
+        self.drive("Edit AC brightness")
+        self.drive("type 85")
+        self.expect(85)
+        self.levels("ac", 170, 70)
+        self.drive("battery")
+        self.expect(35)
+        self.drive("up")
+        self.expect(40)
+        self.levels("battery", 170, 80)
+        self.drive("ac")
+        self.expect(85)
+
+    def test_failed_active_profile_edit_preserves_saved_level(self):
+        self.launch("screen,backlight,50,50%,100\n")
+        self.expect(50)
+        self.drive("remember")
+        self.levels("ac", 50, -1)
+        self.drive("open")
+        self.drive("Brightness automation")
+        (self.home / "reject").touch()
+        self.drive("Edit AC brightness")
+        self.drive("type 80")
+        self.expect(50, failed=True)
+        self.levels("ac", 50, -1)
+
+    def test_power_source_changes_during_idle_do_not_save_the_dim_level(self):
+        self.launch("screen,backlight,80,80%,100\n")
+        self.expect(80)
+        self.drive("remember")
+        self.levels("ac", 80, -1)
+        self.drive("battery")
+        self.levels("battery", 80, 80)
+        self.drive("open")
+        self.drive("25%")
+        self.expect(25)
+        self.drive("idle")
+        self.expect(10)
+        self.levels("battery", 80, 25, 25)
+        self.drive("ac")
+        self.levels("ac", 80, 25, 80)
+        self.drive("wake")
+        self.expect(80)
+        self.drive("battery")
+        self.expect(25)
+        self.assertEqual([line.split()[-1] for line in self.calls.read_text().splitlines()],
+                         ["25", "10", "80", "25"])
+
+    def test_idle_never_brightens_a_dim_screen_or_overwrites_external_input(self):
+        self.launch("screen,backlight,4,4%,100\n")
+        self.expect(4)
+        self.drive("idle")
+        self.drive("remember")
+        self.levels("ac", 4, -1)
+        self.assertFalse(self.calls.exists())
+        self.drive("wake")
+        self.set_devices("screen,backlight,71,71%,100\n")
+        self.drive("refresh")
+        self.expect(71)
+        self.drive("idle")
+        self.expect(10)
+        self.set_devices("screen,backlight,43,43%,100\n")
+        self.drive("wake")
+        self.expect(43)
+        self.levels("ac", 43, -1)
+        self.drive("idle")
+        self.expect(10)
+        self.drive("disable")
+        self.expect(43)
+
+    def test_wake_retries_an_unconfirmed_write(self):
+        self.launch("screen,backlight,76,76%,100\n")
+        self.expect(76)
+        self.drive("idle")
+        self.expect(10)
+        ignored = self.home / "ignore"
+        ignored.touch()
+        self.drive("wake")
+        self.expect(10, failed=True)
+        self.levels("", -1, -1, 76)
+        ignored.unlink()
+        self.expect(76)
+        self.levels("", -1, -1)
+
+    def test_hardware_change_supersedes_failed_wake(self):
+        self.launch("screen,backlight,72,72%,100\n")
+        self.expect(72)
+        self.drive("idle")
+        self.expect(10)
+        reject = self.home / "reject"
+        reject.touch()
+        self.drive("wake")
+        self.expect(10, failed=True)
+        self.set_devices("screen,backlight,43,43%,100\n")
+        reject.unlink()
+        self.expect(43)
+        self.levels("", -1, -1)
+        self.assertEqual(len(self.calls.read_text().splitlines()), 2)
+
+    def test_idle_preserves_unconfirmed_power_profile(self):
+        self.launch("screen,backlight,50,50%,100\n")
+        self.expect(50)
+        self.drive("remember")
+        self.levels("ac", 50, -1)
+        self.drive("open")
+        self.drive("Brightness automation")
+        self.drive("Edit Battery brightness")
+        self.drive("type 35")
+        reject = self.home / "reject"
+        reject.touch()
+        self.drive("battery")
+        self.expect(50, failed=True)
+        reject.unlink()
+        self.drive("idle")
+        self.expect(10)
+        self.levels("battery", 50, 35, 35)
+        self.drive("wake")
+        self.expect(35)
+        self.levels("battery", 50, 35)
+
+    def test_power_change_recovers_after_retry_limit(self):
+        self.launch("screen,backlight,50,50%,100\n")
+        self.expect(50)
+        self.drive("remember")
+        self.levels("ac", 50, -1)
+        self.drive("open")
+        self.drive("Brightness automation")
+        self.drive("Edit Battery brightness")
+        self.drive("type 35")
+        reject = self.home / "reject"
+        reject.touch()
+        self.drive("battery")
+        self.wait_for(lambda: self.calls.exists() and len(self.calls.read_text().splitlines()) == 4)
+        self.expect(50, failed=True)
+        self.levels("battery", 50, 35)
+        reject.unlink()
+        self.drive("ac")
+        self.levels("ac", 50, 35)
+        self.expect(50)
+        self.drive("battery")
+        self.expect(35)
+
+    def test_restart_during_idle_recovers_the_saved_display_level(self):
+        self.launch("screen,backlight,72,72%,100\n")
+        self.expect(72)
+        self.drive("remember")
+        self.levels("ac", 72, -1)
+        self.drive("idle")
+        self.expect(10)
+        self.wait_for(lambda: any("restore=72" in f.read_text() for f in self.home.rglob("*brightness.ini")))
+        self.host.terminate()
+        self.host.wait(timeout=5)
+        self.start_shell()
+        self.expect(72)
+        self.drive("ac")
+        self.levels("ac", 72, -1)
+        self.assertNotRegex((self.home / "test.log").read_text(), r"TypeError|ReferenceError|Binding loop")

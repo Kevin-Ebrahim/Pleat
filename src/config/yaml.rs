@@ -171,6 +171,8 @@ fn normalize(source: &str) -> Result<Cow<'_, str>> {
     let mut output = String::new();
     let mut start = 0;
     let mut merges = 0;
+    let mut labels = false;
+    let mut label_depth = None;
     for item in Parser::new_from_str(source) {
         let (event, span) = item?;
         let key = matches!(stack.last(), Some(Key));
@@ -183,10 +185,22 @@ fn normalize(source: &str) -> Result<Cow<'_, str>> {
                 Sequence => Sequence,
             };
         }
+        // Workspace labels are keyed by ID. Quote plain decimal IDs here
+        // so they share duplicate detection with quoted IDs.
+        let label_map = labels && matches!(event, Event::MappingStart(..));
+        labels = key && matches!(&event, Event::Scalar(name, ..) if name == "labels");
         match event {
             Event::SequenceStart(..) => stack.push(Sequence),
-            Event::MappingStart(..) => stack.push(Key),
+            Event::MappingStart(..) => {
+                stack.push(Key);
+                if label_map {
+                    label_depth = Some(stack.len());
+                }
+            }
             Event::SequenceEnd | Event::MappingEnd => {
+                if label_depth == Some(stack.len()) {
+                    label_depth = None;
+                }
                 stack.pop();
             }
             Event::Scalar(s, _, _, _) if key && s.starts_with(MERGE_PREFIX) => {
@@ -221,7 +235,11 @@ fn normalize(source: &str) -> Result<Cow<'_, str>> {
                 let replacement = if key && s == "<<" {
                     merges += 1;
                     serde_json::to_string(&format!("{MERGE_PREFIX}{merges}"))?
-                } else if legacy_text(&s) {
+                } else if legacy_text(&s)
+                    || (key
+                        && label_depth == Some(stack.len())
+                        && s.bytes().all(|c| c.is_ascii_digit()))
+                {
                     format!("'{s}'")
                 } else if let Some(number) = sexagesimal(&s).or_else(|| decimal_with_separators(&s))
                 {

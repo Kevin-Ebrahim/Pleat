@@ -3,4 +3,4 @@ source: battery
 fallback: ""
 popup:
   width: 322
-  duration: 285
+  duration: 200

@@ -13,9 +13,10 @@ from .pleat_cli import DEFAULTS, ROOT, snapshot
 
 @unittest.skipUnless(shutil.which("qs"), "requires Quickshell")
 class NetworkTest(unittest.TestCase):
-    def run_panel(self, scenario, after="", setup="", *, delay=100, reject_radio=False):
+    def run_panel(self, scenario, after="", setup="", *, delay=100, reject_radio=False, link_delay=0,
+                  active_uuid="11111111-1111-1111-1111-111111111111", next_uuid=None, usb_uuid="", next_usb_uuid=None):
         home = Path(self.enterContext(tempfile.TemporaryDirectory()))
-        shell = shutil.copytree(ROOT / "native", home / "native")
+        shell = shutil.copytree(ROOT / "ui", home / "ui")
         shutil.copy(Path(__file__).with_name("network_fixture.qml"), shell / "MockService.qml")
         with (shell / "qmldir").open("a") as f:
             print("MockService 1.0 MockService.qml", file=f)
@@ -47,6 +48,17 @@ ShellRoot {
     Component.onCompleted: {
 """ + setup + """
     }
+    function find(predicate, item = page.item) {
+        if (item.visible && predicate(item)) return item
+        for (const child of item.children) {
+            const found = find(predicate, child)
+            if (found) return found
+        }
+    }
+    function press(label) {
+        const button = find(item => item.enabled && item.label === label)
+        button.activated()
+    }
     function labelY(item, label) {
         if (item.visible && item.text === label) return item.mapToItem(page, 0, 0).y
         for (const child of item.children) {
@@ -57,8 +69,8 @@ ShellRoot {
     Timer {
         interval: 100; running: true
         onTriggered: {
-""" + scenario + """
             finish.start()
+""" + scenario + """
         }
     }
     Timer {
@@ -71,22 +83,45 @@ ShellRoot {
     }
 }
 """)
+        if next_uuid is None:
+            next_uuid = active_uuid
+        if next_usb_uuid is None:
+            next_usb_uuid = usb_uuid
         nmcli = home / "nmcli"
         nmcli.write_text(f"""#!/bin/sh
 case "$*" in
     'radio wifi off') exit {int(reject_radio)} ;;
-    '-g IP4.ADDRESS device show test-wifi')
-        if [ -f "$HOME/seen" ]; then echo 192.0.2.38/24
-        else touch "$HOME/seen"; echo 192.0.2.37/24; fi ;;
+    '-t -e no -f GENERAL.DEVICE,GENERAL.CON-UUID,IP4.ADDRESS,IP4.GATEWAY device show')
+        echo 'GENERAL.DEVICE:usb-wifi'
+        if [ -f "$HOME/seen" ]; then echo 'GENERAL.CON-UUID:{next_usb_uuid}'
+        else echo 'GENERAL.CON-UUID:{usb_uuid}'; fi
+        echo 'IP4.GATEWAY:192.0.2.99'
+        echo 'GENERAL.DEVICE:test-wifi'
+        sleep {link_delay}
+        if [ -f "$HOME/seen" ]; then echo 'GENERAL.CON-UUID:{next_uuid}'
+        else echo 'GENERAL.CON-UUID:{active_uuid}'; fi
+        echo IP4.GATEWAY:192.0.2.1
+        if [ -f "$HOME/seen" ]; then echo 'IP4.ADDRESS[1]:192.0.2.38/24'
+        else touch "$HOME/seen"; echo 'IP4.ADDRESS[1]:192.0.2.37/24'; fi ;;
+    '-t -e no -f UUID,TYPE,NAME connection show')
+        echo '11111111-1111-1111-1111-111111111111:802-11-wireless:Studio 5G'
+        echo '22222222-2222-2222-2222-222222222222:802-11-wireless:Library: guest'
+        echo '33333333-3333-3333-3333-333333333333:802-3-ethernet:Office' ;;
+    '-w 8 connection delete uuid 22222222-2222-2222-2222-222222222222') touch "$HOME/deleted"; exit 0 ;;
+    '-g IN-USE device wifi list ifname test-wifi --rescan yes') exit 0 ;;
     *) exit 2 ;;
 esac
 """)
         nmcli.chmod(0o755)
+        iw = home / "iw"
+        iw.write_text("#!/bin/sh\necho 'freq: 5220'\necho 'tx bitrate: 433.3 MBit/s MCS 9'\n")
+        iw.chmod(0o755)
         env = dict(HOME=str(home), XDG_RUNTIME_DIR=str(home), QT_QPA_PLATFORM="offscreen",
                    PLEAT_SNAPSHOT=json.dumps(snapshot(DEFAULTS / "pleat.yaml")),
                    PATH=f"{home}:{os.environ['PATH']}", LANG="C.UTF-8")
         result = subprocess.run(["qs", "-n", "-p", shell], env=env, capture_output=True, text=True,
                                 timeout=5 + delay / 1000)
+        self.deleted = (home / "deleted").exists()
         output = result.stdout + result.stderr
         self.assertEqual(result.returncode, 0, output)
         self.assertNotRegex(output, r"TypeError|ReferenceError|Binding loop|Cannot assign|Unable to assign")
@@ -173,15 +208,160 @@ esac
 """, delay=3400)
         self.assertEqual(results, [[True], [True]])
 
+    def test_details_follow_the_current_connection(self):
+        results = self.run_panel("""
+            press("Connection details for Studio 5G")
+            report(page.item.details, page.item.progress, ...["192.0.2.1", "5220 MHz", "433.3 Mbit/s", "WPA2"]
+                   .map(value => labelY(page.item, value) !== undefined))
+            press("Forget…")
+            report(provider.busy, mock.home.connected, !!find(item => item.label === "Cancel"))
+            press("Cancel")
+            press("Disconnect")
+            report(page.item.details, mock.home.connected, provider.busy)
+""")
+        self.assertEqual(results, [[True, 1, True, True, True, True], [False, True, True], [False, False, False]])
+
+    def test_saved_profiles_filter_and_forget_only_after_confirmation(self):
+        results = self.run_panel("""
+            press("Saved (2)")
+            press("Search Wi-Fi")
+            const field = find(item => item.hint === "Search saved")
+            field.input.text = "LIBRARY"
+            field.accepted()
+            report(page.item.details, page.item.profile.name)
+            press("Forget…")
+            report(provider.busy, !!find(item => item.label === "Forget"))
+            press("Forget")
+            report(provider.operation)
+""", after="""
+            report(page.item.details, provider.busy, provider.error, mock.home.connected)
+""", delay=200)
+        self.assertEqual(results, [[True, "Library: guest"], [False, True], ["forget"], [False, False, "", True]])
+
+    def test_forget_checks_other_adapters_before_warning_and_deleting(self):
+        library = "22222222-2222-2222-2222-222222222222"
+        for active in (True, False):
+            with self.subTest(already_connected=active):
+                results = self.run_panel("""
+                    press("Saved (2)")
+                    const list = find(item => item instanceof SearchList)
+                    list.chosen(list.results.find(entry => entry.name === "Library: guest"))
+                    press("Forget…")
+                    report(!!find(item => item.text === "Forget this network and disconnect?"))
+                    press("Forget")
+""", after="""
+                    report(!!provider.error, mock.home.connected)
+""", usb_uuid=library if active else "", next_usb_uuid=library, delay=250)
+                self.assertEqual(results, [[active], [not active, True]])
+                self.assertEqual(self.deleted, active)
+
+    def test_forget_checks_disconnected_adapter(self):
+        self.run_panel("""
+            press("Saved (2)")
+            const list = find(item => item instanceof SearchList)
+            list.chosen(list.results.find(entry => entry.name === "Library: guest"))
+            press("Forget…")
+            press("Forget")
+""", setup="mock.home.connected = false", active_uuid="", delay=250)
+        self.assertTrue(self.deleted)
+
+    def test_forget_rechecks_profile_even_on_the_same_network(self):
+        for uuid in ("22222222-2222-2222-2222-222222222222", ""):
+            with self.subTest(uuid=uuid):
+                results = self.run_panel("""
+                    press("Saved (2)")
+                    const list = find(item => item instanceof SearchList)
+                    list.chosen(list.results.find(entry => entry.name === "Library: guest"))
+                    press("Forget…")
+                    report(!!find(item => item.text === "Forget this saved network?"))
+                    press("Forget")
+""", after="""
+                    report(page.item.details, provider.busy, !!provider.error)
+                    if (provider.info.identityKnown) {
+                        press("Forget…")
+                        report(!!find(item => item.text === "Forget this network and disconnect?"))
+                    } else report(find(item => item.label === "Forget…").enabled)
+""", next_uuid=uuid, delay=250)
+                self.assertFalse(self.deleted)
+                self.assertEqual(results, [[True], [True, False, True], [bool(uuid)]])
+
+    def test_saved_profile_waits_for_active_identity(self):
+        results = self.run_panel("""
+            press("Saved (2)")
+            const list = find(item => item instanceof SearchList)
+            list.chosen(list.results.find(entry => entry.name === "Studio 5G"))
+            report(find(item => item.label === "Forget…").enabled, !!find(item => item.enabled && item.label === "Connect"))
+""", after="""
+            press("Forget…")
+            report(!!find(item => item.text === "Forget this network and disconnect?"))
+""", link_delay=0.35, delay=550)
+        self.assertEqual(results, [[False, False], [True]])
+
+    def test_connecting_invalidates_saved_forget_confirmation(self):
+        results = self.run_panel("""
+            press("Saved (2)")
+            const list = find(item => item instanceof SearchList)
+            list.chosen(list.results.find(entry => entry.name === "Studio 5G"))
+            press("Forget…")
+            report(!!find(item => item.label === "Forget"))
+            mock.home.connected = true
+""", setup="mock.home.connected = false", after="""
+            report(!!find(item => item.label === "Forget"), !!find(item => item.label === "Disconnect"))
+""")
+        self.assertEqual(results, [[True], [False, True]])
+
+    def test_failed_saved_activation_keeps_the_current_network(self):
+        results = self.run_panel("""
+            press("Saved (2)")
+            const list = find(item => item instanceof SearchList)
+            list.chosen(list.results.find(entry => entry.name === "Library: guest"))
+            press("Connect")
+            report(provider.operation)
+""", after="""
+            report(page.item.details, !!provider.error, provider.busy, mock.home.connected)
+""", delay=200)
+        self.assertEqual(results, [["activate"], [True, True, False, True]])
+
+    def test_search_and_rescan_preserve_the_selected_network(self):
+        results = self.run_panel("""
+            press("Refresh networks")
+            press("Search Wi-Fi")
+            const field = find(item => item.hint === "Search Wi-Fi" && item.input)
+            field.input.text = "terr"
+            field.accepted()
+            report(page.item.selected.name, page.item.needsPassword)
+""", after="""
+            page.item.goBack()
+            const list = find(item => item instanceof SearchList)
+            report(list.results.map(entry => entry.name), provider.error)
+            press("Close search")
+            report(list.results.length)
+""", delay=200)
+        self.assertEqual(results, [["Terrace", True], [["Terrace"], ""], [4]])
+
+    def test_traffic_uses_elapsed_time_and_resets_on_exit(self):
+        results = self.run_panel("""
+            page.item.showDetails()
+            const traffic = find(item => item instanceof WifiTraffic)
+            traffic.sample("test-wifi: 100 0 0 0 0 0 0 0 50", 1000)
+            traffic.sample("test-wifi: 2148 0 0 0 0 0 0 0 562", 3000)
+            report(traffic.sampling, traffic.samples)
+            traffic.sample("test-wifi: 0 0 0 0 0 0 0 0 0", 4000)
+            report(traffic.samples.length)
+            page.item.closeDetails()
+            report(traffic.sampling, traffic.previous)
+""")
+        self.assertEqual(results, [[True, [{"down": 1024, "up": 256}]], [0], [False, None]])
+
     def test_scanner_released_when_loader_destroys_the_panel(self):
         results = self.run_panel("""
             mock.secure.signalStrength = 0.99
             report(mock.wifi.scannerEnabled, page.item.nearby.map(n => n.name))
             page.active = false
 """, after="""
-            report(mock.wifi.scannerEnabled)
+            report(mock.wifi.scannerEnabled, provider.info.iface)
 """)
-        self.assertEqual(results, [[True, ["Workshop", "Guest", "Terrace", "Campus"]], [False]])
+        self.assertEqual(results, [[True, ["Workshop", "Guest", "Terrace", "Campus"]], [False, ""]])
 
     def test_late_scan_keeps_existing_rows_in_place(self):
         results = self.run_panel("""
@@ -192,6 +372,30 @@ esac
 """)
         self.assertIsNotNone(results[0][0])
         self.assertEqual(results[0], results[1])
+
+    def test_back_and_non_pointer_selection_settle_an_interrupted_transition(self):
+        results = self.run_panel("""
+            page.item.select(mock.secure, false, true)
+            report(page.item.needsPassword, page.item.slide > 0)
+            page.item.goBack(true)
+            report(page.item.selected, page.item.slide < 0)
+            page.item.select(mock.guest)
+            report(page.item.progress, page.item.slide)
+            page.item.goBack(true)
+""", after="""
+            report(page.item.progress, page.item.selected, labelY(page.item, "Guest") !== undefined)
+""", delay=300)
+        self.assertEqual(results, [[True, True], [None, True], [1, 0], [1, None, True]])
+
+    def test_zero_duration_keeps_pointer_navigation_instant(self):
+        results = self.run_panel("""
+            provider.spec = {id: "network", popup: {duration: 0}}
+            page.item.select(mock.guest, false, true)
+            report(page.item.progress, page.item.slide)
+            page.item.goBack(true)
+            report(page.item.progress, page.item.slide)
+""")
+        self.assertEqual(results, [[1, 0], [1, 0]])
 
     def test_feedback_does_not_move_connection_controls(self):
         results = self.run_panel("""

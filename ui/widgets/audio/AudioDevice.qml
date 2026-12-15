@@ -1,0 +1,48 @@
+import QtQuick
+import Quickshell.Services.Pipewire
+
+QtObject {
+    id: root
+    required property bool output
+    signal adjusted()
+    readonly property var node: output ? Pipewire.defaultAudioSink : Pipewire.defaultAudioSource
+    readonly property var audio: node?.audio ?? null
+    readonly property bool muted: audio?.muted ?? false
+    readonly property int level: Math.round((audio?.volume ?? 0) * 100)
+    readonly property var devices: Pipewire.nodes.values.filter(n =>
+        !n.isStream && n.isSink === output && n.audio)
+    readonly property string icon: {
+        if (!output) return muted || !audio ? "󰍭" : "󰍬"
+        if (!audio || muted || !level) return ""
+        if (headphones(node)) return "󰋋"
+        return level >= 67 ? "" : level >= 34 ? "" : ""
+    }
+
+    property PwObjectTracker tracker: PwObjectTracker { objects: root.node ? [root.node] : [] }
+
+    function title(device) {
+        return device?.description || device?.nickname || device?.name || "Unavailable"
+    }
+
+    function headphones(device) {
+        return /head(phone|set)|earbuds/i.test(title(device))
+    }
+
+    function select(device) {
+        if (output) Pipewire.preferredDefaultAudioSink = device
+        else Pipewire.preferredDefaultAudioSource = device
+    }
+
+    function setVolume(value) {
+        if (!audio) return
+        audio.volume = Math.max(0, Math.min(1, value))
+        if (output && audio.muted && value > 0) audio.muted = false
+        adjusted()
+    }
+
+    function toggleMute() {
+        if (!audio) return
+        audio.muted = !audio.muted
+        adjusted()
+    }
+}

@@ -1,0 +1,214 @@
+pragma ComponentBehavior: Bound
+import QtQuick
+import QtCore
+import Quickshell
+import Quickshell.Io
+import "components"
+import "widgets"
+import "widgets/media"
+import "widgets/battery"
+import "widgets/brightness"
+import "widgets/network"
+import "widgets/nightlight"
+import "widgets/notifications"
+import "widgets/time"
+
+// Developer gallery. Only fixture properties change between cases.
+ShellRoot {
+    id: root
+    Settings {
+        id: sample
+        location: "file:" + Quickshell.statePath("widget-sweep.ini")
+        property int mode: 0
+        property int panel: 322
+    }
+    readonly property bool worst: sample.mode === 1 || sample.mode === 4
+    readonly property bool empty: sample.mode === 2
+    readonly property int count: [3, 6, 0, 1, 1000][sample.mode]
+    readonly property int content: sample.panel - 42
+    readonly property var names: worst ? [
+        "Aleksandra Wiśniewska-Kowalczyk’s headphones", "Jo", "👩🏽‍💻 工作用",
+        "bartholomew.fitzgerald@northwind-industries-holdings.example.com",
+        "شبكة المنزل 5G", "<b>Office</b> & Lab"
+    ] : ["Studio", "Home", "Office"]
+    IpcHandler {
+        target: "sweep"
+        function geometry(): string {
+            const clipped = []
+            function inspect(item, panel) {
+                if (!item.visible || !item.opacity) return
+                if (item.paintedWidth !== undefined && item.text) {
+                    const x = item.mapToItem(panel, 0, 0).x
+                    if (item.truncated || x < -1 || x + item.paintedWidth > panel.width + 1)
+                        clipped.push(item.text)
+                }
+                for (const child of item.children) inspect(child, panel)
+            }
+            inspect(setting, setting)
+            inspect(night, night)
+            return JSON.stringify([sample.mode, devices.results.length, clipped])
+        }
+        function display(mode: int, width: int): void {
+            sample.mode = mode
+            sample.panel = width
+        }
+    }
+    component Stack: Column {
+        width: root.content
+        spacing: 15
+    }
+    PanelWindow {
+        anchors { top: true; left: true }
+        implicitWidth: Math.max(560, sample.panel * 4)
+        implicitHeight: 916
+        color: Style.paper
+        Row {
+            x: 21; y: 14; spacing: 42
+            Stack {
+                MediaDetails {
+                    width: parent.width
+                    animate: false
+                    media: ({ tones: Style, active: true, track: root.empty ? "" : root.worst
+                        ? "How To Be A Great Engineer — Part 2 (extended edition)" : "Haldern",
+                        data: {artist: root.empty ? "" : root.worst ? root.names[0] : "Black Country, New Road",
+                               album: root.worst ? root.names[3] : ""} })
+                }
+                SearchList {
+                    id: devices
+                    width: parent.width
+                    hint: "Search devices"
+                    emptyMessage: "No devices"
+                    entries: Array.from({length: root.count}, (_, i) => ({name: root.names[i % root.names.length]}))
+                    delegate: DeviceRow {
+                        required property int index
+                        label: entry.name
+                        icon: ""; fallback: "W"; tones: Style
+                        highlighted: index === 0
+                        status: index ? "Saved" : "Connected"
+                    }
+                }
+                WifiTraffic {
+                    width: parent.width; tones: Style; iface: ""
+                    samples: root.empty ? [] : [{down: root.worst ? 1073700000 : 230000, up: 12900}]
+                }
+                ListView {
+                    width: parent.width; height: 252; clip: true
+                    model: Math.min(root.count, 100)
+                    spacing: 6
+                    delegate: NotificationCard {
+                        width: ListView.view.width
+                        tones: Style; key: String(index)
+                        app: root.names[index % root.names.length]
+                        summary: root.worst ? root.names[3] : "New message"
+                        body: index === 1 ? "" : root.worst ? "👋  <b>Update</b>\nPlease review the attached file." : "See you tomorrow"
+                        urgent: root.worst && !index; live: !index
+                        time: 0; age: root.worst ? "31 Dec" : "Now"
+                        expanded: false; animate: false; scrolling: false
+                        onToggle: expanded = !expanded
+                    }
+                }
+            }
+            Stack {
+                BatteryPanel {
+                    width: parent.width
+                    device: ""; symbol: ""
+                    power: PowerProfileState {
+                        available: false; setCommand: ["false"]
+                        options: root.empty ? [] : profiles
+                        current: root.worst ? "performance" : "balanced"
+                    }
+                    info: ({percent: root.worst ? 100 : 65, status: "Charging", charging: true, discharging: false,
+                            energy: 42, capacity: 45, health: 85, seconds: root.empty ? 0 : root.worst ? 46740 : 2600, watts: root.worst ? 118.1 : 23.3})
+                }
+                BrightnessSettings {
+                    width: parent.width
+                    stateSource: ({tones: Style, display: {available: true, failed: false, maximum: 100, percent: 50},
+                        readFailed: false, automation: {power: "battery", source: "battery",
+                        prefs: {remember: true, battery: root.worst ? 100 : 25, ac: root.empty ? -1 : 100, idleMinutes: 10}}})
+                }
+                CommandState {
+                    id: command
+                    spec: ({id: "sample", slider: {label: root.worst ? "<b>Maximum</b> & minimum" : "Temperature",
+                        field: "reading", min: 0, max: 10000, unit: root.worst ? "revolutions per minute" : "K",
+                        low_label: "Warmer", high_label: "Cooler"}})
+                    data: root.empty ? {} : {reading: root.worst ? 9999 : 4000}
+                }
+                SliderControl { id: setting; width: parent.width; command: command; enabled: false }
+                NightLightPanel {
+                    id: night
+                    width: parent.width
+                    light: NightLightState {
+                        spec: ({id: "sample-night", icon: "󰖔", slider: {label: "Temperature", min: 2000, max: 6500,
+                               set: ["false", "{value}"], field: "temp", unit: "K", low_label: "Warmer", high_label: "Cooler"}})
+                        data: ({enabled: true, temp: 4000})
+                        Component.onCompleted: { prefs.daily = true; prefs.end = 1439 }
+                    }
+                }
+            }
+            Stack {
+                TimerPanel {
+                    width: parent.width
+                    timer: TimerState { spec: ({id: "sample", source: "timer"}); preset: root.worst ? 359999 : 300 }
+                }
+                StopwatchPanel {
+                    width: parent.width
+                    watch: StopwatchState {
+                        spec: ({id: "sample", source: "stopwatch"})
+                        elapsed: root.worst ? 359990000 : 65000
+                        laps: Array.from({length: root.count}, (_, i) => Math.floor((i + 1) * elapsed / root.count))
+                    }
+                }
+                WifiBrowser {
+                    width: parent.width
+                    stateSource: WidgetState { spec: ({id: "wifi"}) }
+                    nearby: []
+                    info: WifiInfo {
+                        device: null; connection: null
+                        profiles: Array.from({length: root.count}, (_, i) => ({name: root.names[i % root.names.length], uuid: String(i)}))
+                    }
+                }
+                ChoiceList {
+                    width: parent.width
+                    title: "Power profile"; message: root.worst ? "Change failed" : ""
+                    options: root.names.slice(0, Math.min(3, root.count)).map(label => ({label, value: label}))
+                    current: root.names[0]
+                }
+            }
+            Stack {
+                MonthGrid {
+                    width: parent.width; tones: Style
+                    today: new Date(2026, root.worst ? 8 : 1, 14); sunday: false
+                }
+                WorldClockState {
+                    id: world
+                    spec: ({id: "sample", source: "world-clock", label: "World clock",
+                        cities: root.empty ? [] : root.worst ? ["America/Argentina/Buenos_Aires", "America/Port_of_Spain", "Asia/Kathmandu"] : ["Europe/London", "Asia/Tokyo"]})
+                    twelveHour: root.worst
+                }
+                WorldClockPanel { width: parent.width; world: world }
+                ClockState { id: clock; spec: ({id: "sample", source: "clock"}) }
+                ClockPanel { width: parent.width; source: clock; clock: clock }
+            }
+        }
+        Rectangle {
+            anchors.horizontalCenter: parent.horizontalCenter
+            anchors.bottom: parent.bottom; anchors.bottomMargin: 8
+            width: modes.width + 8; height: 38; radius: 19; color: "#bbb"
+            Row {
+                id: modes
+                anchors.centerIn: parent
+                Repeater {
+                    model: ["Demo data", "Worst case", "Empty", "One", "1,000 rows"]
+                    delegate: Rectangle {
+                        required property int index
+                        required property string modelData
+                        width: 98; height: 30; radius: 15
+                        color: sample.mode === index ? "white" : "transparent"
+                        Text { anchors.centerIn: parent; text: parent.modelData; font.pixelSize: 13 }
+                        MouseArea { anchors.fill: parent; onClicked: sample.mode = parent.index }
+                    }
+                }
+            }
+        }
+    }
+}

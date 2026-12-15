@@ -137,6 +137,10 @@ impl<'a> Catalog<'a> {
                             | "display_device"
                             | "keyboard_device"
                             | "trackpad_speed"
+                            | "format"
+                            | "date_format"
+                            | "week_start"
+                            | "cities"
                     ),
                 "{name}: unknown option '{k}'"
             );
@@ -211,15 +215,64 @@ impl<'a> Catalog<'a> {
             .collect()
     }
 
-    pub(crate) fn load(self, files: &mut Files) -> Result<Configuration> {
+    pub(crate) fn load(mut self, files: &mut Files) -> Result<Configuration> {
         let widgets = self
             .layout
             .names
             .iter()
             .map(|id| self.resolve(id, files).map(|(_, spec)| spec))
             .collect::<Result<Vec<_>>>()?;
+        let mut auxiliary = vec![];
+        let mut settings = section(&self.layout.styles.bar, "clock", "bar.clock")?.clone();
+        let visible = settings.get("visible") != Some(&Value::Bool(false));
+        settings.retain(|key, _| {
+            !matches!(
+                key.as_str(),
+                "background" | "border_color" | "border_width" | "radius" | "visible"
+            )
+        });
+        settings.insert("source".into(), "clock".into());
+        let source = controls::resolve("bar.clock", &mut settings)?;
+        if visible {
+            // Only replace a clock that the layout added implicitly.
+            if !self.layout.clock_placed && widgets.iter().any(|w| w.source == Source::Clock) {
+                self.layout
+                    .islands
+                    .retain(|island| island["id"] != "bar.clock");
+            } else {
+                auxiliary.push(Widget {
+                    id: "bar.clock".into(),
+                    source,
+                    settings,
+                });
+            }
+        }
+
+        // Only placed triggers need bindings. Opening a target never forwards its clicks.
+        let targets = widgets
+            .iter()
+            .chain(&auxiliary)
+            .filter_map(|w| w.settings["interactions"].as_object())
+            .flat_map(Object::values)
+            .filter_map(|binding| binding.as_str()?.strip_prefix("popup:"))
+            .map(str::to_owned)
+            .collect::<BTreeSet<_>>();
+        for id in targets {
+            if let Some(placed) = widgets.iter().chain(&auxiliary).find(|w| w.id == id) {
+                ensure!(placed.settings.contains_key("popup"), "{id} has no popup");
+            } else {
+                let (_, widget) = self.resolve(&id, files)?;
+                ensure!(widget.settings.contains_key("popup"), "{id} has no popup");
+                auxiliary.push(widget);
+            }
+        }
         ensure!(
-            widgets.iter().filter(|w| w.source == Source::Audio).count() <= 1,
+            widgets
+                .iter()
+                .chain(&auxiliary)
+                .filter(|w| w.source == Source::Audio)
+                .count()
+                <= 1,
             "only one audio control is supported"
         );
         let layout = self.layout;
@@ -250,6 +303,7 @@ impl<'a> Catalog<'a> {
             theme: layout.styles.theme,
             bar: layout.styles.bar,
             islands: layout.islands,
+            auxiliary,
             widgets,
             trackpad_speed: layout.trackpad_speed,
             reduced: layout

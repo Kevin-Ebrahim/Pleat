@@ -5,7 +5,6 @@
 ## Platform
 
 Pleat is a Linux status bar for Hyprland. We design for Omarchy first.
-The [browser studies](docs/visuals/README.md) use sample data.
 
 ## Users
 

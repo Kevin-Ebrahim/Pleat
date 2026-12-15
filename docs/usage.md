@@ -1,0 +1,203 @@
+# Use the bar
+
+Click a widget to open its panel.
+
+To close a panel, click the highlighted icon again, use the close button
+or press Escape while the panel has focus. On Hyprland you can also click
+outside the panel.
+
+## Workspaces
+
+Click a marker or scroll over the strip to switch workspaces. Scrolling
+stops at the ends. The accent marks your current workspace. Dim markers
+are empty. An orange dot means a window needs attention.
+
+Hover over an occupied workspace for a moment to see its windows. Move
+across the strip to compare workspaces, then click a window title to
+focus it. Scroll inside the preview to see more than five windows.
+
+[Configure the strip](configuration.md#workspaces) to change the markers,
+show fewer workspaces or turn off previews.
+
+## Clock and calendar
+
+Hover over the time to see the date. Right-click the time in the bar
+or in the Clock panel to switch between 12-hour and 24-hour time.
+
+In the default layout, click the clock to open Calendar. The globe
+beside **Copy date** opens the clock's time zone picker. In the Clock
+panel, choose **Time zone**. Search for a city or select **Automatic**
+to follow the system time zone. Pleat saves these choices per clock.
+
+Scroll over the dates or click the arrows to change months. The heading
+shows the selected date. **Copy date** includes the year by default.
+Select another day and **Today** appears to take you back.
+The date grid has focus when Calendar opens. Use Left and Right to move
+by day, Up and Down to move by week, Page Up and Page Down to change
+months and Home to return to today.
+
+## Timer and stopwatch
+
+[Add the widgets](configuration.md#clock-and-time-tools) to see a countdown
+or elapsed time in the bar. Click a timer field to edit it or choose a
+preset. Click **Start**. You can pause, resume or add a minute while
+the timer runs. **Cancel** clears the countdown.
+
+Start the stopwatch and click **Lap** to record a split. The first time
+in each row is the lap duration. The second is the total elapsed time.
+Pause the stopwatch to reset it.
+
+Both keep counting with their panels closed and restore their state when
+Pleat restarts. If a timer expires while Pleat is stopped, the notification
+arrives the next time Pleat loads that timer.
+
+## World clock
+
+Choose **Add city** and search by city, country, time zone or UTC offset
+such as `UTC+05:45`. Press Enter when only one result matches. World clock
+uses the bar clock's 12-hour or 24-hour format.
+
+Your system time zone starts at the top. Hover over a city or tab to it
+and choose the house to compare times against that city instead. Home
+and your system zone stay pinned. Drag the other city names to reorder
+them, or focus a timeline and press Ctrl+Up or Ctrl+Down. Choose × to
+remove a city. **Undo** stays available for five seconds.
+
+The gold part of each line shows daylight. Hover over it for estimated
+sunrise and sunset. Drag anywhere on a line to preview that time across
+all cities. Left and Right move by 15 minutes, or by an hour with Shift.
+**Shared** shows when all cities are between 09:00 and 17:00, expressed
+in home time. Choose **Now** or press Escape to return to live time.
+
+Open the globe in the header to explore the same instant. Drag to rotate
+it or use the arrow keys. Click a dot or choose **Jump to city** to
+select a location, then **Add city** to keep it.
+
+The globe works offline. It uses [Natural Earth land data](https://www.naturalearthdata.com/downloads/110m-physical-vectors/110m-land/)
+and [NOAA's solar equations](https://gml.noaa.gov/grad/solcalc/solareqns.PDF).
+Locations come from the system time zone database. Zones without
+coordinates, such as UTC, have no daylight estimate or map pin.
+
+## Audio
+
+Scroll over the speaker to change the volume or right-click to mute.
+Open Audio to adjust the output or microphone. Drag a meter to change
+the level, click a channel icon to mute it or click a device name to
+switch devices.
+
+## Bluetooth
+
+Click Bluetooth to switch the radio on or off and manage devices.
+
+### Connect a Bluetooth device
+
+Choose **Connect** beside a paired device or click its name to see details.
+With four or more devices, use the search icon to filter the list. Connected
+devices show their battery level when available. Levels below 20% appear in red.
+
+Choose **Pair new device** to scan for up to 20 seconds. New results
+appear at the end of the list. Choose **Stop**, open a device or leave
+the panel to end the scan. Click a device or press Enter on a single
+search result, then choose **Pair**. Choose **Connect** if the device
+doesn't connect automatically.
+
+**Before pairing a device that needs a PIN or passkey**, make an interactive
+Bluetooth agent the default. Omarchy's background `NoInputNoOutput` agent
+cannot display a code or ask you to enter or confirm one. Pleat relies on
+the default agent for those prompts.
+
+### Manage a paired device
+
+Click the pencil to rename the device on this computer. Press Enter to
+save or Escape to cancel. You can copy the Bluetooth address and change
+the **Trusted** switch independently of the connection. **Disconnect**
+keeps the pairing. To remove it, choose **Forget…** and confirm.
+
+If a connected headset offers both audio profiles, choose **Music** for
+stereo playback or **Headset + mic** to use its microphone. Switching
+profiles can briefly interrupt audio.
+
+### Restore a missing adapter
+
+On Omarchy with one adapter, Pleat uses `omarchy-bluetooth-power` to
+remember the setting across reboots. The switch can bring the adapter
+back if turning it off removes it from BlueZ. With multiple adapters or
+without the helper, Pleat changes only the displayed adapter via BlueZ.
+
+If a saved block hides the radio at login, open Bluetooth. When rfkill
+reports a single software-blocked Bluetooth switch, turn on Bluetooth
+to unblock just that switch. Clear any hardware block first.
+
+## Network
+
+Open Network to toggle Wi-Fi or switch networks. Select the connected
+network to see live download and upload rates, copy the IPv4 address
+or gateway, or disconnect. Pleat samples traffic once a second while
+these details are open. Link speed is the Wi-Fi transmit rate.
+
+**Saved** lists Wi-Fi profiles even when they are out of range. Choose a
+profile to connect or select **Forget…** and confirm. Forgetting the
+active profile also disconnects it. The gear opens network settings.
+
+Plug in an Ethernet cable to see its controls. Pleat refreshes local
+IPv4 addresses every three seconds while the panel is open.
+
+### Join a Wi-Fi network
+
+**Nearby** shows saved networks first. New results appear at the end so
+the rows stay in place while you browse. Use the refresh button to scan
+again or the search button to filter the current list. Press Enter on a
+single result or select a row to review it, then choose **Connect**.
+
+Open and saved networks use NetworkManager directly. For new WPA/WPA2
+Personal and WPA3-SAE networks, enter the password in the masked field.
+Pleat passes it to NetworkManager. Set up hidden and enterprise networks
+in NetworkManager first.
+
+Pleat shows one adapter of each type, preferring connected adapters.
+When both are connected, the bar shows Ethernet. A connected link does
+not guarantee internet access.
+
+## Battery and power profiles
+
+Click Battery to see charge, energy, capacity and health. Pleat uses
+UPower's time estimate when available. Otherwise it estimates time to
+full or empty from the remaining energy and power in watts.
+
+Choose a power profile in Battery. The list comes from `powerprofilesctl`.
+Omarchy remembers separate choices for AC and battery. Elsewhere Pleat
+calls `powerprofilesctl set`. Battery readings work without profiles.
+
+## Night Light
+
+Click Night Light to open the panel or right-click to toggle it. Scroll up
+for warmer light and down for cooler light. Pleat remembers the last
+temperature you used and restores it when you turn Night Light back on.
+
+Expand **Schedule** and choose **Daily** to turn Night Light on at 20:00
+and off at 07:00. Use the minus and plus buttons to change either time
+in 15-minute steps. A manual change lasts until the next scheduled start
+or end. Choose **Off** to stop scheduling and keep the current setting.
+
+Use the pause button beside the switch to turn Night Light off for
+30 minutes or an hour. Turn it back on to end a pause early. If the
+scheduled end comes first, Night Light stays off.
+
+Pleat runs the schedule while the widget is loaded and checks it again
+at startup. It leaves your Hyprsunset configuration alone. See the
+[installation guide](installation.md#outside-omarchy) for other desktops.
+
+## Start and stop Pleat
+
+Run these commands from the checkout or extracted directory you used to
+launch the bar.
+
+| Command | Effect |
+| --- | --- |
+| `./pleat start` | Start the bar in the background. |
+| `./pleat` | Run in the foreground to see logs. Press Ctrl+C to quit. |
+| `./pleat status` | Show the active file, accepted revision and last error. |
+| `./pleat reload` | Check the active file again. |
+| `./pleat stop` | Stop the bar started from this directory. |
+
+To use a different file, [restart with another layout](configuration.md#preview-a-layout).

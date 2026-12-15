@@ -1,0 +1,149 @@
+pragma ComponentBehavior: Bound
+import QtQuick
+import ".."
+
+// A controlled single selection. Only the provider can confirm the new value.
+Column {
+    id: root
+    property var tones: Style
+    required property var options
+    required property var current
+    property var labelFor: option => option.label
+    property string title: ""
+    property string message: ""
+    property bool busy: false
+    property bool byPointer: false
+    property color accent: root.tones.accent
+    signal chosen(var value)
+    spacing: 3
+
+    Item {
+        visible: root.title !== "" || root.message !== ""
+        width: parent.width; height: 24
+        Text {
+            width: Math.max(0, parent.width - status.width - 6)
+            text: root.title
+            textFormat: Text.PlainText
+            elide: Text.ElideRight
+            font.family: root.tones.family
+            font.pixelSize: 12
+            color: root.tones.muted
+        }
+        Text {
+            id: status
+            anchors.right: parent.right
+            text: root.message
+            font.family: root.tones.family
+            font.pixelSize: 12
+            color: root.tones.muted
+        }
+    }
+    Repeater {
+        id: rows
+        model: root.options
+        delegate: Rectangle {
+            id: row
+            required property var modelData
+            required property int index
+            readonly property string label: root.labelFor(modelData)
+            readonly property bool selected: root.current === modelData.value
+            width: root.width; height: 34; radius: 9
+            color: pointer.containsMouse || activeFocus ? root.tones.line : "transparent"
+            border.width: enabled && activeFocus ? root.tones.focusWidth : 0
+            border.color: root.accent
+            activeFocusOnTab: enabled
+            Accessible.role: Accessible.RadioButton
+            Accessible.name: label
+            Accessible.checked: selected
+            Accessible.checkable: true
+            Accessible.focusable: true
+            Accessible.onPressAction: choose()
+            Keys.onUpPressed: rows.itemAt((index + rows.count - 1) % rows.count).forceActiveFocus()
+            Keys.onDownPressed: rows.itemAt((index + 1) % rows.count).forceActiveFocus()
+            Keys.onReturnPressed: choose()
+            Keys.onEnterPressed: choose()
+            Keys.onSpacePressed: choose()
+            function choose(mouse = false) {
+                if (!enabled || root.busy) return
+                root.byPointer = mouse
+                root.chosen(modelData.value)
+            }
+
+            Rectangle {
+                anchors.fill: parent
+                radius: parent.radius
+                color: root.accent
+                opacity: row.selected ? 0.14 : 0
+                Behavior on opacity {
+                    enabled: root.byPointer && root.tones.motionEnabled
+                    NumberAnimation { duration: 145; easing.type: Easing.OutCubic }
+                }
+            }
+            Item {
+                anchors.fill: parent
+                opacity: visible && enabled && !root.busy && pointer.pressed && pointer.containsMouse ? 0.75 : 1
+                Behavior on opacity {
+                    enabled: root.tones.motionEnabled !== false && row.visible
+                    NumberAnimation {
+                        duration: Style.feedbackMs
+                        easing.type: Easing.BezierSpline
+                        easing.bezierCurve: Style.feedbackEase
+                    }
+                }
+                Glyph {
+                    id: glyph
+                    visible: !!icon
+                    x: 10
+                    anchors.verticalCenter: parent.verticalCenter
+                    family: root.tones.family
+                    icon: row.modelData.icon ?? ""
+                    fallback: row.modelData.fallback ?? ""
+                    size: 16
+                    tint: row.selected ? root.accent : root.tones.muted
+                }
+                Text {
+                    id: name
+                    x: glyph.visible ? 36 : 10
+                    width: parent.width - x - 34
+                    anchors.verticalCenter: parent.verticalCenter
+                    font.family: root.tones.family
+                    font.pixelSize: 14
+                    textFormat: Text.PlainText
+                    elide: Text.ElideRight
+                    text: row.label
+                    color: row.selected ? root.accent : root.tones.ink
+                }
+                Rectangle {
+                    anchors.right: parent.right
+                    anchors.rightMargin: 11
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: 13; height: width; radius: width / 2
+                    color: "transparent"
+                    border.color: row.selected ? root.accent : root.tones.muted
+                    Rectangle {
+                        anchors.centerIn: parent
+                        width: 7; height: width; radius: width / 2
+                        color: root.accent
+                        opacity: row.selected ? 1 : 0
+                        Behavior on opacity {
+                            enabled: root.byPointer && root.tones.motionEnabled
+                            NumberAnimation { duration: 145; easing.type: Easing.OutCubic }
+                        }
+                    }
+                }
+            }
+            PanelHint {
+                tones: root.tones
+                label: row.label
+                requested: name.truncated && pointer.containsMouse && !pointer.pressed
+            }
+            MouseArea {
+                id: pointer
+                anchors.fill: parent
+                hoverEnabled: true
+                cursorShape: root.busy ? Qt.BusyCursor : Qt.PointingHandCursor
+                onClicked: row.choose(true)
+            }
+        }
+    }
+}
