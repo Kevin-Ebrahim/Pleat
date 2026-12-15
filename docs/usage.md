@@ -1,11 +1,23 @@
 # Use the bar
 
-Click a workspace number to switch workspaces. Click a widget to open
-its panel.
+Click a widget to open its panel.
 
 To close a panel, click the highlighted icon again, use the close button
 or press Escape while the panel has focus. On Hyprland you can also click
 outside the panel.
+
+## Workspaces
+
+Click a marker or scroll over the strip to switch workspaces. Scrolling
+stops at the ends. The accent marks your current workspace. Dim markers
+are empty. An orange dot means a window needs attention.
+
+Hover over an occupied workspace for a moment to see its windows. Move
+across the strip to compare workspaces, then click a window title to
+focus it. Scroll inside the preview to see more than five windows.
+
+[Configure the strip](configuration.md#workspaces) to change the markers,
+show fewer workspaces or turn off previews.
 
 ## Clock and calendar
 

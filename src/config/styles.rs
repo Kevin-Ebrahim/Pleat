@@ -4,6 +4,19 @@ use anyhow::{Context, Result, bail, ensure};
 use serde_json::Value;
 use std::collections::HashMap;
 
+const WORKSPACE_INDICATORS: &[&str] = &[
+    "numbers",
+    "dots",
+    "bars",
+    "pills",
+    "frame",
+    "underline",
+    "aurora",
+    "kanji",
+    "roman",
+    "custom",
+];
+
 #[derive(Clone, Copy, PartialEq)]
 pub enum Scope {
     Bar,
@@ -29,7 +42,8 @@ impl Scope {
             "visible" => matches!(self, Clock | Workspaces),
             "format" | "date_format" | "interactions" => self == Clock,
             "popup" => matches!(self, Widget | Clock),
-            "indicator" => self == Workspaces,
+            "indicator" | "count" | "visibility" | "show_occupancy" | "scroll" | "preview"
+            | "labels" | "trackpad_speed" | "urgent_color" => self == Workspaces,
             "active_color" => matches!(self, Widget | Workspaces),
             "gap" => matches!(self, Bar | Workspaces | Island | Widget),
             "padding" => matches!(self, Clock | Workspaces | Island | Widget),
@@ -176,11 +190,45 @@ impl Styles {
             ensure!(scope.allows(key), "{path}: unknown option '{key}'");
             let at = format!("{path}.{key}");
             match key.as_str() {
-                "visible" | "show_label" => ensure!(v.is_boolean(), "{at} must be true or false"),
+                "visible" | "show_label" | "show_occupancy" | "scroll" => {
+                    ensure!(v.is_boolean(), "{at} must be true or false")
+                }
                 "format" | "date_format" | "interactions" => {}
                 "indicator" => ensure!(
-                    matches!(v.as_str(), Some("numbers" | "dots" | "bars")),
-                    "{at} needs numbers, dots or bars"
+                    v.as_str()
+                        .is_some_and(|name| WORKSPACE_INDICATORS.contains(&name)),
+                    "{at} needs one of {}",
+                    WORKSPACE_INDICATORS.join(", ")
+                ),
+                "visibility" => ensure!(
+                    matches!(v.as_str(), Some("fixed" | "occupied" | "dynamic")),
+                    "{at} needs fixed, occupied or dynamic"
+                ),
+                "count" => ensure!(
+                    v.as_u64().is_some_and(|n| (1..=30).contains(&n)),
+                    "{at} needs an integer from 1 to 30"
+                ),
+                "trackpad_speed" => {
+                    super::trackpad_speed(v).with_context(|| at.clone())?;
+                }
+                "labels" => {
+                    for (id, label) in mapping(v, &at)? {
+                        ensure!(
+                            id.parse::<i32>()
+                                .is_ok_and(|n| n > 0 && n.to_string() == *id),
+                            "{at} needs positive workspace numbers"
+                        );
+                        ensure!(
+                            label.as_str().is_some_and(
+                                |s| !s.trim().is_empty() && !s.contains(char::is_control)
+                            ),
+                            "{at}.{id} needs a single line of text"
+                        );
+                    }
+                }
+                "preview" => ensure!(
+                    matches!(v.as_str(), Some("windows" | "none")),
+                    "{at} needs windows or none"
                 ),
                 "font" => {
                     ensure!(
@@ -198,8 +246,8 @@ impl Styles {
                         *stop = self.color(stop, &at)?;
                     }
                 }
-                "background" | "color" | "active_color" | "border_color" | "shadow_color"
-                | "accent" | "line" | "muted" => *v = self.color(v, &at)?,
+                "background" | "color" | "active_color" | "urgent_color" | "border_color"
+                | "shadow_color" | "accent" | "line" | "muted" => *v = self.color(v, &at)?,
                 "states" => {
                     let states = mapping(v, &at)?;
                     fields(

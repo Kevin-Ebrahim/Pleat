@@ -10,11 +10,12 @@ Item {
     required property var monitor
     readonly property alias workspace: workspaces.current
     readonly property Region input: Region {
-        x: root.host.x
-        y: root.host.y
-        width: root.host.visible && root.host.opacity > 0 ? root.host.width : 0
-        height: root.host.height
-        radius: root.host.radius
+        x: preview.open ? root.x + preview.x * root.scale : root.host.x
+        y: preview.open ? preview.y * root.scale : root.host.y
+        width: preview.open ? preview.width * root.scale
+            : root.host.visible && root.host.opacity > 0 ? root.host.width : 0
+        height: preview.open ? preview.height * root.scale : root.host.height
+        radius: preview.open ? 0 : root.host.radius
     }
     property var buttons: []
     property var providers: []
@@ -107,6 +108,12 @@ Item {
         visible: root.plan.items["bar.workspaces"] !== undefined
         x: root.plan.items["bar.workspaces"] ?? 0
         y: Style.top
+    }
+
+    WorkspacePreview {
+        id: preview
+        strip: workspaces
+        available: !root.host.visible
     }
 
     Repeater {

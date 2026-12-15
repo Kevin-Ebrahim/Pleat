@@ -730,6 +730,36 @@ fn layout_rejects_conflicting_placements() {
 }
 
 #[test]
+fn workspace_styles_and_navigation_are_validated() {
+    let f = Fixture::new();
+    let layout = |fields: &str| format!("islands: []\nbar:\n  workspaces: {{{fields}}}");
+    let config = f.load(&layout(
+        "indicator: custom, count: 8, labels: {1: Code, '2': '󰈹'}, preview: windows, scroll: true, trackpad_speed: 1.5, show_occupancy: false, urgent_color: orange",
+    ));
+    let strip = &config["bar"]["workspaces"];
+    assert_eq!(strip["labels"], json!({"1":"Code","2":"󰈹"}));
+    assert_eq!(strip["urgent_color"], config["theme"]["palette"]["orange"]);
+    for mode in ["fixed", "occupied", "dynamic"] {
+        f.load(&layout(&format!("visibility: {mode}")));
+    }
+    for field in [
+        "visibility: all",
+        "count: 0",
+        "count: 1.5",
+        "preview: true",
+        "labels: {0: Code}",
+        "labels: {1: ''}",
+        "scroll: 1",
+        "trackpad_speed: 0",
+        "show_occupancy: 5",
+    ] {
+        f.invalid(&layout(field), "bar.workspaces");
+    }
+    f.invalid(&layout("labels: {1: A, '1': B}"), "duplicate");
+    f.invalid("bar: {1: bad}", "text key");
+}
+
+#[test]
 fn clock_and_workspaces_can_run_without_status_providers() {
     let f = Fixture::new();
     let config = f.load("islands: []");

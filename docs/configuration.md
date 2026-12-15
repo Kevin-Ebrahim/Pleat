@@ -78,6 +78,55 @@ reduces gaps and finally scales the row. Unavailable widgets and empty
 islands take no space. Check `layout` in `./pleat status` for bounds and
 scale. Moving a widget keeps its open panel and current reading.
 
+## Workspaces
+
+Set `bar.workspaces` in your layout. Save the file to try another marker
+style or change how many workspaces appear.
+
+```yaml
+bar:
+  workspaces:
+    indicator: frame
+    visibility: fixed
+    count: 5
+    show_occupancy: true
+    urgent_color: orange
+    scroll: true
+    preview: windows
+```
+
+| Visibility | Workspaces shown |
+| --- | --- |
+| `fixed` (default) | Five slots plus the current workspace and any occupied workspaces on this monitor. Set `count: 10` for ten slots, or choose a number from 1 to 30. |
+| `occupied` | The current workspace and those with windows on this monitor. |
+| `dynamic` | The occupied workspaces and one empty destination. If the current workspace is empty, it fills that role. |
+
+Fixed slots follow the active group of ten. For example, workspace 12
+shows slots 11 to 15 with the default count. Counts above ten use groups
+of that size. The strip skips special workspaces.
+
+Choose `numbers` (default), `frame`, `underline`, `kanji`, `roman` or
+`custom` for text markers. Use `dots`, `bars`, `pills` or `aurora` for
+compact markers. Text markers accept individual labels by workspace ID.
+A label can be a short name, a glyph or a system icon with the `app:`
+prefix. Unlabelled slots in `custom` show their numbers.
+
+```yaml
+bar:
+  workspaces:
+    indicator: custom
+    labels:
+      1: "app:firefox"
+      2: Code
+      3: ""
+```
+
+Set `show_occupancy: false` to keep empty markers at full brightness,
+`scroll: false` to disable scrolling between workspaces or `preview: none`
+to hide window titles. Set `bar.workspaces.trackpad_speed` to override
+the [shared two-finger speed](#adjust-two-finger-scrolling) for the strip
+and its window list.
+
 ## Clock and time tools
 
 The [bundled layout](../config/pleat.yaml) keeps the time in the centre.

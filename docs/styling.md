@@ -75,7 +75,7 @@ Lengths are logical pixels. Use integers except for opacity and letter spacing.
 | Any surface | `background`, `radius` (0 to 64), `border_color`, `border_width` (0 to 6) |
 | `bar` | Surface, `height` (34 to 64), `edge` and `top` (0 to 128), `gap` between islands (default 8) |
 | `bar.clock` | Surface, typography, `color`, `padding`, `visible` |
-| `bar.workspaces` | Same as clock, plus `active_color`, `gap` and `indicator` (`numbers`, `dots` or `bars`) |
+| `bar.workspaces` | Same as clock, plus `active_color`, `urgent_color`, `gap` and [workspace markers and labels](configuration.md#workspaces) |
 | Each island | Surface, `shape` (`capsule` or `notch`), `padding` and `gap` between widgets |
 | Widget | Surface, typography, `color`, `active_color`, `opacity` (0 to 1), icon `size` (10 to 28), `padding`, icon-to-label `gap` and `show_label` |
 | Spacing | Horizontal `padding` and `gap` each accept 0 to 48 |

@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import ".."
+import "Scroll.js" as Scroll
 
 // Attach to contentY on a ListView or Flickable. Only wheel writes animate.
 Behavior {
@@ -13,7 +14,7 @@ Behavior {
         }
         return null
     }
-    readonly property real speed: widget?.spec.trackpad_speed ?? outer?.speed ?? LiveConfig.config.trackpad_speed ?? 2
+    property real speed: widget?.spec.trackpad_speed ?? outer?.speed ?? LiveConfig.config.trackpad_speed ?? 2
     readonly property bool scrolling: view.moving || wheel.active || glide.running
     readonly property real bottomY: view.originY + Math.max(0, view.contentHeight - view.height)
     property real destination: 0
@@ -41,13 +42,10 @@ Behavior {
     }
 
     function scroll(angle, pixels, phase) {
-        // Wayland supplies pixels for wheel notches too. A phased gesture
-        // can round to zero pixels between small movements.
-        const precise = phase !== Qt.NoScrollPhase || !angle
-        const delta = precise ? -pixels * speed : -angle / 120 * 60
+        const delta = Scroll.distance(angle, pixels, phase, speed)
         if (!delta) return
         // Accumulate wheel ticks. Reverse from the visible position.
-        const animate = !precise && !Style.reduced
+        const animate = !Scroll.precise(angle, phase) && !Style.reduced
         const continuing = animate && glide.running && (destination - view.contentY) * delta > 0
         const start = continuing ? destination : view.contentY
         if (delta > 0 ? start >= bottomY : start <= view.originY) {
