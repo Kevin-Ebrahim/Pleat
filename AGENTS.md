@@ -1,6 +1,7 @@
 # Pleat
 
 - Use `$unslop` when writing or editing documentation.
+- Before building or changing UI, read [DESIGN.md](DESIGN.md).
 - Use `FocusRing` for keyboard focus or bind an existing border to `tones.focusWidth`.
 - Keep verification proportional to the change.
 - Let CI run in the background.
