@@ -26,6 +26,7 @@ else
     echo toggle >> "$HOME/calls"
     if [ -f "$HOME/reject-once" ]; then mv "$HOME/reject-once" "$HOME/rejected"; exit 1; fi
     [ -f "$HOME/reject" ] && exit 1
+    if [ -f "$HOME/reject-four" ] && [ "$(wc -l < "$HOME/calls")" -le 4 ]; then exit 1; fi
     if [ "$t" -lt 6000 ]; then echo 6500; else echo 4000; fi > "$HOME/temperature"
     if [ -f "$HOME/lost-reply" ]; then exit 1; fi
 fi
@@ -144,6 +145,16 @@ ShellRoot {
         self.assertEqual(self.run_light(1199, "light.schedule(true, 1200, 420)", "at(1200)",
             "at(1440 + 420)", "light.refresh()", "report()"), [["Off until 20:00", 4000, True]])
         self.assertEqual((self.home / "calls").read_text().splitlines(), ["toggle"])
+
+    def test_next_evening_gets_fresh_retries_after_sleep(self):
+        (self.home / "reject-four").touch()
+        self.assertEqual(self.run_light(1250,
+            "light.schedule(true, 1200, 420)",
+            "if (light.failures < 4) return false; light.refresh()",
+            "report(); at(1440 + 1250)",
+            "if (!light.active) return false; report()",
+        ), [["Off until 20:00", 4000, True], ["On until 07:00", 4000, True]])
+        self.assertEqual((self.home / "calls").read_text().splitlines(), ["toggle"] * 5)
 
     def test_expired_pause_retries_until_confirmed(self):
         (self.home / "temperature").write_text("3700")

@@ -15,7 +15,8 @@ QtObject {
 
     property double handled: -1
     readonly property bool expired: prefs.pauseUntil > 0 && !paused
-    onBoundaryChanged: if (handled >= 0 && handled !== boundary) due()
+    // Each new window gets its own attempts, even if the last one never succeeded.
+    onBoundaryChanged: Qt.callLater(due)
     onPausedChanged: if (!paused && prefs.pauseUntil > 0) due()
 
     function nextTime(minutes) {
@@ -31,7 +32,7 @@ QtObject {
         prefs.end = end
         prefs.daily = daily
         prefs.overrideUntil = 0
-        due()
+        Qt.callLater(due)
     }
 
     // Once confirmed, leave external adjustments alone until the next edge.
