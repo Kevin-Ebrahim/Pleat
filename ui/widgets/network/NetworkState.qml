@@ -145,11 +145,11 @@ WidgetState {
     // Profile names can be edited and need not match the broadcast SSID.
     function useProfile(uuid, forget) {
         if (busy || !canBrowse || profileRequest.running || !uuid) return
-        if (!info.identityKnown || (!forget && info.isActive(uuid))) return
+        if (!info.identityKnown || (forget ? !info.activeUuids : info.isActive(uuid))) return
         begin(forget ? "forget" : "activate", wifi)
         profileUuid = uuid
         if (forget) {
-            forgetActive = info.isActive(uuid)
+            forgetActive = info.inUse(uuid)
             info.verifyIdentity()
         } else {
             profileRequest.exec(["nmcli", "-w", "40", "connection", "up", "uuid", uuid, "ifname", wifi.name])
@@ -163,7 +163,7 @@ WidgetState {
             finish("Could not verify the active Wi-Fi profile")
             return
         }
-        if (info.isActive(profileUuid) !== forgetActive) {
+        if (info.inUse(profileUuid) !== forgetActive) {
             finish("Connection changed. Confirm Forget again.")
             return
         }

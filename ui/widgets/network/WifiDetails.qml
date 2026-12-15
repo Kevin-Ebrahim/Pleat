@@ -13,7 +13,9 @@ Column {
     readonly property var tones: stateSource.tones
     readonly property string uuid: profile?.uuid ?? info.uuid
     readonly property bool connected: !profile || info.isActive(uuid)
-    readonly property bool canForget: !!uuid && info.identityKnown
+    readonly property bool inUse: info.inUse(uuid)
+    readonly property bool canForget: !!uuid && info.identityKnown && !!info.activeUuids
+    onInUseChanged: confirming = false
     onCanForgetChanged: confirming = false
     onConnectedChanged: confirming = false
     property bool confirming: false
@@ -40,7 +42,7 @@ Column {
             color: root.tones.accent
             fontSizeMode: Text.HorizontalFit
             minimumPixelSize: 10
-            text: root.connected ? "Forget this network and disconnect?" : "Forget this saved network?"
+            text: root.inUse ? "Forget this network and disconnect?" : "Forget this saved network?"
         }
         Spinner {
             anchors.right: parent.right

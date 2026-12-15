@@ -14,7 +14,7 @@ from .pleat_cli import DEFAULTS, ROOT, snapshot
 @unittest.skipUnless(shutil.which("qs"), "requires Quickshell")
 class NetworkTest(unittest.TestCase):
     def run_panel(self, scenario, after="", setup="", *, delay=100, reject_radio=False, link_delay=0,
-                  active_uuid="11111111-1111-1111-1111-111111111111", next_uuid=None):
+                  active_uuid="11111111-1111-1111-1111-111111111111", next_uuid=None, usb_uuid="", next_usb_uuid=None):
         home = Path(self.enterContext(tempfile.TemporaryDirectory()))
         shell = shutil.copytree(ROOT / "ui", home / "ui")
         shutil.copy(Path(__file__).with_name("network_fixture.qml"), shell / "MockService.qml")
@@ -85,11 +85,18 @@ ShellRoot {
 """)
         if next_uuid is None:
             next_uuid = active_uuid
+        if next_usb_uuid is None:
+            next_usb_uuid = usb_uuid
         nmcli = home / "nmcli"
         nmcli.write_text(f"""#!/bin/sh
 case "$*" in
     'radio wifi off') exit {int(reject_radio)} ;;
-    '-t -f GENERAL.CON-UUID,IP4.ADDRESS,IP4.GATEWAY device show test-wifi')
+    '-t -e no -f GENERAL.DEVICE,GENERAL.CON-UUID,IP4.ADDRESS,IP4.GATEWAY device show')
+        echo 'GENERAL.DEVICE:usb-wifi'
+        if [ -f "$HOME/seen" ]; then echo 'GENERAL.CON-UUID:{next_usb_uuid}'
+        else echo 'GENERAL.CON-UUID:{usb_uuid}'; fi
+        echo 'IP4.GATEWAY:192.0.2.99'
+        echo 'GENERAL.DEVICE:test-wifi'
         sleep {link_delay}
         if [ -f "$HOME/seen" ]; then echo 'GENERAL.CON-UUID:{next_uuid}'
         else echo 'GENERAL.CON-UUID:{active_uuid}'; fi
@@ -230,6 +237,23 @@ esac
             report(page.item.details, provider.busy, provider.error, mock.home.connected)
 """, delay=200)
         self.assertEqual(results, [[True, "Library: guest"], [False, True], ["forget"], [False, False, "", True]])
+
+    def test_forget_checks_other_adapters_before_warning_and_deleting(self):
+        library = "22222222-2222-2222-2222-222222222222"
+        for active in (True, False):
+            with self.subTest(already_connected=active):
+                results = self.run_panel("""
+                    press("Saved (2)")
+                    const list = find(item => item instanceof SearchList)
+                    list.chosen(list.results.find(entry => entry.name === "Library: guest"))
+                    press("Forget…")
+                    report(!!find(item => item.text === "Forget this network and disconnect?"))
+                    press("Forget")
+""", after="""
+                    report(!!provider.error, mock.home.connected)
+""", usb_uuid=library if active else "", next_usb_uuid=library, delay=250)
+                self.assertEqual(results, [[active], [not active, True]])
+                self.assertEqual(self.deleted, active)
 
     def test_forget_checks_disconnected_adapter(self):
         self.run_panel("""

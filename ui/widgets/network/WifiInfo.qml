@@ -10,6 +10,9 @@ Item {
     property string address: ""
     property string gateway: ""
     property string uuid: ""
+    // Forget deletes a profile across all adapters. Link controls act only on iface.
+    property var activeUuids: null
+    function inUse(id) { return !!id && !!activeUuids?.includes(id) }
     readonly property bool identityKnown: !connection || !!uuid
     function isActive(id) { return !!connection && !!uuid && uuid === id }
 
@@ -38,6 +41,7 @@ Item {
             checking = false
             identityChecked(false)
         }
+        activeUuids = null
         address = gateway = uuid = speed = ""
         frequency = 0
         pending.restart()
@@ -56,13 +60,13 @@ Item {
         readLink()
     }
     function readLink() {
-        if (!iface || !connection) return
+        if (!iface) return
         if (!checking) ip.read()
-        radio.read()
+        if (connection) radio.read()
     }
     Timer {
         interval: 3000
-        running: !!root.iface && !!root.connection
+        running: !!root.iface && (!!root.connection || !root.activeUuids)
         repeat: true
         onTriggered: root.readLink()
     }
@@ -92,15 +96,22 @@ Item {
     }
     Probe {
         id: ip
-        args: ["nmcli", "-t", "-f", "GENERAL.CON-UUID,IP4.ADDRESS,IP4.GATEWAY", "device", "show", root.iface]
+        args: ["nmcli", "-t", "-e", "no", "-f", "GENERAL.DEVICE,GENERAL.CON-UUID,IP4.ADDRESS,IP4.GATEWAY", "device", "show"]
         onResult: (output, success) => {
-            root.address = output.match(/^IP4\.ADDRESS\[1\]:([\d.]+)/m)?.[1] ?? ""
-            root.gateway = output.match(/^IP4\.GATEWAY:([\d.]+)/m)?.[1] ?? ""
-            root.uuid = output.match(/^GENERAL\.CON-UUID:([\da-f-]{36})$/mi)?.[1] ?? ""
+            const devices = output.split(/^GENERAL\.DEVICE:/m).slice(1)
+            const index = devices.findIndex(device => device.startsWith(root.iface + "\n"))
+            const selected = devices[index] ?? ""
+            const ids = devices.map(device => {
+                const match = device.match(/^GENERAL\.CON-UUID:(?:([\da-f-]{36})|--)?$/mi)
+                return match ? match[1] ?? "" : undefined
+            })
+            root.activeUuids = success && index >= 0 && !ids.includes(undefined) ? ids.filter(Boolean) : null
+            root.address = selected.match(/^IP4\.ADDRESS\[1\]:([\d.]+)/m)?.[1] ?? ""
+            root.gateway = selected.match(/^IP4\.GATEWAY:([\d.]+)/m)?.[1] ?? ""
+            root.uuid = ids[index] ?? ""
             if (root.checking) {
                 root.checking = false
-                const disconnected = /^GENERAL\.CON-UUID:(?:--)?$/m.test(output)
-                root.identityChecked(success && (root.connection ? !!root.uuid : disconnected))
+                root.identityChecked(!!root.activeUuids && !!root.connection === !!root.uuid)
             }
         }
     }
