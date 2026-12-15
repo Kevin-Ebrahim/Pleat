@@ -1,16 +1,19 @@
 mod launcher;
+mod layout;
 mod notifications;
 mod world_zones;
 
 use anyhow::{Result, bail};
 use clap::{CommandFactory, Parser, ValueEnum, error::ErrorKind};
-use pleat::{Definition, Outcome, entries, snapshot, xdg};
+use pleat::{Definition, Outcome, entries, snapshot};
 use std::{path::PathBuf, process::ExitCode};
 
 #[derive(Clone, Copy, ValueEnum)]
 enum Action {
     Run,
     Start,
+    Init,
+    Edit,
     Check,
     Widgets,
     Reload,
@@ -24,6 +27,7 @@ enum Action {
 
 /// Run Pleat independently of any other Quickshell configuration.
 #[derive(Parser)]
+#[command(version)]
 struct Args {
     #[arg(value_enum, default_value = "run")]
     command: Action,
@@ -54,14 +58,24 @@ fn run(args: Args) -> Result<ExitCode> {
         _ => {}
     }
     let defaults = &installation.defaults;
-    let path = std::path::absolute(args.config.unwrap_or_else(|| {
-        let user = xdg("XDG_CONFIG_HOME", ".config").join("pleat/pleat.yaml");
-        if user.is_file() {
-            user
-        } else {
-            defaults.join("pleat.yaml")
+    let personal = layout::personal();
+    if matches!(args.command, Init | Edit) {
+        let path = args.config.as_deref().unwrap_or(&personal);
+        if layout::create(path, defaults)? && path == personal {
+            installation.refresh_layout();
         }
-    }))?;
+        if matches!(args.command, Edit) {
+            return layout::edit(path);
+        }
+        println!("{}", path.display());
+        return Ok(ExitCode::SUCCESS);
+    }
+    let fallback = args.config.is_none() && !personal.is_file();
+    let path = std::path::absolute(if fallback {
+        defaults.join("pleat.yaml")
+    } else {
+        args.config.unwrap_or(personal)
+    })?;
     if matches!(args.command, Widgets) {
         let entries = entries(&path, defaults)?;
         if args.json {
@@ -102,7 +116,7 @@ fn run(args: Args) -> Result<ExitCode> {
         println!("{}: {}", path.display(), ids.join(", "));
         return Ok(ExitCode::SUCCESS);
     }
-    installation.launch(&result, matches!(args.command, Start))?;
+    installation.launch(&result, matches!(args.command, Start), fallback)?;
     Ok(ExitCode::SUCCESS)
 }
 

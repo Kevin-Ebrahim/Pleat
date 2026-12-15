@@ -780,3 +780,29 @@ class LauncherMigrationTest(SwayTest):
             self.assertIn("pleat stop", blocked.stderr)
         run("stop").check_returncode()
         host.wait(timeout=4)
+
+
+class FirstLaunchTest(SwayTest):
+    def test_first_edit_switches_from_bundled_layout_without_restarting(self):
+        def run(*args):
+            return subprocess.check_output([ROOT / "pleat", *args], cwd=self.home,
+                                           env=self.env, text=True, timeout=5)
+
+        def state():
+            result = subprocess.run([ROOT / "pleat", "status"], cwd=self.home, env=self.env,
+                                    capture_output=True, text=True, timeout=5)
+            if result.returncode == 0:
+                return json.loads(result.stdout)
+
+        self.env["EDITOR"] = "/bin/true"
+        host = self.start("./pleat")
+        initial = self.wait_for(state)
+        self.assertEqual(initial["config"]["path"], str(ROOT / "config/pleat.yaml"))
+        layout = self.home / ".config/pleat/pleat.yaml"
+        self.assertFalse(layout.exists())
+        run("edit")
+        self.wait_for(lambda: state()["config"]["path"] == str(layout))
+        layout.write_text("islands: [{widgets: [audio]}]")
+        self.wait_for(lambda: [w["id"] for w in state()["widgets"]] == ["audio"])
+        run("stop")
+        host.wait(timeout=4)

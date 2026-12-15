@@ -87,7 +87,15 @@ impl Installation {
         self.target("ipc").args(["call", "pleat", method]).exec()
     }
 
-    pub fn launch(&self, snapshot: &Snapshot<'_>, detached: bool) -> Result<()> {
+    pub fn refresh_layout(&self) {
+        // A portable bar may still be watching the bundled layout.
+        let _ = self
+            .target("ipc")
+            .args(["call", "pleat", "reload"])
+            .output();
+    }
+
+    pub fn launch(&self, snapshot: &Snapshot<'_>, detached: bool, fallback: bool) -> Result<()> {
         let mut qs = Command::new("qs");
         ensure!(
             self.legacy_instance().is_none(),
@@ -98,6 +106,7 @@ impl Installation {
         }
         let data = serde_json::to_string(snapshot)?;
         let error = qs
+            .env("PLEAT_BUNDLED_LAYOUT", if fallback { "1" } else { "0" })
             .env("PLEAT_SNAPSHOT", &data)
             .env("PLEAT_EXECUTABLE", &self.executable)
             .args(["-n", "-p"])
@@ -109,6 +118,8 @@ impl Installation {
                 data.len()
             );
         }
-        Err(error).context("could not launch Quickshell (qs)")
+        Err(error).context(
+            "could not launch Quickshell (qs). Install Quickshell 0.3.2 and put qs on PATH",
+        )
     }
 }

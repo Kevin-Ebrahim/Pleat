@@ -154,3 +154,29 @@ fn checkout_launcher_follows_symlinks_from_path() {
     assert!(out.status.success(), "{out:?}");
     assert_eq!(out.stdout, b"check --config my layout.yaml\n");
 }
+
+#[test]
+fn edit_initialises_the_personal_layout_once_and_passes_a_single_path() {
+    let home = fixture();
+    let dir = home.path().join("user files");
+    let file = dir.join("pleat/pleat.yaml");
+    let run = |action| {
+        let result = isolated(Path::new(BINARY), home.path())
+            .env("XDG_CONFIG_HOME", &dir)
+            .env("EDITOR", "/bin/echo --wait")
+            .arg(action)
+            .output()
+            .unwrap();
+        assert!(result.status.success(), "{result:?}");
+        String::from_utf8(result.stdout).unwrap()
+    };
+    assert_eq!(run("edit"), format!("--wait {}\n", file.display()));
+    assert_eq!(
+        fs::read(&file).unwrap(),
+        fs::read("config/pleat.yaml").unwrap()
+    );
+    fs::write(&file, "islands: []").unwrap();
+    run("init");
+    run("edit");
+    assert_eq!(fs::read_to_string(file).unwrap(), "islands: []");
+}
