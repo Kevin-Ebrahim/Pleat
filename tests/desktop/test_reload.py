@@ -751,3 +751,32 @@ islands:
             self.assertEqual(layout["scale"] < 1, width == 360)
             self.assertTrue(self.status()["audio"])
         self.assertEqual(layout["islands"], initial)
+
+
+class LauncherMigrationTest(SwayTest):
+    def test_manage_old_instance_after_native_directory_moves(self):
+        binary = self.home / "pleat"
+        built = ROOT / "target/release/pleat"
+        shutil.copy2(built if built.exists() else ROOT / "pleat", binary)
+        shutil.copytree(ROOT / "config", self.home / "config")
+        legacy = shutil.copytree(ROOT / "ui", self.home / "native")
+        layout = self.home / "layout.yaml"
+        layout.write_text("islands: []")
+        self.env.update(PLEAT_EXECUTABLE=str(binary), PLEAT_SNAPSHOT=json.dumps(snapshot(layout, self.env)))
+        host = self.start("qs", "-n", "-p", legacy)
+        self.wait_for(lambda: subprocess.run(
+            ["qs", "ipc", "--pid", str(host.pid), "call", "pleat", "status"],
+            env=self.env, capture_output=True, timeout=3).stdout.startswith(b"{"))
+        legacy.rename(self.home / "ui")
+
+        def run(action):
+            return subprocess.run([binary, action], env=self.env, text=True, capture_output=True, timeout=4)
+
+        self.assertEqual(json.loads(run("status").stdout)["config"]["path"], str(layout))
+        run("reload").check_returncode()
+        for action in ("start", "run"):
+            blocked = run(action)
+            self.assertNotEqual(blocked.returncode, 0)
+            self.assertIn("pleat stop", blocked.stderr)
+        run("stop").check_returncode()
+        host.wait(timeout=4)

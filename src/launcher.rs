@@ -39,23 +39,60 @@ impl Installation {
         })
     }
 
+    // Path-based selection stops working as soon as the old files disappear.
+    // Match only this installation and prefer its current shell if both exist.
+    fn legacy_instance(&self) -> Option<String> {
+        #[derive(serde::Deserialize)]
+        struct Instance {
+            config_path: PathBuf,
+            id: String,
+        }
+
+        let output = Command::new("qs")
+            .args(["list", "--all", "--json"])
+            .output()
+            .ok()?;
+        // Quickshell prints plain text instead of JSON when the list is empty.
+        let instances: Vec<Instance> = serde_json::from_slice(&output.stdout).ok()?;
+        let current = self.shell.join("shell.qml");
+        if instances
+            .iter()
+            .any(|instance| instance.config_path == current)
+        {
+            return None;
+        }
+        let legacy = self.shell.with_file_name("native").join("shell.qml");
+        instances
+            .into_iter()
+            .find(|instance| instance.config_path == legacy)
+            .map(|instance| instance.id)
+    }
+
+    fn target(&self, action: &str) -> Command {
+        let mut qs = Command::new("qs");
+        qs.arg(action);
+        if let Some(id) = self.legacy_instance() {
+            qs.args(["--id", &id]);
+        } else {
+            qs.arg("-p").arg(&self.shell);
+        }
+        qs
+    }
+
     pub fn stop(&self) -> io::Error {
-        Command::new("qs")
-            .args(["kill", "-p"])
-            .arg(&self.shell)
-            .exec()
+        self.target("kill").exec()
     }
 
     pub fn call(&self, method: &str) -> io::Error {
-        Command::new("qs")
-            .args(["ipc", "-p"])
-            .arg(&self.shell)
-            .args(["call", "pleat", method])
-            .exec()
+        self.target("ipc").args(["call", "pleat", method]).exec()
     }
 
     pub fn launch(&self, snapshot: &Snapshot<'_>, detached: bool) -> Result<()> {
         let mut qs = Command::new("qs");
+        ensure!(
+            self.legacy_instance().is_none(),
+            "Pleat is still running from native/. Run `pleat stop` before starting the updated bar"
+        );
         if detached {
             qs.arg("-d");
         }
