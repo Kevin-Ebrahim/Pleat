@@ -120,7 +120,7 @@ Item {
 
         FocusRing {
             tones: root.tones
-            enabled: !track.pressed && !track.containsMouse
+            enabled: !track.pressed
             anchors.topMargin: -2
             anchors.bottomMargin: -2
             color: Qt.alpha(root.tones.accent, 0.05)

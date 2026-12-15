@@ -25,7 +25,7 @@ MouseArea {
     hoverEnabled: true
     FocusRing {
         tones: track.tones
-        enabled: !track.pressed && !track.containsMouse
+        enabled: !track.pressed
         radius: 10
         color: Qt.alpha(track.tones.accent, 0.05)
     }
