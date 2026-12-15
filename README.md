@@ -138,3 +138,7 @@ changes load while Pleat runs.
 See [how Pleat works](docs/architecture.md), [how to verify a change](docs/architecture.md#verify-a-change)
 and the [design goals](PRODUCT.md). The [glossary](docs/glossary.md)
 explains the terms used in the guides.
+
+## Licence
+
+Pleat is available under the [MIT licence](LICENSE).
