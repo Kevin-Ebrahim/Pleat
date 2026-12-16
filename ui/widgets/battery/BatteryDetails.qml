@@ -76,7 +76,8 @@ Column {
         onTriggered: history.running = true
     }
     BatteryGraph {
-        visible: root.historyAvailable || root.historyPending
+        visible: !!root.path
+        available: root.historyAvailable
         loading: root.historyPending
         width: parent.width
         opacity: root.graphOpacity

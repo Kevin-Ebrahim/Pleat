@@ -27,7 +27,11 @@ IslandReveal {
     }
 
     function show(widget, percent, silent) {
-        if (!accepts(widget)) return false
+        if (!accepts(widget)) {
+            // A newer adjustment supersedes the old reading even when Omarchy shows it.
+            expiry.stop()
+            return false
+        }
         provider = widget
         level = percent
         muted = silent

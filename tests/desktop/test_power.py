@@ -39,6 +39,7 @@ ShellRoot {
             "busctl": """
 echo "$*" >> "$HOME/history-calls"
 case "$*" in
+    *battery_BAT2*GetHistory*) sleep 0.3; exit 1 ;;
     *battery_BAT1*GetHistory*) sleep 0.3; echo '{"data":[[]]}' ;;
     *GetHistory*)
         now=$(date +%s)
@@ -205,6 +206,46 @@ fi
         self.assertEqual(calls.count("GetHistory suu charge 604800 10080"), 1)
         self.assertEqual(calls.count("ChargeCycles"), 1)
         self.assertEqual(calls.count("/devices/battery_BAT0"), 2)
+
+    def test_failed_history_keeps_metrics_still_and_ranges_out_of_tab_order(self):
+        readings, _ = self.run_provider("""
+    Window {
+        visible: true
+        width: 320; height: 260
+        BatteryDetails {
+            id: details
+            width: parent.width
+            device: "BAT2"
+            info: ({percent: 70, capacity: 50, energy: 35, health: null})
+            tones: Style
+            accent: Style.accent
+        }
+        Timer {
+            property bool sampled: false
+            property bool settled: false
+            interval: 30; running: true; repeat: true
+            onTriggered: {
+                if (sampled && details.historyPending) return
+                if (sampled && !settled) {
+                    settled = true
+                    return
+                }
+                const energy = details.children.find(item => item.label === "Energy")
+                const graph = details.children.find(item => item instanceof BatteryGraph)
+                const ranges = graph.children.find(c => c instanceof Row).children
+                    .filter(c => c.Accessible.role === Accessible.RadioButton)
+                console.log("RESULT", JSON.stringify([energy.y, graph.visible,
+                    ranges.filter(c => c.activeFocusOnTab).length]))
+                if (sampled) Qt.quit()
+                sampled = true
+            }
+        }
+    }
+""")
+        pending, failed = readings
+        self.assertGreater(pending[0], 0)
+        self.assertEqual(failed, pending)
+        self.assertEqual(pending[1:], [True, 0])
 
     def test_empty_history_keeps_ranges_and_defaults_to_week_if_only_older_readings_exist(self):
         readings, _ = self.run_provider("""

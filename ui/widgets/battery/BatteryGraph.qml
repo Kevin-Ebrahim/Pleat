@@ -7,6 +7,7 @@ Rectangle {
     required property var tones
     required property color accent
     property bool loading: false
+    property bool available: true
     required property int percent
     required property var samples
     required property real now
@@ -68,6 +69,7 @@ Rectangle {
     }
     Rectangle {
         id: indicator
+        opacity: ranges.opacity
         x: ranges.x
         y: ranges.y + (ranges.height - height) / 2
         readonly property real position: Style.reduced ? root.selectedIndex
@@ -81,6 +83,7 @@ Rectangle {
     }
     Row {
         id: ranges
+        opacity: root.available ? 1 : 0.45
         anchors.right: parent.right
         anchors.rightMargin: 9
         y: 7
@@ -89,6 +92,7 @@ Rectangle {
             model: [6, 24, 168]
             delegate: MouseArea {
                 id: range
+                enabled: root.available
                 required property int modelData
                 width: indicator.width; height: 30
                 activeFocusOnTab: enabled
@@ -235,7 +239,8 @@ Rectangle {
             anchors.centerIn: parent
             visible: root.points.length < 2
             opacity: root.trace.opacity
-            text: root.loading ? "Loading history…" : root.points.length ? "Only one reading" : "No readings in this range"
+            text: root.loading ? "Loading history…" : !root.available ? "History unavailable"
+                : root.points.length ? "Only one reading" : "No readings in this range"
         }
     }
     MouseArea {

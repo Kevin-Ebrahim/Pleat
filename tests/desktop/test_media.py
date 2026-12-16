@@ -73,6 +73,7 @@ class MediaTest(SwayTest):
                     return notice.visible && notice.opacity === 1 ? notice.message : ""
                 }
                 if (action === "playerHeight") return String(popup.height)
+                if (action === "meterShowing") return String(bar.islandFeedback.showing)
                 if (action === "meter") {
                     const feedback = bar.islandFeedback
                     return feedback.meter.visible && feedback.muted ? "Muted" : ""
@@ -875,17 +876,20 @@ widgets: {media: {popup: {duration: DURATION}}}
         self.wait_for(lambda: self.expect()["config"]["revision"] == 3)
         self.player("Music", "Playing")
         self.expect(playing=True)
+
+        def request(kind):
+            deadline = str(int(time.time() * 1000) + 5000)
+            return self.ipc("showOsd", kind, "50", deadline).stdout.strip()
+
+        self.assertEqual(request("muted"), "shown")
+        self.wait_for(lambda: self.drive("meter") == "Muted")
         self.drive("clock")
         self.assertEqual(self.expect()["popup"], "media")
-
-        def request():
-            deadline = str(int(time.time() * 1000) + 5000)
-            return self.ipc("showOsd", "muted", "50", deadline).stdout.strip()
-
-        self.assertEqual(request(), "fallback")
-        self.drive("close")
-        self.assertEqual(request(), "shown")
-        self.wait_for(lambda: self.drive("meter") == "Muted")
+        self.assertEqual(request("audio"), "fallback")
+        self.drive("clock")
+        self.assertIsNone(self.expect()["popup"])
+        self.assertEqual(self.drive("meterShowing"), "false")
+        self.assertEqual(request("audio"), "shown")
 
     def test_press_without_scaling_clears_when_pointer_leaves(self):
         path = self.dynamic_layout()
