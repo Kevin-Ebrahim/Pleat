@@ -146,28 +146,18 @@ NavigablePanel {
     readonly property Component panelHeader: Component {
         Item {
             Keys.onEscapePressed: event => root.handleEscape(event)
-            PanelIconButton {
-                x: -8
+            PanelBackButton {
+                id: backButton
                 visible: !root.home
                 tones: root.tones
                 label: root.editing ? "Cancel rename" : "Back"
-                icon: "󰅁"
-                fallback: "‹"
-                size: 22
                 onActivated: root.goBack(pointerActivation)
             }
-            Text {
-                x: root.home ? 0 : 29
+            PanelTitle {
+                tones: root.tones
+                x: root.home ? 0 : backButton.titleX
                 width: parent.width - x - (action.visible ? 28 : 0)
-                height: parent.height
-                verticalAlignment: Text.AlignVCenter
                 text: root.selected ? root.deviceName(root.selected) : root.finding ? "Pair new device" : root.stateSource.title
-                textFormat: Text.PlainText
-                elide: Text.ElideRight
-                font.family: root.tones.family
-                font.pixelSize: 17
-                font.bold: true
-                color: root.tones.ink
             }
             PanelIconButton {
                 id: action

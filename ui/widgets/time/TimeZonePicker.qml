@@ -18,22 +18,15 @@ SearchList {
 
     readonly property Component panelHeader: Component {
         Item {
-            PanelIconButton {
-                x: -8
+            PanelBackButton {
+                id: backButton
                 tones: root.tones
-                label: "Back"
-                icon: "󰅁"; fallback: "‹"
-                size: 22
                 onActivated: root.back(pointerActivation)
                 Keys.onEscapePressed: root.back(false)
             }
-            Text {
-                x: 29; height: parent.height
-                verticalAlignment: Text.AlignVCenter
-                font.family: root.tones.family
-                font.pixelSize: 17
-                font.bold: true
-                color: root.tones.ink
+            PanelTitle {
+                tones: root.tones
+                x: backButton.titleX; width: parent.width - x
                 text: root.clockMode ? "Time zone" : root.jump ? "Jump to city" : "Add city"
             }
         }

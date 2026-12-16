@@ -140,28 +140,18 @@ NavigablePanel {
                 if (root.details) root.backFromDetails()
                 else event.accepted = false
             }
-            PanelIconButton {
-                x: -8
+            PanelBackButton {
+                id: backButton
                 visible: root.details
                 tones: root.tones
                 label: "Back to networks"
-                icon: "󰅁"
-                fallback: "‹"
-                size: 22
                 onActivated: root.backFromDetails(pointerActivation)
             }
-            Text {
-                x: root.details ? 29 : 0
+            PanelTitle {
+                tones: root.tones
+                x: root.details ? backButton.titleX : 0
                 width: parent.width - (root.details ? x : 36)
-                height: parent.height
-                verticalAlignment: Text.AlignVCenter
                 text: root.details ? root.profile?.name ?? root.stateSource.current?.name ?? "Wi-Fi" : root.stateSource.title
-                textFormat: Text.PlainText
-                elide: Text.ElideRight
-                font.family: root.tones.family
-                font.pixelSize: 17
-                font.bold: true
-                color: root.tones.ink
             }
             PanelIconButton {
                 anchors.right: parent.right

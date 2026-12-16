@@ -28,28 +28,17 @@ Column {
     readonly property Component panelHeader: Component {
         Item {
             Keys.onEscapePressed: event => root.escapePage(event)
-            PanelIconButton {
+            PanelBackButton {
+                id: backButton
                 visible: root.settings
-                x: -8
                 tones: root.tones
-                label: "Back"
-                icon: "󰅁"
-                fallback: "‹"
-                size: 22
                 onActivated: root.showSettings(false)
             }
-            Text {
-                x: root.settings ? 29 : 0
+            PanelTitle {
+                tones: root.tones
+                x: root.settings ? backButton.titleX : 0
                 width: (gear.visible ? gear.x : parent.width) - x
-                height: parent.height
-                verticalAlignment: Text.AlignVCenter
-                elide: Text.ElideRight
-                font.family: root.tones.family
-                font.pixelSize: 17
-                font.bold: true
-                color: root.tones.ink
                 text: root.settings ? "Automation" : root.stateSource.title
-                textFormat: Text.PlainText
             }
             PanelIconButton {
                 id: gear

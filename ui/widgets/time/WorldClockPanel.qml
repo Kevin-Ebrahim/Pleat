@@ -116,31 +116,22 @@ Item {
     Component {
         id: heading
         Item {
-            PanelIconButton {
-                x: -8
+            PanelBackButton {
+                id: backButton
                 visible: root.reveal > 0
                 enabled: root.globe
                 opacity: Math.max(0, (root.reveal - 0.5) * 2)
                 tones: root.tones
-                label: "Back"
-                icon: "󰅁"; fallback: "‹"; size: 22
                 onActivated: root.showGlobe(false, pointerActivation)
             }
-            Text {
-                x: 29 * root.reveal
+            PanelTitle {
+                tones: root.tones
+                x: backButton.titleX * root.reveal
                 width: now.x - x
-                height: parent.height
-                verticalAlignment: Text.AlignVCenter
                 text: root.preview < 0 ? root.world.title
                     : (width < 130 ? "" : "Preview ") + (root.instant < root.live ? "−" : "+") + Time.duration(root.instant - root.live)
-                textFormat: Text.PlainText
-                font.family: root.tones.family
-                font.pixelSize: 17
-                font.bold: true
                 fontSizeMode: Text.HorizontalFit
                 minimumPixelSize: 12
-                elide: Text.ElideRight
-                color: root.tones.ink
             }
             PanelButton {
                 id: now

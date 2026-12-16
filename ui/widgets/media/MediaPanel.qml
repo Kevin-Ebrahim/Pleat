@@ -11,17 +11,11 @@ Column {
 
     readonly property Component panelHeader: Component {
         Item {
-            Text {
+            PanelTitle {
                 id: heading
-                width: Math.max(0, players.x - 6); height: parent.height
-                verticalAlignment: Text.AlignVCenter
-                elide: Text.ElideRight
+                tones: root.tones
+                width: Math.max(0, players.x - 6)
                 text: root.media.title
-                textFormat: Text.PlainText
-                font.family: root.tones.family
-                font.pixelSize: 17
-                font.bold: true
-                color: root.tones.ink
             }
             PanelSelector {
                 id: players

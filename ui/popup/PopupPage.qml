@@ -69,18 +69,12 @@ Loader {
             readonly property var panel: body.item
             sourceComponent: page.joined && page.widget?.spec.source === "clock" && !panel?.searching ? null : panel?.panelHeader ?? null
         }
-        Text {
+        PanelTitle {
+            tones: page.tones
             visible: !page.joined && !header.item
-            y: 14; height: 32
-            width: parent.width - 36
-            verticalAlignment: Text.AlignVCenter
+            y: header.y; height: header.height
+            width: header.width
             text: page.widget?.title ?? ""
-            textFormat: Text.PlainText
-            elide: Text.ElideRight
-            font.family: page.tones.family
-            font.pixelSize: 17
-            font.bold: true
-            color: page.tones.ink
         }
         Flickable {
             id: scroll
