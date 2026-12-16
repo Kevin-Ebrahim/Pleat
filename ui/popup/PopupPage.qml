@@ -84,9 +84,7 @@ Loader {
             PanelScroll on contentY { id: motion; widget: page.widget }
             readonly property alias panelScroll: motion
             y: page.joined ? 8 + parent.headerHeight : 59
-            // Leave room for row highlights without moving the content column.
-            x: -Style.toggleOutset
-            width: parent.width + 2 * Style.toggleOutset
+            width: parent.width
             height: parent.height - y - (page.joined ? 6 : 13)
             contentWidth: width
             contentHeight: body.implicitHeight + 8
@@ -119,8 +117,7 @@ Loader {
             Loader {
                 id: body
                 Binding { target: page; property: "panel"; value: body.item }
-                x: Style.toggleOutset
-                width: page.width
+                width: parent.width
                 Binding {
                     target: body.item as IslandPlayer
                     when: !!target

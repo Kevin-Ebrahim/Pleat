@@ -334,7 +334,7 @@ NavigablePanel {
             labelOpacity: 0
             tones: root.tones
             Glyph {
-                x: 9; anchors.verticalCenter: parent.verticalCenter
+                x: Style.rowInset; anchors.verticalCenter: parent.verticalCenter
                 family: root.tones.family
                 visible: !pairButton.pairing
                 icon: "󰐕"
@@ -343,12 +343,12 @@ NavigablePanel {
                 size: 17
             }
             Spinner {
-                x: 10; anchors.verticalCenter: parent.verticalCenter
+                x: Style.rowInset + 1; anchors.verticalCenter: parent.verticalCenter
                 tones: root.tones
                 active: pairButton.pairing
             }
             Text {
-                x: 36; anchors.verticalCenter: parent.verticalCenter
+                x: Style.rowLabelX; anchors.verticalCenter: parent.verticalCenter
                 text: pairButton.label
                 color: root.tones.accent
                 font.family: root.tones.family

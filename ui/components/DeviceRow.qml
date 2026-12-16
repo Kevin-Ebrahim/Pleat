@@ -43,7 +43,7 @@ Rectangle {
         anchors.fill: parent
         transform: Translate { x: root.contentOffset }
         Glyph {
-            x: 9
+            x: Style.rowInset
             anchors.verticalCenter: parent.verticalCenter
             icon: root.icon
             family: root.tones.family
@@ -53,7 +53,7 @@ Rectangle {
         }
         Text {
             id: name
-            x: 36
+            x: Style.rowLabelX
             width: Math.max(0, (root.trailingSpace ? parent.width - root.trailingSpace : tag.x) - x - 8)
             anchors.verticalCenter: parent.verticalCenter
             text: root.label
@@ -68,7 +68,7 @@ Rectangle {
             id: tag
             visible: !root.trailingSpace
             anchors.right: parent.right
-            anchors.rightMargin: 9 + root.actionWidth
+            anchors.rightMargin: Style.rowInset + root.actionWidth
             anchors.verticalCenter: parent.verticalCenter
             text: symbol.selected ? "" : root.status
             width: symbol.selected ? symbol.size : implicitWidth

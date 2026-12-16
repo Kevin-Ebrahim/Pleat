@@ -27,7 +27,8 @@ QtObject {
     readonly property int popupMinWidth: 240
     readonly property int popupInset: 21
     readonly property int popupRadius: 21
-    readonly property int toggleOutset: 9
+    readonly property int rowInset: 9
+    readonly property int rowLabelX: rowInset + 27
     readonly property int switchInset: 7
     readonly property int pillIconPadding: 7
     readonly property int pillLabelPadding: 9

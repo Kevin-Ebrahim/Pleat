@@ -13,8 +13,7 @@ Rectangle {
     signal toggled(bool byPointer)
 
     readonly property real switchX: x + mark.x
-    x: -Style.toggleOutset
-    width: parent.width + 2 * Style.toggleOutset
+    width: parent.width
     height: 36
     radius: 9
     activeFocusOnTab: enabled
@@ -37,7 +36,7 @@ Rectangle {
     Glyph {
         id: glyph
         visible: !!root.icon || !!root.fallback
-        x: Style.toggleOutset
+        x: Style.rowInset
         anchors.verticalCenter: parent.verticalCenter
         family: root.tones.family
         icon: root.icon
@@ -45,7 +44,7 @@ Rectangle {
         tint: root.checked ? root.tones.accent : root.tones.muted
     }
     Text {
-        x: glyph.visible ? glyph.x + glyph.width + 9 : Style.toggleOutset
+        x: glyph.visible ? Style.rowLabelX : Style.rowInset
         width: Math.max(0, mark.x - x - 6 - root.trailingSpace)
         fontSizeMode: Text.HorizontalFit
         minimumPixelSize: 11

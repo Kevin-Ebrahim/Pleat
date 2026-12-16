@@ -42,7 +42,7 @@ Item {
         Glyph {
             id: glyph
             y: name.y + (name.height / Math.max(1, name.lineCount) - height) / 2
-            x: 4
+            x: Style.rowInset
             choices: root.widget?.iconChoices ?? []
             size: root.widget?.spec.size ?? 18
             fallback: root.widget?.fallback ?? ""
@@ -53,7 +53,7 @@ Item {
         Text {
             id: name
             y: toggle.stacked ? 0 : (parent.height - height) / 2
-            x: Math.max(33, glyph.x + glyph.width + 8)
+            x: Math.max(Style.rowLabelX, glyph.x + glyph.width + 8)
             font.family: root.tones.family
             font.pixelSize: 14
             color: root.tones.ink
@@ -81,7 +81,7 @@ Item {
             id: mark
             visible: toggle.enabled
             anchors.right: parent.right
-            anchors.rightMargin: 4
+            anchors.rightMargin: Style.switchInset
             anchors.verticalCenter: parent.verticalCenter
             tones: root.tones
             checked: !!root.widget?.active

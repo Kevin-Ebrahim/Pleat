@@ -76,11 +76,14 @@ whether that's what you wanted someone to see first.
   tell which switch is on and read the most important value? Restore the
   accent where it saves a glance. A check can keep showing the selection
   while a quieter fill shows which row the pointer would activate.
+- **Align full-width rows, cards and dividers.** Give them the same
+  left and right edges. Add padding inside the row and keep the panel
+  margins clear. Hover and keyboard focus should trace the same outline
+  without moving the content. In Bluetooth, check that the switch row,
+  connected device and Pair new device line up.
 - **Balance the space inside a highlight.** Measure from the visible
-  edges of the icon, text and switch. Keep row labels aligned with
-  neighbouring text. Let the highlight extend into the panel margin
-  so Trusted lines up with Type and Address. Use the same bounds for
-  hover and keyboard focus. Neither should move the content.
+  edges of the icon, text and switch. Use the same text column for
+  neighbouring labels, such as Type, Address and Trusted.
 - **Set spacing in the shared control.** Use
   [RadioToggle](ui/components/RadioToggle.qml) for switch rows and
   [StatusWidget](ui/widgets/StatusWidget.qml) for labelled bar pills.
