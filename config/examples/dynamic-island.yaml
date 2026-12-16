@@ -13,7 +13,7 @@ islands:
     widgets: [bar.clock]
     dynamic:
       activities: [media, timer, stopwatch]
-      feedback: [audio, brightness]
+      feedback: [audio, brightness, night-light]
   - id: system
     position: right
     widgets: [notifications, brightness, bluetooth, network, night-light, audio, battery]

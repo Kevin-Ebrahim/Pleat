@@ -145,7 +145,7 @@ islands:
             target: "pleat"
             function meter(): string {
                 const m = bar.islandFeedback
-                if (m.microphone) {
+                if (m.status) {
                     const state = m.meter.children.find(i => i instanceof Text && i.visible)
                     const row = m.meter.children.find(i => i instanceof Row)
                     const label = row.children.find(i => i instanceof Text)

@@ -20,7 +20,7 @@ islands:
     dynamic:
       # Append tally and memory to test the stack with two always-on activities.
       activities: [media, timer, stopwatch]
-      feedback: [audio, brightness]
+      feedback: [audio, brightness, night-light]
   - id: examples
     position: right
     widgets: [tally, memory]

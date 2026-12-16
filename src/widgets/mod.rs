@@ -300,8 +300,11 @@ impl<'a> Catalog<'a> {
                 for id in ids {
                     ensure!(
                         widgets.iter().any(|w| w.id == *id
-                            && matches!(w.source, Source::Audio | Source::Brightness)),
-                        "island {}: dynamic feedback {id} must reference a placed audio or brightness widget",
+                            && matches!(
+                                w.source,
+                                Source::Audio | Source::Brightness | Source::NightLight
+                            )),
+                        "island {}: dynamic feedback {id} must reference a placed audio, brightness or night-light widget",
                         island["id"]
                     );
                 }

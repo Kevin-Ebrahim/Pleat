@@ -150,15 +150,22 @@ fn dynamic_islands_validate_activity_and_feedback_sources() {
     );
     f.invalid(
         &feedback.replace("[audio]", "[music]"),
-        "placed audio or brightness",
+        "placed audio, brightness or night-light",
     );
     f.invalid(
         &feedback.replace("[audio]", "[brightness]"),
-        "placed audio or brightness",
+        "placed audio, brightness or night-light",
     );
     f.invalid(
         &feedback.replace("[audio]", "[audio, audio]"),
         "duplicate feedback",
+    );
+    let night = feedback
+        .replace("[music, audio]", "[music, audio, night-light]")
+        .replace("[audio]", "[audio, night-light]");
+    assert_eq!(
+        f.load(&night)["islands"][1]["dynamic"]["feedback"],
+        json!(["audio", "night-light"])
     );
     f.invalid(&feedback.replace("800", "0"), "feedback_ms");
     let completion = feedback.replace("feedback_ms: 800", "feedback_ms: 800, completion_ms: 0");

@@ -149,7 +149,7 @@ Item {
     IslandFeedback {
         id: meter
         clock: root
-        extension: Math.max(root.needed, (Math.max(240, (root.label?.width ?? 0) + 176) - root.restingWidth) / 2 - root.padding)
+        extension: Math.max(root.needed, (Math.max(240, clockWidth + 2 * sideWidth) - root.restingWidth) / 2 - root.padding)
         clockWidth: (root.label?.width ?? 0)
         family: root.label?.font.family ?? Style.family
         ink: root.label?.color ?? Style.ink

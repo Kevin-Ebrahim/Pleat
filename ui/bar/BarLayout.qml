@@ -233,6 +233,10 @@ Item {
             Connections {
                 target: slot.provider
                 function onFeedback(level, muted) { root.islandFeedback.show(slot.provider, level, muted) }
+                function onStatusFeedback(label, value) {
+                    if (root.islandFeedback.configured(slot.provider))
+                        root.islandFeedback.showStatus(slot.provider, label, value)
+                }
                 function onActivityCompleted(message) { root.islandFeedback.completion.enqueue(slot, message) }
             }
         }

@@ -49,6 +49,8 @@ import Quickshell
 ShellRoot {
     NightLightState {
         id: light
+        property var changes: []
+        onStatusFeedback: (label, value) => changes.push([label, value])
         spec: LiveConfig.config.widgets.find(w => w.id === "night-light")
         now: new Date(2026, 11, 14, 0, """ + str(start) + """)
     }
@@ -87,6 +89,14 @@ ShellRoot {
         self.assertEqual(result.returncode, 0, output)
         self.assertNotRegex(output, r"TypeError|ReferenceError|Binding loop|Unable to assign|Cannot assign")
         return [json.loads(line.split("RESULT ")[1]) for line in output.splitlines() if "RESULT " in line]
+
+    def test_only_confirmed_state_changes_show_feedback(self):
+        (self.home / "temperature").write_text("3600")
+        self.assertEqual(self.run_light(1199,
+            "light.setValue(3300)", "light.trigger()", "light.schedule(true, 1200, 420)",
+            "at(1200)", "light.refresh()", "at(1440 + 420)",
+            'console.log("RESULT", JSON.stringify(light.changes))',
+        ), [[["Night Light", "Off"], ["Night Light", "On"], ["Night Light", "Off"]]])
 
     def test_schedule_opens_on_click_and_escape_restores_focus(self):
         setup = """
@@ -161,8 +171,9 @@ ShellRoot {
     def test_failed_toggle_does_not_claim_a_pause(self):
         (self.home / "temperature").write_text("3700")
         (self.home / "reject").touch()
-        self.assertEqual(self.run_light(600, "light.pause(30)", "report(); light.refresh()", "report()"),
-                         [["Unavailable", 3700, False], ["On", 3700, False]])
+        self.assertEqual(self.run_light(600, "light.pause(30)", "report(); light.refresh()",
+            'report(); console.log("RESULT", JSON.stringify(light.changes))',
+        ), [["Unavailable", 3700, False], ["On", 3700, False], []])
 
     def test_scheduled_start_recovers_from_a_rejected_toggle(self):
         (self.home / "reject-once").touch()

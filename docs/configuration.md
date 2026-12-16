@@ -183,17 +183,21 @@ another reading or use a clock shortcut to switch. A scaled bar, a
 transparent island, a custom QML panel or too little room for a 240 px
 panel opens the controls in a separate popup below the clock.
 
-### Show volume and brightness
+### Show volume, brightness and Night Light
 
-Add `feedback: [audio, brightness]` under `dynamic` to show a meter beside
-the time. Use the IDs of widgets already in the bar. Scroll over a bar
-icon, right-click the speaker or use a Pleat shortcut to show the meter.
-Adjustments inside the Audio and Brightness panels stay in the panel.
+Add `feedback: [audio, brightness, night-light]` under `dynamic` to show
+feedback beside the time. Use the IDs of widgets already in the bar.
+Night Light shows “On” or “Off” when its state changes, including scheduled
+changes. Adjusting the warmth while it stays on leaves the island alone.
+
+Scroll over a bar icon, right-click the speaker or use a Pleat shortcut
+to show the meter. Adjustments inside the Audio and Brightness panels
+stay in the panel.
 Automatic brightness changes leave the island alone.
 
 Each adjustment restarts the 1.5 second timer. Override it with
 `feedback_ms` (1–60000). The player stays open and its controls stay put.
-Leave out `feedback` to disable the meter.
+Leave out `feedback` to disable these popups.
 
 #### Keep Omarchy’s hardware keys
 

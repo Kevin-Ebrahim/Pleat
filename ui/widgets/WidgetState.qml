@@ -35,6 +35,7 @@ QtObject {
     signal trigger()
     signal adjust(int steps)
     signal feedback(int level, bool muted)
+    signal statusFeedback(string label, string value)
     signal activityCompleted(string message)
 
     // Accumulate high-resolution touchpad events until a whole step is available.

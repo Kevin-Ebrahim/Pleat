@@ -19,15 +19,26 @@ IslandReveal {
     animate: !!provider?.tones.motionEnabled
     property int level: 0
     property bool muted: false
-    property bool microphone: false
+    property var status: null
+    readonly property real sideWidth: status
+        ? Math.max(88, info.x + glyph.width + info.spacing + caption.implicitWidth + 10) : 88
     showing: expiry.running && accepts(provider)
 
-    function accepts(widget) {
-        return !!widget?.available && !!dynamic?.feedback?.includes(widget.spec.id)
-            && clock.meterRoom >= extension
+    function configured(widget) {
+        return !!widget && !!dynamic?.feedback?.includes(widget.spec.id)
     }
 
-    function show(widget, percent, silent, mic = false) {
+    function accepts(widget) {
+        return configured(widget) && widget.available && clock.meterRoom >= extension
+    }
+
+    function showStatus(widget, label, value, icon = "") {
+        return show(widget, 0, false, {label, value, icon})
+    }
+
+    function show(widget, percent, silent, message = null) {
+        // Measure the incoming label before deciding whether it fits.
+        status = message
         if (!accepts(widget)) {
             // A newer adjustment supersedes the old reading even when Omarchy shows it.
             expiry.stop()
@@ -36,11 +47,10 @@ IslandReveal {
         provider = widget
         level = percent
         muted = silent
-        microphone = mic
         expiry.restart()
         return true
     }
-    onDynamicChanged: if (!dynamic?.feedback?.includes(provider?.spec.id)) expiry.stop()
+    onDynamicChanged: if (!configured(provider)) expiry.stop()
     Timer { id: expiry; interval: root.dynamic?.feedback_ms ?? 1500 }
 
     // Independent lifetimes let the user adjust volume while reading a completion.
@@ -53,7 +63,7 @@ IslandReveal {
     Item {
         id: reading
         anchors.fill: parent
-        opacity: Math.max(0, Math.min(root.fade, (width - root.clockWidth - 144) / 24))
+        opacity: Math.max(0, Math.min(root.fade, (width - root.clockWidth - 2 * root.sideWidth + 32) / 24))
         visible: opacity > 0
         component Label: Text {
             anchors.verticalCenter: parent.verticalCenter
@@ -62,29 +72,33 @@ IslandReveal {
             color: root.ink
         }
         Row {
+            id: info
             x: 16
             anchors.verticalCenter: parent.verticalCenter
             spacing: 7
             Glyph {
+                id: glyph
                 anchors.verticalCenter: parent.verticalCenter
-                readonly property AudioState audio: root.provider as AudioState
-                choices: root.microphone ? [audio?.capture.microphoneIcon(root.muted)] : root.provider?.iconChoices ?? []
-                visible: !root.microphone || !!selected
+                choices: root.status?.icon ? [root.status.icon] : root.provider?.iconChoices ?? []
+                visible: !root.status?.icon || !!selected
                 fallback: root.provider?.fallback ?? ""
                 family: root.provider?.spec.font ?? root.family
                 size: 16
                 tint: root.provider?.spec.active_color ?? Style.accent
             }
-            Label { text: root.microphone ? "Mic" : root.muted ? "Muted" : root.level + "%" }
+            Label {
+                id: caption
+                text: root.status?.label ?? (root.muted ? "Muted" : root.level + "%")
+            }
         }
         Label {
-            visible: root.microphone
+            visible: !!root.status
             anchors.right: parent.right
             anchors.rightMargin: 16
-            text: root.muted ? "Muted" : "On"
+            text: root.status?.value ?? ""
         }
         Rectangle {
-            visible: !root.microphone
+            visible: !root.status
             anchors.verticalCenter: parent.verticalCenter
             anchors.right: parent.right
             anchors.rightMargin: 16

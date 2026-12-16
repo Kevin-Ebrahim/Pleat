@@ -104,7 +104,12 @@ ShellRoot {
                 const widget = bar.adjustmentTarget(kind === "brightness" ? "brightness" : "audio")
                 const available = panel.visible && (kind !== "brightness" || widget?.data?.percent != null)
                 const muted = kind === "muted" || kind === "microphone-muted"
-                return bar.islandFeedback.show(available ? widget : null, percent, muted, microphone) ? "shown" : "fallback"
+                const target = available ? widget : null
+                const shown = microphone
+                    ? bar.islandFeedback.showStatus(target, "Mic", muted ? "Muted" : "On",
+                        (widget as AudioState)?.capture.microphoneIcon(muted))
+                    : bar.islandFeedback.show(target, percent, muted)
+                return shown ? "shown" : "fallback"
             }
             function volumeUp(): void { bar.adjustmentTarget("audio")?.adjust(1) }
             function volumeDown(): void { bar.adjustmentTarget("audio")?.adjust(-1) }
