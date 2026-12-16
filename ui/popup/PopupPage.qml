@@ -10,12 +10,12 @@ Loader {
     required property bool selected
     required property PopupHost host
     property real previousWidth: 0
+    width: selected ? Math.max(0, host.targetWidth - 2 * Style.popupInset) : previousWidth
+    height: Math.min(options.height ?? implicitHeight, host.maxHeight)
     // Keep the outgoing layout until the loader releases it. Switching back
     // at zero opacity would build the standalone panel on the final frame.
     readonly property bool joined: host.joined
-    // Room lost at each edge while the island is narrower than its page.
-    readonly property real foldInset: joined ? Math.max(0, (width - host.width) / 2 + 8) : 0
-    property real scrollOffset: 0
+    property real bodyY: 0
     readonly property real transfer: selected || startBlend > 0 ? host.transfer : 1
     property real startX: 0
     property real startBlend: 0
@@ -30,7 +30,9 @@ Loader {
     // Joined pages share a text origin. Hand off their ink around the
     // midpoint while the outer surface keeps moving continuously.
     opacity: joined ? Math.max(0, (blend - 0.55) / 0.45) : Style.reduced ? blend : blend * blend
-    x: joined ? (parent.width - width) / 2 : Style.reduced && !selected ? startX - host.x + 21 : parent.width - width - 21
+    x: joined ? (parent.width - width) / 2
+        : Style.reduced && !selected ? startX - host.x + Style.popupInset
+        : parent.width - width - Style.popupInset
     transformOrigin: joined ? Item.Top : Item.TopRight
     scale: Style.reduced ? 1 : 0.95 + 0.05 * blend
 
@@ -54,8 +56,8 @@ Loader {
             id: surface
             visible: Style.reduced && !page.joined
             skin: page.options
-            x: -21; width: parent.width + 42; height: parent.height
-            baseRadius: 21
+            x: -Style.popupInset; width: parent.width + 2 * Style.popupInset; height: parent.height
+            baseRadius: Style.popupRadius
             PopupCloseButton {
                 tones: page.tones
                 title: page.widget?.title ?? ""
@@ -78,7 +80,7 @@ Loader {
         }
         Flickable {
             id: scroll
-            Binding { target: page; property: "scrollOffset"; value: scroll.contentY }
+            Binding { target: page; property: "bodyY"; value: scroll.y - scroll.contentY }
             PanelScroll on contentY { id: motion; widget: page.widget }
             readonly property alias panelScroll: motion
             y: page.joined ? 8 + parent.headerHeight : 59
@@ -119,8 +121,8 @@ Loader {
                 Binding {
                     target: body.item as IslandPlayer
                     when: !!target
-                    property: "foldInset"
-                    value: page.foldInset
+                    property: "frameWidth"
+                    value: page.host.width
                 }
                 sourceComponent: {
                     if (!page.widget) return null

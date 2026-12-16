@@ -21,6 +21,9 @@ def metadata(title):
         "mpris:trackid": variant("o", "/track/" + title.split()[0]),
         "xesam:artist": variant("as", ["Ryan Peterman" if video else "June Lake"]),
     }
+    art = Path.home() / "cover.ppm"
+    if art.exists():
+        fields["mpris:artUrl"] = variant("s", art.as_uri())
     if title.endswith(".wav"):
         fields["xesam:url"] = variant("s", "file:///music/" + title.replace(" ", "%20"))
     else:
@@ -64,6 +67,8 @@ def call(connection, sender, object_path, interface, method, args, invocation):
         properties["Position"] = variant("x", args[1])
         bus.emit_signal(None, path, player, "Seeked", variant("(x)", (args[1],)))
     if "PlaybackStatus" in changes:
+        if (Path.home() / "cover.ppm").exists():
+            changes["Metadata"] = metadata("Night Drive")
         if (Path.home() / "ignore-playback").exists():
             changes.clear()
         elif (Path.home() / "slow-playback").exists():

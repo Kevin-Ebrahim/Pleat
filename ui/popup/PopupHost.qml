@@ -27,6 +27,7 @@ Surface {
     property bool pinned: false
     property bool switchingPages: false
     property bool changingSurface: false
+    required property real clockMinimum
     required property real clockSpace
     required property real clockWidth
     function canJoin(target) {
@@ -34,7 +35,10 @@ Surface {
         // compact panel, when supplied, takes priority in the fold.
         return target?.spec.popup?.qml ? !!target.spec.activity : !!target?.provider?.compactPanel
     }
-    readonly property bool joined: !!trigger && canJoin(owner) && clockSpace >= 240
+    readonly property real requestedWidth: options.width ?? Style.popupWidth
+    readonly property real joinedWidth: Math.min(requestedWidth, clockSpace)
+    readonly property bool joined: !!trigger && canJoin(owner)
+        && joinedWidth >= Math.max(Style.popupMinWidth, clockMinimum)
     readonly property real reveal: joined ? (Style.reduced ? 1 : fold * (switchingPages ? 1 : transfer)) : 0
     property StatusWidget anchor: null
     onAnchorChanged: if (!anchor) dismiss(true)
@@ -55,7 +59,7 @@ Surface {
     property real fold: Style.reduced ? 1 : 0
     property real dock: Style.reduced ? 1 : 0
     readonly property real maxWidth: parent.width - 2 * edge
-    readonly property real targetWidth: (owner?.page.width ?? 280) + 42
+    readonly property real targetWidth: joined ? joinedWidth : Math.min(requestedWidth, maxWidth)
     readonly property real targetHeight: owner?.page.height ?? 0
     readonly property real targetX: Math.min(parent.width - edge - targetWidth,
                                             Math.max(edge, origin - targetWidth / 2))
@@ -161,7 +165,7 @@ Surface {
     y: Style.top * barScale + (joined ? triggerSize : (triggerSize + 10) * dock)
     width: joined ? clockWidth : triggerWidth + (fullWidth - triggerWidth) * fold
     height: joined ? (switchingPages ? fullHeight : targetHeight) * reveal : triggerSize + (fullHeight - triggerSize) * fold
-    radius: Math.min(height / 2, 48 * (1 - fold) + (options.radius ?? 21) * fold)
+    radius: Math.min(height / 2, 48 * (1 - fold) + (options.radius ?? Style.popupRadius) * fold)
     clip: !Style.reduced
     opacity: Style.reduced && !opened ? 0 : 1
     Behavior on opacity {

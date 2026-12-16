@@ -221,36 +221,21 @@ Item {
         }
     }
 
-    // Reveal the artwork from the waveform only as the player unfolds.
     Loader {
         id: cover
-        active: end.playerOpen || end.coverFold > 0
-        // Drop clear of the digits first. Finish crossing before the page
-        // becomes visible, keeping the tile's right edge beside the title.
-        readonly property real drop: 1 - Math.pow(1 - end.coverFold, 3)
-        readonly property real travel: Math.max(0, Math.min(1, (end.coverFold - 0.25) / 0.30))
-        readonly property real slide: travel * travel * (3 - 2 * travel)
-        readonly property real tileSize: end.iconSize + (58 - end.iconSize) * end.coverFold
-        readonly property real start: end.contentX + (end.contentWidth - tileSize) / 2
-        readonly property real target: (end.clock.width - (end.current?.page.width ?? 0)) / 2
-            + (end.current?.page.foldInset ?? 0) + 58 - tileSize - end.x
-        x: start + (target - start) * slide - 7
-        y: end.height * drop
-        width: 72; height: 72
-        clip: end.coverFold > 0
+        readonly property IslandPlayer player: end.current?.page.panel as IslandPlayer
+        active: !!player && (end.playerOpen || end.coverFold > 0)
+        x: -end.x
+        width: end.clock.width
+        height: end.height
         opacity: Math.min(1, end.coverFold * 3, end.current?.page.opacity ?? 1)
-        sourceComponent: Item {
-            MediaTile {
-                media: end.media
-                paper: end.clock.dynamic?.surface.style.background ?? Style.paper
-                x: 7
-                y: (end.height - end.iconSize) / 2 * (1 - cover.drop)
-                    + (8 - (end.current?.page.scrollOffset ?? 0)) * cover.drop
-                // Render the image and its rounded mask once at the open size.
-                width: 58
-                transformOrigin: Item.TopLeft
-                scale: cover.tileSize / width
-            }
+        sourceComponent: MediaFold {
+            player: cover.player
+            paper: end.clock.dynamic?.surface.style.background ?? Style.paper
+            fold: end.coverFold
+            iconSize: end.iconSize
+            originX: end.x + end.contentX + end.contentWidth / 2
+            bodyY: end.current?.page.bodyY ?? 0
         }
     }
 }

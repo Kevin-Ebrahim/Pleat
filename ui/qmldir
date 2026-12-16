@@ -1,4 +1,5 @@
 module qs
+MediaFold 1.0 widgets/media/MediaFold.qml
 MediaTile 1.0 widgets/media/MediaTile.qml
 MediaWave 1.0 widgets/media/MediaWave.qml
 IslandResize 1.0 bar/IslandResize.qml

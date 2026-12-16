@@ -14,7 +14,7 @@ Item {
     readonly property var snapshot: ({
         player: media.player?.dbusName, id: media.player?.uniqueId,
         title: media.track || "Untitled", artist: media.data.artist,
-        album: media.data.album, art: media.player?.trackArtUrl ?? ""
+        album: media.data.album, art: media.artUrl
     })
     property bool second: false
     function expectTrack(byPointer) {
@@ -91,8 +91,7 @@ Item {
             Image {
                 id: cover
                 anchors.fill: parent
-                readonly property string url: details.track?.art ?? ""
-                source: /^(file:\/\/\/|https:\/\/)/i.test(url) ? url : ""
+                source: details.track?.art ?? ""
                 asynchronous: true
                 sourceSize: Qt.size(192, 192)
                 fillMode: Image.PreserveAspectCrop

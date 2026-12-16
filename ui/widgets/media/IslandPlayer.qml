@@ -5,7 +5,12 @@ import "../.."
 Column {
     id: root
     required property var media
-    property real foldInset: 0
+    property real frameWidth: width
+    // Keep the artwork and title inside the narrowing island together.
+    readonly property real foldInset: Math.max(0, (width - frameWidth) / 2 + 8)
+    readonly property int artworkSize: 58
+    readonly property int artworkGap: 14
+    readonly property int artworkSlot: artworkSize + artworkGap
     readonly property var tones: media.tones
     readonly property bool selectable: media.players.length > 1 || !!media.pinned
     property bool choosing: false
@@ -40,10 +45,10 @@ Column {
             readonly property bool compact: width < 150
             readonly property bool albumLine: compact && !!root.media.data.artist && !!root.media.data.album
             readonly property int titleY: albumLine ? 0 : 7
-            x: 72 + root.foldInset
+            x: root.artworkSlot + root.foldInset
             // Keep the final text layout throughout the fold.
-            width: parent.width - 72
-            height: compact ? 64 : 58
+            width: parent.width - root.artworkSlot
+            height: compact ? 64 : root.artworkSize
             Caption {
                 width: parent.width
                 y: details.titleY

@@ -20,7 +20,7 @@ PopupTarget {
     readonly property real base: clock.restingWidth / 2 + clock.padding + 5
     readonly property real offset: visible ? base + clock.compact : 0
     readonly property real center: (clock.timeWidget?.x ?? 0) + clock.restingWidth / 2
-    readonly property real panelWidth: available ? Math.max(322, 2 * (base + clock.closedTarget + width + 5)) : 322
+    readonly property real panelWidth: available ? Math.max(Style.popupWidth, 2 * (base + clock.closedTarget + width + 5)) : Style.popupWidth
     readonly property var duration: current?.spec.popup?.duration
     x: leading ? center - offset - width : center + offset
     y: clock.y

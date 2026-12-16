@@ -61,6 +61,7 @@ ShellRoot {
             // When joined, the island paints the surface behind the controls.
             z: joined ? 2 : 0
             clockSpace: bar.clockSpace
+            clockMinimum: bar.clockMinimum
             clockWidth: bar.clockWidth
             maxHeight: Math.max(120, panel.screen.height - Style.top - Style.diameter - 40)
             edge: bar.x

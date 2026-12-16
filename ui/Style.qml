@@ -23,6 +23,11 @@ QtObject {
     readonly property var feedbackEase: [0.23, 1, 0.32, 1, 1, 1]
     readonly property int confirmationMs: 140
 
+    readonly property int popupWidth: 322
+    readonly property int popupMinWidth: 240
+    readonly property int popupInset: 21
+    readonly property int popupRadius: 21
+
     readonly property int islandFadeMs: 90
     readonly property int islandCloseMs: 220
 

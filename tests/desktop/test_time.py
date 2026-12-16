@@ -75,6 +75,7 @@ defaults: {popup: {duration: 0}}
                     return panel.WlrLayershell.keyboardFocus === WlrKeyboardFocus.OnDemand ? "on-demand" : "other"
                 }
                 if (op === "click") { widget.click(arg ?? "left"); return "ok" }
+                if (op === "width") return String(popup.width)
                 if (op === "height") return String(popup.height)
                 if (op === "bar") return widget.provider.suffix
                 if (op === "zone") { widget.provider.setZone(arg); return "ok" }
@@ -710,7 +711,7 @@ islands:
     dynamic: {activities: [tally]}
   - widgets: [tally]
 widgets:
-  tally: {popup: {qml: Standalone.qml}}
+  tally: {popup: {qml: Standalone.qml, width: 376}}
 """)
         self.wait_for(lambda: self.drive("island:+1") == "yes")
         self.drive("activity:left")
@@ -718,6 +719,7 @@ widgets:
         self.drive("activity:left")
         self.ipc("togglePopup", "tally").check_returncode()
         self.wait_for(lambda: self.drive("text:Standalone") == "yes")
+        self.assertEqual(float(self.drive("width")), 376)
 
     def test_qml_activity_keeps_state_through_visual_edits_and_reloads_its_source(self):
         widgets = shutil.copytree(ROOT / "config/examples/widgets", self.home / "widgets")

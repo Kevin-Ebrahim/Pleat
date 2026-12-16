@@ -102,6 +102,15 @@ class MediaTest(SwayTest):
                                     action === "middleRight" ? Qt.MiddleButton : Qt.LeftButton)
                     return ""
                 }
+                if (action === "geometry") return JSON.stringify([popup.width, popup.owner.page.width])
+                if (action === "reverse") {
+                    keys.mouseClick(bar, bar.width / 2, bar.height / 2, Qt.MiddleButton)
+                    popup.transfer = 0.5
+                    const outgoing = button.page.width
+                    const narrow = popup.owner.page.width
+                    keys.mouseClick(bar, bar.width / 2, bar.height / 2)
+                    return JSON.stringify([outgoing, narrow, popup.owner.page.width])
+                }
                 if (action === "panelCenter") return String(popup.x + popup.width / 2)
                 if (action === "panelTop") return String(popup.y - bar.height)
                 if (action.startsWith("fold ")) {
@@ -119,6 +128,16 @@ class MediaTest(SwayTest):
                         const result = find(child, match)
                         if (result) return result
                     }
+                }
+                if (action === "art" || action === "scrollArt") {
+                    const tile = find(bar, i => i instanceof MediaTile && i.visible)
+                    const title = find(button.page.item, i => i.text === "Night Drive")
+                    if (!tile || !title) return "waiting"
+                    const scroll = find(button.page.item, i => i.panelScroll)
+                    if (action === "scrollArt") scroll.contentY = 12
+                    const pos = tile.mapToItem(title.parent, tile.width, 0)
+                    const loaded = !!find(tile, i => i instanceof Image && i.status === Image.Ready)
+                    return JSON.stringify([Math.round(-pos.x), Math.round(pos.y), loaded, scroll.contentY])
                 }
                 if (action === "wavePhase") {
                     const wave = find(bar, i => i.visible && i.moving && i.phase !== undefined)
@@ -687,6 +706,45 @@ widgets: {media: {popup: {duration: DURATION}}}
         full = float(self.drive("fold 1"))
         self.assertGreater(half, 0)
         self.assertAlmostEqual(half * 2, full)
+
+    def test_artwork_follows_title_from_both_slots_and_during_scroll(self):
+        path = self.dynamic_layout()
+        layout = path.read_text().replace("duration: 0", "duration: 0, height: 120")
+        self.player("Music", "Playing")
+        self.expect(playing=True)
+        path.write_text(layout.replace("[media]", "{left: [timer], right: [media]}"))
+        self.wait_for(lambda: self.expect()["config"]["revision"] == 3)
+        for side in ("left", "right"):
+            if side == "right":
+                self.drive("startTimer")
+            self.wait_for(lambda: self.expect()["activities"][side]["current"] == "media")
+            self.drive("clock")
+            before = json.loads(self.drive("art"))
+            self.assertEqual(before, [14, 0, side == "right", 0])
+            if side == "left":
+                (self.home / "cover.ppm").write_bytes(b"P6\n1 1\n255\nabc")
+                self.external_playback("Play")
+                self.wait_for(lambda: json.loads(self.drive("art"))[2])
+            self.assertEqual(json.loads(self.drive("scrollArt")), [14, 0, True, 12])
+            self.drive("clock")
+            self.wait_for(lambda: self.drive("settled") == "true")
+
+    def test_joined_width_survives_mid_switch_reversal(self):
+        path = self.dynamic_layout(duration=125)
+        path.write_text(path.read_text().replace('left: "popup:media"', 'left: "popup:media", middle: "popup:timer"')
+                        .replace('widgets: {media:', 'widgets: {timer: {popup: {width: 240}}, media:'))
+        self.wait_for(lambda: self.expect()["config"]["revision"] == 3)
+        self.player("Music", "Playing")
+        self.expect(playing=True)
+        self.drive("clock")
+        self.wait_for(lambda: self.drive("unfolded") == "true")
+        self.assertEqual(json.loads(self.drive("geometry")), [360, 318])
+        self.assertEqual(json.loads(self.drive("reverse")), [318, 198, 318])
+        self.wait_for(lambda: self.drive("switched") == "true")
+        self.assertEqual(json.loads(self.drive("geometry")), [360, 318])
+        self.drive("middleClock")
+        self.wait_for(lambda: self.drive("switched") == "true")
+        self.assertEqual(json.loads(self.drive("geometry")), [240, 198])
 
     def test_folding_up_or_switching_does_not_load_the_side_panel(self):
         path = self.dynamic_layout()
