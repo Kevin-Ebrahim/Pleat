@@ -1,0 +1,39 @@
+# Dev layout. The left clock shows seconds. The centre clock hosts live activities.
+bar:
+  clock:
+    interactions:
+      left: "popup:calendar"
+      middle: "popup:timer"
+      right: "popup:stopwatch"
+
+islands:
+  - id: workspaces
+    position: left
+    widgets: [bar.workspaces]
+  - id: time
+    position: left
+    widgets: [calendar, clock, world-clock, timer, stopwatch]
+  - id: now
+    position: center
+    padding: 0
+    widgets: [bar.clock]
+    dynamic:
+      # Append tally and memory to test the stack with two always-on activities.
+      activities: [media, timer, stopwatch]
+      feedback: [audio, brightness]
+  - id: examples
+    position: right
+    widgets: [tally, memory]
+  - id: system
+    position: right
+    widgets: [media, notifications, brightness, bluetooth, network, night-light, audio, battery]
+
+widgets:
+  clock:
+    format: "HH:mm:ss"
+  calendar:
+    format: "ddd d"
+  world-clock:
+    cities: [Europe/London, America/New_York, Asia/Tokyo]
+  night-light:
+    active_color: "#ffb47f"
