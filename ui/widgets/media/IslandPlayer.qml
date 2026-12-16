@@ -122,29 +122,6 @@ Column {
         return prefix + ":" + String(whole % 60).padStart(2, "0")
     }
 
-    component Transport: PanelButton {
-        id: button
-        required property string symbol
-        required property string description
-        required property string fallback
-        label: ""
-        tones: root.tones
-        Accessible.name: description
-        width: primary ? 38 : 32; height: width; radius: width / 2
-        anchors.verticalCenter: parent.verticalCenter
-        SwapGlyph {
-            buttonIcon: true
-            alternate: button.primary && root.media.active
-            animate: button.primary && root.media.animatePlayback
-            anchors.centerIn: parent
-            family: root.tones.family
-            choices: [button.symbol]
-            fallback: button.fallback
-            tint: button.primary ? root.tones.paper : root.tones.ink
-            size: button.primary ? 24 : 21
-        }
-    }
-
     Item {
         id: transport
         x: root.foldInset
@@ -165,29 +142,12 @@ Column {
             width: transport.stacked ? parent.width / 2 : controls.x - 2
             text: root.time(timeline.fraction * root.media.duration)
         }
-        Row {
+        MediaTransport {
             id: controls
             anchors.horizontalCenter: parent.horizontalCenter
             anchors.bottom: parent.bottom
-            spacing: 10
-            Transport {
-                description: "Previous track"; symbol: "󰒮"; fallback: "|◀"
-                enabled: !!root.player?.canGoPrevious
-                onActivated: if (enabled) root.player.previous()
-            }
-            Transport {
-                primary: true
-                description: root.media.active ? "Pause" : "Play"
-                symbol: root.media.active ? "󰏤" : "󰐊"
-                fallback: root.media.active ? "Ⅱ" : "▶"
-                enabled: !!root.player?.canTogglePlaying
-                onActivated: root.media.togglePlayback(pointerActivation)
-            }
-            Transport {
-                description: "Next track"; symbol: "󰒭"; fallback: "▶|"
-                enabled: !!root.player?.canGoNext
-                onActivated: if (enabled) root.player.next()
-            }
+            media: root.media
+            compact: true
         }
         Caption {
             visible: timeline.visible

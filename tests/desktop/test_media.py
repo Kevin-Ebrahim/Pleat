@@ -139,9 +139,12 @@ class MediaTest(SwayTest):
                 }
                 if (action === "previousChoice") { keys.keyClick(Qt.Key_Up); return "" }
                 const page = popup.owner?.page.item
+                function playButton() {
+                    return find(page, i => i instanceof PanelButton && ["Pause", "Play"].includes(i.Accessible.name))
+                }
                 if (action.startsWith("playback ")) {
                     const control = page
-                        ? find(page, i => i instanceof PanelButton && i.primary)
+                        ? playButton()
                         : find(bar, i => i.activeFocusOnTab && i.parent?.shortcut === button.provider.activityShortcut)
                     if (!control?.visible || !control.enabled) return "waiting"
                     const glyph = find(page ? control : control.parent, i => i instanceof SwapGlyph)
@@ -156,7 +159,7 @@ class MediaTest(SwayTest):
                     return ""
                 }
                 if (action.startsWith("transport")) {
-                    const control = find(page, i => i.description === "Pause" || i.description === "Play")
+                    const control = playButton()
                     const y = control.height / 2
                     if (action === "transportY") return String(control.mapToItem(bar, 0, y).y)
                     if (action === "transportPress") keys.mousePress(control, 0, y)
@@ -230,7 +233,7 @@ class MediaTest(SwayTest):
                     keys.keyClick(Qt.Key_Return)
                     return speed.model.join(",")
                 }
-                const item = find(page, i => i.description === action || i.label === action ||
+                const item = find(page, i => i.label === action ||
                     (i.label === "Playback position" && action.startsWith("seek")))
                 if (!item) return "missing"
                 if (!item.enabled || !item.visible) return "disabled"
@@ -632,6 +635,8 @@ widgets: {media: {popup: {duration: DURATION}}}
         self.drive("choose Radio")
         self.expect(player="Radio")
         self.assertEqual(float(self.drive("transportY")), point)
+        self.assertEqual(self.drive("Previous track"), "disabled")
+        self.assertEqual(self.drive("Next track"), "disabled")
 
     def test_revealing_playback_controls_preserves_fold_height(self):
         self.dynamic_layout()
@@ -737,16 +742,19 @@ widgets: {media: {popup: {duration: DURATION}}}
         self.dynamic_layout(duration=125)
         self.player("Music", "Paused")
         self.expect(player="Music", canSeek=True)
-        self.drive("clock")
-        self.wait_for(lambda: self.drive("unfolded") == "true")
-        self.drive("transportPress")
-        self.wait_for(lambda: json.loads(self.drive("transportState")) == [1, 1, 0.96])
-        self.drive("transportLeave")
-        self.wait_for(lambda: json.loads(self.drive("transportState")) == [1, 1, 1])
-        self.drive("transportReturn")
-        self.wait_for(lambda: json.loads(self.drive("transportState")) == [1, 1, 0.96])
-        self.drive("transportRelease")
-        self.expect(playing=True)
+        for surface in ("clock", "open"):
+            self.drive(surface)
+            self.wait_for(lambda: self.drive("unfolded") == "true")
+            self.drive("transportPress")
+            self.wait_for(lambda: json.loads(self.drive("transportState")) == [1, 1, 0.96])
+            self.drive("transportLeave")
+            self.wait_for(lambda: json.loads(self.drive("transportState")) == [1, 1, 1])
+            self.drive("transportReturn")
+            self.wait_for(lambda: json.loads(self.drive("transportState")) == [1, 1, 0.96])
+            self.drive("transportRelease")
+            self.expect(playing=surface == "clock")
+            self.drive(surface)
+            self.wait_for(lambda: self.drive("settled") == "true")
 
     def test_subpixel_progress_is_immediate_but_larger_seeks_animate(self):
         self.dynamic_layout(duration=125)
