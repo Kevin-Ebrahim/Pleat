@@ -39,6 +39,16 @@ Each built-in widget keeps its provider and panel together under
 `ui/widgets/`. Shared controls live in `ui/components/`, bar layout in
 `ui/bar/` and popup handling in `ui/popup/`.
 
+For a built-in activity, set `activityActive` and `compactPanel` on
+[`WidgetState`](../ui/widgets/WidgetState.qml). Supply `activityText` beside
+the widget icon or use an `activityIndicator` component such as the
+[waveform](../ui/widgets/media/MediaWave.qml). Define the shortcut's
+label, icon, optional text and action in the provider. See
+[`TimerState`](../ui/widgets/time/TimerState.qml) for an example.
+[`ActivityModel`](../ui/bar/ActivityModel.qml) fills vacancies by descending
+`activityPriority`, then YAML order. The CLI checks eligible sources in
+`src/widgets/mod.rs`.
+
 Register QML types in `ui/qmldir`. When a nested file uses another Pleat
 type, import the UI root (`import ".."` or `import "../.."`), even for
 types in the same folder. Quickshell can miss these at runtime even when

@@ -9,7 +9,6 @@ Item {
     required property PopupHost host
     required property var monitor
     readonly property alias workspace: workspaces.current
-    readonly property real clockOffset: (clock.leftExtension - clock.rightExtension) / 2
     readonly property real clockWidth: clock.width + 2 * clock.padding
     readonly property var clockFill: plan.dynamic?.surface.style.background ?? Style.paper
     readonly property color clockColor: Array.isArray(clockFill) ? clockFill[0] : clockFill
@@ -58,21 +57,16 @@ Item {
 
     function describeActivities() {
         if (!plan.dynamic) return undefined
-        return {left: leftActivities.describe(), right: rightActivities.describe()}
+        return activities.describe()
     }
 
     function findWidget(id) {
         return providers.find(button => button?.spec.id === id) ?? null
     }
 
-    ActivitySlot {
-        id: leftActivities
-        side: "left"
-        owner: root.host.pinned ? root.host.owner : null
-    }
-    ActivitySlot {
-        id: rightActivities
-        side: "right"
+    ActivityModel {
+        id: activities
+        usingShortcut: clock.usingShortcut
         owner: root.host.pinned ? root.host.owner : null
     }
 
@@ -105,13 +99,12 @@ Item {
         for (let i = 0; i < repeater.count; ++i) delegates.push(repeater.itemAt(i))
         providers = delegates
         buttons = delegates.slice(0, config.widgets.length)
-        const activities = config.islands.find(island => island.dynamic)?.dynamic.activities
-        leftActivities.configure(activities, findWidget)
-        rightActivities.configure(activities, findWidget)
+        const sources = config.islands.find(island => island.dynamic)?.dynamic.activities
+        activities.configure(sources, findWidget)
         if (host.owner && (!providers.includes(host.owner) || !host.owner.spec.popup
                            || !providers.includes(host.anchor) || !host.anchor.visible
-                           || (host.trigger === clock && !activities)
-                           || (host.pinned && host.owner !== leftActivities.current && host.owner !== rightActivities.current)))
+                           || (host.trigger === clock && !sources)
+                           || (host.pinned && !activities.members.includes(host.owner))))
             host.dismiss()
     }
 
@@ -132,8 +125,7 @@ Item {
             required property int index
             group: root.plan.surfaces[index] ?? {}
             readonly property bool dynamic: group.id === root.plan.dynamic?.surface.id
-            leftExtension: dynamic ? clock.leftExtension : 0
-            rightExtension: dynamic ? clock.rightExtension : 0
+            extension: dynamic ? clock.extension : 0
             drop: dynamic && root.host.joined ? root.host.height : 0
             region.regions: transparent && group.members ? group.members.map(root.memberRegion).filter(Boolean) : []
             shoulder: root.plan.surfaces.length === 1 ? 14 : Math.min(14, root.plan.gap / 2)
@@ -154,13 +146,12 @@ Item {
         z: 1
         readonly property Region hitRegion: MemberRegion { member: clock }
         timeWidget: root.findWidget("bar.clock")
-        leftSlot: leftActivities
-        rightSlot: rightActivities
+        model: activities
         host: root.host
         dynamic: root.plan.dynamic
         onPopupRequested: (target, immediate) => root.host.toggle(target, timeWidget, clock, true, immediate)
         visible: !!dynamic && !!timeWidget
-        x: (root.plan.items["bar.clock"] ?? 0) - leftExtension
+        x: (root.plan.items["bar.clock"] ?? 0) - extension
         y: Style.top
     }
 
@@ -200,7 +191,7 @@ Item {
             onPopupRequested: id => {
                 const target = root.findWidget(id)
                 const player = target?.provider instanceof MediaState
-                const member = leftActivities.members.includes(target) || rightActivities.members.includes(target)
+                const member = activities.members.includes(target)
                 const island = dynamicClock && !!target?.provider?.compactPanel && (!player || member)
                 root.host.toggle(target, slot, island ? clock : null, island && player)
             }

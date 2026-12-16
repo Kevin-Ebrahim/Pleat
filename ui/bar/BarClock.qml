@@ -5,8 +5,7 @@ import ".."
 Item {
     id: root
     required property var dynamic
-    required property ActivitySlot leftSlot
-    required property ActivitySlot rightSlot
+    required property ActivityModel model
     required property PopupHost host
     readonly property bool panelActive: host.trigger === root
     signal popupRequested(StatusWidget target, bool immediate)
@@ -19,27 +18,47 @@ Item {
     readonly property real padding: dynamic?.surface.style.padding ?? 9
     readonly property real openExtension: ((host.switchingPages ? host.fullWidth : host.targetWidth) - restingWidth) / 2 - padding
     readonly property alias feedback: meter
-    readonly property real leftExtension: extension(leftEnd)
-    readonly property real rightExtension: extension(rightEnd)
-
-    function extension(end) {
-        const compact = end.extent + (meter.extension - end.extent) * meter.progress
-        return Math.min(end.room, Math.max(0, compact + (openExtension - compact) * reveal))
+    readonly property bool usingShortcut: !!rightEnd.shortcut && rightEnd.interacting
+    readonly property real room: dynamic?.room ?? 0
+    // The shorter side sets the limit. Both edges follow a single animation
+    // so the time and the centre of the surface agree even mid-transition.
+    readonly property real outer: Math.max(8, 14 - padding)
+    readonly property real overlap: Math.min(4, Math.floor((restingWidth - (label?.width ?? 0)) / 2) - 16)
+    readonly property real available: Math.max(0, (panelActive && host.joined
+        ? Math.min(room, openExtension) : room) - outer + overlap)
+    readonly property real contentWidth: Math.max(leftEnd.preferred, rightEnd.preferred)
+    readonly property real target: contentWidth > 0 && contentWidth <= available ? outer + contentWidth - overlap : 0
+    // Keep the outgoing panel's artwork until the fold finishes, but aim
+    // straight for the idle clock if its activity has already stopped.
+    readonly property real closedTarget: host.opened || model.active.length ? target : 0
+    property real compact: closedTarget
+    Behavior on compact {
+        enabled: !Style.reduced && leftEnd.animate && (!rightEnd.current || rightEnd.animate)
+        NumberAnimation {
+            duration: root.closedTarget ? 250 : 200
+            easing.type: Easing.BezierSpline
+            easing.bezierCurve: Style.feedbackEase
+        }
     }
-    width: restingWidth + leftExtension + rightExtension
+    readonly property real extension: {
+        const closed = compact + (meter.extension - compact) * meter.progress
+        return Math.min(room, Math.max(0, closed + (openExtension - closed) * reveal))
+    }
+    width: restingWidth + 2 * extension
     height: Style.diameter
 
     ActivityEnd {
         id: leftEnd
         clock: root
-        slot: root.leftSlot
-        room: root.dynamic?.leftRoom ?? 0
+        leading: true
+        current: root.model.primary
     }
     ActivityEnd {
         id: rightEnd
         clock: root
-        slot: root.rightSlot
-        room: root.dynamic?.rightRoom ?? 0
+        leading: false
+        current: root.model.secondary ?? (shortcut ? root.model.primary : null)
+        shortcut: root.model.shortcut
     }
 
     // Give the artwork's place to the player name, whichever side it came from.
@@ -81,7 +100,7 @@ Item {
             width: Math.max(0, (root.host.targetWidth - (root.label?.width ?? 0)) / 2 - 50)
             text: (heading.widget as MediaState)?.playerName ?? (heading.widget?.spec.source === "clock" ? "Calendar" : heading.widget?.title ?? "")
             visible: heading.titleFits
-            opacity: Math.max(0, Math.min(1, (heading.side.space + root.padding
+            opacity: Math.max(0, Math.min(1, (root.extension + root.padding
                 + (root.restingWidth - (root.label?.width ?? 0)) / 2 - implicitWidth - 40) / 10))
             textFormat: Text.PlainText
             font.family: root.label?.font.family ?? Style.family

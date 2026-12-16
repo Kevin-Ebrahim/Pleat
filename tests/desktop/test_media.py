@@ -56,14 +56,19 @@ class MediaTest(SwayTest):
                     const time = bar.findWidget("bar.clock")
                     return String(time.mapToItem(panel.contentItem, time.width / 2, 0).x)
                 }
+                if (action === "hoverShortcut" || action === "leaveShortcut") {
+                    keys.mouseMove(bar, bar.width / 2 + (action === "hoverShortcut" ? 65 : 0), bar.height / 2)
+                    return ""
+                }
                 if (action === "joined") return String(popup.joined)
                 if (action.startsWith("at ")) {
                     keys.mouseClick(bar, bar.width / 2 + Number(action.slice(3)), bar.height / 2)
                     return ""
                 }
-                if (action === "clock" || action === "wave" || action === "middleWave") {
-                    keys.mouseClick(bar, bar.width / 2 - (action === "clock" ? 0 : 48), bar.height / 2,
-                                    action === "middleWave" ? Qt.MiddleButton : Qt.LeftButton)
+                if (action === "clock" || action === "wave" || action === "middleRight") {
+                    const offset = action === "clock" ? 0 : action === "wave" ? -48 : 64
+                    keys.mouseClick(bar, bar.width / 2 + offset, bar.height / 2,
+                                    action === "middleRight" ? Qt.MiddleButton : Qt.LeftButton)
                     return ""
                 }
                 if (action === "panelCenter") return String(popup.x + popup.width / 2)
@@ -240,19 +245,19 @@ widgets: {media: {popup: {duration: DURATION}}}
         self.drive("Start")
         self.drive("middleClock")
         timer = self.expect()["layout"]["islands"][1]
-        self.assertEqual(timer["x"], idle["x"])
+        self.assertEqual(timer["x"] + timer["width"] / 2, 640)
         self.assertGreater(timer["width"], idle["width"] + 50)
         self.player("Music", "Playing")
         playing = self.expect(playing=True)["layout"]
         self.assertEqual(self.drive("wavePhase"), "still")
-        self.drive("middleWave")
+        self.drive("middleRight")
         paused = self.expect(playing=False)
         self.assertIsNone(paused["popup"])
         self.assertEqual(paused["layout"], playing)
-        self.drive("middleWave")
+        self.drive("middleRight")
         self.expect(playing=True)
-        for click, target in [("wave", "media"), ("at 64", "timer"), ("rightClock", "stopwatch"),
-                              ("clock", "calendar"), ("wave", "media")]:
+        for click, target in [("at 64", "media"), ("at -64", "timer"), ("rightClock", "stopwatch"),
+                              ("clock", "calendar"), ("at 64", "media")]:
             self.drive(click)
             self.assertEqual(self.expect()["popup"], target)
             self.assertEqual(self.drive("joined"), "true")
@@ -279,6 +284,36 @@ widgets: {media: {popup: {duration: DURATION}}}
         self.assertEqual(self.drive("escape"), "0")
         self.assertIsNone(self.expect()["popup"])
 
+    def test_new_activity_waits_for_the_pointer_then_fills_the_next_vacancy(self):
+        path = self.dynamic_layout()
+        path.write_text(path.read_text().replace('left: "popup:media"',
+            'left: "popup:media", middle: "popup:timer", right: "popup:stopwatch"')
+            .replace("activities: [media]", "activities: [media, timer, stopwatch]")
+            + "reduced_motion: true\ndefaults: {popup: {duration: 0}}\n")
+        self.wait_for(lambda: self.expect()["config"]["revision"] == 3)
+        self.drive("middleClock")
+        self.drive("Start")
+        self.drive("middleClock")
+        self.drive("hoverShortcut")
+        music = self.player("Music", "Playing")
+        pending = self.expect(playing=True)["activities"]
+        self.assertEqual(pending["shortcut"], "Add one minute")
+        self.assertEqual(pending["waiting"], ["media"])
+        self.drive("leaveShortcut")
+        self.wait_for(lambda: self.expect()["activities"]["right"]["current"] == "media")
+        self.drive("rightClock")
+        self.drive("Start")
+        self.drive("rightClock")
+        pair = self.expect()["activities"]
+        self.assertEqual(pair["waiting"], ["stopwatch"])
+        self.assertEqual(pair["left"]["current"], "timer")
+        self.assertEqual(pair["right"]["current"], "media")
+        music.terminate()
+        pair = self.expect(players=0)["activities"]
+        self.assertEqual(pair["left"]["current"], "timer")
+        self.assertEqual(pair["right"]["current"], "stopwatch")
+        self.assertEqual(pair["waiting"], [])
+
     def test_clock_shares_media_panel_and_preserves_layout(self):
         path = self.dynamic_layout()
         self.drive("clock")
@@ -290,11 +325,17 @@ widgets: {media: {popup: {duration: DURATION}}}
 
         def expanded():
             groups = self.expect()["layout"]["islands"]
-            return groups if groups[1]["width"] == idle["width"] + 28 else None
+            return groups if groups[1]["width"] == idle["width"] + 68 else None
 
         before = self.wait_for(expanded)
         self.assertEqual([before[0], before[2]], [left, right])
-        self.assertEqual(before[1]["x"] + before[1]["width"], idle["x"] + idle["width"])
+        self.assertEqual(before[1]["x"] + before[1]["width"] / 2, 640)
+        for action, playing in (("Pause", False), ("Play", True)):
+            self.assertEqual(self.expect()["activities"]["shortcut"], action)
+            self.drive("at 56")
+            changed = self.expect(playing=playing)
+            self.assertIsNone(changed["popup"])
+            self.assertEqual(changed["layout"]["islands"], before)
         self.assertEqual(float(self.drive("clockCenter")), 640)
         self.drive("wave")
         state = self.expect()
@@ -446,12 +487,14 @@ widgets: {media: {popup: {duration: DURATION}}}
 
             def resized():
                 groups = self.expect()["layout"]["islands"]
-                return groups if groups[-1]["x"] + groups[-1]["width"] == width - 14 else None
+                edge = groups[-1]["x"] + groups[-1]["width"]
+                return groups if abs(edge - (width - 14)) < 0.5 else None
 
             left, clock, right = self.wait_for(resized)
             self.assertLess(left["x"] + left["width"], clock["x"])
             self.assertLess(clock["x"] + clock["width"], right["x"])
-            self.assertEqual(clock["width"], 86 if width == 400 else 114)
+            self.assertAlmostEqual(clock["x"] + clock["width"] / 2, width / 2, delta=0.5)
+            self.assertAlmostEqual(clock["width"] / self.expect()["layout"]["scale"], 86 if width == 400 else 154, delta=0.5)
             self.drive("clock")
             self.assertEqual(self.expect()["popup"], "media")
             self.assertEqual(float(self.drive("panelTop")) == 0, width == 1280)

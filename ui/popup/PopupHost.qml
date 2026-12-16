@@ -19,7 +19,6 @@ Surface {
     property Item trigger: null
     property bool pinned: false
     property bool switchingPages: false
-    property real clockOffset: 0
     property bool changingSurface: false
     required property real clockSpace
     required property real clockWidth
@@ -138,7 +137,7 @@ Surface {
     focus: opened
     Keys.onEscapePressed: dismiss(true)
 
-    x: joined ? origin - width / 2 - clockOffset : interpolate(startX, (origin - triggerWidth / 2) * (1 - fold) + targetX * fold)
+    x: joined ? origin - width / 2 : interpolate(startX, (origin - triggerWidth / 2) * (1 - fold) + targetX * fold)
     y: Style.top * barScale + (joined ? triggerSize : (triggerSize + 10) * dock)
     width: joined ? clockWidth : triggerWidth + (fullWidth - triggerWidth) * fold
     height: joined ? (switchingPages ? fullHeight : targetHeight) * reveal : triggerSize + (fullHeight - triggerSize) * fold

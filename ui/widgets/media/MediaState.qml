@@ -50,7 +50,14 @@ WidgetState {
 
     available: !!player
     active: !!player?.isPlaying
-    activitySide: "left"
+    activityIndicator: Component { MediaWave { media: root } }
+    activityShortcut: ActivityShortcut {
+        label: root.active ? "Pause" : "Play"
+        icon: root.active ? "󰏤" : "󰐊"
+        fallback: root.active ? "Ⅱ" : "▶"
+        enabled: !!root.player?.canTogglePlaying
+        onActivated: root.toggleCompact()
+    }
     property MprisPlayer pausedHere: null
     activityActive: active || (!!player && player === pausedHere)
     onPlayerChanged: pausedHere = null

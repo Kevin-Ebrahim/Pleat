@@ -16,6 +16,14 @@ WidgetState {
     active: total > 0 || finished.running
     activityActive: total > 0
     activityText: countdown
+    activityShortcut: ActivityShortcut {
+        label: "Add one minute"
+        text: "+1m"
+        icon: "+"
+        fallback: "+"
+        enabled: root.activityActive
+        onActivated: root.extend()
+    }
     suffix: active ? countdown : ""
     data: ({running, remaining: Math.ceil(remaining / 1000)})
     compactPanel: panel

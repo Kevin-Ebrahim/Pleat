@@ -43,6 +43,13 @@ defaults: {popup: {duration: 0}}
                 const widget = bar.findWidget(id)
                 if (op === "activity") {
                     const clock = bar.findWidget("bar.clock")
+                    if (arg === "enter") {
+                        const hit = find(bar, item => item.parent?.shortcut && item.activeFocusOnTab && item.enabled)
+                        if (!hit) return "missing"
+                        hit.forceActiveFocus()
+                        keys.keyClick(Qt.Key_Return)
+                        return "ok"
+                    }
                     keys.mouseClick(clock, id === "right" ? clock.width + 14 : -14, clock.height / 2)
                     return "ok"
                 }
@@ -485,30 +492,64 @@ islands:
             return json.loads(self.ipc("status").stdout).get("activities")
 
         self.wait_for(slots)
-        self.assertIsNone(slots()["right"]["current"])
+        self.assertIsNone(slots()["left"]["current"])
         self.drive("click:bar.clock:right")
         self.drive("Start")
         self.drive("click:bar.clock:middle")
         self.drive("Start")
         self.drive("Pause")
-        self.assertEqual(slots()["right"], {"current": "stopwatch", "active": ["timer", "stopwatch"]})
-        self.layout.write_text(layout.replace("[timer, stopwatch]", "{right: [stopwatch, timer]}"))
-        self.wait_for(lambda: slots()["right"]["active"] == ["stopwatch", "timer"])
+        self.assertEqual(slots()["left"]["current"], "stopwatch")
+        self.assertEqual(slots()["right"]["current"], "timer")
+        self.assertIsNone(slots()["shortcut"])
+        self.layout.write_text(layout.replace("[timer, stopwatch]", "[stopwatch, timer]"))
+        self.wait_for(lambda: json.loads(self.ipc("status").stdout)["config"]["revision"] == 3)
         self.assertEqual(self.drive("popup"), "timer@bar.clock")
-        self.layout.write_text(layout)
-        self.wait_for(lambda: slots()["right"]["active"] == ["timer", "stopwatch"])
-        self.drive("activity:right")
+        self.assertEqual(slots()["left"]["current"], "stopwatch")
+        self.drive("activity:left")
         self.assertEqual(self.drive("popup"), "stopwatch@bar.clock")
         self.drive("Pause")
         self.drive("Reset")
-        self.assertEqual(slots()["right"], {"current": "stopwatch", "active": ["timer"]})
+        self.assertEqual(slots()["left"], {"current": "stopwatch", "active": []})
+        self.drive("activity:left")
+        self.wait_for(lambda: slots()["left"]["current"] == "timer")
+        self.assertEqual(slots()["shortcut"], "Add one minute")
+        remaining = self.drive("bar:timer")
         self.drive("activity:right")
-        self.wait_for(lambda: slots()["right"]["current"] == "timer")
-        self.drive("activity:right")
+        self.assertEqual(self.drive("popup"), "")
+        self.assertEqual(self.drive("bar:timer"), f"{int(remaining[:2]) + 1:02}{remaining[2:]}")
+        self.drive("activity:left")
         self.assertEqual(self.drive("popup"), "timer@bar.clock")
         self.drive("Cancel")
+        self.drive("activity:left")
+        self.wait_for(lambda: slots()["left"]["current"] is None)
+        self.assertIsNone(slots()["shortcut"])
+
+    def test_stopwatch_shortcut_records_a_lap_or_resumes_without_opening_the_panel(self):
+        self.layout.write_text("""
+reduced_motion: true
+defaults: {popup: {duration: 0}}
+bar: {clock: {interactions: {right: "popup:stopwatch"}}}
+islands:
+  - position: center
+    widgets: [bar.clock]
+    dynamic: {activities: [stopwatch]}
+""")
+        self.wait_for(lambda: json.loads(self.ipc("status").stdout).get("activities"))
+        self.drive("click:bar.clock:right")
+        self.drive("Start")
+        self.drive("click:bar.clock:right")
         self.drive("activity:right")
-        self.wait_for(lambda: slots()["right"]["current"] is None)
+        self.assertEqual(self.drive("popup"), "")
+        self.drive("activity:left")
+        self.assertEqual(self.drive("text:Lap 1"), "yes")
+        self.drive("Pause")
+        self.drive("activity:left")
+        self.drive("activity:right:enter")
+        self.assertEqual(self.drive("popup"), "")
+        self.drive("activity:left")
+        self.assertEqual(self.drive("text:Pause"), "yes")
+        self.assertEqual(self.drive("text:Lap 2"), "no")
+        self.assertNotIn("Cannot set activeFocusOnTab", (self.home / "test.log").read_text())
 
     def test_restored_activities_use_list_order_and_can_move_to_opposite_sides(self):
         self.drive("click:stopwatch")
@@ -528,15 +569,16 @@ islands:
         def slots():
             return json.loads(self.ipc("status").stdout)["activities"]
 
-        self.assertEqual(slots()["right"], {"current": "timer", "active": ["timer", "stopwatch"]})
-        self.layout.write_text(layout.replace("[timer, stopwatch]", "{left: [timer], right: [stopwatch]}"))
-        self.wait_for(lambda: slots()["left"]["current"] == "timer")
+        self.assertEqual(slots()["left"]["current"], "timer")
         self.assertEqual(slots()["right"]["current"], "stopwatch")
-        self.drive("activity:left")
+        self.layout.write_text(layout.replace("[timer, stopwatch]", "{left: [stopwatch], right: [timer]}"))
+        self.wait_for(lambda: slots()["left"]["current"] == "stopwatch")
+        self.assertEqual(slots()["right"]["current"], "timer")
+        self.drive("activity:right")
         self.assertEqual(self.drive("popup"), "timer@bar.clock")
         self.layout.write_text(layout.replace("[timer, stopwatch]", "[stopwatch]"))
         self.wait_for(lambda: not self.drive("popup"))
-        self.assertEqual(slots()["right"]["current"], "stopwatch")
+        self.assertEqual(slots()["left"]["current"], "stopwatch")
 
     def test_move_calendar_into_the_bar_without_replacing_its_open_panel(self):
         self.drive("click:bar.clock")

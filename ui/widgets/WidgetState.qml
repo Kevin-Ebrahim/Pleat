@@ -5,7 +5,9 @@ QtObject {
     required property var spec
     property bool available: true
     property bool active: false
-    property string activitySide: "right"
+    property int activityPriority: 0
+    property ActivityShortcut activityShortcut
+    property Component activityIndicator
     property bool activityActive: active
     property string activityText: ""
     property bool failed: false

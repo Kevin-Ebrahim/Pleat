@@ -53,7 +53,6 @@ ShellRoot {
             z: joined ? 2 : 0
             clockSpace: bar.clockSpace
             clockWidth: bar.clockWidth
-            clockOffset: bar.clockOffset
             maxHeight: Math.max(120, panel.screen.height - Style.top - Style.diameter - 40)
             edge: bar.x
             barScale: bar.scale

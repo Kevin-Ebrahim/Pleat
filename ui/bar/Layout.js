@@ -20,12 +20,30 @@ function arrange(islands, widths, available, spacing) {
     }
 
     // Give up space between groups before shrinking controls on a narrow screen.
-    const gaps = Math.max(0, surfaces.length - 1)
-    const gap = gaps ? Math.min(spacing, Math.max(2, Math.floor((available - total) / gaps))) : 0
-    const scale = Math.min(1, available / Math.max(1, total + gaps * gap))
+    // With a dynamic clock, each half must fit independently. Reserve the
+    // resting clock only, so an activity can never move neighbouring groups.
+    const pivot = dynamic ? lanes.center.indexOf(dynamic.surface) : -1
+    const before = lanes.center.slice(0, Math.max(0, pivot))
+    let gap = spacing
+    let required = 1
+    function fit(space, used, gaps) {
+        if (gaps) gap = Math.min(gap, Math.max(2, Math.floor((space - used) / gaps)))
+    }
+    if (dynamic) {
+        const sides = [lanes.left.concat(before), lanes.center.slice(pivot + 1).concat(lanes.right)]
+        const free = (available - dynamic.surface.width) / 2
+        for (const side of sides) fit(free, span(side, 0), side.length)
+        const longest = Math.max(...sides.map(side => span(side, gap) + (side.length ? gap : 0)))
+        required = dynamic.surface.width + 2 * longest
+    } else {
+        const gaps = Math.max(0, surfaces.length - 1)
+        fit(available, total, gaps)
+        required = total + gaps * gap
+    }
+    const scale = Math.min(1, available / Math.max(1, required))
     const width = available / scale
-    function span(lane) {
-        return lane.reduce((sum, group) => sum + group.width, Math.max(0, lane.length - 1) * gap)
+    function span(lane, space = gap) {
+        return lane.reduce((sum, group) => sum + group.width, Math.max(0, lane.length - 1) * space)
     }
     function place(lane, x) {
         for (const group of lane) {
@@ -45,7 +63,8 @@ function arrange(islands, widths, available, spacing) {
     const start = left ? left + gap : 0
     const end = right - center - (lanes.right.length ? gap : 0)
     place(lanes.left, 0)
-    place(lanes.center, Math.max(start, Math.min(end, Math.round((width - center) / 2))))
+    place(lanes.center, dynamic ? (width - dynamic.surface.width) / 2 - span(before) - (before.length ? gap : 0)
+                               : Math.max(start, Math.min(end, Math.round((width - center) / 2))))
     place(lanes.right, right)
     // Measure the free space on each side, without feeding the animated
     // width back into placement or changing the scale of the row.
@@ -58,9 +77,7 @@ function arrange(islands, widths, available, spacing) {
             if (group.x < clock.x) leftRoom = Math.min(leftRoom, clock.x - group.x - group.width - gap)
             else rightRoom = Math.min(rightRoom, group.x - clock.x - clock.width - gap)
         }
-        dynamic.leftRoom = Math.max(0, leftRoom)
-        dynamic.rightRoom = Math.max(0, rightRoom)
-        dynamic.room = Math.min(dynamic.leftRoom, dynamic.rightRoom)
+        dynamic.room = Math.max(0, Math.min(leftRoom, rightRoom))
     }
     return { surfaces, items, scale, gap, dynamic }
 }

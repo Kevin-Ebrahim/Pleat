@@ -107,17 +107,30 @@ Click the time for Calendar, middle-click for Timer or right-click for
 Stopwatch. All three bindings work independently of the activities.
 The dynamic clock skips the date tooltip. The plain clock keeps it.
 
-Start a timer and the countdown appears on the right. Click the reading
-to reopen the controls. Each side expands independently, keeping the
-time in place. If space is tight, Pleat shows just the icon.
+The first activity appears to the left of the clock. Click it to open
+its panel. The button on the right runs a shortcut without opening the
+panel. The clock stays centred as the island grows or shrinks.
 
-The first activity on each side keeps its place. If you start the stopwatch
-while the timer is running, the timer stays visible, even if you pause it.
-The stopwatch takes over when the timer finishes or you cancel it.
-An open activity panel keeps its icon until you close the panel. If several
-activities are already running at startup, list order breaks the tie.
+| Activity | Left | Right |
+| --- | --- | --- |
+| Media | Waveform | Pause or play |
+| Timer | Countdown | Add one minute |
+| Stopwatch | Elapsed time | Record a lap, or resume when paused |
 
-To choose sides yourself, replace the `dynamic` block with this one.
+Start a second activity and it replaces the shortcut. If you're pointing
+at the shortcut or it has keyboard focus, Pleat waits until you move away.
+Middle-click either reading or focus it and press Space to run its
+shortcut. Press Enter to open its panel.
+
+A third activity waits for a free place. The two visible activities keep
+their positions even if you reorder the list. At startup, list order
+decides which activities appear first. An activity you opened from its
+reading keeps its place until you close the panel.
+
+To show at most one activity from each group, give each side a list.
+With the example below, Timer and Stopwatch share a place. When only
+one activity is visible, it still appears on the left with its shortcut
+on the right.
 
 ```yaml
 dynamic:
@@ -128,7 +141,8 @@ dynamic:
 ```
 
 Use each ID once. You can omit either side. Run `./pleat status` and
-look under `activities` for the current and active IDs on each side.
+look under `activities` for each side's widget, the shortcut and any
+waiting IDs.
 Use `./pleat widgets` to find widgets marked `activity` that have no bar button.
 
 Keep `bar.clock` alone in a centre island. Both `capsule` and `notch` work.
