@@ -188,8 +188,8 @@ order.
 
 Use [Style.qml](ui/Style.qml) as a starting point. On a pointer press,
 `PressFace` shrinks the button and its contents together. A 1% change is
-hard to see on a small icon, so compact buttons shrink to 97% and wider
-buttons to 99%. Use `buttonEase` for both the 150 ms press and the
+hard to see on a small icon, so compact buttons shrink to 96% and wider
+buttons to 98.5%. Use `buttonEase` for both the 150 ms press and the
 quicker 100 ms release. Keep the hit area and focus ring fixed.
 When the player confirms a change, `SwapGlyph`
 crossfades Play and Pause over 300 ms with `feedbackEase`.

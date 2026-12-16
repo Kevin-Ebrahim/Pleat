@@ -7,7 +7,7 @@ Rectangle {
     required property bool down
     property bool motionEnabled: true
     color: "transparent"
-    readonly property real pressedScale: width <= height ? 0.97 : 0.99
+    readonly property real pressedScale: width <= height ? 0.96 : 0.985
     scale: down && motionEnabled && !Style.reduced ? pressedScale : 1
     Behavior on scale {
         enabled: face.motionEnabled && !Style.reduced
