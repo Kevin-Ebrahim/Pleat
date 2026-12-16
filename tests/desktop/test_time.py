@@ -168,7 +168,10 @@ defaults: {popup: {duration: 0}}
                 }
                 if (op === "day") {
                     const grid = find(page, item => item.browse)
-                    if (id) keys.keyClick(id === "next" ? Qt.Key_Right : Qt.Key_Home)
+                    if (id === "wheel") {
+                        for (let i = 0; i < 6; ++i)
+                            keys.mouseWheel(grid, grid.width / 2, grid.height / 2, 0, -20, Qt.NoButton)
+                    } else if (id) keys.keyClick(id === "next" ? Qt.Key_Right : Qt.Key_Home)
                     return Qt.formatDate(grid.selected, "yyyy-MM-dd") + "," + grid.offset
                 }
                 if (op === "field") {
@@ -494,7 +497,10 @@ exec /usr/bin/date "$@"
         self.assertNotEqual(self.drive("day:next"), day)
         self.assertEqual(self.drive("day:home"), day)
         self.drive("Next month")
-        self.assertNotEqual(self.drive("day"), day)
+        next_month = self.drive("day")
+        self.assertNotEqual(next_month, day)
+        self.drive("Today")
+        self.assertEqual(self.drive("day:wheel"), next_month)
         self.drive("Today")
         self.assertEqual(self.drive("day"), day)
         self.drive("click:bar.clock:middle")

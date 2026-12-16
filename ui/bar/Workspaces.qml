@@ -75,7 +75,7 @@ Item {
         if (current === requested) Qt.callLater(acknowledge)
         else if (index < 0) {
             pending.clear()
-            wheel.remainder = 0
+            navigation.wheelRemainder = 0
             if (dispatch.queued?.[0] === "workspace") dispatch.queued = null
         }
     }
@@ -118,20 +118,14 @@ Item {
     }
 
     function scroll(angle, pixels, phase) {
-        if (phase === Qt.ScrollBegin) wheel.remainder = 0
-        if (phase === Qt.ScrollMomentum) return
-        const delta = Scroll.distance(angle, pixels, phase, trackpadSpeed) / 60
-        if (!delta) return
-        wheel.remainder = wheel.remainder * delta < 0 ? delta : wheel.remainder + delta
-        const steps = Math.trunc(wheel.remainder)
+        const steps = Scroll.navigationSteps(navigation, angle, pixels, phase, 60 / trackpadSpeed)
         if (!steps) return
-        wheel.remainder -= steps
         const index = ids.indexOf(requested || current)
         if (index >= 0) activate(ids[Math.max(0, Math.min(ids.length - 1, index + steps))])
     }
     WheelHandler {
-        id: wheel
-        property real remainder: 0
+        id: navigation
+        property real wheelRemainder: 0
         enabled: root.skin.scroll ?? true
         target: null
         acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad

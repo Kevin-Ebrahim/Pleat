@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import "../.."
+import "../../components/Scroll.js" as Scroll
 
 Column {
     id: root
@@ -111,18 +112,17 @@ Column {
         width: parent.width; height: root.rows * root.step
         clip: true
         WheelHandler {
-            property real pending: 0
+            id: navigation
+            property real wheelRemainder: 0
             target: null
             acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
             onWheel: event => {
-                if (event.phase === Qt.ScrollBegin) pending = 0
-                if (event.phase === Qt.ScrollMomentum) return
-                const delta = event.phase === Qt.NoScrollPhase && event.angleDelta.y
-                    ? event.angleDelta.y / 120 : event.pixelDelta.y / 64
-                pending = pending * delta < 0 ? delta : pending + delta
-                if (Math.abs(pending) < 1) return
-                root.browse(pending > 0 ? -1 : 1, true)
-                pending = 0
+                const months = Scroll.navigationSteps(navigation, event.angleDelta.y, event.pixelDelta.y, event.phase, 64)
+                if (!months) return
+                if (Scroll.precise(event.angleDelta.y, event.phase)) {
+                    wheelRemainder = 0
+                    root.browse(Math.sign(months), true)
+                } else root.browse(months, true)
             }
         }
         Item {

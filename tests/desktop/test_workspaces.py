@@ -158,7 +158,9 @@ echo "Invalid dispatcher"
         moving = self.drive("current:3")
         self.assertLess(moving["selectedX"], moving["center"])
         self.wait_for(lambda: self.drive()["selectedX"] == moving["center"])
-        self.assertEqual(self.drive("wheel:-120")["requested"], 4)
+        for _ in range(5):
+            self.assertEqual(self.drive("wheel:-20")["requested"], 0)
+        self.assertEqual(self.drive("wheel:-20")["requested"], 4)
         self.drive("current:4")
         self.assertEqual(self.drive("touch:15")["requested"], 0)
         self.assertEqual(self.drive("touch:15")["requested"], 3)
