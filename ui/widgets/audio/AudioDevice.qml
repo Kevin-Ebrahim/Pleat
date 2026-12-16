@@ -39,6 +39,10 @@ QtObject {
         else Pipewire.preferredDefaultAudioSource = device
     }
 
+    function adjust(steps, percent = 5) {
+        if (audio) setVolume(audio.volume + steps * percent / 100)
+    }
+
     function setVolume(value) {
         if (!audio) return
         audio.volume = Math.max(0, Math.min(1, value))

@@ -73,7 +73,7 @@ awk -F, -v OFS=, -v name="$4" -v kind="$2" -v level="$6" '
                     return ""
                 }
                 switch (action) {
-                case "fine": light.scroll(120, true); break
+                case "fine": for (let i = 0; i < 6; ++i) light.scroll(20, true); break
                 case "fine drag": {
                     const track = control("Display")
                     track.dragRatio = track.fraction
@@ -104,7 +104,7 @@ awk -F, -v OFS=, -v name="$4" -v kind="$2" -v level="$6" '
                 case "visible": return String(widget.page.visible)
                 case "meter": return String(bar.islandFeedback.showing)
                 case "arrow": control("Display").nudge(1); break
-                case "wheel": control("Keyboard").scroll(120); break
+                case "wheel": for (let i = 0; i < 6; ++i) control("Keyboard").scroll(20); break
                 case "midpoint": control("Display").seek(0.5); break
                 case "presets": return JSON.stringify(control("50%").parent.children
                     .filter(item => item.label).map(item => [item.label, item.primary]))

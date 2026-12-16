@@ -86,11 +86,10 @@ Item {
         readonly property int hot: containsMouse ? Math.floor((mouseX - inset) / pitch) : -1
         readonly property int filled: root.channel.level > 0 ? Math.max(1, Math.round(root.channel.level * bars.count / 100)) : 0
         function seek(x) { root.channel.setVolume((x - inset) / span) }
-        function adjust(delta) { root.channel.setVolume((root.channel.level + delta) / 100) }
         onPressed: mouse => seek(mouse.x)
         onPositionChanged: mouse => { if (pressed) seek(mouse.x) }
-        onScroll: delta => adjust(delta / 24)
-        onNudge: steps => adjust(steps)
+        onScroll: delta => root.channel.adjust(delta / 120)
+        onNudge: steps => root.channel.adjust(steps, 1)
         Keys.onUpPressed: step(1, 0)
         Keys.onDownPressed: step(-1, 0)
         Accessible.description: root.channel.level + "%" + (root.channel.muted ? ", muted" : "")

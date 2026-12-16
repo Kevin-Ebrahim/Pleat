@@ -58,6 +58,36 @@ ShellRoot {
         readings = [json.loads(line.split("RESULT ")[1]) for line in output.splitlines() if "RESULT " in line]
         return readings, output
 
+    def test_wheel_distance_is_independent_of_event_size(self):
+        readings, output = self.run_channel("""
+                const track = row.children.find(i => i instanceof SliderInput)
+                const audio = row.channel.audio
+                for (const count of [1, 6, 10, 12]) {
+                    for (const total of [120, -120]) {
+                        for (const control of [bar.provider, track]) {
+                            audio.volume = 0.44
+                            for (let i = 0; i < count; ++i) control.scroll(total / count)
+                            console.log("RESULT", row.channel.level)
+                        }
+                    }
+                }
+                bar.provider.scroll(80)
+                track.scroll(12)
+                console.log("RESULT", Math.round(audio.volume * 1000))
+                audio.volume = 0.986
+                audio.muted = true
+                bar.provider.scroll(-80)
+                console.log("RESULT", JSON.stringify([audio.volume, audio.muted]))
+                track.scroll(120)
+                console.log("RESULT", JSON.stringify([audio.volume, audio.muted]))
+                const mic = bar.provider.capture
+                mic.audio.muted = true
+                mic.adjust(-10)
+                console.log("RESULT", JSON.stringify([mic.audio.volume, mic.audio.muted]))
+                Qt.quit()
+""")
+        self.assertEqual(readings, [49, 49, 39, 39] * 4 + [395, [0.986, True], [1, False], [0, True]], output)
+
     def test_panel_keeps_feedback_local_and_bar_reports_to_island(self):
         readings, output = self.run_channel("""
                 const events = []

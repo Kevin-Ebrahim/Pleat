@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import "../.."
+import "../../components/Scroll.js" as Scroll
 
 Column {
     id: root
@@ -57,7 +58,6 @@ Column {
         readonly property bool stepped: light.keyboard && light.maximum <= 4
         readonly property string title: light.keyboard ? "Keyboard" : "Display"
         readonly property string error: root.stateSource.readFailed ? "Unavailable" : light.failed ? "Set failed" : ""
-        property real remainder: 0
         width: root.width
         visible: light.available && !root.settings
         enabled: !root.stateSource.readFailed
@@ -114,10 +114,9 @@ Column {
             animateSeek: scaleBar.animate
             fraction: row.light.available ? row.light.value / row.light.maximum : 0
             onSeek: ratio => row.light.setLevel(ratio * row.light.maximum)
+            property int wheelRemainder: 0
             onScroll: delta => {
-                row.remainder += delta / 120
-                const steps = Math.trunc(row.remainder)
-                row.remainder -= steps
+                const steps = Scroll.steps(slider, delta)
                 if (steps) row.light.nudge(steps, fine)
             }
             onNudge: steps => row.light.nudge(steps, fine)

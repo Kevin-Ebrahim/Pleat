@@ -16,7 +16,7 @@ WidgetState {
     }
     onAdjust: steps => {
         if (!playback.audio) return
-        playback.setVolume(playback.level / 100 + steps * 0.05)
+        playback.adjust(steps)
         feedback(playback.level, playback.muted)
     }
     data: ({

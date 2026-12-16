@@ -7,3 +7,10 @@ function precise(angle, phase) {
 function distance(angle, pixels, phase, speed) {
     return precise(angle, phase) ? -pixels * speed : -angle / 120 * 60
 }
+
+// Keep sub-notch input in integer angle units until the control can step.
+function steps(control, angle) {
+    const total = control.wheelRemainder + angle
+    control.wheelRemainder = total % 120
+    return Math.trunc(total / 120)
+}
