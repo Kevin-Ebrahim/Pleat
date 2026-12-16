@@ -49,33 +49,56 @@ WidgetState {
     }
 
     available: !!player
-    active: !!player?.isPlaying
+    readonly property int playbackState: player?.playbackState ?? MprisPlaybackState.Stopped
+    active: playbackState === MprisPlaybackState.Playing
     activityIndicator: Component { MediaWave { media: root } }
     activityShortcut: ActivityShortcut {
         label: root.active ? "Pause" : "Play"
         icon: root.active ? "󰏤" : "󰐊"
         fallback: root.active ? "Ⅱ" : "▶"
         enabled: !!root.player?.canTogglePlaying
-        onActivated: root.toggleCompact()
+        onActivated: byPointer => root.togglePlayback(byPointer, true)
     }
     property MprisPlayer pausedHere: null
-    activityActive: active || (player === pausedHere && player?.playbackState === MprisPlaybackState.Paused)
-    readonly property Connections pauseWatch: Connections {
-        target: root.pausedHere
-        function onPlaybackStateChanged() {
-            if (root.pausedHere?.playbackState === MprisPlaybackState.Stopped) root.pausedHere = null
+    // Read one state throughout so resuming never vacates the activity slot.
+    activityActive: playbackState === MprisPlaybackState.Playing
+        || (player === pausedHere && playbackState === MprisPlaybackState.Paused)
+
+    // MPRIS can silently ignore a request. Expire it so a later external
+    // change doesn't inherit the click or retain the island shortcut.
+    readonly property int requestTimeoutMs: 3000
+    property MprisPlayer pointerTarget: null
+    property bool pointerConfirmed: false
+    readonly property bool animatePlayback: tones.motionEnabled && pointerConfirmed
+    readonly property Timer playbackTimeout: Timer {
+        interval: root.requestTimeoutMs
+        onTriggered: {
+            root.pointerTarget = null
+            if (root.active) root.pausedHere = null
         }
     }
-    onPlayerChanged: pausedHere = null
-    onActiveChanged: if (active) pausedHere = null
-    function toggleCompact() {
+    onPlayerChanged: {
+        pausedHere = pointerTarget = null
+        pointerConfirmed = false
+        playbackTimeout.stop()
+    }
+    onPlaybackStateChanged: {
+        pointerConfirmed = !!player && player === pointerTarget
+            && playbackState !== MprisPlaybackState.Stopped
+        pointerTarget = null
+        playbackTimeout.stop()
+        if (playbackState !== MprisPlaybackState.Paused) pausedHere = null
+    }
+    function togglePlayback(byPointer, compact = false) {
         if (!player?.canTogglePlaying) return
-        if (active) pausedHere = player
-        trigger()
+        if (active) pausedHere = compact ? player : null
+        pointerTarget = byPointer ? player : null
+        playbackTimeout.restart()
+        player.togglePlaying()
     }
     symbol: "󰎆"
     suffix: spec.show_label ? track || playerName : ""
-    onTrigger: if (player?.canTogglePlaying) player.togglePlaying()
+    onTrigger: togglePlayback(pointerActivation)
     data: ({
         player: playerName, players: players.length, playing: active,
         title: track, artist: player?.trackArtist ?? "",

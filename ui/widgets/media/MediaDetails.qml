@@ -20,6 +20,11 @@ Item {
         album: media.data.album, art: media.player?.trackArtUrl ?? ""
     })
     property bool second: false
+    function expectTrack(byPointer) {
+        if (byPointer) keyboardTrack.stop()
+        else keyboardTrack.restart()
+    }
+    Timer { id: keyboardTrack; interval: root.animate ? root.media.requestTimeoutMs : 0 }
     onSnapshotChanged: Qt.callLater(updateTrack)
     Component.onCompleted: updateTrack()
 
@@ -27,8 +32,10 @@ Item {
     function updateTrack() {
         const current = second ? b : a
         const old = current.track
-        if (animate && old && (old.id !== snapshot.id || old.player !== snapshot.player))
-            second = !second
+        if (old && (old.id !== snapshot.id || old.player !== snapshot.player)) {
+            if (animate && !keyboardTrack.running) second = !second
+            keyboardTrack.stop()
+        }
         const next = second ? b : a
         next.track = snapshot
     }

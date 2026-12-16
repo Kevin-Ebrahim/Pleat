@@ -139,6 +139,22 @@ class MediaTest(SwayTest):
                 }
                 if (action === "previousChoice") { keys.keyClick(Qt.Key_Up); return "" }
                 const page = popup.owner?.page.item
+                if (action.startsWith("playback ")) {
+                    const control = page
+                        ? find(page, i => i instanceof PanelButton && i.primary)
+                        : find(bar, i => i.activeFocusOnTab && i.parent?.shortcut === button.provider.activityShortcut)
+                    if (!control?.visible || !control.enabled) return "waiting"
+                    const glyph = find(page ? control : control.parent, i => i instanceof SwapGlyph)
+                    if (action === "playback feedback") {
+                        if (glyph.animate) return "fade"
+                        return glyph.current.opacity === 1 ? "instant" : "fading"
+                    }
+                    keys.mouseMove(control, control.width / 2, control.height / 2)
+                    control.forceActiveFocus()
+                    if (action === "playback click") keys.mouseClick(control)
+                    else keys.keyClick(Qt.Key_Space)
+                    return ""
+                }
                 if (action.startsWith("transport")) {
                     const control = find(page, i => i.description === "Pause" || i.description === "Play")
                     const y = control.height / 2
@@ -252,6 +268,11 @@ class MediaTest(SwayTest):
 
     def player(self, name, state):
         return self.start(sys.executable, "-B", Path(__file__).with_name("mpris_player.py"), name, state)
+
+    def external_playback(self, method):
+        subprocess.run(["gdbus", "call", "--session", "--dest", "org.mpris.MediaPlayer2.Music",
+                        "--object-path", "/org/mpris/MediaPlayer2", "--method", "org.mpris.MediaPlayer2.Player." + method],
+                       env=self.env, check=True, capture_output=True)
 
     def expect(self, **fields):
         def matches():
@@ -418,9 +439,7 @@ widgets: {media: {popup: {duration: DURATION}}}
         self.expect(playing=True)
         self.drive("spaceActivity")
         self.assertEqual(self.expect(playing=False)["activities"]["shortcut"], "Play")
-        subprocess.run(["gdbus", "call", "--session", "--dest", "org.mpris.MediaPlayer2.Music",
-                        "--object-path", "/org/mpris/MediaPlayer2", "--method", "org.mpris.MediaPlayer2.Player.Stop"],
-                       env=self.env, check=True, capture_output=True)
+        self.external_playback("Stop")
         self.wait_for(lambda: self.expect(players=1)["activities"]["left"]["current"] is None)
 
     def test_pinned_group_keeps_its_displayed_side_until_close(self):
@@ -648,6 +667,71 @@ widgets: {media: {popup: {duration: DURATION}}}
         self.assertEqual(self.drive("sideLoads"), "0")
         self.drive("open")
         self.assertEqual(self.drive("sideLoads"), "1")
+
+    def test_playback_feedback_follows_input_even_with_focus_and_hover_together(self):
+        self.dynamic_layout(duration=125)
+        self.player("Music", "Playing")
+        self.expect(playing=True)
+        for surface in ("shortcut", "clock", "open"):
+            with self.subTest(surface=surface):
+                if surface != "shortcut":
+                    self.drive(surface)
+                    self.wait_for(lambda: self.drive("unfolded") == "true")
+                self.wait_for(lambda: self.drive("playback feedback") != "waiting")
+                self.assertEqual(self.drive("playback click"), "")
+                self.expect(playing=False)
+                self.assertEqual(self.drive("playback feedback"), "fade")
+                self.assertEqual(self.drive("playback key"), "")
+                self.expect(playing=True)
+                self.assertEqual(self.drive("playback feedback"), "instant")
+                if surface == "clock":
+                    self.drive("clock")
+                    self.wait_for(lambda: self.drive("settled") == "true")
+
+    def test_delayed_playback_feedback_is_consumed_once(self):
+        self.dynamic_layout(duration=125)
+        slow = self.home / "slow-playback"
+        slow.touch()
+        self.player("Music", "Paused")
+        self.expect(player="Music")
+        self.drive("open")
+        self.wait_for(lambda: self.drive("unfolded") == "true")
+        self.drive("playback key")
+        self.expect(playing=True)
+        self.assertEqual(self.drive("playback feedback"), "instant")
+        self.drive("playback click")
+        self.expect(playing=False)
+        self.assertEqual(self.drive("playback feedback"), "fade")
+        slow.unlink()
+        self.external_playback("Play")
+        self.expect(playing=True)
+        self.assertEqual(self.drive("playback feedback"), "instant")
+
+    def test_unconfirmed_click_is_superseded_by_keyboard_or_player_change(self):
+        self.dynamic_layout(duration=125)
+        self.player("Music", "Paused")
+        self.expect(player="Music")
+        self.drive("open")
+        self.wait_for(lambda: self.drive("unfolded") == "true")
+        ignore = self.home / "ignore-playback"
+        ignore.touch()
+        self.drive("playback click")
+        commands = self.home / "commands"
+        self.wait_for(lambda: commands.exists() and "Music Play" in commands.read_text())
+        ignore.unlink()
+        self.drive("playback key")
+        self.expect(playing=True)
+        self.assertEqual(self.drive("playback feedback"), "instant")
+
+        ignore.touch()
+        self.drive("playback click")
+        self.wait_for(lambda: "Music Pause" in commands.read_text())
+        self.player("Radio", "Paused")
+        self.expect(players=2)
+        self.drive("players")
+        self.drive("choose Radio")
+        self.expect(player="Radio", playing=False)
+        self.assertEqual(self.drive("playback feedback"), "instant")
 
     def test_pressing_play_keeps_the_outer_edge_clickable(self):
         self.dynamic_layout(duration=125)

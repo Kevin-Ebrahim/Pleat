@@ -1,6 +1,7 @@
 """Minimal MPRIS service for an isolated session bus."""
 
 import sys
+import time
 from pathlib import Path
 
 from gi.repository import Gio, GLib
@@ -62,6 +63,11 @@ def call(connection, sender, object_path, interface, method, args, invocation):
     elif method == "SetPosition":
         properties["Position"] = variant("x", args[1])
         bus.emit_signal(None, path, player, "Seeked", variant("(x)", (args[1],)))
+    if "PlaybackStatus" in changes:
+        if (Path.home() / "ignore-playback").exists():
+            changes.clear()
+        elif (Path.home() / "slow-playback").exists():
+            time.sleep(0.6)
     with (Path.home() / "commands").open("a") as log:
         print(name, method, *args.unpack(), file=log)
     if changes:

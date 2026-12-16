@@ -8,14 +8,11 @@ Column {
     required property var media
     readonly property var tones: media.tones
     readonly property MprisPlayer player: media.player
-    readonly property bool animate: tones.motionEnabled && !Style.reduced && !keyboard.running
+    readonly property bool animate: tones.motionEnabled && !Style.reduced
     readonly property bool navigation: !!player?.canGoPrevious || !!player?.canGoNext
     readonly property bool jumps: !navigation && media.seekable
     readonly property bool shuffle: !!player?.canControl && player.shuffleSupported
     readonly property bool loop: !!player?.canControl && player.loopSupported
-
-    // Player changes arrive asynchronously, after the activating key event.
-    Timer { id: keyboard; interval: 400 }
 
     readonly property Component panelHeader: Component {
         Item {
@@ -73,14 +70,16 @@ Column {
                     color: players.enabled ? root.tones.accent : root.tones.muted
                 }
                 onActivated: index => {
-                    if (visualFocus) keyboard.restart()
+                    const previous = root.player
                     root.media.pinned = model[index]?.player ?? null
+                    if (previous !== root.player) details.expectTrack(pointerDismissal)
                 }
             }
         }
     }
 
     MediaDetails {
+        id: details
         width: parent.width
         media: root.media
         animate: root.animate
@@ -100,13 +99,17 @@ Column {
         tones: root.tones
         labelOpacity: 0
         opacity: enabled ? 1 : primary ? 0.45 : 0
-        onActivated: if (!pointerActivation) keyboard.restart()
+        function requestTint() {
+            if (pointerActivation) tintRequest.restart()
+            else tintRequest.stop()
+        }
+        Timer { id: tintRequest; interval: root.media.requestTimeoutMs }
         width: primary ? 46 : Math.min(38, (root.width - 54) / 4)
         height: width; radius: width / 2
         anchors.verticalCenter: parent.verticalCenter
         SwapGlyph {
             alternate: button.primary && root.media.active
-            animate: button.primary && root.animate
+            animate: button.primary && root.media.animatePlayback
             anchors.centerIn: parent
             buttonIcon: true
             visible: !button.jump
@@ -114,7 +117,13 @@ Column {
             choices: [button.symbol]
             fallback: button.fallback
             tint: button.primary ? root.tones.paper : button.selected ? root.tones.accent : root.tones.ink
-            Behavior on tint { enabled: root.animate; ColorAnimation { duration: 120 } }
+            Behavior on tint {
+                enabled: root.animate && tintRequest.running
+                ColorAnimation {
+                    duration: 120
+                    onRunningChanged: if (running) tintRequest.stop()
+                }
+            }
             size: button.primary ? 24 : 20
         }
         Canvas {
@@ -167,7 +176,9 @@ Column {
                 Accessible.checked: selected
                 symbol: "󰒟"; fallback: "⇄"
                 onActivated: {
-                    if (root.shuffle) root.player.shuffle = !selected
+                    if (!root.shuffle) return
+                    requestTint()
+                    root.player.shuffle = !selected
                 }
             }
             Transport {
@@ -179,7 +190,10 @@ Column {
                 symbol: "󰒮"; fallback: "|◀"
                 onActivated: {
                     if (jump) root.media.seek(root.player.position + jump)
-                    else if (enabled) root.player.previous()
+                    else if (enabled) {
+                        details.expectTrack(pointerActivation)
+                        root.player.previous()
+                    }
                 }
             }
             Transport {
@@ -188,7 +202,7 @@ Column {
                 symbol: root.media.active ? "󰏤" : "󰐊"
                 fallback: root.media.active ? "Ⅱ" : "▶"
                 enabled: !!root.player?.canTogglePlaying
-                onActivated: root.media.trigger()
+                onActivated: root.media.togglePlayback(pointerActivation)
             }
             Transport {
                 visible: root.jumps || root.navigation
@@ -198,7 +212,10 @@ Column {
                 symbol: "󰒭"; fallback: "▶|"
                 onActivated: {
                     if (jump) root.media.seek(root.player.position + jump)
-                    else if (enabled) root.player.next()
+                    else if (enabled) {
+                        details.expectTrack(pointerActivation)
+                        root.player.next()
+                    }
                 }
             }
             Transport {
@@ -210,7 +227,9 @@ Column {
                 symbol: mode === MprisLoopState.Track ? "󰑘" : "󰑖"
                 fallback: mode === MprisLoopState.Track ? "↻1" : "↻"
                 onActivated: {
-                    if (root.loop) root.player.loopState = mode === MprisLoopState.None ? MprisLoopState.Playlist
+                    if (!root.loop) return
+                    requestTint()
+                    root.player.loopState = mode === MprisLoopState.None ? MprisLoopState.Playlist
                         : mode === MprisLoopState.Playlist ? MprisLoopState.Track : MprisLoopState.None
                 }
             }

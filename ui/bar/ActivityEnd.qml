@@ -81,10 +81,10 @@ Item {
         Accessible.role: Accessible.Button
         Accessible.name: end.playerOpen ? "Close " + description : description
         Accessible.description: stacked ? "Right-click or press Down to switch activities" : ""
-        function activate(immediate, quick = false) {
+        function activate(byPointer, quick = false) {
             if (!enabled) return
-            if ((!end.shortcut && !quick) || action?.opensPanel) end.clock.popupRequested(end.current, immediate)
-            else if (action?.enabled) action.activated()
+            if ((!end.shortcut && !quick) || action?.opensPanel) end.clock.popupRequested(end.current, !byPointer)
+            else if (action?.enabled) action.activated(byPointer)
         }
         onPressed: {
             pressedTarget = end.current
@@ -99,16 +99,16 @@ Item {
             }
             const quick = mouse.button === Qt.MiddleButton
             if ((quick || end.shortcut) && pressedAction !== action?.label) return
-            activate(false, quick)
+            activate(true, quick)
         }
-        Keys.onReturnPressed: activate(true)
-        Keys.onEnterPressed: activate(true)
-        Keys.onSpacePressed: activate(true, !!action?.enabled)
+        Keys.onReturnPressed: activate(false)
+        Keys.onEnterPressed: activate(false)
+        Keys.onSpacePressed: activate(false, !!action?.enabled)
         Keys.onDownPressed: event => {
             event.accepted = stacked
             if (stacked) end.clock.stackRequested(end.leading, true)
         }
-        Accessible.onPressAction: activate(true)
+        Accessible.onPressAction: activate(false)
     }
 
     FocusRing {
@@ -147,8 +147,7 @@ Item {
                 buttonIcon: true
                 visible: !end.expanded
                 alternate: end.provider?.active ?? false
-                animate: indicator.motionEnabled && !end.clock.keyboardTarget?.activeFocus
-                    && !hit.activeFocus && end.provider instanceof MediaState
+                animate: (end.provider as MediaState)?.animatePlayback ?? false
                 choices: [end.shortcut?.icon ?? ""]
                 fallback: end.shortcut?.fallback ?? ""
                 size: 15

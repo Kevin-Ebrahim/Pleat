@@ -135,7 +135,7 @@ Column {
         SwapGlyph {
             buttonIcon: true
             alternate: button.primary && root.media.active
-            animate: button.primary && root.tones.motionEnabled && !button.activeFocus
+            animate: button.primary && root.media.animatePlayback
             anchors.centerIn: parent
             family: root.tones.family
             choices: [button.symbol]
@@ -181,7 +181,7 @@ Column {
                 symbol: root.media.active ? "󰏤" : "󰐊"
                 fallback: root.media.active ? "Ⅱ" : "▶"
                 enabled: !!root.player?.canTogglePlaying
-                onActivated: root.media.trigger()
+                onActivated: root.media.togglePlayback(pointerActivation)
             }
             Transport {
                 description: "Next track"; symbol: "󰒭"; fallback: "▶|"

@@ -7,5 +7,5 @@ QtObject {
     property string text: ""
     property bool opensPanel: false
     property bool enabled: true
-    signal activated()
+    signal activated(bool byPointer)
 }
