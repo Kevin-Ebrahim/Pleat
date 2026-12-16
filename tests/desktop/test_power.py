@@ -288,6 +288,29 @@ fi
         self.assertEqual(before, after)
         self.assertEqual(readings[1:], [[True, 24, 0], [True, 168, 2], [True, 24, 0]])
 
+    def test_scrubbing_chooses_the_earlier_reading_on_ties_and_across_sleep(self):
+        readings, _ = self.run_provider("""
+    BatteryGraph {
+        id: graph
+        width: 282
+        tones: Style
+        accent: Style.accent
+        percent: 80
+        now: 86400
+        samples: [[10800, 90, 2], [21600, 80, 2], [21600, 79, 2], [64800, 52, 2], [75600, 45, 2]]
+    }
+    Component.onCompleted: Qt.callLater(() => {
+        const plot = graph.children.find(item => item.Accessible.role === Accessible.Slider)
+        const indices = [0, 48, 49, 64, 65, 128, 129, 256].map(x => {
+            plot.inspect(x)
+            return graph.cursor
+        })
+        console.log("RESULT", JSON.stringify(indices))
+        Qt.quit()
+    })
+""")
+        self.assertEqual(readings, [[0, 0, 1, 1, 2, 2, 3, 4]])
+
     def test_level_history_scrubs_charging_samples_and_keeps_sparse_ranges_visible(self):
         readings, _ = self.run_provider("""
     Window {

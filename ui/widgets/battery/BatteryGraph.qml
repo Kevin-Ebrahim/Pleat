@@ -263,9 +263,16 @@ Rectangle {
         }
         function inspect(x) {
             const t = root.now - (1 - x / width) * root.span
-            let i = 0
-            while (i + 1 < root.points.length && (root.points[i][0] + root.points[i+1][0]) / 2 < t) ++i
-            root.cursor = i
+            // BatteryDetails orders samples by time. Equal midpoints belong to the earlier reading.
+            const points = root.points
+            let low = 0
+            let high = points.length - 1
+            while (low < high) {
+                const mid = Math.floor((low + high) / 2)
+                if ((points[mid][0] + points[mid + 1][0]) / 2 < t) low = mid + 1
+                else high = mid
+            }
+            root.cursor = low
         }
         onPressed: mouse => inspect(mouse.x)
         onPositionChanged: mouse => inspect(mouse.x)

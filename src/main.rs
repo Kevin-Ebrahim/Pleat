@@ -111,11 +111,11 @@ fn run(args: Args) -> Result<ExitCode> {
         Stop => return Err(installation.stop().into()),
         Status => return Err(installation.call("status").into()),
         FocusIsland => return Err(installation.call("focusIsland").into()),
-        VolumeUp => return Err(installation.call("volumeUp").into()),
-        VolumeDown => return Err(installation.call("volumeDown").into()),
-        ToggleMute => return Err(installation.call("toggleMute").into()),
-        BrightnessUp => return Err(installation.call("brightnessUp").into()),
-        BrightnessDown => return Err(installation.call("brightnessDown").into()),
+        VolumeUp => return Err(installation.adjust("volumeUp").into()),
+        VolumeDown => return Err(installation.adjust("volumeDown").into()),
+        ToggleMute => return Err(installation.adjust("toggleMute").into()),
+        BrightnessUp => return Err(installation.adjust("brightnessUp").into()),
+        BrightnessDown => return Err(installation.adjust("brightnessDown").into()),
         Reload => return Err(installation.call("reload").into()),
         _ => {}
     }

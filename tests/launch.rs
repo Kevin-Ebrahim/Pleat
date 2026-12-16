@@ -45,7 +45,11 @@ fn moved_checkout_and_package_use_their_own_defaults_and_shell() {
     let layout = root.join("config/pleat.yaml");
     fs::write(&layout, "islands: [{widgets: [local]}]").unwrap();
     fs::write(root.join("config/widgets/local.yaml"), "source: network").unwrap();
-    symlink("/bin/echo", dir.path().join("qs")).unwrap();
+    use std::os::unix::fs::PermissionsExt;
+    let qs = dir.path().join("qs");
+    let calls = dir.path().join("calls");
+    fs::write(&qs, "#!/bin/sh\necho \"$*\" >> calls\necho \"$*\"\n").unwrap();
+    fs::set_permissions(&qs, fs::Permissions::from_mode(0o755)).unwrap();
     for name in ["target/release/pleat", "pleat"] {
         let binary = root.join(name);
         fs::hard_link(BINARY, &binary).unwrap();
@@ -70,10 +74,10 @@ fn moved_checkout_and_package_use_their_own_defaults_and_shell() {
             ("brightness-up", "brightnessUp"),
             ("brightness-down", "brightnessDown"),
         ] {
-            assert_eq!(
-                run(&[command]),
-                format!("ipc -p {} call pleat {method}\n", shell.display())
-            );
+            fs::write(&calls, "").unwrap();
+            let expected = format!("ipc -p {} call pleat {method}\n", shell.display());
+            assert_eq!(run(&[command]), expected);
+            assert_eq!(fs::read_to_string(&calls).unwrap(), expected);
         }
     }
 }
