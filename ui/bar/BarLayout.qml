@@ -215,7 +215,7 @@ Item {
                 const target = root.findWidget(id)
                 const player = target?.provider instanceof MediaState
                 const member = activities.members.includes(target)
-                const island = dynamicClock && !!target?.provider?.compactPanel && (!player || member)
+                const island = dynamicClock && root.host.canJoin(target) && (!player || member)
                 root.host.toggle(target, slot, island ? clock : null, island && player)
             }
             onVisibleChanged: if (!visible && root.host.anchor === slot) root.host.dismiss()

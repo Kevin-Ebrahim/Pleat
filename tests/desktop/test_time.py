@@ -693,6 +693,27 @@ islands:
         self.assertEqual(self.drive("probe:job"), "off")
         self.assertEqual(self.drive("popup"), "")
 
+    def test_activity_and_standalone_panel_have_distinct_bodies(self):
+        shutil.copytree(ROOT / "config/examples/widgets", self.home / "widgets")
+        (self.home / "Standalone.qml").write_text(
+            'import QtQuick\nText { required property var widget; text: "Standalone" }')
+        self.layout.write_text("""
+defaults: {popup: {duration: 0}}
+islands:
+  - position: center
+    widgets: [bar.clock]
+    dynamic: {activities: [tally]}
+  - widgets: [tally]
+widgets:
+  tally: {popup: {qml: Standalone.qml}}
+""")
+        self.wait_for(lambda: self.drive("island:+1") == "yes")
+        self.drive("activity:left")
+        self.wait_for(lambda: self.drive("text:0 marks") == "yes")
+        self.drive("activity:left")
+        self.ipc("togglePopup", "tally").check_returncode()
+        self.wait_for(lambda: self.drive("text:Standalone") == "yes")
+
     def test_qml_activity_keeps_state_through_visual_edits_and_reloads_its_source(self):
         widgets = shutil.copytree(ROOT / "config/examples/widgets", self.home / "widgets")
         layout = """

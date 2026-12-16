@@ -131,6 +131,8 @@ Keep state on the object. Pleat recreates views as you switch activities.
 An optional `indicator` component replaces the icon in an 18 × 18 slot.
 Pleat handles input there. A `panel` component supplies the fold-down
 body. Give it an implicit height and use `widget.tones` for colours and type.
+If you also set `popup.qml`, the standalone popup uses that file. The
+island uses the activity's `panel` and falls back to `popup.qml` if omitted.
 Editing the named QML file recreates the object and resets its local state.
 
 ## Bind clicks and scrolling

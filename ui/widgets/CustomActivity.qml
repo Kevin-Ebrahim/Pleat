@@ -24,7 +24,7 @@ CommandState {
     }
     activityIndicator: custom?.indicator ?? null
     panel: custom?.panel ?? standard
-    compactPanel: panel
+    compactPanel: custom?.panel ?? (spec.popup?.qml ? null : standard)
     readonly property Component standard: Component { ControlPanel { widget: root } }
 
     activityShortcut: ActivityShortcut {

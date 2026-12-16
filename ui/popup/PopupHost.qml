@@ -23,7 +23,9 @@ Surface {
     required property real clockSpace
     required property real clockWidth
     function canJoin(target) {
-        return !!target?.provider?.compactPanel && (!target.spec.popup?.qml || !!target.spec.activity)
+        // A custom popup can fold only for an activity. Its dedicated
+        // compact panel, when supplied, takes priority in the fold.
+        return target?.spec.popup?.qml ? !!target.spec.activity : !!target?.provider?.compactPanel
     }
     readonly property bool joined: !!trigger && canJoin(owner) && clockSpace >= 240
     readonly property real reveal: joined ? (Style.reduced ? 1 : fold * (switchingPages ? 1 : transfer)) : 0

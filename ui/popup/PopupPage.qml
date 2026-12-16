@@ -127,8 +127,11 @@ Loader {
                     property: "foldInset"
                     value: page.foldInset
                 }
-                sourceComponent: !page.widget ? null : page.options.qml ? custom : page.joined ? page.widget.compactPanel
-                    : page.widget.panel ?? standard
+                sourceComponent: {
+                    if (!page.widget) return null
+                    if (page.joined && page.widget.compactPanel) return page.widget.compactPanel
+                    return page.options.qml ? custom : page.widget.panel ?? standard
+                }
             }
         }
     }
