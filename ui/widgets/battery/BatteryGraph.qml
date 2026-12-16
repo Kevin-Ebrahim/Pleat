@@ -9,41 +9,48 @@ Rectangle {
     required property int percent
     required property var samples
     required property real now
-    property Trace trace: longTrace
+    readonly property var traces: [shortTrace, dayTrace, weekTrace]
+    // Follow the available history until the user picks a range.
+    property int selectedIndex: dayTrace.points.length < 2 && weekTrace.points.length > 1 ? 2 : 1
+    readonly property Trace trace: traces[selectedIndex]
     readonly property real span: trace.span
     readonly property int hours: span / 3600
     readonly property var points: trace.points
     property real blend: 1
+    property real previousIndex: 1
     property int cursor: -1
     readonly property var sample: points[cursor]
     readonly property int maxGap: 600
-    readonly property bool hasRecent: shortTrace.points.length > 1
-    visible: longTrace.points.length > 1
-    onHasRecentChanged: if (!hasRecent) selectRange(24)
     height: 172
     radius: 13
     color: Qt.tint(tones.paper, Qt.alpha(tones.ink, 0.065))
     onPointsChanged: cursor = -1
 
     function selectRange(value, pointer = false) {
-        if (value === 6 && !hasRecent) return
-        if (value === hours && (pointer || !fade.running)) return
+        const index = traces.findIndex(t => t.span === value * 3600)
+        if (index < 0) return
+        const animate = pointer && tones.motionEnabled && index !== selectedIndex
         fade.stop()
-        trace = value === 24 ? longTrace : shortTrace
-        if (pointer && tones.motionEnabled) fade.start()
-        else blend = Number(hours === 24)
+        if (animate) {
+            previousIndex = indicator.position
+            for (const plot of traces) plot.previousOpacity = plot.opacity
+        }
+        selectedIndex = index
+        blend = animate ? 0 : 1
+        if (animate) fade.start()
     }
 
     NumberAnimation {
         id: fade
-        target: root; property: "blend"; to: Number(root.hours === 24)
+        target: root; property: "blend"; to: 1
         duration: Style.reduced ? Style.feedbackMs : Style.navigationMs
         easing.type: Easing.BezierSpline
         easing.bezierCurve: Style.feedbackEase
     }
 
     function time(seconds) {
-        return Qt.formatTime(new Date(seconds * 1000), "HH:mm")
+        const date = new Date(seconds * 1000)
+        return (hours === 168 ? Qt.formatDate(date, "ddd") + " " : "") + Qt.formatTime(date, "HH:mm")
     }
     component Label: Text {
         font.family: root.tones.family
@@ -52,17 +59,23 @@ Rectangle {
     }
     Label {
         x: 13; y: 14
+        width: ranges.x - x - 3
         font.pixelSize: 12
+        fontSizeMode: Text.HorizontalFit
+        minimumPixelSize: 10
         text: "Battery level"
     }
     Rectangle {
         id: indicator
         x: ranges.x
         y: ranges.y + (ranges.height - height) / 2
-        width: 32; height: 23; radius: 6
+        readonly property real position: Style.reduced ? root.selectedIndex
+            : root.previousIndex * (1 - root.blend) + root.selectedIndex * root.blend
+        width: root.width < 220 ? 28 : 32
+        height: 23; radius: 6
         color: Qt.alpha(root.tones.ink, 0.1)
         transform: Translate {
-            x: (ranges.width - indicator.width) * (Style.reduced ? Number(root.hours === 24) : root.blend)
+            x: indicator.position * (indicator.width + ranges.spacing)
         }
     }
     Row {
@@ -72,18 +85,16 @@ Rectangle {
         y: 7
         spacing: 2
         Repeater {
-            model: [6, 24]
+            model: [6, 24, 168]
             delegate: MouseArea {
                 id: range
                 required property int modelData
                 width: indicator.width; height: 30
-                enabled: modelData === 24 || root.hasRecent
-                opacity: enabled ? 1 : 0.45
                 activeFocusOnTab: enabled
                 hoverEnabled: true
                 cursorShape: Qt.PointingHandCursor
                 Accessible.role: Accessible.RadioButton
-                Accessible.name: modelData === 6 ? "Last six hours" : "Last 24 hours"
+                Accessible.name: modelData === 168 ? "Last seven days" : "Last " + modelData + " hours"
                 Accessible.checked: root.hours === modelData
                 Accessible.onPressAction: root.selectRange(modelData)
                 onClicked: root.selectRange(modelData, true)
@@ -99,7 +110,7 @@ Rectangle {
                 }
                 Label {
                     anchors.centerIn: parent
-                    text: range.modelData + "h"
+                    text: range.modelData === 168 ? "7d" : range.modelData + "h"
                     color: range.modelData === root.hours ? root.tones.ink : root.tones.muted
                 }
                 FocusRing { tones: root.tones }
@@ -125,6 +136,7 @@ Rectangle {
         Label {
             id: stamp
             anchors.baseline: reading.baseline
+            font.pixelSize: root.hours === 168 && root.width < 220 ? 10 : 11
             text: !root.sample ? "Now" : root.time(root.sample[0])
                 + (root.sample[2] === 1 ? " · Charging" : "")
         }
@@ -133,6 +145,8 @@ Rectangle {
     component Trace: Canvas {
         id: plot
         required property real span
+        property real previousOpacity: 0
+        opacity: previousOpacity * (1 - root.blend) + Number(root.trace === plot) * root.blend
         readonly property var points: root.samples.filter(p => p[0] >= root.now - span && p[0] <= root.now)
         readonly property color accent: root.accent
         anchors.fill: parent
@@ -207,8 +221,15 @@ Rectangle {
     Item {
         id: graph
         x: 13; y: 68; width: parent.width - 26; height: 70
-        Trace { id: shortTrace; span: 21600; opacity: 1 - root.blend }
-        Trace { id: longTrace; span: 86400; opacity: root.blend }
+        Trace { id: shortTrace; span: 21600 }
+        Trace { id: dayTrace; span: 86400 }
+        Trace { id: weekTrace; span: 604800 }
+        Label {
+            anchors.centerIn: parent
+            visible: root.points.length < 2
+            opacity: root.trace.opacity
+            text: root.points.length ? "Only one reading" : "No readings in this range"
+        }
     }
     MouseArea {
         anchors.fill: graph
@@ -239,7 +260,7 @@ Rectangle {
         onExited: root.cursor = -1
         FocusRing { tones: root.tones; anchors.margins: -5 }
     }
-    Label { x: 13; y: 145; text: root.hours + "h ago" }
-    Label { anchors.horizontalCenter: parent.horizontalCenter; y: 145; text: root.hours / 2 + "h ago" }
+    Label { x: 13; y: 145; text: root.hours === 168 ? "7d ago" : root.hours + "h ago" }
+    Label { anchors.horizontalCenter: parent.horizontalCenter; y: 145; text: root.hours === 168 ? "3½d ago" : root.hours / 2 + "h ago" }
     Label { anchors.right: graph.right; y: 145; text: "Now" }
 }

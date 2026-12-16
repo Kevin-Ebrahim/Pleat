@@ -39,6 +39,7 @@ ShellRoot {
             "busctl": """
 echo "$*" >> "$HOME/history-calls"
 case "$*" in
+    *battery_BAT1*GetHistory*) echo '{"data":[[]]}' ;;
     *GetHistory*)
         now=$(date +%s)
         printf '{"data":[[[%s,80,4],[%s,79.6,1],[%s,74.2,1],[%s,68,2],[%s,59,2],[%s,0,0],[%s,101,1]]]}\\n' \
@@ -185,9 +186,9 @@ fi
                 for (const graph of details.children) {
                     if (!(graph instanceof BatteryGraph)) continue
                     console.log("RESULT", JSON.stringify([graph.visible, graph.hours, graph.points.map(p => p[1])]))
-                    for (const hours of [6, 24, 6]) {
+                    for (const hours of [6, 24, 168]) {
                         // A keyboard selection must settle even during a pointer transition.
-                        graph.selectRange(hours === 6 ? 24 : 6, true)
+                        graph.selectRange(hours, true)
                         graph.selectRange(hours)
                         console.log("RESULT", JSON.stringify([graph.blend, graph.points.map(p => p[1])]))
                     }
@@ -199,13 +200,45 @@ fi
 """)
         recent = [74.2, 79.6, 80]
         day = [68, *recent]
-        self.assertEqual(readings, [[True, 24, day], [0, recent], [1, day], [0, recent]])
+        self.assertEqual(readings, [[True, 24, day], [1, recent], [1, day], [1, [59, *day]]])
         calls = (home / "history-calls").read_text()
-        self.assertEqual(calls.count("GetHistory suu charge 86400 1440"), 1)
+        self.assertEqual(calls.count("GetHistory suu charge 604800 10080"), 1)
         self.assertEqual(calls.count("ChargeCycles"), 1)
         self.assertEqual(calls.count("/devices/battery_BAT0"), 2)
 
-    def test_level_history_scrubs_charging_samples_and_hides_empty_ranges(self):
+    def test_empty_history_keeps_ranges_and_defaults_to_week_if_only_older_readings_exist(self):
+        readings, _ = self.run_provider("""
+    Window {
+        visible: true
+        width: 198; height: 240
+        BatteryDetails {
+            id: details
+            width: parent.width
+            device: "BAT1"
+            info: device.data
+            tones: Style
+            accent: Style.accent
+        }
+        Timer {
+            interval: 25; running: true; repeat: true
+            onTriggered: {
+                if (!details.historyAvailable) return
+                const graph = details.children.find(item => item instanceof BatteryGraph)
+                const report = () => console.log("RESULT", JSON.stringify([graph.visible, graph.hours, graph.points.length]))
+                report()
+                details.samples = [[details.now - 180000, 90, 1], [details.now - 179700, 92, 1]]
+                report()
+                graph.selectRange(24)
+                details.now += 60
+                report()
+                Qt.quit()
+            }
+        }
+    }
+""")
+        self.assertEqual(readings, [[True, 24, 0], [True, 168, 2], [True, 24, 0]])
+
+    def test_level_history_scrubs_charging_samples_and_keeps_sparse_ranges_visible(self):
         readings, _ = self.run_provider("""
     Window {
         visible: true
@@ -222,7 +255,7 @@ fi
         Component.onCompleted: Qt.callLater(() => {
             const plot = graph.children.find(item => item.Accessible.role === Accessible.Slider)
             const report = () => console.log("RESULT", JSON.stringify(
-                [graph.visible, graph.hours, graph.hasRecent, plot.Accessible.description]))
+                [graph.visible, graph.hours, plot.enabled, plot.Accessible.description]))
             report()
             graph.selectRange(6)
             plot.inspect(0)
@@ -234,17 +267,22 @@ fi
             report()
             graph.samples = [[99990, 80, 4]]
             report()
+            graph.samples = []
+            report()
+            graph.selectRange(168)
+            report()
             Qt.quit()
         })
     }
 """)
-        current, first, charging, sparse, single = readings
+        current, first, charging, sparse, single, empty, week = readings
         self.assertEqual(current, [True, 24, True, "80% Now"])
         self.assertEqual(first[:3], [True, 6, True])
         self.assertRegex(first[3], r"^52% \d\d:\d\d · Charging$")
         self.assertRegex(charging[3], r"^55% \d\d:\d\d · Charging$")
-        self.assertEqual(sparse, [True, 24, False, "80% Now"])
-        self.assertFalse(single[0])
+        for reading in [sparse, single, empty]:
+            self.assertEqual(reading, [True, 6, False, "80% Now"])
+        self.assertEqual(week, [True, 168, False, "80% Now"])
 
     def test_focus_scrolls_profile_and_disclosure_into_view_in_both_directions(self):
         positions, _ = self.run_provider("""

@@ -18,9 +18,11 @@ Column {
         ? "/org/freedesktop/UPower/devices/battery_" + device : ""
     property int cycles: -1
     property var samples: []
+    property bool historyAvailable: false
     property real now: Date.now() / 1000
     onPathChanged: {
         samples = []
+        historyAvailable = false
         cycles = -1
         if (path) Qt.callLater(load)
     }
@@ -39,16 +41,18 @@ Column {
         id: history
         command: ["busctl", "--system", "--timeout=3", "--json=short", "call",
                   "org.freedesktop.UPower", root.path, "org.freedesktop.UPower.Device",
-                  "GetHistory", "suu", "charge", "86400", "1440"]
+                  "GetHistory", "suu", "charge", "604800", "10080"]
         stdout: StdioCollector { id: levels }
         onExited: code => {
             const points = code === 0 ? root.readData(levels.text)?.[0] : null
+            if (!Array.isArray(points)) return
+            root.historyAvailable = true
             root.now = Date.now() / 1000
             // An unknown state with a zero value can mark a gap in the history.
-            root.samples = Array.isArray(points) ? points.filter(p =>
+            root.samples = points.filter(p =>
                 Array.isArray(p) && Number.isFinite(p[0]) && Number.isFinite(p[1])
                 && p[1] >= 0 && p[1] <= 100 && !(p[1] === 0 && p[2] === 0)
-            ).sort((a, b) => a[0] - b[0]) : []
+            ).sort((a, b) => a[0] - b[0])
         }
     }
     Process {
@@ -68,6 +72,7 @@ Column {
         onTriggered: history.running = true
     }
     BatteryGraph {
+        visible: root.historyAvailable
         width: parent.width
         opacity: root.graphOpacity
         samples: root.samples
