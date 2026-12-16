@@ -186,6 +186,18 @@ order.
    or press Escape mid-transition. Reverse from the visible frame. Never
    make someone wait for the entrance to finish before they can leave.
 
+Use [HoverFade](ui/components/HoverFade.qml) for hover highlights on
+buttons, bar icons and list rows. Each target fades its background or
+icon tint independently over 150 ms in both directions with
+`cubic-bezier(0.4, 0, 0.2, 1)`. Reduced motion shortens the fade to 100 ms.
+Keep keyboard focus immediate. Switches, sliders and text inputs keep
+their own feedback.
+
+Sweep across the workspace numbers. As one highlight fades out, the
+next fades in. Only the active workspace marker slides. Split the gap
+between adjacent targets evenly across their hit areas so the pointer
+never loses both highlights. Keep the visible spacing unchanged.
+
 Use [Style.qml](ui/Style.qml) as a starting point. On a pointer press,
 `PressFace` shrinks the button and its contents together. A 1% change is
 hard to see on a small icon, so compact buttons shrink to 96% and wider
