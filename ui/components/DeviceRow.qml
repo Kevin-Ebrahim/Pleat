@@ -16,7 +16,7 @@ Rectangle {
     property real contentOffset: 0
     property bool pointerActivation: false
     property bool hoverEnabled: true
-    readonly property bool hovered: hoverEnabled && hover.hovered && !activeFocus
+    readonly property bool hovered: hoverEnabled && mouse.containsMouse && !activeFocus
     signal pressed()
     signal activated()
 
@@ -30,16 +30,12 @@ Rectangle {
     Accessible.description: status
     Accessible.role: Accessible.Button
     Accessible.onPressAction: if (enabled) activated()
-    HoverHandler {
-        id: hover
-        acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
-        cursorShape: Qt.PointingHandCursor
-    }
     Rectangle {
         anchors.fill: parent
         radius: root.radius
-        color: root.tones.line
-        opacity: root.hovered ? 1 : 0
+        readonly property bool down: mouse.pressed && mouse.containsMouse
+        color: down ? Qt.tint(root.tones.line, Qt.alpha(root.tones.ink, 0.06)) : root.tones.line
+        opacity: down || root.hovered ? 1 : 0
         Behavior on opacity {
             enabled: root.tones.motionEnabled && root.hoverEnabled && !root.activeFocus
             NumberAnimation {
@@ -52,15 +48,6 @@ Rectangle {
     Item {
         anchors.fill: parent
         transform: Translate { x: root.contentOffset }
-        opacity: visible && enabled && mouse.pressed && mouse.containsMouse ? 0.75 : 1
-        Behavior on opacity {
-            enabled: root.tones.motionEnabled !== false && root.visible
-            NumberAnimation {
-                duration: Style.feedbackMs
-                easing.type: Easing.BezierSpline
-                easing.bezierCurve: Style.feedbackEase
-            }
-        }
         Glyph {
             x: 9
             anchors.verticalCenter: parent.verticalCenter
@@ -114,6 +101,8 @@ Rectangle {
     MouseArea {
         id: mouse
         anchors.fill: parent
+        hoverEnabled: true
+        cursorShape: Qt.PointingHandCursor
         onPressed: root.pressed()
         onClicked: {
             root.pointerActivation = true

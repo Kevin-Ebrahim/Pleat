@@ -100,7 +100,6 @@ Rectangle {
                     anchors.centerIn: parent
                     text: range.modelData + "h"
                     color: range.modelData === root.hours ? root.tones.ink : root.tones.muted
-                    opacity: range.pressed ? 0.7 : 1
                 }
                 FocusRing { tones: root.tones }
             }
