@@ -68,7 +68,7 @@ ShellRoot {
                 MediaDetails {
                     width: parent.width
                     animate: false
-                    media: ({ tones: Style, active: true, track: root.empty ? "" : root.worst
+                    media: ({ tones: Style, playbackLabel: "Playing", track: root.empty ? "" : root.worst
                         ? "How To Be A Great Engineer — Part 2 (extended edition)" : "Haldern",
                         data: {artist: root.empty ? "" : root.worst ? root.names[0] : "Black Country, New Road",
                                album: root.worst ? root.names[3] : ""} })

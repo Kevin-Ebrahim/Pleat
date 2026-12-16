@@ -794,24 +794,27 @@ widgets: {media: {popup: {duration: DURATION}}}
 
     def test_clock_player_seeks_and_shares_selection_with_side_panel(self):
         self.dynamic_layout()
-        self.player("Radio", "Paused")
-        self.expect(player="Radio")
+        self.player("Podcast", "Paused")
+        self.expect(player="Podcast")
         self.player("Music", "Playing")
         self.expect(player="Music", players=2)
         self.drive("clock")
         self.drive("seekStart")
         self.drive("seekEnd")
+        # A drag started on Music must not seek Podcast when released.
+        self.drive("seekStart")
         self.drive("players")
-        self.drive("choose Radio")
-        self.expect(player="Radio", playing=False)
+        self.drive("choose Podcast")
+        self.expect(player="Podcast", playing=False)
+        self.assertEqual(self.drive("seekEnd"), "")
         self.ipc("toggleAudio").check_returncode()
         self.assertEqual(self.expect()["popup"], "audio")
         self.drive("open")
         self.assertGreater(float(self.drive("panelTop")), 0)
         self.drive("Play")
-        self.expect(player="Radio", playing=True)
+        self.expect(player="Podcast", playing=True)
         self.assertEqual((self.home / "commands").read_text().splitlines(),
-                         ["Music SetPosition /track/Night 120000000", "Radio Play"])
+                         ["Music SetPosition /track/Night 120000000", "Podcast Play"])
 
     def test_narrow_player_keeps_header_close_action_when_name_does_not_fit(self):
         path = self.dynamic_layout()

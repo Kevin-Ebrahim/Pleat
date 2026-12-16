@@ -51,6 +51,8 @@ WidgetState {
     available: !!player
     readonly property int playbackState: player?.playbackState ?? MprisPlaybackState.Stopped
     active: playbackState === MprisPlaybackState.Playing
+    readonly property string playbackLabel: active ? "Playing"
+        : playbackState === MprisPlaybackState.Paused ? "Paused" : "Stopped"
     activityIndicator: Component { MediaWave { media: root } }
     activityShortcut: ActivityShortcut {
         label: root.active ? "Pause" : "Play"

@@ -1,7 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import Quickshell.Widgets
-import Quickshell.Services.Mpris
 import "../.."
 
 Item {
@@ -12,8 +11,6 @@ Item {
     readonly property bool compact: width < 265
     readonly property int size: compact ? 62 : 80
     height: 84
-    readonly property string status: media.active ? "Playing"
-        : media.player?.playbackState === MprisPlaybackState.Paused ? "Paused" : "Stopped"
     readonly property var snapshot: ({
         player: media.player?.dbusName, id: media.player?.uniqueId,
         title: media.track || "Untitled", artist: media.data.artist,
@@ -132,7 +129,7 @@ Item {
                 textFormat: Text.PlainText
                 elide: Text.ElideRight
                 maximumLineCount: 1
-                text: details.track?.artist || (details.track?.album ? "" : root.status)
+                text: details.track?.artist || (details.track?.album ? "" : root.media.playbackLabel)
                 visible: !!text
             }
             Text {

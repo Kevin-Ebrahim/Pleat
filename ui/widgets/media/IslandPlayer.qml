@@ -1,14 +1,12 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import "../.."
-import Quickshell.Services.Mpris
 
 Column {
     id: root
     required property var media
     property real foldInset: 0
     readonly property var tones: media.tones
-    readonly property MprisPlayer player: media.player
     readonly property bool selectable: media.players.length > 1 || !!media.pinned
     property bool choosing: false
     onSelectableChanged: if (!selectable) choosing = false
@@ -60,8 +58,7 @@ Column {
                 y: details.titleY + 25; width: parent.width
                 text: (details.compact ? root.media.data.artist || root.media.data.album
                     : [root.media.data.artist, root.media.data.album].filter(Boolean).join(" · "))
-                    || (root.media.active ? "Playing" : root.player?.playbackState === MprisPlaybackState.Paused
-                        ? "Paused" : "Stopped")
+                    || root.media.playbackLabel
             }
             Caption {
                 visible: details.albumLine
@@ -71,55 +68,16 @@ Column {
         }
     }
 
-    // Quickshell extrapolates position locally. Only refresh while the panel is alive.
-    Timer {
-        interval: 500
-        repeat: true
-        running: root.visible && root.media.timed && root.media.active && !timeline.pressed
-        onTriggered: root.player?.positionChanged()
-    }
-    SliderTrack {
+    MediaSeekBar {
         id: timeline
+        media: root.media
         x: root.foldInset
         width: Math.max(0, parent.width - 2 * x)
-        visible: root.media.timed
-        enabled: root.media.seekable
-        label: "Playback position"
-        tones: root.tones
         height: 28
         thumbSize: 12
-        filled: true
+        sampleInterval: 500
         // A half-second playback tick often advances less than one pixel.
         minimumAnimationDistance: 1
-        readonly property real elapsed: Math.max(0, Math.min(root.media.duration, root.player?.position ?? 0))
-        property real preview: -1
-        property MprisPlayer origin: null
-        property int trackId: -1
-        readonly property bool sameTrack: origin === root.player && trackId === root.player?.uniqueId
-        fraction: preview >= 0 && sameTrack ? preview : root.media.duration ? elapsed / root.media.duration : 0
-        onSeek: ratio => {
-            if (preview < 0) {
-                origin = root.player
-                trackId = origin.uniqueId
-            }
-            preview = ratio
-        }
-        // Commit once, and never apply an old drag to a new track.
-        onReleased: {
-            if (sameTrack && preview >= 0) root.media.seek(preview * root.media.duration)
-            preview = -1
-        }
-        onCanceled: preview = -1
-        onNudge: steps => root.media.seek(elapsed + steps * 5)
-        onScroll: delta => root.media.seek(elapsed + delta / 120 * 5)
-    }
-
-    function time(seconds) {
-        const whole = Math.floor(seconds)
-        const hours = Math.floor(whole / 3600)
-        const minutes = Math.floor(whole / 60) % 60
-        const prefix = hours ? hours + ":" + String(minutes).padStart(2, "0") : minutes
-        return prefix + ":" + String(whole % 60).padStart(2, "0")
     }
 
     Item {
@@ -140,7 +98,7 @@ Column {
             y: transport.stacked ? 0 : (controls.height - height) / 2
             font.pixelSize: 12
             width: transport.stacked ? parent.width / 2 : controls.x - 2
-            text: root.time(timeline.fraction * root.media.duration)
+            text: timeline.formatTime(timeline.seconds)
         }
         MediaTransport {
             id: controls
@@ -156,7 +114,7 @@ Column {
             horizontalAlignment: Text.AlignRight
             font.pixelSize: 12
             width: transport.stacked ? parent.width / 2 : controls.x - 2
-            text: root.time(root.media.duration)
+            text: timeline.formatTime(root.media.duration)
         }
     }
 
