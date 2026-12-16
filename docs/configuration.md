@@ -200,10 +200,13 @@ Leave out `feedback` to disable the meter.
 With Omarchy Shell running, run `pleat integration enable omarchy-osd`
 once. From a checkout, use `./pleat integration enable omarchy-osd`.
 If you enabled the plugin with an older version of Pleat, run the same
-command once to upgrade it.
+command to upgrade it, then run `omarchy-restart-shell` once. Omarchy
+can keep the old plugin in memory after a rescan.
 
 The plugin follows the last bar you started on that display. You can
-switch worktrees without reinstalling the plugin.
+switch worktrees without reinstalling the plugin or restarting Omarchy.
+With audio feedback enabled, run `omarchy-osd -i volume-high -p 47` to
+check that the island shows 47% without changing the volume.
 
 Omarchy still handles each keypress, including repeat and fine adjustments.
 Pleat shows the speaker volume, mute state and display brightness. At zero

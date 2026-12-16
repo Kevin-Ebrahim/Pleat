@@ -220,7 +220,14 @@ fn omarchy_osd(operation: Operation) -> Result<()> {
                         })?;
                         return Err(error);
                     }
-                    println!("Enabled {ID}");
+                    if migrate {
+                        // The previous panel also answers ping, even after reloadPlugins.
+                        println!(
+                            "Updated {ID}. Run omarchy-restart-shell once to load the new plugin."
+                        );
+                    } else {
+                        println!("Enabled {ID}");
+                    }
                     return Ok(());
                 }
                 thread::sleep(Duration::from_millis(75));
