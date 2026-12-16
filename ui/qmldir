@@ -1,4 +1,15 @@
 module qs
+MediaTile 1.0 widgets/media/MediaTile.qml
+MediaWave 1.0 widgets/media/MediaWave.qml
+IslandFeedback 1.0 bar/IslandFeedback.qml
+IslandCompletion 1.0 bar/IslandCompletion.qml
+ActivityModel 1.0 bar/ActivityModel.qml
+ActivityStack 1.0 bar/ActivityStack.qml
+PopupTarget 1.0 popup/PopupTarget.qml
+CustomActivity 1.0 widgets/CustomActivity.qml
+ActivityShortcut 1.0 widgets/ActivityShortcut.qml
+ActivityEnd 1.0 bar/ActivityEnd.qml
+BarClock 1.0 bar/BarClock.qml
 singleton LiveConfig 1.0 LiveConfig.qml
 singleton Style 1.0 Style.qml
 BarLayout 1.0 bar/BarLayout.qml
@@ -65,6 +76,7 @@ BrightnessPanel 1.0 widgets/brightness/BrightnessPanel.qml
 BrightnessSettings 1.0 widgets/brightness/BrightnessSettings.qml
 BrightnessState 1.0 widgets/brightness/BrightnessState.qml
 BrightnessValue 1.0 widgets/brightness/BrightnessValue.qml
+IslandPlayer 1.0 widgets/media/IslandPlayer.qml
 MediaPanel 1.0 widgets/media/MediaPanel.qml
 MediaDetails 1.0 widgets/media/MediaDetails.qml
 MediaTimeline 1.0 widgets/media/MediaTimeline.qml

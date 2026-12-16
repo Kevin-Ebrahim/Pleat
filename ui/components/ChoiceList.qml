@@ -9,6 +9,7 @@ Column {
     required property var options
     required property var current
     property var labelFor: option => option.label
+    property var detailFor: option => ""
     property string title: ""
     property string message: ""
     property bool busy: false
@@ -17,12 +18,20 @@ Column {
     signal chosen(var value)
     spacing: 3
 
+    function focusCurrent(value = current) {
+        if (!visible || !enabled) return
+        const index = options.findIndex(option => option.value === value)
+        if (index >= 0) rows.itemAt(index)?.forceActiveFocus()
+        else if (value !== current) focusCurrent()
+    }
+
     Item {
         visible: root.title !== "" || root.message !== ""
         width: parent.width; height: 24
         Text {
             width: Math.max(0, parent.width - status.width - 6)
             text: root.title
+            maximumLineCount: 1
             textFormat: Text.PlainText
             elide: Text.ElideRight
             font.family: root.tones.family
@@ -38,22 +47,31 @@ Column {
             color: root.tones.muted
         }
     }
+    ListHover { id: hover }
     Repeater {
         id: rows
         model: root.options
-        delegate: Rectangle {
+        // Discovery can rebuild the rows while the user is navigating them.
+        onItemRemoved: (index, item) => {
+            if (item.activeFocus) Qt.callLater(root.focusCurrent, (item as ChoiceRow).modelData.value)
+        }
+        delegate: ChoiceRow {}
+        component ChoiceRow: Rectangle {
             id: row
             required property var modelData
             required property int index
             readonly property string label: root.labelFor(modelData)
             readonly property bool selected: root.current === modelData.value
             width: root.width; height: 34; radius: 9
-            color: pointer.containsMouse || activeFocus ? root.tones.line : "transparent"
+            readonly property bool pointed: pointer.containsMouse && hover.hoverEnabled
+            onActiveFocusChanged: if (activeFocus) hover.keyboardNavigation = true
+            color: pointed || (activeFocus && hover.keyboardNavigation) ? root.tones.line : "transparent"
             border.width: enabled && activeFocus ? root.tones.focusWidth : 0
             border.color: root.accent
             activeFocusOnTab: enabled
             Accessible.role: Accessible.RadioButton
             Accessible.name: label
+            Accessible.description: detail.text
             Accessible.checked: selected
             Accessible.checkable: true
             Accessible.focusable: true
@@ -75,7 +93,7 @@ Column {
                 color: root.accent
                 opacity: row.selected ? 0.14 : 0
                 Behavior on opacity {
-                    enabled: root.byPointer && root.tones.motionEnabled
+                    enabled: !Style.reduced && root.byPointer && root.tones.motionEnabled
                     NumberAnimation { duration: 145; easing.type: Easing.OutCubic }
                 }
             }
@@ -83,7 +101,7 @@ Column {
                 anchors.fill: parent
                 opacity: visible && enabled && !root.busy && pointer.pressed && pointer.containsMouse ? 0.75 : 1
                 Behavior on opacity {
-                    enabled: root.tones.motionEnabled !== false && row.visible
+                    enabled: !Style.reduced && root.tones.motionEnabled !== false && row.visible
                     NumberAnimation {
                         duration: Style.feedbackMs
                         easing.type: Easing.BezierSpline
@@ -104,14 +122,28 @@ Column {
                 Text {
                     id: name
                     x: glyph.visible ? 36 : 10
-                    width: parent.width - x - 34
+                    width: Math.max(0, detail.x - x - (detail.text ? 8 : 0))
                     anchors.verticalCenter: parent.verticalCenter
                     font.family: root.tones.family
                     font.pixelSize: 14
                     textFormat: Text.PlainText
                     elide: Text.ElideRight
                     text: row.label
+                    maximumLineCount: 1
                     color: row.selected ? root.accent : root.tones.ink
+                }
+                Text {
+                    id: detail
+                    text: root.detailFor(row.modelData)
+                    maximumLineCount: 1
+                    width: Math.min(implicitWidth, parent.width * 0.45)
+                    elide: Text.ElideRight
+                    textFormat: Text.PlainText
+                    font.family: root.tones.family
+                    font.pixelSize: 12
+                    color: root.tones.muted
+                    x: parent.width - width - 34
+                    anchors.verticalCenter: parent.verticalCenter
                 }
                 Rectangle {
                     anchors.right: parent.right
@@ -126,7 +158,7 @@ Column {
                         color: root.accent
                         opacity: row.selected ? 1 : 0
                         Behavior on opacity {
-                            enabled: root.byPointer && root.tones.motionEnabled
+                            enabled: !Style.reduced && root.byPointer && root.tones.motionEnabled
                             NumberAnimation { duration: 145; easing.type: Easing.OutCubic }
                         }
                     }
@@ -134,14 +166,15 @@ Column {
             }
             PanelHint {
                 tones: root.tones
-                label: row.label
-                requested: name.truncated && pointer.containsMouse && !pointer.pressed
+                label: detail.truncated ? row.label + "\n" + detail.text : row.label
+                requested: (name.truncated || detail.truncated) && row.pointed && !pointer.pressed
             }
             MouseArea {
                 id: pointer
                 anchors.fill: parent
                 hoverEnabled: true
                 cursorShape: root.busy ? Qt.BusyCursor : Qt.PointingHandCursor
+                onPressed: hover.keyboardNavigation = false
                 onClicked: row.choose(true)
             }
         }

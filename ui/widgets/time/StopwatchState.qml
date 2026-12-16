@@ -14,7 +14,17 @@ WidgetState {
     property var laps: []
     active: running || elapsed > 0
     suffix: active ? Duration.clock(Math.floor(elapsed / 1000), true) : ""
+    activityText: active ? Duration.clock(Math.floor(elapsed / 1000)) : ""
+    activityShortcut: ActivityShortcut {
+        label: root.running ? "Record lap" : "Resume stopwatch"
+        text: root.running ? "Lap" : "Run"
+        icon: root.running ? "󰈿" : "󰐊"
+        fallback: root.running ? "L" : "▶"
+        enabled: root.activityActive
+        onActivated: root.running ? root.lap() : root.toggle()
+    }
     data: ({running, laps: laps.length})
+    compactPanel: panel
     panel: Component { StopwatchPanel { watch: root } }
 
     // Use monotonic time within a session and wall time only across restarts.

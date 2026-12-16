@@ -126,6 +126,192 @@ fn shipped_layout_works_without_omarchy() {
 }
 
 #[test]
+fn dynamic_islands_validate_activity_and_feedback_sources() {
+    let f = Fixture::new();
+    f.write("widgets/music.yaml", "source: media");
+    let layout = "islands:
+  - position: center
+    widgets: [bar.clock]
+    dynamic: {activities: [music]}
+  - widgets: [music, audio]";
+    let config = f.load(layout);
+    assert_eq!(config["widgets"].as_array().unwrap().len(), 2);
+    assert_eq!(
+        config["islands"][1]["dynamic"],
+        json!({"mode": "compact", "activities": ["music"]})
+    );
+    let feedback = layout.replace(
+        "activities: [music]",
+        "activities: [music], feedback: [audio], feedback_ms: 800",
+    );
+    assert_eq!(
+        f.load(&feedback)["islands"][1]["dynamic"]["feedback_ms"],
+        800
+    );
+    f.invalid(
+        &feedback.replace("[audio]", "[music]"),
+        "placed audio or brightness",
+    );
+    f.invalid(
+        &feedback.replace("[audio]", "[brightness]"),
+        "placed audio or brightness",
+    );
+    f.invalid(
+        &feedback.replace("[audio]", "[audio, audio]"),
+        "duplicate feedback",
+    );
+    f.invalid(&feedback.replace("800", "0"), "feedback_ms");
+    let completion = feedback.replace("feedback_ms: 800", "feedback_ms: 800, completion_ms: 0");
+    assert_eq!(
+        f.load(&completion)["islands"][1]["dynamic"]["completion_ms"],
+        0
+    );
+    for invalid in ["-1", "2.5", "60001", "true"] {
+        f.invalid(
+            &completion.replace("completion_ms: 0", &format!("completion_ms: {invalid}")),
+            "completion_ms",
+        );
+    }
+    for (options, error) in [
+        ("activities: [missing]", "missing: no definition"),
+        ("activities: [audio]", "dynamic activity 'audio'"),
+        ("activities: [battery]", "dynamic activity 'battery'"),
+        ("activities: []", "nonempty list"),
+        ("activities: [music, music]", "duplicate activity"),
+        ("activities: {left: [], right: []}", "nonempty list"),
+        ("activities: {left: music}", "activities.left needs a list"),
+        (
+            "activities: {right: ['']}",
+            "activities.right needs widget IDs",
+        ),
+        ("activities: {center: [music]}", "unknown option"),
+        (
+            "activities: {left: [music], right: [music]}",
+            "duplicate activity",
+        ),
+        ("appearance: wide", "appearance must be joined"),
+        ("mode: wide", "mode must be compact"),
+        ("activity: music", "unknown option"),
+    ] {
+        f.invalid(&layout.replace("activities: [music]", options), error);
+    }
+    f.invalid(&layout.replace("center", "left"), "center island");
+    f.invalid(
+        &layout.replace("[bar.clock]", "[bar.clock, bar.workspaces]"),
+        "only bar.clock",
+    );
+}
+
+#[test]
+fn custom_activities_share_widgets_and_watch_the_declaring_qml_file() {
+    let f = Fixture::new();
+    let layout = "islands:
+  - position: center
+    widgets: [bar.clock]
+    dynamic: {activities: [build, tally]}
+  - widgets: [build]
+widgets:
+  build: {activity: {unit: '%'}}";
+    f.write(
+        "widgets/build.yaml",
+        "icon: B\nstatus: [build]\nactivity: {field: done}",
+    );
+    f.write("widgets/tally.yaml", "icon: T\nactivity: {qml: Tally.qml}");
+    f.invalid(layout, "missing activity");
+    let file = f.write("widgets/Tally.qml", "QtObject {}");
+    let result = f.snapshot(layout);
+    watched(&result, &file);
+    let config = &result["config"];
+    let button = &config["widgets"][0];
+    assert_eq!(button["activity"], json!({"field":"done","unit":"%"}));
+    assert_eq!(button["interactions"]["left"], "popup");
+    let extra = config["auxiliary"].as_array().unwrap();
+    assert_eq!(extra.len(), 2);
+    assert!(
+        extra[1]["activity"]["qml"]
+            .as_str()
+            .unwrap()
+            .contains("/widgets/Tally.qml?v=")
+    );
+
+    let replacement = f.write("Other.qml", "QtObject {}");
+    let result = f.snapshot(&format!(
+        "{layout}\n  tally: {{activity: {{qml: Other.qml}}}}"
+    ));
+    watched(&result, &replacement);
+    assert!(
+        result["config"]["auxiliary"][1]["activity"]["qml"]
+            .as_str()
+            .unwrap()
+            .contains("/Other.qml?v=")
+    );
+}
+
+#[test]
+fn custom_activity_options_require_a_compatible_provider() {
+    let f = Fixture::new();
+    for (definition, error) in [
+        ("activity: {}", "needs a status"),
+        (
+            "status: [read]\nactivity: {shortcut: Stop}",
+            "needs an action",
+        ),
+        ("status: [read]\nactivity: {unit: '%'}", "needs a field"),
+        ("status: [read]\nactivity: {field: 3}", "activity.field"),
+        ("status: [read]\nactivity: {typo: true}", "unknown option"),
+        ("activity: {qml: bad.txt}", "must name a QML file"),
+        ("status: [read]\nactivity: {qml: A.qml}", "supplies its own"),
+        ("source: timer\nactivity: {}", "needs a command widget"),
+    ] {
+        f.write("widgets/custom.yaml", &format!("icon: C\n{definition}"));
+        f.invalid("islands: [{widgets: [custom]}]", error);
+    }
+}
+
+#[test]
+fn activities_share_providers_with_buttons_and_popup_shortcuts() {
+    let f = Fixture::new();
+    f.write("widgets/focus.yaml", "source: timer");
+    let layout = r#"
+bar:
+  clock:
+    interactions: {middle: "popup:focus"}
+islands:
+  - position: center
+    widgets: [bar.clock]
+    dynamic:
+      appearance: joined
+      activities: [media, stopwatch, focus]
+  - widgets: [stopwatch]
+widgets:
+  focus: {label: Study}
+"#;
+    for yaml in [
+        layout.to_owned(),
+        layout.replace(
+            "[media, stopwatch, focus]",
+            "{left: [media], right: [stopwatch, focus]}",
+        ),
+    ] {
+        let config = f.load(&yaml);
+        let extra = config["auxiliary"].as_array().unwrap();
+        assert_eq!(
+            extra.iter().map(|w| &w["id"]).collect::<Vec<_>>(),
+            ["bar.clock", "focus", "media"]
+        );
+        assert_eq!(extra[1]["label"], "Study");
+        assert_eq!(config["widgets"].as_array().unwrap().len(), 1);
+        assert_eq!(config["widgets"][0]["id"], "stopwatch");
+    }
+    let catalogue = f.run("widgets");
+    let entries = catalogue.as_array().unwrap();
+    let focus = entries.iter().find(|e| e["id"] == "focus").unwrap();
+    assert_eq!(focus["placed"], false);
+    assert_eq!(focus["activity"], true);
+    assert_eq!(entries[0]["activity"], true);
+}
+
+#[test]
 fn local_widget_has_same_overrides_as_audio() {
     let f = Fixture::new();
     f.write(

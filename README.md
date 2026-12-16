@@ -103,6 +103,7 @@ Run `pleat widgets` to list placed and available widgets.
 You can also [preview a layout](docs/configuration.md#preview-a-layout)
 with [split controls](config/examples/split.yaml), a [notch](config/examples/notch.yaml)
 or [individual pills](config/examples/pills.yaml) without changing your file.
+Try the [dynamic island](config/examples/dynamic-island.yaml) and click the waveform to open playback controls.
 
 Pleat follows your Omarchy theme when available. You can also
 [set your own colours and fonts](docs/styling.md#colours).

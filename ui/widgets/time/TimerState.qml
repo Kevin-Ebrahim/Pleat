@@ -14,8 +14,19 @@ WidgetState {
     readonly property bool running: deadline > 0
     readonly property string countdown: Duration.clock(Math.ceil(remaining / 1000), total >= 3600000)
     active: total > 0 || finished.running
+    activityActive: total > 0
+    activityText: countdown
+    activityShortcut: ActivityShortcut {
+        label: "Add one minute"
+        text: "+1m"
+        icon: "+"
+        fallback: "+"
+        enabled: root.activityActive
+        onActivated: root.extend()
+    }
     suffix: active ? countdown : ""
     data: ({running, remaining: Math.ceil(remaining / 1000)})
+    compactPanel: panel
     panel: Component { TimerPanel { timer: root } }
 
     Component.onCompleted: {
@@ -60,6 +71,9 @@ WidgetState {
         if (remaining > 0) return
         finished.restart()
         cancel()
+        // An overdue timer can finish during construction, before the island
+        // has connected to this provider.
+        Qt.callLater(() => { if (!root.activityActive) root.activityCompleted(root.title + " finished") })
         Quickshell.execDetached(["notify-send", "--app-name=Pleat", "Timer finished", "Time’s up"])
     }
     property Timer ticker: Timer {
@@ -68,5 +82,5 @@ WidgetState {
         running: root.running
         onTriggered: root.tick()
     }
-    property Timer feedback: Timer { id: finished; interval: 1800 }
+    property Timer flash: Timer { id: finished; interval: 1800 }
 }

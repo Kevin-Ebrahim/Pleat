@@ -15,7 +15,7 @@ class BrightnessTest(SwayTest):
         staging.write_text(devices)
         staging.replace(self.home / "devices")
 
-    def launch(self, devices, overrides="{}"):
+    def launch(self, devices, overrides="{}", islands="[{widgets: [brightness, audio]}]"):
         self.set_devices(devices)
         self.calls = self.home / "calls"
         cli = self.home / "brightnessctl"
@@ -45,7 +45,7 @@ awk -F, -v OFS=, -v name="$4" -v kind="$2" -v level="$6" '
         self.env["PATH"] = f"{self.home}:{self.env['PATH']}"
         self.env["DBUS_SYSTEM_BUS_ADDRESS"] = f"unix:path={self.home}/no-system-bus"
         layout = self.home / "pleat.yaml"
-        layout.write_text("islands: [{widgets: [brightness, audio]}]\nwidgets:\n  brightness: " + overrides)
+        layout.write_text("islands: " + islands + "\nwidgets:\n  brightness: " + overrides)
         self.env["PLEAT_SNAPSHOT"] = json.dumps(snapshot(layout))
         shell = shutil.copytree(ROOT / "ui", self.home / "ui")
         source = shell / "shell.qml"
@@ -146,6 +146,21 @@ awk -F, -v OFS=, -v name="$4" -v kind="$2" -v level="$6" '
             if (data["percent"], data["keyboardLevel"], widget["failed"]) == (percent, keys, failed):
                 return state
         return self.wait_for(matches)
+
+    def test_island_only_reports_confirmed_display_adjustments(self):
+        self.launch("screen,backlight,40,40%,100\n", islands="""
+  - position: center
+    widgets: [bar.clock]
+    dynamic: {activities: [media], feedback: [brightness], feedback_ms: 800}
+  - widgets: [brightness, audio, media]""")
+        idle = self.expect(40)["layout"]["islands"]
+        self.drive("up")
+        self.expect(45)
+        self.wait_for(lambda: self.expect(45)["layout"]["islands"][1]["width"] == 240)
+        self.wait_for(lambda: self.expect(45)["layout"]["islands"] == idle)
+        (self.home / "reject").touch()
+        self.drive("down")
+        self.assertEqual(self.expect(45, failed=True)["layout"]["islands"], idle)
 
     def test_display_drag_and_keyboard_levels_do_not_move_the_bar(self):
         self.launch("screen,backlight,40,40%,100\ndell::kbd_backlight,leds,1,50%,2\n",

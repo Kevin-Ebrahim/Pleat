@@ -62,6 +62,79 @@ A status check times out after three seconds. An action has five seconds.
 If the probe fails, Pleat dims the widget and stops using stale readings
 for adjustments. Check `./pleat status` for the failing ID.
 
+## Add an island activity
+
+Run `./pleat --config config/examples/custom-activities.yaml` to try
+[Memory](../config/examples/widgets/memory.yaml) and
+[Tally](../config/examples/widgets/Tally.qml). Click Tally to open its
+controls or middle-click it to add a mark. Middle-click the time and
+start a timer to try the [activity switcher](configuration.md#switch-activities).
+
+### Show a command's progress
+
+Suppose `backup status` prints `{"enabled":true,"progress":72}` during a
+backup and `{"enabled":false}` when it finishes. Save this definition as
+`widgets/backup.yaml` beside your layout.
+
+```yaml
+label: Backup
+icon: "󰁝"
+fallback: B
+status: [backup, status]
+interval: 5
+activity:
+  field: progress
+  unit: "%"
+  completion: Backup finished
+```
+
+Add `backup` to the centre island's `dynamic.activities` list. Pleat shows
+the icon and `72%` while `enabled` is true. Use `activity: {}` for just
+the icon. A missing or empty reading also leaves the icon in place.
+`field` accepts a string or number from the status object.
+
+Pleat shows `completion` when two consecutive successful checks go from
+true to false. If stopping early looks the same as finishing, omit
+`completion`. A failed check hides the activity and breaks the sequence.
+Look under `activities.failed` in `./pleat status` for failed IDs.
+
+The right button opens the panel by default. To run a command there,
+set `action: [backup, pause]` on the widget and `shortcut: Pause` under
+`activity`. A second reading takes the button's place. Middle-click the
+first reading or focus it and press Space to keep using the shortcut.
+Use [a custom panel](#custom-panels) for more controls.
+
+### Keep state in QML
+
+For a counter or another activity with its own logic, put the QML file
+beside the YAML file that names it. The [Tally definition](../config/examples/widgets/tally.yaml)
+uses `activity: {qml: Tally.qml, shortcut: "+1"}`. The QML file supplies
+the state and action, so leave out `status`, `interval` and `action`.
+
+```qml
+import QtQuick
+
+QtObject {
+    required property var widget
+    property int count: 0
+    readonly property bool active: true
+    readonly property string text: String(count)
+    function trigger() { count++ }
+}
+```
+
+Pleat passes the widget to the object. Set `active` to control visibility.
+Supply `trigger()` for a named shortcut. To announce completion, set
+`active` to false and call `widget.activityCompleted("Set finished")`.
+
+Keep state on the object. Pleat recreates views as you switch activities.
+An optional `indicator` component replaces the icon in an 18 × 18 slot.
+Pleat handles input there. A `panel` component supplies the fold-down
+body. Give it an implicit height and use `widget.tones` for colours and type.
+If you also set `popup.qml`, the standalone popup uses that file. The
+island uses the activity's `panel` and falls back to `popup.qml` if omitted.
+Editing the named QML file recreates the object and resets its local state.
+
 ## Bind clicks and scrolling
 
 Set `popup: {}` on a toggle for a panel with a switch. Command widgets
@@ -119,7 +192,7 @@ the selector. Quote keys such as `"on"` and `"off"` so YAML reads them as text.
 
 Give the selection a field distinct from `enabled` and the slider field.
 A selection alone can omit `enabled`. Include the boolean if the widget
-also has a toggle or slider.
+also has a toggle, slider or island activity.
 
 ## Choose icons
 

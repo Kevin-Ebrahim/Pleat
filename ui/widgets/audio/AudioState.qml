@@ -4,7 +4,10 @@ import "../.."
 
 WidgetState {
     id: root
-    readonly property AudioDevice playback: AudioDevice { output: true }
+    readonly property AudioDevice playback: AudioDevice {
+        output: true
+        onAdjusted: root.feedback(level, muted)
+    }
     readonly property AudioDevice capture: AudioDevice { output: false }
 
     symbol: playback.icon

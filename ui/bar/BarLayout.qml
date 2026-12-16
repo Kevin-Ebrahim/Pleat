@@ -9,14 +9,24 @@ Item {
     required property PopupHost host
     required property var monitor
     readonly property alias workspace: workspaces.current
+    readonly property real clockWidth: clock.width + 2 * clock.padding
+    readonly property var clockFill: plan.dynamic?.surface.style.background ?? Style.paper
+    readonly property color clockColor: Array.isArray(clockFill) ? clockFill[0] : clockFill
+    readonly property real clockSpace: {
+        if (!plan.dynamic || scale !== 1 || !clockColor.a) return 0
+        const surface = plan.dynamic.surface
+        const width = Math.min(host.options.width ?? 322, surface.width + 2 * plan.dynamic.room)
+        return width >= surface.width + 2 * clock.needed ? width : 0
+    }
     readonly property Region input: Region {
         x: preview.open ? root.x + preview.x * root.scale : root.host.x
         y: preview.open ? preview.y * root.scale : root.host.y
         width: preview.open ? preview.width * root.scale
-            : root.host.visible && root.host.opacity > 0 ? root.host.width : 0
+            : root.host.visible && !root.host.joined && root.host.opacity > 0 ? root.host.width : 0
         height: preview.open ? preview.height * root.scale : root.host.height
         radius: preview.open ? 0 : root.host.radius
     }
+    readonly property alias islandFeedback: clock.feedback
     property var buttons: []
     property var providers: []
     // Keep room for the minimum panel width even with large edge margins.
@@ -38,14 +48,34 @@ Item {
     function describe() {
         return {
             scale,
-            islands: plan.surfaces.map(group => ({
-                id: group.id, x: x + group.x * scale, width: group.width * scale, widgets: group.members
-            }))
+            islands: plan.surfaces.map((group, index) => {
+                const surface = islands.itemAt(index)
+                return {id: group.id, x: x + surface.x * scale, width: surface.width * scale, widgets: group.members}
+            })
         }
+    }
+
+    property bool navigating: false
+    onNavigatingChanged: if (!navigating) clock.clearActivityFocus()
+    function focusIsland() {
+        if (!clock.visible || !clock.keyboardTarget || host.opened) return
+        navigating = true
+        clock.keyboardTarget.forceActiveFocus()
+    }
+    Keys.onEscapePressed: navigating = false
+    function describeActivities() {
+        if (!plan.dynamic) return undefined
+        return activities.describe()
     }
 
     function findWidget(id) {
         return providers.find(button => button?.spec.id === id) ?? null
+    }
+
+    ActivityModel {
+        id: activities
+        usingShortcut: clock.usingShortcut
+        owner: root.host.pinned ? root.host.owner as StatusWidget : null
     }
 
     // Region.item does not account for the bar's scale. Use the same
@@ -61,6 +91,7 @@ Item {
 
     function memberRegion(id) {
         if (id === "bar.workspaces") return workspaces.hitRegion
+        if (id === "bar.clock" && plan.dynamic) return clock.hitRegion
         return findWidget(id)?.hitRegion
     }
 
@@ -76,8 +107,12 @@ Item {
         for (let i = 0; i < repeater.count; ++i) delegates.push(repeater.itemAt(i))
         providers = delegates
         buttons = delegates.slice(0, config.widgets.length)
-        if (host.owner && (!providers.includes(host.owner) || !host.owner.spec.popup
-                           || !providers.includes(host.anchor) || !host.anchor.visible))
+        const sources = config.islands.find(island => island.dynamic)?.dynamic.activities
+        activities.configure(sources, findWidget)
+        if (host.owner && ((host.owner instanceof StatusWidget && !providers.includes(host.owner)) || !host.owner.spec.popup
+                           || !providers.includes(host.anchor) || !host.anchor.visible
+                           || (host.trigger === clock && !sources)
+                           || (host.pinned && !activities.members.includes(host.owner))))
             host.dismiss()
     }
 
@@ -89,6 +124,7 @@ Item {
     }
 
     Repeater {
+        id: islands
         model: root.plan.surfaces.length
         onItemAdded: (index, item) => root.input.regions.push((item as Island).region)
         onItemRemoved: (index, item) => root.input.regions.splice(index, 1)
@@ -96,7 +132,15 @@ Item {
             bar: root
             required property int index
             group: root.plan.surfaces[index] ?? {}
-            region.regions: transparent && group.members ? group.members.map(root.memberRegion).filter(Boolean) : []
+            readonly property bool dynamic: group.id === root.plan.dynamic?.surface.id
+            extension: dynamic ? clock.extension : 0
+            drop: dynamic && root.host.joined ? root.host.height : 0
+            passiveDrop: dynamic ? clock.feedback.completion.height : 0
+            region.regions: {
+                const regions = transparent && group.members ? group.members.map(root.memberRegion).filter(Boolean) : []
+                if (dynamic) regions.push(leftStack.region, rightStack.region)
+                return regions
+            }
             shoulder: root.plan.surfaces.length === 1 ? 14 : Math.min(14, root.plan.gap / 2)
         }
     }
@@ -109,6 +153,47 @@ Item {
         x: root.plan.items["bar.workspaces"] ?? 0
         y: Style.top
     }
+
+    BarClock {
+        id: clock
+        z: 1
+        readonly property Region hitRegion: MemberRegion { member: clock }
+        onKeyboardTargetChanged: if (!keyboardTarget) root.navigating = false
+        onVisibleChanged: if (!visible) root.navigating = false
+        timeWidget: root.findWidget("bar.clock")
+        model: activities
+        host: root.host
+        dynamic: root.plan.dynamic
+        onPopupRequested: (target, immediate) => root.host.toggle(target, timeWidget, clock, true, immediate)
+        onStackRequested: (leading, immediate) => (leading ? leftStack : rightStack).toggle(immediate)
+        visible: !!dynamic && !!timeWidget
+        x: (root.plan.items["bar.clock"] ?? 0) - extension
+        y: Style.top
+    }
+
+    component BarPage: PopupPage {
+        required property PopupTarget target
+        parent: root.host.viewport
+        widget: target.provider
+        selected: root.host.owner === target
+        host: root.host
+        width: joined && !selected ? previousWidth : (joined ? root.clockSpace : Math.min(options.width ?? 322, root.host.maxWidth)) - 42
+        height: Math.min(options.height ?? implicitHeight, root.host.maxHeight)
+    }
+
+    component Stack: ActivityStack {
+        id: stack
+        z: 2
+        clock: clock
+        page: BarPage { target: stack }
+        readonly property Region region: MemberRegion {
+            member: stack
+            width: stack.enabled ? stack.width * root.scale : 0
+            radius: width / 2
+        }
+    }
+    Stack { id: leftStack; leading: true }
+    Stack { id: rightStack; leading: false }
 
     WorkspacePreview {
         id: preview
@@ -123,6 +208,7 @@ Item {
             id: slot
             required property string definition
             spec: JSON.parse(definition)
+            dynamicClock: spec.id === "bar.clock" && !!root.plan.dynamic
             twelveHour: spec.source === "world-clock"
                 && ((root.providers.find(button => button?.spec.source === "clock")?.provider as ClockState)?.twelveHour ?? false)
             visible: !!provider?.available && (spec.id === "bar.clock" || root.buttons.includes(slot))
@@ -133,17 +219,21 @@ Item {
             }
             x: root.plan.items[spec.id] ?? 0
             y: Style.top
-            popupOpen: root.host.opened && root.host.anchor === slot
-            page: PopupPage {
-                parent: root.host.viewport
-                widget: slot.provider
-                selected: root.host.owner === slot
-                host: root.host
-                width: Math.min(options.width ?? 322, root.host.maxWidth) - 42
-                height: Math.min(options.height ?? implicitHeight, root.host.maxHeight)
+            popupOpen: root.host.opened && root.host.anchor === slot && (!dynamicClock || root.host.owner === slot)
+            page: BarPage { target: slot }
+            onPopupRequested: id => {
+                const target = root.findWidget(id)
+                const player = target?.provider instanceof MediaState
+                const member = activities.members.includes(target)
+                const island = dynamicClock && root.host.canJoin(target) && (!player || member)
+                root.host.toggle(target, slot, island ? clock : null, island && player)
             }
-            onPopupRequested: id => root.host.toggle(root.findWidget(id), slot)
             onVisibleChanged: if (!visible && root.host.anchor === slot) root.host.dismiss()
+            Connections {
+                target: slot.provider
+                function onFeedback(level, muted) { root.islandFeedback.show(slot.provider, level, muted) }
+                function onActivityCompleted(message) { root.islandFeedback.completion.enqueue(slot, message) }
+            }
         }
     }
 }

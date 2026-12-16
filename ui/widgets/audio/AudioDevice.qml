@@ -4,6 +4,7 @@ import Quickshell.Services.Pipewire
 QtObject {
     id: root
     required property bool output
+    signal adjusted()
     readonly property var node: output ? Pipewire.defaultAudioSink : Pipewire.defaultAudioSource
     readonly property var audio: node?.audio ?? null
     readonly property bool muted: audio?.muted ?? false
@@ -36,9 +37,12 @@ QtObject {
         if (!audio) return
         audio.volume = Math.max(0, Math.min(1, value))
         if (output && audio.muted && value > 0) audio.muted = false
+        adjusted()
     }
 
     function toggleMute() {
-        if (audio) audio.muted = !audio.muted
+        if (!audio) return
+        audio.muted = !audio.muted
+        adjusted()
     }
 }

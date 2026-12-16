@@ -5,12 +5,18 @@ QtObject {
     required property var spec
     property bool available: true
     property bool active: false
+    property int activityPriority: 0
+    property ActivityShortcut activityShortcut
+    property Component activityIndicator
+    property bool activityActive: active
+    property string activityText: ""
     property bool failed: false
     property string symbol: ""
     property string suffix: ""
     property var data: ({})
     property Component panel
-    readonly property string title: spec.label ?? spec.id
+    property Component compactPanel
+    readonly property string title: spec.label?.replace(/\s+/g, " ").trim() || spec.id
     readonly property string icon: (active ? spec.active_icon : null) ?? spec.icon ?? symbol
     readonly property var iconChoices: {
         if (!spec.icons) return [icon]
@@ -26,6 +32,8 @@ QtObject {
     signal refresh()
     signal trigger()
     signal adjust(int steps)
+    signal feedback(int level, bool muted)
+    signal activityCompleted(string message)
 
     // Accumulate high-resolution touchpad events until a whole step is available.
     property bool fineScroll: false

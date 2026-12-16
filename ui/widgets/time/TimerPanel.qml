@@ -43,10 +43,13 @@ Column {
                 Accessible.name: part.unit
                 activeFocusOnTab: true
                 property int original: 0
-                Binding on text { when: !input.activeFocus; value: Duration.two(part.value) }
+                Binding on text {
+                    when: !input.activeFocus
+                    value: Duration.two(part.value)
+                    restoreMode: Binding.RestoreNone
+                }
                 onActiveFocusChanged: if (activeFocus) {
                     original = part.value
-                    text = Duration.two(original)
                     Qt.callLater(selectAll)
                 }
                 function set(value) {
@@ -77,6 +80,8 @@ Column {
     }
     component Colon: Text {
         height: root.digits + 14
+        // Center the separator on the numerals rather than the lowercase line.
+        y: -root.digits * 0.09
         verticalAlignment: Text.AlignVCenter
         text: ":"
         color: root.tones.muted
@@ -134,6 +139,8 @@ Column {
             text: root.timer.countdown
             font.family: root.tones.family
             font.pixelSize: root.digits + 2
+            fontSizeMode: Text.HorizontalFit
+            minimumPixelSize: 16
             font.bold: true
             color: root.tones.accent
         }

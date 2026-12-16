@@ -11,6 +11,7 @@ MouseArea {
     property int thumbSize: 18
     property real hoverScale: 1
     property bool fineControl: false
+    property real minimumAnimationDistance: 0
     property bool animateSeek: filled
     property bool fine: false
     property real lastX: 0
@@ -98,8 +99,12 @@ MouseArea {
         }
         Behavior on x {
             enabled: track.animateSeek && track.tones.motionEnabled && track.visible && !track.pressed && !Style.reduced
+            onTargetValueChanged: {
+                glide.duration = Math.abs(targetValue - thumb.x) < track.minimumAnimationDistance
+                    ? 0 : track.fineControl ? 160 : 120
+            }
             NumberAnimation {
-                duration: track.fineControl ? 160 : 120
+                id: glide
                 easing.type: Easing.BezierSpline
                 easing.bezierCurve: Style.feedbackEase
             }

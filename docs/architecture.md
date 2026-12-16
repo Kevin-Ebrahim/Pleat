@@ -39,6 +39,16 @@ Each built-in widget keeps its provider and panel together under
 `ui/widgets/`. Shared controls live in `ui/components/`, bar layout in
 `ui/bar/` and popup handling in `ui/popup/`.
 
+For a built-in activity, set `activityActive` and `compactPanel` on
+[`WidgetState`](../ui/widgets/WidgetState.qml). Supply `activityText` beside
+the widget icon or use an `activityIndicator` component such as the
+[waveform](../ui/widgets/media/MediaWave.qml). Define the shortcut's
+label, icon, optional text and action in the provider. See
+[`TimerState`](../ui/widgets/time/TimerState.qml) for an example.
+[`ActivityModel`](../ui/bar/ActivityModel.qml) fills vacancies by descending
+`activityPriority`, then YAML order. The CLI checks eligible sources in
+`src/widgets/mod.rs`.
+
 Register QML types in `ui/qmldir`. When a nested file uses another Pleat
 type, import the UI root (`import ".."` or `import "../.."`), even for
 types in the same folder. Quickshell can miss these at runtime even when
@@ -48,7 +58,7 @@ types in the same folder. Quickshell can miss these at runtime even when
 
 Run `scripts/verify` from the repository root. The script uses Git,
 GNU tar and the pinned Rust toolchain. It needs Qt 6 `qmllint`, Quickshell,
-Python 3.11 or newer, Sway, `swaymsg`, `grim` and the Adwaita fonts.
+Python 3.11 or newer, Sway, `swaymsg`, `wtype`, `grim` and the Adwaita fonts.
 Media tests run simulated players on a private session bus. They require
 `dbus-daemon` and PyGObject (Arch packages `dbus` and `python-gobject`).
 Run it as a regular user. It packs tracked files from the working tree,

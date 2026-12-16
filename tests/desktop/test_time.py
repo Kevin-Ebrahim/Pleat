@@ -41,6 +41,35 @@ defaults: {popup: {duration: 0}}
             function drive(action: string): string {
                 const [op, id, arg] = action.split(":")
                 const widget = bar.findWidget(id)
+                if (op === "expire") {
+                    const timer = widget.provider
+                    timer.start()
+                    timer.deadline = Date.now() - 1
+                    timer.tick()
+                    return "ok"
+                }
+                if (op === "refresh") { widget.provider.refresh(); return "ok" }
+                if (op === "island") return find(bar, item => item.text === id) ? "yes" : "no"
+                if (op === "probe") {
+                    const provider = widget?.provider
+                    if (!provider) return "loading"
+                    if (provider.failed) return "failed"
+                    if (provider.active) return provider.activityText
+                    return provider.data.enabled === false ? "off" : "loading"
+                }
+                if (op === "completion") return find(bar, item => item.text === id + " finished") ? "yes" : "no"
+                if (op === "activity") {
+                    const clock = bar.findWidget("bar.clock")
+                    if (arg === "enter") {
+                        const hit = find(bar, item => item.parent?.shortcut && item.activeFocusOnTab && item.enabled)
+                        if (!hit) return "missing"
+                        hit.forceActiveFocus()
+                        keys.keyClick(Qt.Key_Return)
+                        return "ok"
+                    }
+                    keys.mouseClick(clock, id === "right" ? clock.width + 14 : -14, clock.height / 2)
+                    return "ok"
+                }
                 if (op === "openWithGrab") {
                     widget.click("left")
                     return panel.WlrLayershell.keyboardFocus === WlrKeyboardFocus.OnDemand ? "on-demand" : "other"
@@ -130,6 +159,7 @@ defaults: {popup: {duration: 0}}
                     const field = find(page, item => item.unit === id)
                     const input = find(field, item => item.selectAll)
                     input.forceActiveFocus()
+                    if (arg === undefined) return input.text
                     input.selectAll()
                     for (const digit of arg) keys.keyClick(digit)
                     keys.keyClick(Qt.Key_Return)
@@ -451,6 +481,7 @@ exec /usr/bin/date "$@"
         self.assertEqual(self.drive("day"), day)
         self.drive("click:bar.clock:middle")
         self.assertEqual(self.drive("popup"), "timer@bar.clock")
+        self.assertEqual(self.drive("field:min"), "25")
         self.drive("5m")
         self.drive("Start")
         self.assertEqual(self.drive("bar:timer"), "05:00")
@@ -461,6 +492,112 @@ exec /usr/bin/date "$@"
         self.assertEqual(self.drive("bar:timer"), "06:00")
         self.drive("Cancel")
         self.assertEqual(self.drive("bar:timer"), "")
+
+    def test_activities_keep_the_first_running_widget_until_it_ends(self):
+        layout = """
+reduced_motion: true
+defaults: {popup: {duration: 0}}
+bar:
+  clock:
+    interactions: {middle: "popup:timer", right: "popup:stopwatch"}
+islands:
+  - position: center
+    widgets: [bar.clock]
+    dynamic: {activities: [timer, stopwatch]}
+"""
+        self.layout.write_text(layout)
+
+        def slots():
+            return json.loads(self.ipc("status").stdout).get("activities")
+
+        self.wait_for(slots)
+        self.assertIsNone(slots()["left"]["current"])
+        self.drive("click:bar.clock:right")
+        self.drive("Start")
+        self.drive("click:bar.clock:middle")
+        self.drive("Start")
+        self.drive("Pause")
+        self.assertEqual(slots()["left"]["current"], "stopwatch")
+        self.assertEqual(slots()["right"]["current"], "timer")
+        self.assertIsNone(slots()["shortcut"])
+        self.layout.write_text(layout.replace("[timer, stopwatch]", "[stopwatch, timer]"))
+        self.wait_for(lambda: json.loads(self.ipc("status").stdout)["config"]["revision"] == 3)
+        self.assertEqual(self.drive("popup"), "timer@bar.clock")
+        self.assertEqual(slots()["left"]["current"], "stopwatch")
+        self.drive("activity:left")
+        self.assertEqual(self.drive("popup"), "stopwatch@bar.clock")
+        self.drive("Pause")
+        self.drive("Reset")
+        self.assertEqual(slots()["left"], {"current": "stopwatch", "active": []})
+        self.drive("activity:left")
+        self.wait_for(lambda: slots()["left"]["current"] == "timer")
+        self.assertEqual(slots()["shortcut"], "Add one minute")
+        remaining = self.drive("bar:timer")
+        self.drive("activity:right")
+        self.assertEqual(self.drive("popup"), "")
+        self.assertEqual(self.drive("bar:timer"), f"{int(remaining[:2]) + 1:02}{remaining[2:]}")
+        self.drive("activity:left")
+        self.assertEqual(self.drive("popup"), "timer@bar.clock")
+        self.drive("Cancel")
+        self.drive("activity:left")
+        self.wait_for(lambda: slots()["left"]["current"] is None)
+        self.assertIsNone(slots()["shortcut"])
+
+    def test_stopwatch_shortcut_records_a_lap_or_resumes_without_opening_the_panel(self):
+        self.layout.write_text("""
+reduced_motion: true
+defaults: {popup: {duration: 0}}
+bar: {clock: {interactions: {right: "popup:stopwatch"}}}
+islands:
+  - position: center
+    widgets: [bar.clock]
+    dynamic: {activities: [stopwatch]}
+""")
+        self.wait_for(lambda: json.loads(self.ipc("status").stdout).get("activities"))
+        self.drive("click:bar.clock:right")
+        self.drive("Start")
+        self.drive("click:bar.clock:right")
+        self.drive("activity:right")
+        self.assertEqual(self.drive("popup"), "")
+        self.drive("activity:left")
+        self.assertEqual(self.drive("text:Lap 1"), "yes")
+        self.drive("Pause")
+        self.drive("activity:left")
+        self.drive("activity:right:enter")
+        self.assertEqual(self.drive("popup"), "")
+        self.drive("activity:left")
+        self.assertEqual(self.drive("text:Pause"), "yes")
+        self.assertEqual(self.drive("text:Lap 2"), "no")
+        self.assertNotIn("Cannot set activeFocusOnTab", (self.home / "test.log").read_text())
+
+    def test_restored_activities_use_list_order_and_can_move_to_opposite_sides(self):
+        self.drive("click:stopwatch")
+        self.drive("Start")
+        self.drive("click:timer")
+        self.drive("Start")
+        layout = """
+reduced_motion: true
+islands:
+  - position: center
+    widgets: [bar.clock]
+    dynamic: {activities: [timer, stopwatch]}
+"""
+        self.layout.write_text(layout)
+        self.restart()
+
+        def slots():
+            return json.loads(self.ipc("status").stdout)["activities"]
+
+        self.assertEqual(slots()["left"]["current"], "timer")
+        self.assertEqual(slots()["right"]["current"], "stopwatch")
+        self.layout.write_text(layout.replace("[timer, stopwatch]", "{left: [stopwatch], right: [timer]}"))
+        self.wait_for(lambda: slots()["left"]["current"] == "stopwatch")
+        self.assertEqual(slots()["right"]["current"], "timer")
+        self.drive("activity:right")
+        self.assertEqual(self.drive("popup"), "timer@bar.clock")
+        self.layout.write_text(layout.replace("[timer, stopwatch]", "[stopwatch]"))
+        self.wait_for(lambda: not self.drive("popup"))
+        self.assertEqual(slots()["left"]["current"], "stopwatch")
 
     def test_move_calendar_into_the_bar_without_replacing_its_open_panel(self):
         self.drive("click:bar.clock")
@@ -485,6 +622,182 @@ exec /usr/bin/date "$@"
         self.restart()
         self.assertEqual(self.drive("bar:timer"), "")
         self.assertEqual(notices.read_text().count("Timer finished"), 1)
+
+    def test_long_activity_details_wrap_in_a_narrow_panel(self):
+        (self.home / "widgets").mkdir()
+        (self.home / "widgets/job.yaml").write_text("""
+label: |
+  Personal archive
+  Encrypted drive
+  Nightly
+icon: J
+status: [printf, '%s', '{"enabled":true,"value":"1,284,319 of 2,309,915 files"}']
+activity: {field: value}
+popup: {width: 240, duration: 0}
+""")
+        self.layout.write_text("""
+reduced_motion: true
+islands:
+  - position: center
+    widgets: [bar.clock]
+    dynamic: {activities: [job]}
+""")
+        self.wait_for(lambda: self.drive("island:Open") == "yes")
+        self.drive("activity:right")
+        self.wait_for(lambda: self.drive("text:Personal archive Encrypted drive Nightly") == "yes")
+        self.assertEqual(self.drive("text:1,284,319 of 2,309,915 files"), "yes")
+        self.assertGreater(float(self.drive("height")), 90)
+
+    def test_command_activity_confirms_completion_and_recovers_from_invalid_status(self):
+        widgets = self.home / "widgets"
+        widgets.mkdir()
+        state = self.home / "job.json"
+        state.write_text('{"enabled":false}')
+        done = self.home / "done.json"
+        done.write_text('{"enabled":false}')
+        (widgets / "job.yaml").write_text(f"""
+label: Job
+icon: J
+status: [cat, {state}]
+action: [cp, {done}, {state}]
+activity: {{field: progress, unit: "%", shortcut: Finish, completion: Job finished}}
+""")
+        self.layout.write_text("""
+reduced_motion: true
+defaults: {popup: {duration: 0}}
+islands:
+  - position: center
+    widgets: [bar.clock]
+    dynamic: {activities: [job]}
+  - widgets: [job]
+""")
+        self.wait_for(lambda: self.drive("probe:job") == "off")
+        self.assertEqual(self.drive("completion:Job"), "no")
+
+        def update(value, expected):
+            state.write_text(value)
+            self.drive("refresh:job")
+            self.wait_for(lambda: self.drive("probe:job") == expected)
+
+        update('{"enabled":true,"progress":0}', "0%")
+        self.wait_for(lambda: self.drive("island:0%") == "yes")
+        update("invalid", "failed")
+        self.assertEqual(self.drive("island:0%"), "no")
+        self.assertEqual(json.loads(self.ipc("status").stdout)["activities"]["failed"], ["job"])
+        update('{"enabled":false}', "off")
+        self.assertEqual(self.drive("completion:Job"), "no")
+        update('{"enabled":true,"progress":72}', "72%")
+        self.wait_for(lambda: self.drive("island:72%") == "yes")
+        self.drive("activity:right")
+        self.wait_for(lambda: self.drive("completion:Job") == "yes")
+        self.assertEqual(self.drive("probe:job"), "off")
+        self.assertEqual(self.drive("popup"), "")
+
+    def test_activity_and_standalone_panel_have_distinct_bodies(self):
+        shutil.copytree(ROOT / "config/examples/widgets", self.home / "widgets")
+        (self.home / "Standalone.qml").write_text(
+            'import QtQuick\nText { required property var widget; text: "Standalone" }')
+        self.layout.write_text("""
+defaults: {popup: {duration: 0}}
+islands:
+  - position: center
+    widgets: [bar.clock]
+    dynamic: {activities: [tally]}
+  - widgets: [tally]
+widgets:
+  tally: {popup: {qml: Standalone.qml}}
+""")
+        self.wait_for(lambda: self.drive("island:+1") == "yes")
+        self.drive("activity:left")
+        self.wait_for(lambda: self.drive("text:0 marks") == "yes")
+        self.drive("activity:left")
+        self.ipc("togglePopup", "tally").check_returncode()
+        self.wait_for(lambda: self.drive("text:Standalone") == "yes")
+
+    def test_qml_activity_keeps_state_through_visual_edits_and_reloads_its_source(self):
+        widgets = shutil.copytree(ROOT / "config/examples/widgets", self.home / "widgets")
+        layout = """
+reduced_motion: true
+defaults: {popup: {duration: 0}}
+islands:
+  - position: center
+    widgets: [bar.clock]
+    dynamic: {activities: [tally]}
+"""
+        self.layout.write_text(layout)
+        self.wait_for(lambda: self.drive("island:+1") == "yes")
+        self.drive("activity:right:enter")
+        self.assertEqual(self.drive("probe:tally"), "1")
+        self.layout.write_text(layout + "widgets: {tally: {label: Counter}}")
+        self.wait_for(lambda: json.loads(self.ipc("status").stdout)["config"]["revision"] == 3)
+        self.drive("activity:left")
+        self.wait_for(lambda: self.drive("text:1 mark") == "yes")
+        self.assertEqual(self.drive("popup"), "tally@bar.clock")
+        self.drive("Add")
+        self.assertEqual(self.drive("probe:tally"), "2")
+        self.drive("Reset")
+        self.assertEqual(self.drive("probe:tally"), "0")
+        self.drive("activity:left")
+        component = widgets / "Tally.qml"
+        original = component.read_text()
+        component.write_text(original.replace("bool active", "bool typo"))
+        self.wait_for(lambda: json.loads(self.ipc("status").stdout)["activities"]["failed"] == ["tally"])
+        component.write_text(original.replace("count: 0", "count: 7"))
+        self.wait_for(lambda: self.drive("probe:tally") == "7")
+        self.drive("activity:right")
+        self.assertEqual(self.drive("probe:tally"), "8")
+
+    def test_island_completions_wait_their_turn_and_clear_on_restart_or_removal(self):
+        (self.home / "widgets").mkdir()
+        (self.home / "widgets/study.yaml").write_text("source: timer\nlabel: Study\n")
+        layout = """
+reduced_motion: true
+defaults: {popup: {duration: 0}}
+bar: {clock: {interactions: {middle: "popup:timer"}}}
+islands:
+  - position: center
+    widgets: [bar.clock]
+    dynamic: {activities: [timer, study], completion_ms: 900}
+"""
+        self.layout.write_text(layout)
+        self.wait_for(lambda: json.loads(self.ipc("status").stdout)["config"]["revision"] == 2)
+        self.drive("expire:timer")
+        self.drive("expire:study")
+        self.assertEqual(self.drive("completion:Timer"), "yes")
+        self.assertEqual(self.drive("completion:Study"), "no")
+        self.wait_for(lambda: self.drive("completion:Study") == "yes")
+        self.wait_for(lambda: self.drive("completion:Study") == "no")
+        self.drive("expire:timer")
+        self.wait_for(lambda: self.drive("completion:Timer") == "yes")
+        self.drive("click:bar.clock:middle")
+        self.assertEqual(self.drive("popup"), "timer@bar.clock")
+        self.drive("Start")
+        self.assertEqual(self.drive("completion:Timer"), "no")
+        self.drive("click:bar.clock:middle")
+        self.drive("expire:study")
+        self.wait_for(lambda: self.drive("completion:Study") == "yes")
+        self.layout.write_text(layout.replace("[timer, study]", "[timer]"))
+        self.wait_for(lambda: json.loads(self.ipc("status").stdout)["config"]["revision"] == 3)
+        self.assertEqual(self.drive("completion:Study"), "no")
+
+    def test_disabling_island_completions_keeps_the_desktop_notice(self):
+        layout = """
+reduced_motion: true
+islands:
+  - position: center
+    widgets: [bar.clock]
+    dynamic: {activities: [timer], completion_ms: 5000}
+"""
+        self.layout.write_text(layout)
+        self.wait_for(lambda: json.loads(self.ipc("status").stdout)["config"]["revision"] == 2)
+        self.drive("expire:timer")
+        self.wait_for(lambda: self.drive("completion:Timer") == "yes")
+        self.layout.write_text(layout.replace("5000", "0"))
+        self.wait_for(lambda: self.drive("completion:Timer") == "no")
+        self.drive("expire:timer")
+        notices = self.home / "notices"
+        self.wait_for(lambda: notices.exists() and notices.read_text().count("Timer finished") == 2)
+        self.assertEqual(self.drive("completion:Timer"), "no")
 
     def test_stopwatch_laps_and_pause_survive_restart(self):
         self.drive("click:stopwatch")

@@ -1,0 +1,4 @@
+label: Tally
+icon: "󰎠"
+fallback: "#"
+activity: {qml: Tally.qml, shortcut: "+1"}

@@ -9,12 +9,16 @@ Surface {
     required property var group
     required property Item bar
     required property real shoulder
+    property real extension: 0
+    property real drop: 0
+    property real passiveDrop: 0
     readonly property bool notch: group.shape === "notch"
     readonly property bool transparent: color.a === 0 && bottomColor.a === 0
-    x: group.x ?? 0
+    x: (group.x ?? 0) - extension
     y: notch ? 0 : Style.top
-    width: group.width ?? 0
-    height: Style.top + Style.diameter - y
+    width: (group.width ?? 0) + 2 * extension
+    height: Style.top + Style.diameter - y + drop + passiveDrop
+    baseRadius: drop + passiveDrop > 0 ? Math.min(21, height / 2) : height / 2
     skin: group.style ?? ({})
     topLeftRadius: notch ? 0 : radius
     topRightRadius: topLeftRadius
@@ -24,7 +28,7 @@ Surface {
         x: root.bar.x + root.x * root.bar.scale
         y: root.y * root.bar.scale
         width: root.transparent ? 0 : root.width * root.bar.scale
-        height: root.height * root.bar.scale
+        height: (root.height - root.passiveDrop) * root.bar.scale
         radius: root.radius * root.bar.scale
         topLeftRadius: root.topLeftRadius * root.bar.scale
         topRightRadius: topLeftRadius

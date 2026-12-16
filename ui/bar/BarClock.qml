@@ -1,0 +1,130 @@
+pragma ComponentBehavior: Bound
+import QtQuick
+import ".."
+
+Item {
+    id: root
+    required property var dynamic
+    required property ActivityModel model
+    required property PopupHost host
+    readonly property bool panelActive: host.trigger === root
+    readonly property Item keyboardTarget: leftEnd.keyTarget.enabled ? leftEnd.keyTarget
+        : rightEnd.keyTarget.enabled ? rightEnd.keyTarget : null
+    // Releasing layer-shell keyboard input leaves Qt focus on the last control.
+    function clearActivityFocus() {
+        leftEnd.keyTarget.focus = false
+        rightEnd.keyTarget.focus = false
+    }
+    signal popupRequested(StatusWidget target, bool immediate)
+    signal stackRequested(bool leading, bool immediate)
+    readonly property bool stackOpen: host.owner instanceof ActivityStack
+    required property StatusWidget timeWidget
+    readonly property Text label: timeWidget?.clockLabel ?? null
+    readonly property real restingWidth: timeWidget?.width ?? 0
+
+    readonly property real needed: Math.max(40, (label?.width ?? 0) / 2 + 48 - restingWidth / 2)
+    readonly property real reveal: panelActive ? host.reveal : 0
+    readonly property real padding: dynamic?.surface.style.padding ?? 9
+    readonly property real openExtension: ((host.switchingPages ? host.fullWidth : host.targetWidth) - restingWidth) / 2 - padding
+    readonly property alias feedback: meter
+    readonly property bool usingShortcut: !!rightEnd.shortcut && rightEnd.interacting
+    readonly property real room: dynamic?.room ?? 0
+    // The shorter side sets the limit. Both edges follow a single animation
+    // so the time and the centre of the surface agree even mid-transition.
+    readonly property real outer: Math.max(8, 14 - padding)
+    readonly property real overlap: Math.min(4, Math.floor((restingWidth - (label?.width ?? 0)) / 2) - 16)
+    // The switcher sizes itself around the resting ends, so it cannot constrain them.
+    readonly property real available: Math.max(0, (panelActive && !stackOpen && host.joined
+        ? Math.min(room, openExtension) : room) - outer + overlap)
+    readonly property real contentWidth: Math.max(leftEnd.preferred, rightEnd.preferred)
+    readonly property real target: contentWidth > 0 && contentWidth <= available ? outer + contentWidth - overlap : 0
+    // Keep the outgoing panel's artwork until the fold finishes, but aim
+    // straight for the idle clock if its activity has already stopped.
+    readonly property real closedTarget: Math.max(host.opened || model.active.length ? target : 0,
+                                                  meter.completion.extension)
+    property real compact: closedTarget
+    Behavior on compact {
+        enabled: !(root.stackOpen && root.host.instant) && leftEnd.animate && (!rightEnd.current || rightEnd.animate)
+        NumberAnimation {
+            duration: root.closedTarget ? 250 : 200
+            easing.type: Easing.BezierSpline
+            easing.bezierCurve: Style.feedbackEase
+        }
+    }
+    readonly property real extension: {
+        const closed = compact + (meter.extension - compact) * meter.progress
+        return Math.min(room, Math.max(0, closed + (openExtension - closed) * reveal))
+    }
+    width: restingWidth + 2 * extension
+    height: Style.diameter
+
+    ActivityEnd {
+        id: leftEnd
+        clock: root
+        leading: true
+        current: root.model.primary
+    }
+    ActivityEnd {
+        id: rightEnd
+        clock: root
+        leading: false
+        current: root.model.secondary ?? (shortcut ? root.model.primary : null)
+        shortcut: root.model.shortcut
+    }
+
+    // Give the artwork's place to the player name, whichever side it came from.
+    Item {
+        id: heading
+        readonly property ActivityEnd side: rightEnd.coverFold > 0 ? rightEnd : leftEnd
+        readonly property real progress: side.current ? side.coverFold : root.reveal
+        readonly property WidgetState widget: side.coverFold > 0 ? side.media : root.host.widget
+        readonly property bool titleFits: caption.implicitWidth <= caption.width
+        width: playerIcon.width + (titleFits ? 7 + caption.implicitWidth : 0)
+        x: side.leading ? 16 - root.padding : root.width + root.padding - 16 - width
+        height: parent.height
+        opacity: Math.max(0, (progress - 0.65) / 0.35 - meter.progress * 2)
+        // When the title won't fit, one activity icon is enough.
+        visible: !root.stackOpen && opacity > 0 && (titleFits || widget !== rightEnd.provider || side === rightEnd || !!rightEnd.shortcut)
+        MouseArea {
+            enabled: root.panelActive && root.host.opened && parent.opacity === 1
+            width: heading.width + 12
+            height: parent.height
+            x: -6
+            cursorShape: Qt.PointingHandCursor
+            Accessible.role: Accessible.Button
+            Accessible.name: "Close " + caption.text
+            Accessible.onPressAction: root.host.dismiss(true)
+            onClicked: root.host.dismiss()
+        }
+        Glyph {
+            id: playerIcon
+            anchors.verticalCenter: parent.verticalCenter
+            choices: heading.widget?.spec.source === "clock" ? ["󰃭"] : heading.widget?.iconChoices ?? []
+            fallback: heading.widget?.spec.source === "clock" ? "D" : heading.widget?.fallback ?? ""
+            size: 16
+            tint: root.host.tones.accent
+        }
+        Text {
+            id: caption
+            x: playerIcon.width + 7
+            anchors.verticalCenter: parent.verticalCenter
+            width: Math.max(0, (root.host.targetWidth - (root.label?.width ?? 0)) / 2 - 50)
+            text: (heading.widget as MediaState)?.playerName ?? (heading.widget?.spec.source === "clock" ? "Calendar" : heading.widget?.title ?? "")
+            visible: heading.titleFits
+            opacity: Math.max(0, Math.min(1, (root.extension + root.padding
+                + (root.restingWidth - (root.label?.width ?? 0)) / 2 - implicitWidth - 40) / 10))
+            textFormat: Text.PlainText
+            font.family: root.label?.font.family ?? Style.family
+            font.pixelSize: 12
+            color: root.host.tones.accent
+        }
+    }
+    IslandFeedback {
+        id: meter
+        clock: root
+        extension: Math.max(root.needed, (Math.max(240, (root.label?.width ?? 0) + 176) - root.restingWidth) / 2 - root.padding)
+        clockWidth: (root.label?.width ?? 0)
+        family: root.label?.font.family ?? Style.family
+        ink: root.label?.color ?? Style.ink
+    }
+}

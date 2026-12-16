@@ -19,6 +19,8 @@ QtObject {
     property int lastLit: 0
     readonly property bool settled: !writer.running && !flush.running && preview < 0 && !pending.length
     signal refresh()
+    property bool automaticWrite: false
+    signal adjusted()
     signal manualInput()
 
     function toggle() {
@@ -42,7 +44,10 @@ QtObject {
         if (level !== device?.level) failed = false
         level = device?.level ?? 0
         if (level > 0) lastLit = level
-        if (preview >= 0) failed = preview !== level
+        if (preview >= 0) {
+            failed = preview !== level
+            if (!failed && !automaticWrite) adjusted()
+        }
         preview = -1
         if (pending.length) {
             // Clamp each direction separately so a reversal at a limit still moves.
@@ -71,6 +76,7 @@ QtObject {
             }
             return
         }
+        automaticWrite = automatic
         preview = target
         if (!writer.running) flush.start()
     }

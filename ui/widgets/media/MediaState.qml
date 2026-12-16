@@ -36,6 +36,10 @@ WidgetState {
 
     readonly property string playerName: nameOf(player)
     readonly property string track: titleOf(player)
+    readonly property string artUrl: {
+        const url = player?.trackArtUrl ?? ""
+        return /^(file:\/\/\/|https:\/\/)/i.test(url) ? url : ""
+    }
     readonly property real duration: player?.lengthSupported && player.length > 0 ? player.length : 0
     readonly property bool timed: duration > 0 && !!player?.positionSupported
     readonly property bool seekable: timed && player.canSeek && player.playbackState !== MprisPlaybackState.Stopped
@@ -46,6 +50,29 @@ WidgetState {
 
     available: !!player
     active: !!player?.isPlaying
+    activityIndicator: Component { MediaWave { media: root } }
+    activityShortcut: ActivityShortcut {
+        label: root.active ? "Pause" : "Play"
+        icon: root.active ? "󰏤" : "󰐊"
+        fallback: root.active ? "Ⅱ" : "▶"
+        enabled: !!root.player?.canTogglePlaying
+        onActivated: root.toggleCompact()
+    }
+    property MprisPlayer pausedHere: null
+    activityActive: active || (player === pausedHere && player?.playbackState === MprisPlaybackState.Paused)
+    readonly property Connections pauseWatch: Connections {
+        target: root.pausedHere
+        function onPlaybackStateChanged() {
+            if (root.pausedHere?.playbackState === MprisPlaybackState.Stopped) root.pausedHere = null
+        }
+    }
+    onPlayerChanged: pausedHere = null
+    onActiveChanged: if (active) pausedHere = null
+    function toggleCompact() {
+        if (!player?.canTogglePlaying) return
+        if (active) pausedHere = player
+        trigger()
+    }
     symbol: "󰎆"
     suffix: spec.show_label ? track || playerName : ""
     onTrigger: if (player?.canTogglePlaying) player.togglePlaying()
@@ -55,4 +82,5 @@ WidgetState {
         album: player?.trackAlbum ?? "", canSeek: seekable
     })
     panel: Component { MediaPanel { media: root } }
+    compactPanel: Component { IslandPlayer { media: root } }
 }

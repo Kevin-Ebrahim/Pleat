@@ -15,7 +15,7 @@ its path. Both commands preserve an existing file.
 
 A bar using the bundled layout picks up your first edit automatically.
 A bar started with `--config` keeps using that file until you restart it.
-Pleat watches the selected file, placed widget definitions, local assets
+Pleat watches the selected file, placed widgets and activity definitions, local assets
 and the current Omarchy palette.
 `./pleat reload` asks it to check that same layout again. Use
 `./pleat check --config config/examples/split.yaml` to check another file without
@@ -32,9 +32,10 @@ then run `./pleat start` to return to your personal layout.
 | Split controls | `./pleat --config config/examples/split.yaml` |
 | Top notch | `./pleat --config config/examples/notch.yaml` |
 | Individual pills | `./pleat --config config/examples/pills.yaml` |
+| Dynamic island | `./pleat --config config/examples/dynamic-island.yaml` |
 | Clock and time tools | `./pleat --config config/examples/time.yaml` |
 
-All four examples include [Night Light](installation.md#outside-omarchy).
+All five examples include [Night Light](installation.md#outside-omarchy).
 To customise an example, copy it to a new file and pass that path with
 `--config`. Save your changes to see them on the bar.
 
@@ -74,6 +75,136 @@ same reservation. On narrow screens Pleat shifts the centre group, then
 reduces gaps and finally scales the row. Unavailable widgets and empty
 islands take no space. Check `layout` in `./pleat status` for bounds and
 scale. Moving a widget keeps its open panel and current reading.
+
+## Show activities around the clock
+
+Try the [dynamic island example](../config/examples/dynamic-island.yaml).
+Each activity uses a widget ID. You can leave its regular button off the
+bar or keep both. The button and the activity share one widget. You can
+also [add your own activity](widgets.md#add-an-island-activity) in YAML or QML.
+
+```yaml
+bar:
+  clock:
+    interactions:
+      left: "popup:calendar"
+      middle: "popup:timer"
+      right: "popup:stopwatch"
+
+islands:
+  - id: now
+    position: center
+    padding: 0
+    widgets: [bar.clock]
+    dynamic:
+      activities: [media, timer, stopwatch]
+```
+
+Click the time for Calendar, middle-click for Timer or right-click for
+Stopwatch. All three bindings work independently of the activities.
+The dynamic clock skips the date tooltip. The plain clock keeps it.
+
+The first activity appears to the left of the clock. Click it to open
+its panel. The button on the right runs a shortcut without opening the
+panel. The clock stays centred as the island grows or shrinks.
+
+| Activity | Left | Right |
+| --- | --- | --- |
+| Media | Waveform | Pause or play |
+| Timer | Countdown | Add one minute |
+| Stopwatch | Elapsed time | Record a lap, or resume when paused |
+
+Start a second activity and it replaces the shortcut. If you're pointing
+at the shortcut or it has keyboard focus, Pleat waits until you move away.
+
+Bind `pleat focus-island` to a compositor shortcut to focus the first
+visible reading without opening a panel. Use Tab to move between
+controls and Escape to return to your application.
+
+Middle-click either reading or focus it and press Space to run its
+shortcut. Press Enter to open its panel.
+
+### Switch activities
+
+When a third activity starts, a stack button appears beside the island.
+Click it to see the live readings and choose what to show on the right.
+For example, if Media and Timer are visible, you can switch Timer to
+Stopwatch. The timer keeps counting down and Media stays on the left.
+
+Right-click either reading to switch that side. This also works on narrow
+bars where the button won't fit. With a reading focused, press Down to
+open the list. Use the arrow keys and Enter to choose, or Escape to cancel.
+
+At startup, list order decides which activities appear first. Reordering
+the list keeps the current pair. When a place opens up, the next waiting
+activity fills it. An activity you opened from its reading keeps its
+place until you close the panel.
+
+To show at most one activity from each group, give each side a list.
+With the example below, Timer and Stopwatch share a place. The stack
+button appears beside their reading and switches only between them.
+When only one group is active, its reading appears on the left with
+its shortcut on the right.
+
+```yaml
+dynamic:
+  appearance: joined
+  activities:
+    left: [timer, stopwatch]
+    right: [media]
+```
+
+Use each ID once. You can omit either side. Run `./pleat status` and
+look under `activities` for each side's widget, the shortcut and any
+waiting IDs.
+Use `./pleat widgets` to find widgets marked `activity` that have no bar button.
+
+Keep `bar.clock` alone in a centre island. Both `capsule` and `notch` work.
+The island uses the compact, joined layout. On narrow screens the clock
+stays small to leave room for other controls. Remove `dynamic` to restore
+the plain clock.
+
+### Open the player
+
+Click the waveform to open the player. Middle-click it to pause or
+resume playback. With the waveform focused, press Enter to open the
+player or Space to pause or resume. Click the player name or press
+Escape to close it.
+
+To open the player from the time even when playback is paused, set
+`bar.clock.interactions.left` to `"popup:media"`.
+
+For playback alone, use `activities: [media]`. The widget icon stands in
+for missing artwork. If you also place Media in another island, its button
+opens the [Media panel](#control-playback) with the same player selection.
+
+Media, Timer, Stopwatch and Calendar share one fold-down panel. Click
+another reading or use a clock shortcut to switch. A scaled bar, a
+transparent island, a custom QML panel or too little room for a 240 px
+panel opens the controls in a separate popup below the clock.
+
+### Show volume and brightness
+
+For a brief meter beside the time, add `feedback: [audio, brightness]`
+under `dynamic`. Use the IDs of widgets already in the bar. The meter
+shows output volume, mute or display brightness when you adjust them
+through Pleat. Each change restarts the 1.5 second timer. Override it
+with `feedback_ms` (1–60000). The player stays open and its controls
+stay put. Leave out `feedback` to disable the meter.
+
+### Timer completions
+
+When a timer in `activities` finishes, the island shows “Timer finished”
+for three seconds, even if the timer was waiting in the stack. The
+message appears below the clock or below the controls of an open
+fold-down panel. You can still adjust volume or brightness and see both
+readings. Pleat skips the message while a separate popup is open or
+the island is too narrow.
+
+If several timers finish together, their messages appear in order.
+Restarting a timer clears its message. Set `completion_ms` under
+`dynamic` to change the duration in milliseconds, up to 60000.
+Set it to `0` to keep only the desktop notification.
 
 ## Workspaces
 

@@ -1,0 +1,12 @@
+# Middle-click Tally to add one. Middle-click the clock to start a timer.
+bar:
+  clock:
+    interactions: {left: "popup:calendar", middle: "popup:timer", right: "popup:stopwatch"}
+
+islands:
+  - id: now
+    position: center
+    padding: 0
+    widgets: [bar.clock]
+    dynamic:
+      activities: [tally, memory, timer, stopwatch]

@@ -21,16 +21,84 @@ class MediaTest(SwayTest):
         layout.write_text("islands: [{widgets: [media, audio]}]\n"
                           "widgets: {media: {show_label: true, popup: {duration: 0, width: 240}}}")
         self.env["PLEAT_SNAPSHOT"] = json.dumps(snapshot(layout))
+        self.env["PLEAT_EXECUTABLE"] = str(ROOT / "pleat")
         shell = shutil.copytree(ROOT / "ui", self.home / "ui")
         source = shell / "shell.qml"
         source.write_text(source.read_text().replace("import QtQuick", "import QtQuick\nimport QtTest")
-                          .replace("id: panel", "id: panel; TestCase { id: keys; when: false }")
+                          .replace("id: panel", """
+            id: panel
+            TestCase { id: keys; when: false }
+            property int standaloneLoads: 0
+            Component { id: standalone; Item { Component.onCompleted: panel.standaloneLoads++ } }
+        """)
                           .replace('target: "pleat"', """
             target: "pleat"
             function drive(action: string): string {
                 const button = bar.findWidget("media")
+                if (action === "shortcutFocused") return String(!!bar.Window.activeFocusItem?.parent?.shortcut)
+                if (action === "keyboard") return String(panel.windowActive && bar.navigating)
+                if (action === "cancelTimer") { bar.findWidget("timer").provider.cancel(); return "" }
+                if (action === "startTimer") { bar.findWidget("timer").provider.start(); return "" }
+                if (action === "watchSide") { button.provider.panel = standalone; return "" }
+                if (action === "sideLoads") return String(panel.standaloneLoads)
+                if (action === "unfolded") return String(popup.fold === 1)
+                if (action === "switched") return String(popup.transfer === 1)
+                if (action === "settled") return String(!popup.owner)
                 if (action === "right") { button.click("right"); return "" }
                 if (action === "open") { button.click("left"); return "" }
+                if (action === "instantMeter") {
+                    bar.findWidget("audio").provider.feedback(45, false)
+                    return String(bar.islandFeedback.progress)
+                }
+                if (action === "mute") { bar.findWidget("audio").provider.feedback(60, true); return "" }
+                if (action === "expireTimer") {
+                    bar.findWidget("timer").provider.deadline = Date.now() - 1
+                    return ""
+                }
+                if (action === "completion") {
+                    const notice = bar.islandFeedback.completion
+                    return notice.visible && notice.opacity === 1 ? notice.message : ""
+                }
+                if (action === "playerHeight") return String(popup.height)
+                if (action === "meter") {
+                    const feedback = bar.islandFeedback
+                    return feedback.meter.visible && feedback.muted ? "Muted" : ""
+                }
+                if (action === "middleClock" || action === "rightClock") {
+                    keys.mouseClick(bar, bar.width / 2, bar.height / 2,
+                                    action === "middleClock" ? Qt.MiddleButton : Qt.RightButton)
+                    return ""
+                }
+                if (action === "clockCenter") {
+                    const time = bar.findWidget("bar.clock")
+                    return String(time.mapToItem(panel.contentItem, time.width / 2, 0).x)
+                }
+                if (action === "hoverShortcut" || action === "leaveShortcut") {
+                    keys.mouseMove(bar, bar.width / 2 + (action === "hoverShortcut" ? 65 : 0), bar.height / 2)
+                    return ""
+                }
+                if (action === "joined") return String(popup.joined)
+                if (action.startsWith("at ")) {
+                    keys.mouseClick(bar, bar.width / 2 + Number(action.slice(3)), bar.height / 2)
+                    return ""
+                }
+                if (action === "clock" || action === "wave" || action === "middleRight") {
+                    const offset = action === "clock" ? 0 : action === "wave" ? -48 : 64
+                    keys.mouseClick(bar, bar.width / 2 + offset, bar.height / 2,
+                                    action === "middleRight" ? Qt.MiddleButton : Qt.LeftButton)
+                    return ""
+                }
+                if (action === "panelCenter") return String(popup.x + popup.width / 2)
+                if (action === "panelTop") return String(popup.y - bar.height)
+                if (action.startsWith("fold ")) {
+                    popup.fold = Number(action.slice(5))
+                    return keys.waitForRendering(popup, 1000) ? String(popup.height) : "missing"
+                }
+                if (action === "close" || action === "headerEnd") {
+                    const edge = popup.width / 2 - 23
+                    keys.mouseClick(bar, bar.width / 2 + (action === "close" ? -edge : edge), bar.height / 2)
+                    return ""
+                }
                 function find(item, match) {
                     if (match(item)) return item
                     for (const child of item.children) {
@@ -38,7 +106,72 @@ class MediaTest(SwayTest):
                         if (result) return result
                     }
                 }
-                const page = button.page.item
+                if (action === "wavePhase") {
+                    const wave = find(bar, i => i.visible && i.moving && i.phase !== undefined)
+                    return wave ? String(wave.phase) : "still"
+                }
+                if (action === "enterActivity" || action === "spaceActivity" || action === "waveReady") {
+                    const hit = find(bar, i => i.activeFocusOnTab && i.visible && i.enabled && i.parent?.media === button.provider)
+                    if (!hit) return "waiting"
+                    if (action === "waveReady") return "ready"
+                    hit.forceActiveFocus()
+                    if (action === "spaceActivity") { keys.keyClick(Qt.Key_Space); return "" }
+                    keys.keyClick(Qt.Key_Return)
+                    return popup.joined && popup.fold === 1 ? "open" : "opening"
+                }
+                if (action === "escape") { keys.keyClick(Qt.Key_Escape); return String(popup.fold) }
+                if (action === "stack" || action === "stackKey") {
+                    const control = find(bar, i => i.visible && i.enabled && i.label === "Switch right activity")
+                    if (!control) return "waiting"
+                    if (action === "stackKey") {
+                        control.forceActiveFocus()
+                        keys.keyClick(Qt.Key_Return)
+                    } else {
+                        // The painted circle extends beyond the focus ring.
+                        const button = control.parent
+                        keys.mouseClick(button, button.width - 1, button.height / 2)
+                    }
+                    return "opened"
+                }
+                if (action === "stackLeft") {
+                    keys.mouseClick(bar, bar.width / 2 - 60, bar.height / 2, Qt.RightButton)
+                    return ""
+                }
+                if (action === "previousChoice") { keys.keyClick(Qt.Key_Up); return "" }
+                const page = popup.owner?.page.item
+                if (action === "transportY") {
+                    const control = find(page, i => i.description === "Pause" || i.description === "Play")
+                    return String(control.mapToItem(bar, 0, control.height / 2).y)
+                }
+                if (action.startsWith("pick ")) {
+                    const row = find(page, i => i.choose && i.label === action.slice(5))
+                    if (!row) return "missing"
+                    keys.mouseClick(row)
+                    return ""
+                }
+                if (action === "playerKey") {
+                    find(page, i => i.toggle).forceActiveFocus()
+                    keys.keyClick(Qt.Key_Return)
+                    return ""
+                }
+                if (action === "focusedPlayer") {
+                    const row = find(page, i => i.activeFocus && (i.choose || i.toggle))
+                    return row?.label ?? (row?.toggle ? "selector" : "none")
+                }
+                if (action === "hoverAndMove") {
+                    keys.mouseMove(find(page, i => i.choose && i.label === "Automatic"), 5, 5)
+                    keys.keyClick(Qt.Key_Down)
+                    const old = find(page, i => i.choose && i.label === "Automatic")
+                    return String(old.color.a)
+                }
+                if (popup.joined && action === "players") {
+                    find(page, i => i.toggle).toggle()
+                    return ""
+                }
+                if (popup.joined && action.startsWith("choose ")) {
+                    find(page, i => i.choose && i.label.startsWith(action.slice(7) + " · ")).choose()
+                    return ""
+                }
                 const players = find(page, item => item.describe && item.alignRight)
                 if (action === "players") {
                     players.forceActiveFocus()
@@ -74,10 +207,20 @@ class MediaTest(SwayTest):
                     keys.keyClick(Qt.Key_Return)
                     return speed.model.join(",")
                 }
-                const item = find(page, i => i.label === action ||
+                const item = find(page, i => i.description === action || i.label === action ||
                     (i.label === "Playback position" && action.startsWith("seek")))
                 if (!item) return "missing"
                 if (!item.enabled || !item.visible) return "disabled"
+                if (action === "seekMotion" || action === "seekSettled") {
+                    const span = item.width - item.thumbSize
+                    const handle = item.children.find(child => child.width === item.thumbSize)
+                    if (action === "seekSettled") return String(Math.abs(handle.x - item.fraction * span) < 0.001)
+                    const start = handle.x
+                    item.seek((start + 0.5) / span)
+                    const small = handle.x - start
+                    item.seek((start + 20) / span)
+                    return JSON.stringify([small, handle.x - start])
+                }
                 if (action === "seekStart") item.seek(0.5)
                 else if (action === "seekEnd") item.released(null)
                 else if (action === "seekPreview") keys.mouseMove(item, item.width / 2, 18)
@@ -110,6 +253,532 @@ class MediaTest(SwayTest):
             if all(media[k] == v for k, v in fields.items()):
                 return state
         return self.wait_for(matches)
+
+    def dynamic_layout(self, feedback="[]", duration=0):
+        path = self.home / "pleat.yaml"
+        path.write_text("""
+bar: {clock: {interactions: {left: "popup:media"}}}
+islands:
+  - id: now
+    position: center
+    widgets: [bar.clock]
+    padding: 0
+    dynamic: {activities: [media], feedback: FEEDBACK}
+  - widgets: [media, audio]
+widgets: {media: {popup: {duration: DURATION}}}
+""".replace("FEEDBACK", feedback).replace("DURATION", str(duration)))
+        self.wait_for(lambda: self.expect()["config"]["revision"] == 2)
+        return path
+
+    def test_dynamic_clock_respects_each_binding_even_with_a_paused_player(self):
+        path = self.dynamic_layout()
+        layout = path.read_text().replace('left: "popup:media"',
+            'left: "popup:calendar", middle: "popup:timer", right: "popup:stopwatch"')
+        path.write_text(layout)
+        self.wait_for(lambda: self.expect()["config"]["revision"] == 3)
+        self.drive("clock")
+        self.assertEqual(self.expect()["popup"], "calendar")
+        self.player("Music", "Paused")
+        self.expect(player="Music")
+        for click, target in [("clock", None), ("middleClock", "timer"), ("rightClock", "stopwatch"),
+                              ("clock", "calendar"), ("clock", None)]:
+            self.drive(click)
+            self.assertEqual(self.expect()["popup"], target)
+        path.write_text(layout.replace('left: "popup:calendar"', 'left: none'))
+        self.wait_for(lambda: self.expect()["config"]["revision"] == 4)
+        self.drive("clock")
+        self.assertIsNone(self.expect()["popup"])
+
+    def test_activity_readings_and_player_share_the_clock_surface(self):
+        path = self.dynamic_layout()
+        path.write_text(path.read_text().replace('left: "popup:media"',
+            'left: "popup:calendar", middle: "popup:timer", right: "popup:stopwatch"')
+            .replace("activities: [media]", "activities: [media, timer, stopwatch]")
+            + "reduced_motion: true\ndefaults: {popup: {duration: 0}}\n")
+        self.wait_for(lambda: self.expect()["config"]["revision"] == 3)
+        idle = self.expect()["layout"]["islands"][1]
+        self.drive("clock")
+        self.assertEqual(self.drive("joined"), "true")
+        self.drive("headerEnd")
+        self.assertEqual(self.expect()["popup"], "calendar")
+        self.drive("middleClock")
+        self.assertEqual(self.drive("joined"), "true")
+        self.drive("Start")
+        self.drive("middleClock")
+        timer = self.expect()["layout"]["islands"][1]
+        self.assertEqual(timer["x"] + timer["width"] / 2, 640)
+        self.assertGreater(timer["width"], idle["width"] + 50)
+        self.player("Music", "Playing")
+        playing = self.expect(playing=True)["layout"]
+        self.assertEqual(self.drive("wavePhase"), "still")
+        self.drive("middleRight")
+        paused = self.expect(playing=False)
+        self.assertIsNone(paused["popup"])
+        self.assertEqual(paused["layout"], playing)
+        self.drive("middleRight")
+        self.expect(playing=True)
+        for click, target in [("at 64", "media"), ("at -64", "timer"), ("rightClock", "stopwatch"),
+                              ("clock", "calendar"), ("at 64", "media")]:
+            self.drive(click)
+            self.assertEqual(self.expect()["popup"], target)
+            self.assertEqual(self.drive("joined"), "true")
+            self.assertEqual(float(self.drive("clockCenter")), 640)
+            self.assertEqual(float(self.drive("panelTop")), 0)
+        self.assertNotRegex((self.home / "test.log").read_text(),
+                            r"TypeError|ReferenceError|Binding loop|Unable to assign|Cannot assign")
+
+    def test_wave_moves_only_during_visible_playback_and_keyboard_controls_are_immediate(self):
+        self.dynamic_layout(duration=285)
+        self.player("Music", "Playing")
+        self.expect(playing=True)
+        self.wait_for(lambda: self.drive("wavePhase") != "still")
+        phase = self.drive("wavePhase")
+        self.wait_for(lambda: self.drive("wavePhase") not in ("still", phase))
+        self.wait_for(lambda: self.drive("spaceActivity") != "waiting")
+        self.expect(playing=False)
+        self.assertEqual(self.drive("wavePhase"), "still")
+        self.assertEqual(self.drive("spaceActivity"), "")
+        self.expect(playing=True)
+        self.assertEqual(self.drive("enterActivity"), "open")
+        self.assertEqual(self.expect()["popup"], "media")
+        self.assertEqual(self.drive("wavePhase"), "still")
+        self.assertEqual(self.drive("escape"), "0")
+        self.assertIsNone(self.expect()["popup"])
+
+    def test_waveform_toggles_the_fold_and_feedback_obeys_its_own_motion_setting(self):
+        path = self.dynamic_layout("[audio]", duration=285)
+        path.write_text(path.read_text().replace("widgets: {media:", "widgets: {audio: {popup: {duration: 0}}, media:"))
+        self.wait_for(lambda: self.expect()["config"]["revision"] == 3)
+        self.player("Music", "Playing")
+        self.expect(playing=True)
+        self.wait_for(lambda: self.drive("waveReady") == "ready")
+        self.drive("wave")
+        self.wait_for(lambda: self.drive("unfolded") == "true")
+        self.drive("wave")
+        self.assertIsNone(self.expect()["popup"])
+        self.wait_for(lambda: self.drive("settled") == "true")
+        self.assertEqual(self.drive("instantMeter"), "1")
+
+    def activity_layout(self, activities="[media, timer, stopwatch]"):
+        path = self.dynamic_layout()
+        path.write_text(path.read_text().replace('left: "popup:media"',
+            'left: "popup:media", middle: "popup:timer", right: "popup:stopwatch"')
+            .replace("activities: [media]", f"activities: {activities}")
+            + "reduced_motion: true\ndefaults: {popup: {duration: 0}}\n")
+        self.wait_for(lambda: self.expect()["config"]["revision"] == 3)
+        return path
+
+    def test_compositor_keyboard_can_reach_the_closed_island(self):
+        # Keep a keyboard attached to the headless seat between keystrokes.
+        self.start("wtype", "-s", "30000")
+        self.activity_layout()
+
+        def focus():
+            self.ipc("focusIsland").check_returncode()
+            self.wait_for(lambda: self.drive("keyboard") == "true")
+
+        def key(name):
+            subprocess.run(["wtype", "-k", name], env=self.env, check=True, timeout=3)
+
+        self.drive("startTimer")
+        focus()
+        key("Tab")
+        self.wait_for(lambda: self.drive("shortcutFocused") == "true")
+        key("Escape")
+        self.wait_for(lambda: self.drive("keyboard") == "false")
+        self.player("Music", "Playing")
+        self.assertEqual(self.expect(playing=True)["activities"]["right"]["current"], "media")
+        self.drive("cancelTimer")
+        focus()
+        key("space")
+        self.assertEqual(self.expect(playing=False)["activities"]["shortcut"], "Play")
+        key("Return")
+        self.wait_for(lambda: self.expect()["popup"] == "media")
+        key("Escape")
+        self.wait_for(lambda: self.expect()["popup"] is None)
+
+        self.drive("startTimer")
+        self.drive("rightClock")
+        self.drive("Start")
+        self.drive("rightClock")
+        focus()
+        key("Down")
+        self.wait_for(lambda: self.expect()["popup"] == "bar.activities.left")
+
+    def test_stopped_player_releases_its_retained_slot(self):
+        self.dynamic_layout()
+        self.player("Music", "Playing")
+        self.expect(playing=True)
+        self.drive("spaceActivity")
+        self.assertEqual(self.expect(playing=False)["activities"]["shortcut"], "Play")
+        subprocess.run(["gdbus", "call", "--session", "--dest", "org.mpris.MediaPlayer2.Music",
+                        "--object-path", "/org/mpris/MediaPlayer2", "--method", "org.mpris.MediaPlayer2.Player.Stop"],
+                       env=self.env, check=True, capture_output=True)
+        self.wait_for(lambda: self.expect(players=1)["activities"]["left"]["current"] is None)
+
+    def test_pinned_group_keeps_its_displayed_side_until_close(self):
+        self.activity_layout("{left: [timer], right: [media]}")
+        self.player("Music", "Playing")
+        self.expect(playing=True)
+        self.drive("wave")
+        self.assertEqual(self.expect()["popup"], "media")
+        self.drive("startTimer")
+        state = self.expect()["activities"]
+        self.assertEqual(state["left"]["current"], "media")
+        self.assertEqual(state["right"]["current"], "timer")
+        self.drive("escape")
+        self.wait_for(lambda: self.expect()["activities"]["right"]["current"] == "media")
+
+    def test_new_activity_waits_for_the_pointer_then_fills_the_next_vacancy(self):
+        self.activity_layout()
+        self.drive("middleClock")
+        self.drive("Start")
+        self.drive("middleClock")
+        self.drive("hoverShortcut")
+        music = self.player("Music", "Playing")
+        pending = self.expect(playing=True)["activities"]
+        self.assertEqual(pending["shortcut"], "Add one minute")
+        self.assertEqual(pending["waiting"], ["media"])
+        self.drive("leaveShortcut")
+        self.wait_for(lambda: self.expect()["activities"]["right"]["current"] == "media")
+        self.drive("rightClock")
+        self.drive("Start")
+        self.drive("rightClock")
+        pair = self.expect()["activities"]
+        self.assertEqual(pair["waiting"], ["stopwatch"])
+        self.assertEqual(pair["left"]["current"], "timer")
+        self.assertEqual(pair["right"]["current"], "media")
+        music.terminate()
+        pair = self.expect(players=0)["activities"]
+        self.assertEqual(pair["left"]["current"], "timer")
+        self.assertEqual(pair["right"]["current"], "stopwatch")
+        self.assertEqual(pair["waiting"], [])
+
+    def test_stack_switches_only_the_chosen_side_and_keeps_the_other_activity_running(self):
+        self.activity_layout()
+        music = self.player("Music", "Playing")
+        self.expect(playing=True)
+        for action in ("middleClock", "Start", "middleClock"):
+            self.drive(action)
+        pair = self.expect()["layout"]
+        for action in ("rightClock", "Start", "rightClock"):
+            self.drive(action)
+        self.assertEqual(self.expect()["layout"], pair)
+        self.assertEqual(self.drive("stack"), "opened")
+        self.assertEqual(self.expect()["popup"], "bar.activities.right")
+        self.drive("pick Stopwatch")
+        state = self.expect(playing=True)
+        self.assertIsNone(state["popup"])
+        self.assertEqual(state["activities"]["left"]["current"], "media")
+        self.assertEqual(state["activities"]["right"]["current"], "stopwatch")
+        self.assertEqual(state["activities"]["waiting"], ["timer"])
+        self.assertEqual(state["layout"], pair)
+        self.assertEqual(self.drive("stackKey"), "opened")
+        self.drive("previousChoice")
+        self.drive("confirm")
+        self.assertEqual(self.expect()["activities"]["right"]["current"], "timer")
+        self.drive("stackLeft")
+        self.assertEqual(self.expect()["popup"], "bar.activities.left")
+        self.drive("pick Stopwatch")
+        state = self.expect(playing=True)["activities"]
+        self.assertEqual(state["left"]["current"], "stopwatch")
+        self.assertEqual(state["right"]["current"], "timer")
+        self.assertEqual(state["waiting"], ["media"])
+        self.drive("stack")
+        music.terminate()
+        self.assertIsNone(self.expect(players=0)["popup"])
+        self.assertEqual(self.drive("stack"), "waiting")
+
+    def test_grouped_stack_preserves_shortcuts_and_selection_across_reload(self):
+        path = self.activity_layout("{left: [media], right: [timer, stopwatch]}")
+        for action in ("middleClock", "Start", "middleClock", "rightClock", "Start", "rightClock"):
+            self.drive(action)
+        self.assertEqual(self.expect()["activities"]["shortcut"], "Add one minute")
+        self.drive("stackLeft")
+        self.drive("pick Stopwatch")
+        state = self.expect()["activities"]
+        self.assertEqual(state["shortcut"], "Record lap")
+        self.assertEqual(state["waiting"], ["timer"])
+        self.player("Music", "Playing")
+        self.assertEqual(self.expect(playing=True)["activities"]["right"]["current"], "stopwatch")
+        self.drive("stackLeft")
+        self.assertIsNone(self.expect()["popup"])
+        self.drive("stack")
+        self.drive("escape")
+        self.assertEqual(self.expect()["activities"]["right"]["current"], "stopwatch")
+        path.write_text(path.read_text().replace("[timer, stopwatch]", "[stopwatch, timer]"))
+        self.wait_for(lambda: self.expect()["config"]["revision"] == 4)
+        self.assertEqual(self.expect()["activities"]["right"]["current"], "stopwatch")
+        self.drive("stack")
+        path.write_text(path.read_text().replace("[stopwatch, timer]", "[timer]"))
+        self.wait_for(lambda: self.expect()["config"]["revision"] == 5)
+        self.assertIsNone(self.expect()["popup"])
+        self.assertEqual(self.expect()["activities"]["right"]["current"], "timer")
+
+    def test_clock_shares_media_panel_and_preserves_layout(self):
+        path = self.dynamic_layout()
+        self.drive("clock")
+        self.assertIsNone(self.expect()["popup"])
+        music = self.player("Music", "Paused")
+        left, idle, right = self.expect(player="Music")["layout"]["islands"]
+        self.drive("right")
+        self.expect(playing=True)
+
+        def expanded():
+            groups = self.expect()["layout"]["islands"]
+            return groups if groups[1]["width"] == idle["width"] + 68 else None
+
+        before = self.wait_for(expanded)
+        self.assertEqual([before[0], before[2]], [left, right])
+        self.assertEqual(before[1]["x"] + before[1]["width"] / 2, 640)
+        for action, playing in (("Pause", False), ("Play", True)):
+            self.assertEqual(self.expect()["activities"]["shortcut"], action)
+            self.drive("at 56")
+            changed = self.expect(playing=playing)
+            self.assertIsNone(changed["popup"])
+            self.assertEqual(changed["layout"]["islands"], before)
+        self.assertEqual(float(self.drive("clockCenter")), 640)
+        self.drive("wave")
+        state = self.expect()
+        self.assertEqual(state["popup"], "media")
+        opened = state["layout"]["islands"]
+        self.assertEqual([opened[0], opened[2]], [left, right])
+        self.assertEqual(opened[1]["width"], 360)
+        self.assertEqual(opened[1]["x"] + opened[1]["width"] / 2, 640)
+        self.assertEqual(float(self.drive("panelCenter")), 640)
+        self.assertEqual(float(self.drive("panelTop")), 0)
+        self.drive("Next track")
+        self.assertEqual(self.expect(title="Another Longer Song.wav")["layout"]["islands"], opened)
+        self.drive("Pause")
+        self.expect(playing=False)
+        path.write_text(path.read_text().replace("[media]", "[audio]"))
+        self.wait_for(lambda: "dynamic activity 'audio'" in self.expect()["config"]["error"])
+        self.assertEqual(self.expect()["layout"]["islands"], opened)
+        self.drive("close")
+        self.wait_for(lambda: self.expect()["layout"]["islands"][1] == idle)
+        self.drive("open")
+        self.assertGreater(float(self.drive("panelCenter")), 1000)
+        self.assertGreater(float(self.drive("panelTop")), 0)
+        self.drive("open")
+        self.drive("clock")
+        self.drive("Play")
+        self.expect(playing=True)
+        music.terminate()
+        self.assertIsNone(self.expect(players=0)["popup"])
+
+    def test_activity_only_player_keeps_its_open_panel_when_moved_to_the_bar(self):
+        path = self.dynamic_layout()
+        placed = path.read_text()
+        path.write_text(placed.replace("[media, audio]", "[audio]"))
+
+        def status():
+            return json.loads(self.ipc("status").stdout)
+
+        self.wait_for(lambda: status()["config"]["revision"] == 3)
+        self.assertEqual([w["id"] for w in status()["widgets"]], ["audio"])
+        music = self.player("Music", "Playing")
+        self.wait_for(lambda: status()["activities"]["left"]["current"] == "media")
+        self.drive("clock")
+        self.drive("Pause")
+        self.wait_for(lambda: not status()["activities"]["left"]["active"])
+        self.assertEqual(status()["activities"]["left"]["current"], "media")
+        path.write_text(placed)
+        self.wait_for(lambda: status()["config"]["revision"] == 4)
+        self.assertEqual(self.expect(playing=False)["popup"], "media")
+        self.drive("Play")
+        self.expect(playing=True)
+        music.terminate()
+        self.wait_for(lambda: not status()["activities"]["left"]["current"])
+        self.assertIsNone(status()["popup"])
+
+    def test_player_discovery_and_live_stream_keep_playback_controls_still(self):
+        path = self.dynamic_layout()
+        path.write_text(path.read_text().replace("duration: 0", "duration: 0, width: 240"))
+        self.wait_for(lambda: self.expect()["config"]["revision"] == 3)
+        self.player("Music", "Playing")
+        self.expect(playing=True)
+        self.drive("wave")
+        point = float(self.drive("transportY"))
+        self.player("Radio", "Paused")
+        self.expect(players=2)
+        self.assertEqual(float(self.drive("transportY")), point)
+        self.drive("players")
+        self.drive("choose Radio")
+        self.expect(player="Radio")
+        self.assertEqual(float(self.drive("transportY")), point)
+
+    def test_revealing_playback_controls_preserves_fold_height(self):
+        self.dynamic_layout()
+        self.player("Music", "Playing")
+        self.expect(canSeek=True)
+        self.drive("clock")
+        # Sample either side of the controls fading in without relying on frame timing.
+        half = float(self.drive("fold 0.5"))
+        full = float(self.drive("fold 1"))
+        self.assertGreater(half, 0)
+        self.assertAlmostEqual(half * 2, full)
+
+    def test_folding_up_or_switching_does_not_load_the_side_panel(self):
+        path = self.dynamic_layout()
+        path.write_text(path.read_text().replace('left: "popup:media"', 'left: "popup:media", middle: "popup:timer"'))
+        self.wait_for(lambda: self.expect()["config"]["revision"] == 3)
+        self.player("Music", "Playing")
+        self.expect(playing=True)
+        self.drive("watchSide")
+        self.drive("clock")
+        self.assertEqual(self.expect()["popup"], "media")
+        self.drive("clock")
+        self.wait_for(lambda: self.drive("settled") == "true")
+        self.assertEqual(self.drive("sideLoads"), "0")
+        self.drive("clock")
+        self.drive("middleClock")
+        self.assertEqual(self.expect()["popup"], "timer")
+        self.wait_for(lambda: self.drive("switched") == "true")
+        self.assertEqual(self.drive("sideLoads"), "0")
+        self.drive("clock")
+        self.ipc("toggleAudio").check_returncode()
+        self.assertEqual(self.expect()["popup"], "audio")
+        self.assertEqual(self.drive("sideLoads"), "0")
+        self.drive("open")
+        self.assertEqual(self.drive("sideLoads"), "1")
+
+    def test_subpixel_progress_is_immediate_but_larger_seeks_animate(self):
+        self.dynamic_layout(duration=125)
+        self.player("Music", "Paused")
+        self.expect(player="Music", canSeek=True)
+        self.drive("clock")
+        self.wait_for(lambda: self.drive("unfolded") == "true")
+        # Read both positions in one event, before animation time advances.
+        small, large = json.loads(self.drive("seekMotion"))
+        self.assertAlmostEqual(small, 0.5)
+        self.assertAlmostEqual(large, small)
+        self.wait_for(lambda: self.drive("seekSettled") == "true")
+
+    def test_keyboard_player_chooser_keeps_navigation_local_to_the_fold(self):
+        self.dynamic_layout()
+        self.player("Radio", "Paused")
+        self.expect(player="Radio")
+        self.player("Music", "Playing")
+        self.expect(player="Music", players=2)
+        self.drive("clock")
+        self.drive("playerKey")
+        self.assertEqual(self.drive("focusedPlayer"), "Automatic")
+        self.assertEqual(self.drive("hoverAndMove"), "0")
+        focused = self.drive("focusedPlayer")
+        self.assertIn(" · ", focused)
+        self.player("Podcast", "Paused")
+        self.expect(players=3)
+        self.assertEqual(self.drive("focusedPlayer"), focused)
+        self.drive("confirm")
+        self.expect(player=focused.split(" · ")[0])
+        self.assertEqual(self.drive("focusedPlayer"), "selector")
+        self.drive("confirm")
+        self.assertEqual(self.drive("focusedPlayer"), focused)
+        self.assertEqual(self.drive("escape"), "1")
+        self.assertEqual(self.drive("focusedPlayer"), "selector")
+        self.assertEqual(self.drive("escape"), "0")
+
+    def test_clock_player_seeks_and_shares_selection_with_side_panel(self):
+        self.dynamic_layout()
+        self.player("Radio", "Paused")
+        self.expect(player="Radio")
+        self.player("Music", "Playing")
+        self.expect(player="Music", players=2)
+        self.drive("clock")
+        self.drive("seekStart")
+        self.drive("seekEnd")
+        self.drive("players")
+        self.drive("choose Radio")
+        self.expect(player="Radio", playing=False)
+        self.ipc("toggleAudio").check_returncode()
+        self.assertEqual(self.expect()["popup"], "audio")
+        self.drive("open")
+        self.assertGreater(float(self.drive("panelTop")), 0)
+        self.drive("Play")
+        self.expect(player="Radio", playing=True)
+        self.assertEqual((self.home / "commands").read_text().splitlines(),
+                         ["Music SetPosition /track/Night 120000000", "Radio Play"])
+
+    def test_narrow_player_keeps_header_close_action_when_name_does_not_fit(self):
+        path = self.dynamic_layout()
+        path.write_text(path.read_text().replace("duration: 0", "duration: 0, width: 240"))
+        self.wait_for(lambda: self.expect()["config"]["revision"] == 3)
+        self.player("Chromium", "Playing")
+        self.expect(playing=True)
+        self.drive("wave")
+        self.assertEqual(self.expect()["popup"], "media")
+        self.drive("close")
+        self.assertIsNone(self.expect()["popup"])
+
+    def test_feedback_leaves_player_in_place(self):
+        self.dynamic_layout("[audio]")
+        self.player("Music", "Playing")
+        self.expect(playing=True)
+        self.drive("clock")
+        opened = self.expect()["layout"]
+        self.drive("mute")
+        self.wait_for(lambda: self.drive("meter") == "Muted")
+        self.assertEqual(self.expect()["layout"], opened)
+        self.drive("Pause")
+        self.expect(playing=False)
+        self.wait_for(lambda: self.drive("meter") == "")
+        self.assertEqual(self.expect()["layout"], opened)
+        self.assertEqual(self.expect()["popup"], "media")
+
+    def test_waiting_timer_finishes_below_player_during_volume_feedback(self):
+        path = self.activity_layout()
+        path.write_text(path.read_text().replace("feedback: []", "feedback: [audio], feedback_ms: 800"))
+        self.wait_for(lambda: self.expect()["config"]["revision"] == 4)
+        self.player("Music", "Playing")
+        self.expect(playing=True)
+        for action in ("rightClock", "Start", "rightClock", "middleClock", "Start", "middleClock"):
+            self.drive(action)
+        self.assertEqual(self.expect()["activities"]["waiting"], ["timer"])
+        self.drive("wave")
+        opened = self.expect()
+        self.assertEqual(opened["popup"], "media")
+        height = self.drive("playerHeight")
+        self.drive("mute")
+        self.drive("expireTimer")
+        self.wait_for(lambda: self.drive("completion") == "Timer finished")
+        self.assertEqual(self.drive("meter"), "Muted")
+        self.assertEqual(self.drive("playerHeight"), height)
+        self.wait_for(lambda: self.drive("meter") == "")
+        self.assertEqual(self.drive("completion"), "Timer finished")
+        state = self.expect(playing=True)
+        self.assertEqual(state["layout"], opened["layout"])
+        self.assertEqual(state["popup"], "media")
+        self.assertEqual(state["activities"]["right"]["current"], "stopwatch")
+        self.assertEqual(state["activities"]["waiting"], [])
+        self.drive("Pause")
+        self.expect(playing=False)
+
+    def test_compact_notch_yields_to_neighbours(self):
+        path = self.dynamic_layout()
+        path.write_text("reduced_motion: true\n" + path.read_text().replace(
+            "position: center", "position: center\n    shape: notch"))
+        self.wait_for(lambda: self.expect()["config"]["revision"] == 3)
+        self.player("Music", "Playing")
+        self.expect(playing=True)
+        self.env["SWAYSOCK"] = str(next(self.home.glob("sway-ipc.*.sock")))
+        for width in (400, 1280):
+            subprocess.run(["swaymsg", "-q", f"output HEADLESS-1 mode {width}x720"],
+                           env=self.env, timeout=3, check=True)
+
+            def resized():
+                groups = self.expect()["layout"]["islands"]
+                edge = groups[-1]["x"] + groups[-1]["width"]
+                return groups if abs(edge - (width - 14)) < 0.5 else None
+
+            left, clock, right = self.wait_for(resized)
+            self.assertLess(left["x"] + left["width"], clock["x"])
+            self.assertLess(clock["x"] + clock["width"], right["x"])
+            self.assertAlmostEqual(clock["x"] + clock["width"] / 2, width / 2, delta=0.5)
+            self.assertAlmostEqual(clock["width"] / self.expect()["layout"]["scale"], 86 if width == 400 else 154, delta=0.5)
+            self.drive("clock")
+            self.assertEqual(self.expect()["popup"], "media")
+            self.assertEqual(float(self.drive("panelTop")) == 0, width == 1280)
+            self.drive("clock")
 
     def test_transport_and_seek_follow_current_track(self):
         self.assertFalse(self.expect(players=0)["widgets"][0]["visible"])

@@ -170,7 +170,12 @@ ShellRoot {
                 ChoiceList {
                     width: parent.width
                     title: "Power profile"; message: root.worst ? "Change failed" : ""
-                    options: root.names.slice(0, Math.min(3, root.count)).map(label => ({label, value: label}))
+                    options: root.names.slice(0, Math.min(3, root.count)).map((label, i) => ({
+                        label: root.worst && i === 1 ? "Local backup\nEncrypted drive\nNightly" : label,
+                        detail: root.worst && i === 1 ? "1,284,319 of 2,309,915 files" : "",
+                        value: label
+                    }))
+                    detailFor: option => option.detail
                     current: root.names[0]
                 }
             }

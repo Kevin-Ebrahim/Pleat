@@ -16,14 +16,18 @@ ShellRoot {
         anchors { top: true; left: true; right: true }
         WlrLayershell.namespace: "pleat"
         // Exclusive keyboard focus cancels Hyprland's grab and dismisses the popup.
-        // Only request it on compositors without the grab.
+        // Never request it while the popup grab is active.
         readonly property bool useFocusGrab: !!Quickshell.env("HYPRLAND_INSTANCE_SIGNATURE")
         readonly property bool calendarOpen: popup.opened && popup.widget?.spec.source === "calendar"
         readonly property bool windowActive: bar.Window.active
         property bool requestKeyboard: false
         onCalendarOpenChanged: requestKeyboard = calendarOpen && !useFocusGrab && !windowActive
-        onWindowActiveChanged: if (windowActive) requestKeyboard = false
-        WlrLayershell.keyboardFocus: !popup.opened ? WlrKeyboardFocus.None
+        onWindowActiveChanged: {
+            if (windowActive) requestKeyboard = false
+            else bar.navigating = false
+        }
+        // Only a deliberate keyboard invocation may focus the resting bar.
+        WlrLayershell.keyboardFocus: !popup.opened && !bar.navigating ? WlrKeyboardFocus.None
             : requestKeyboard ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.OnDemand
         color: "transparent"
         exclusiveZone: Style.top + Style.diameter + 8
@@ -35,6 +39,7 @@ ShellRoot {
 
         BarLayout {
             id: bar
+            onNavigatingChanged: if (!popup.opened) panel.requestKeyboard = navigating && !panel.windowActive
             z: 1
             host: popup
             monitor: Hyprland.monitorFor(panel.screen)
@@ -42,13 +47,21 @@ ShellRoot {
 
         PopupShadow {
             options: popup.options
-            anchors.fill: popup
-            visible: !Style.reduced && popup.visible && opacity > 0
-            opacity: popup.opacity * Math.max(0, popup.fold * 2 - 1)
-            radius: popup.radius
+            anchors.fill: popup.joined ? null : popup
+            visible: !Style.reduced && popup.visible && !popup.joined && opacity > 0
+            opacity: popup.joined ? 0 : popup.opacity * Math.max(0, popup.fold * 2 - 1)
+            radius: popup.joined ? 0 : popup.radius
         }
         PopupHost {
             id: popup
+            onOpenedChanged: if (opened && bar.navigating) {
+                panel.requestKeyboard = false
+                bar.navigating = false
+            }
+            // When joined, the island paints the surface behind the controls.
+            z: joined ? 2 : 0
+            clockSpace: bar.clockSpace
+            clockWidth: bar.clockWidth
             maxHeight: Math.max(120, panel.screen.height - Style.top - Style.diameter - 40)
             edge: bar.x
             barScale: bar.scale
@@ -67,6 +80,7 @@ ShellRoot {
                 const spec = LiveConfig.config.widgets.find(w => w.source === "audio")
                 if (spec) togglePopup(spec.id)
             }
+            function focusIsland(): void { bar.focusIsland() }
             function reload(): void { LiveConfig.reload() }
             function status(): string {
                 const widgets = []
@@ -92,6 +106,7 @@ ShellRoot {
                 return JSON.stringify(Object.assign({
                     config: {path: LiveConfig.snapshot.path, revision: LiveConfig.revision, error: LiveConfig.error},
                     screen: panel.screen.name, workspace: bar.workspace, layout: bar.describe(), widgets,
+                    activities: bar.describeActivities(),
                     popup: popup.opened ? popup.owner?.spec.id : null,
                     audio: popup.opened && popup.owner?.spec.source === "audio"
                 }, audio))

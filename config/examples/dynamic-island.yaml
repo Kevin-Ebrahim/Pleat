@@ -1,0 +1,23 @@
+# Middle-click the time for Timer. Right-click it for Stopwatch.
+bar:
+  clock:
+    interactions:
+      left: "popup:calendar"
+      middle: "popup:timer"
+      right: "popup:stopwatch"
+
+islands:
+  - id: now
+    position: center
+    padding: 0
+    widgets: [bar.clock]
+    dynamic:
+      activities: [media, timer, stopwatch]
+      feedback: [audio, brightness]
+  - id: system
+    position: right
+    widgets: [notifications, brightness, bluetooth, network, night-light, audio, battery]
+
+widgets:
+  night-light:
+    active_color: "#ffb47f"

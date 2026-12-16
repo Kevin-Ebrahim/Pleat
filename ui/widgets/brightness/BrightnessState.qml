@@ -5,7 +5,11 @@ import Quickshell.Io
 
 WidgetState {
     id: root
-    readonly property Backlight display: Backlight { keyboard: false; onRefresh: root.refresh() }
+    readonly property Backlight display: Backlight {
+        keyboard: false
+        onRefresh: root.refresh()
+        onAdjusted: root.feedback(confirmedPercent, false)
+    }
     readonly property Backlight keyboard: Backlight { keyboard: true; onRefresh: root.refresh() }
     readonly property BrightnessAutomation automation: BrightnessAutomation {
         widgetId: root.spec.id

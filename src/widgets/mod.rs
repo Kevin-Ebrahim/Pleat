@@ -28,6 +28,7 @@ pub struct Widget {
 pub struct Entry {
     pub id: String,
     pub placed: bool,
+    pub activity: bool,
     #[serde(flatten)]
     pub definition: Definition,
 }
@@ -93,17 +94,21 @@ impl<'a> Catalog<'a> {
                     )
                 }
             })?;
-        if let Some(panel) = widget.settings.get_mut("popup")
-            && let Some(qml) = panel["qml"].as_str()
-        {
-            let origin = if overrides.get("popup").and_then(|p| p.get("qml")).is_some() {
+        for key in ["popup", "activity"] {
+            let Some(section) = widget.settings.get_mut(key) else {
+                continue;
+            };
+            let Some(qml) = section["qml"].as_str() else {
+                continue;
+            };
+            let origin = if overrides.get(key).and_then(|p| p.get("qml")).is_some() {
                 self.path
             } else {
                 &path
             };
             let component = origin.with_file_name(qml).components().collect::<PathBuf>();
-            panel["qml"] = assets::versioned_url(&component, files)
-                .with_context(|| format!("{name}: missing popup {}", component.display()))?
+            section["qml"] = assets::versioned_url(&component, files)
+                .with_context(|| format!("{name}: missing {key} {}", component.display()))?
                 .into();
         }
         Ok((path, widget))
@@ -134,6 +139,7 @@ impl<'a> Catalog<'a> {
                             | "interactions"
                             | "slider"
                             | "selection"
+                            | "activity"
                             | "display_device"
                             | "keyboard_device"
                             | "trackpad_speed"
@@ -154,7 +160,7 @@ impl<'a> Catalog<'a> {
         let mut w = def.clone();
         w.extend(overrides.clone());
         w.extend(appearance);
-        for key in ["popup", "slider", "selection", "interactions"] {
+        for key in ["popup", "activity", "slider", "selection", "interactions"] {
             if let Some(value) = overrides.get(key) {
                 let at = format!("{name}.{key}");
                 let mut merged = section(def, key, &at)?.clone();
@@ -180,7 +186,7 @@ impl<'a> Catalog<'a> {
     }
 
     fn describe(&self) -> Vec<Entry> {
-        let mut names = BTreeSet::new();
+        let mut names = self.layout.activities.clone();
         for dir in &self.directories {
             for entry in fs::read_dir(dir).into_iter().flatten().flatten() {
                 if let Some(filename) = entry.file_name().to_str()
@@ -209,6 +215,7 @@ impl<'a> Catalog<'a> {
                 Entry {
                     id: id.clone(),
                     placed: index < placed.len(),
+                    activity: self.layout.activities.contains(id),
                     definition,
                 }
             })
@@ -257,13 +264,25 @@ impl<'a> Catalog<'a> {
             .filter_map(|binding| binding.as_str()?.strip_prefix("popup:"))
             .map(str::to_owned)
             .collect::<BTreeSet<_>>();
-        for id in targets {
-            if let Some(placed) = widgets.iter().chain(&auxiliary).find(|w| w.id == id) {
-                ensure!(placed.settings.contains_key("popup"), "{id} has no popup");
-            } else {
-                let (_, widget) = self.resolve(&id, files)?;
+        // A bar button, a popup shortcut and an activity share one provider by ID.
+        for id in targets.union(&self.layout.activities) {
+            if !widgets.iter().chain(&auxiliary).any(|w| w.id == *id) {
+                auxiliary.push(self.resolve(id, files)?.1);
+            }
+        }
+        for widget in widgets.iter().chain(&auxiliary) {
+            let id = &widget.id;
+            if self.layout.activities.contains(id) {
+                ensure!(
+                    matches!(
+                        widget.source,
+                        Source::Media | Source::Timer | Source::Stopwatch
+                    ) || widget.settings.contains_key("activity"),
+                    "dynamic activity '{id}' needs media, timer, stopwatch or a custom activity definition"
+                );
+            }
+            if targets.contains(id) {
                 ensure!(widget.settings.contains_key("popup"), "{id} has no popup");
-                auxiliary.push(widget);
             }
         }
         ensure!(
@@ -276,6 +295,18 @@ impl<'a> Catalog<'a> {
             "only one audio control is supported"
         );
         let layout = self.layout;
+        for island in &layout.islands {
+            if let Some(ids) = island["dynamic"]["feedback"].as_array() {
+                for id in ids {
+                    ensure!(
+                        widgets.iter().any(|w| w.id == *id
+                            && matches!(w.source, Source::Audio | Source::Brightness)),
+                        "island {}: dynamic feedback {id} must reference a placed audio or brightness widget",
+                        island["id"]
+                    );
+                }
+            }
+        }
         Ok(Configuration {
             theme: layout.styles.theme,
             bar: layout.styles.bar,

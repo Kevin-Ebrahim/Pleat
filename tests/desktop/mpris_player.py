@@ -55,8 +55,8 @@ elif not stream:
 
 def call(connection, sender, object_path, interface, method, args, invocation):
     changes = {}
-    if method in ("Play", "Pause"):
-        changes["PlaybackStatus"] = variant("s", "Playing" if method == "Play" else "Paused")
+    if method in ("Play", "Pause", "Stop"):
+        changes["PlaybackStatus"] = variant("s", {"Play": "Playing", "Pause": "Paused", "Stop": "Stopped"}[method])
     elif method in ("Previous", "Next"):
         changes["Metadata"] = metadata("Night Drive" if method == "Previous" else "Another Longer Song.wav")
     elif method == "SetPosition":
@@ -91,7 +91,7 @@ def export(interface, values, methods=""):
 
 export(app, {"Identity": variant("s", name), "CanRaise": variant("b", video)}, '<method name="Raise"/>')
 export(player, properties, """
-    <method name="Play"/><method name="Pause"/><method name="Next"/><method name="Previous"/>
+    <method name="Play"/><method name="Pause"/><method name="Stop"/><method name="Next"/><method name="Previous"/>
     <method name="SetPosition"><arg type="o" direction="in"/><arg type="x" direction="in"/></method>
 """)
 Gio.bus_own_name_on_connection(bus, app + "." + name, Gio.BusNameOwnerFlags.NONE, None, None)

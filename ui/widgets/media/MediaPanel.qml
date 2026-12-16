@@ -108,6 +108,7 @@ Column {
         Behavior on scale { enabled: root.animate; NumberAnimation { duration: button.pressed ? Style.pressMs : Style.feedbackMs; easing.type: Easing.OutCubic } }
         Glyph {
             anchors.centerIn: parent
+            buttonIcon: true
             visible: !button.jump
             family: root.tones.family
             icon: button.symbol
@@ -194,6 +195,7 @@ Column {
                 }
                 Glyph {
                     anchors.centerIn: parent
+                    buttonIcon: true
                     family: root.tones.family
                     icon: "󰏤"; fallback: "Ⅱ"
                     size: 24

@@ -1,0 +1,11 @@
+label: Memory
+icon: "󰍛"
+fallback: M
+interval: 5
+status:
+  - awk
+  - |
+    /^MemTotal:/ { total = $2 }
+    /^MemAvailable:/ { printf "{\"enabled\":true,\"used\":%d}", 100 * (1 - $2 / total) }
+  - /proc/meminfo
+activity: {field: used, unit: "%"}
