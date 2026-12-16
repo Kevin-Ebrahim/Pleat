@@ -21,13 +21,25 @@ Item {
     readonly property int full: measure.text ? Math.ceil(measure.advanceWidth) + (shortcut ? 16 : iconSize + textGap) : iconSize
     readonly property real preferred: !current ? 0 : full <= clock.available ? full : iconSize
     readonly property bool expanded: preferred === full && !!measure.text
-    readonly property real contentWidth: !shortcut && provider?.activityIndicator && clock.model.secondary
-        ? clock.contentWidth : preferred
-    readonly property real contentX: (leading ? clock.outer : 0) + (clock.contentWidth - contentWidth) / 2
-    readonly property real fade: Math.max(0, Math.min(1, (clock.extension - clock.target + 12) / 12,
+    // A surviving wave can use the space as it opens. A new reading needs
+    // its full width before it can be shown without clipping either end.
+    readonly property real room: Math.max(0, clock.extension + clock.overlap - clock.outer)
+    readonly property bool stretch: !shortcut && !!provider?.activityIndicator && !!clock.model.secondary
+    readonly property real contentWidth: stretch ? Math.max(preferred, Math.min(room, clock.contentWidth)) : preferred
+    readonly property real slotWidth: stretch ? contentWidth : clock.contentWidth
+    readonly property real inset: (slotWidth - contentWidth) / 2
+    // Keep the shortcut under the pointer when a timer crosses an hour.
+    property real shortcutInset: 0
+    Binding on shortcutInset {
+        when: !end.shortcut || !end.interacting
+        value: end.inset
+        restoreMode: Binding.RestoreNone
+    }
+    readonly property real contentX: (leading ? clock.outer : 0) + (shortcut ? Math.min(inset, shortcutInset) : inset)
+    readonly property real fade: Math.max(0, Math.min(1, (room - (shortcut ? preferred : slotWidth) + 12) / 12,
         1 - clock.feedback.progress * 2, shortcut ? 1 - clock.reveal * 3 : 1))
     x: leading ? clock.extension - width + clock.overlap : clock.extension + clock.restingWidth - clock.overlap
-    width: clock.outer + clock.contentWidth
+    width: clock.outer + slotWidth
     height: clock.height
     visible: !!provider && !!clock.target && (fade > 0 || coverFold > 0)
 
@@ -83,10 +95,18 @@ Item {
         Keys.onEnterPressed: activate(true)
         Keys.onSpacePressed: activate(true, !!action?.enabled)
         Accessible.onPressAction: activate(true)
-        FocusRing { tones: end.provider?.tones ?? Style; radius: height / 2 }
+    }
+
+    FocusRing {
+        tones: end.provider?.tones ?? Style
+        visible: hit.enabled && hit.activeFocus
+        anchors.fill: end.shortcut ? indicator : hit
+        anchors.margins: end.shortcut ? -3 : 0
+        radius: height / 2
     }
 
     Loader {
+        id: indicator
         active: !!end.provider
         anchors.verticalCenter: parent.verticalCenter
         x: end.contentX
@@ -105,6 +125,7 @@ Item {
             color: Qt.alpha(end.provider?.tones.accent ?? Style.accent, hit.containsMouse ? 0.22 : 0.12)
             Glyph {
                 anchors.centerIn: parent
+                buttonIcon: true
                 visible: !end.expanded
                 icon: end.shortcut?.icon ?? ""
                 fallback: end.shortcut?.fallback ?? ""
@@ -150,23 +171,33 @@ Item {
 
     // Reveal the artwork from the waveform only as the player unfolds.
     Loader {
+        id: cover
         active: end.playerOpen || end.coverFold > 0
-        x: end.contentX * (1 - end.coverFold) + (21 - end.x - end.clock.padding) * end.coverFold - 7
-        y: end.height * end.coverFold
+        // Drop clear of the digits first. Finish crossing before the page
+        // becomes visible, keeping the tile's right edge beside the title.
+        readonly property real drop: 1 - Math.pow(1 - end.coverFold, 3)
+        readonly property real travel: Math.max(0, Math.min(1, (end.coverFold - 0.25) / 0.30))
+        readonly property real slide: travel * travel * (3 - 2 * travel)
+        readonly property real tileSize: end.iconSize + (58 - end.iconSize) * end.coverFold
+        readonly property real start: end.contentX + (end.contentWidth - tileSize) / 2
+        readonly property real target: (end.clock.width - (end.current?.page.width ?? 0)) / 2
+            + (end.current?.page.foldInset ?? 0) + 58 - tileSize - end.x
+        x: start + (target - start) * slide - 7
+        y: end.height * drop
         width: 72; height: 72
         clip: end.coverFold > 0
-        opacity: Math.min(1, end.coverFold * 3)
+        opacity: Math.min(1, end.coverFold * 3, end.current?.page.opacity ?? 1)
         sourceComponent: Item {
             MediaTile {
                 media: end.media
                 paper: end.clock.dynamic?.surface.style.background ?? Style.paper
                 x: 7
-                y: (end.height - end.iconSize) / 2 * (1 - end.coverFold)
-                    + (8 - (end.current?.page.scrollOffset ?? 0)) * end.coverFold
+                y: (end.height - end.iconSize) / 2 * (1 - cover.drop)
+                    + (8 - (end.current?.page.scrollOffset ?? 0)) * cover.drop
                 // Render the image and its rounded mask once at the open size.
                 width: 58
                 transformOrigin: Item.TopLeft
-                scale: end.iconSize / width * (1 - end.coverFold) + end.coverFold
+                scale: cover.tileSize / width
             }
         }
     }

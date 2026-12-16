@@ -10,6 +10,7 @@ PanelButton {
     width: 32; height: 32
     labelOpacity: 0
     Glyph {
+        buttonIcon: true
         anchors.centerIn: parent
         family: root.tones.family
         icon: root.icon

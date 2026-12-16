@@ -13,6 +13,7 @@ Column {
         id: reading
         width: parent.width
         horizontalAlignment: Text.AlignHCenter
+        verticalAlignment: Text.AlignVCenter
         font.family: root.tones.family
         font.pixelSize: 36
         fontSizeMode: Text.HorizontalFit

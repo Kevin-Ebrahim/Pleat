@@ -6,6 +6,7 @@ import Quickshell.Services.Mpris
 Column {
     id: root
     required property var media
+    property real foldInset: 0
     readonly property var tones: media.tones
     readonly property MprisPlayer player: media.player
     readonly property bool selectable: media.players.length > 1 || !!media.pinned
@@ -33,26 +34,30 @@ Column {
         Item {
             id: details
             readonly property bool compact: width < 150
+            readonly property bool albumLine: compact && !!root.media.data.artist && !!root.media.data.album
             readonly property bool simple: !root.selectable
-            x: 72
-            width: parent.width - x; height: simple ? (compact ? 64 : 58) : compact ? 94 : 76
+            readonly property int titleY: simple && !albumLine ? 7 : 0
+            x: 72 + root.foldInset
+            // Keep the final text layout throughout the fold.
+            width: parent.width - 72
+            height: simple ? (albumLine ? 64 : 58) : albumLine ? 94 : 76
             Caption {
                 width: parent.width
-                y: details.simple && !details.compact ? 7 : 0
+                y: details.titleY
                 font.pixelSize: 15
                 font.bold: true
                 color: root.tones.ink
                 text: root.media.track || "Untitled"
             }
             Caption {
-                y: details.simple && !details.compact ? 32 : 25; width: parent.width
+                y: details.titleY + 25; width: parent.width
                 text: (details.compact ? root.media.data.artist || root.media.data.album
                     : [root.media.data.artist, root.media.data.album].filter(Boolean).join(" · "))
                     || (root.media.active ? "Playing" : root.player?.playbackState === MprisPlaybackState.Paused
                         ? "Paused" : "Stopped")
             }
             Caption {
-                visible: details.compact && !!root.media.data.artist && !!text
+                visible: details.albumLine
                 y: 43; width: parent.width
                 text: root.media.data.album
             }
@@ -83,6 +88,7 @@ Column {
                 }
                 Glyph {
                     x: sourceName.width + 4
+                    buttonIcon: true
                     anchors.verticalCenter: parent.verticalCenter
                     visible: root.selectable
                     family: root.tones.family
@@ -103,7 +109,8 @@ Column {
     }
     SliderTrack {
         id: timeline
-        width: parent.width
+        x: root.foldInset
+        width: Math.max(0, parent.width - 2 * x)
         visible: root.media.timed
         enabled: root.media.seekable
         label: "Playback position"
@@ -155,6 +162,7 @@ Column {
         width: primary ? 38 : 32; height: width; radius: width / 2
         anchors.verticalCenter: parent.verticalCenter
         Glyph {
+            buttonIcon: true
             scale: button.contentScale
             anchors.centerIn: parent
             family: root.tones.family
@@ -167,11 +175,12 @@ Column {
 
     Item {
         id: transport
-        width: parent.width
+        x: root.foldInset
+        width: Math.max(0, parent.width - 2 * x)
         // Even hour-long timestamps must fit at the minimum popup width.
-        readonly property bool stacked: width < 258
+        readonly property bool stacked: parent.width < 258
         // The fold temporarily hides the entire timeline, even on timed tracks.
-        height: controls.height + (stacked ? 18 : 0) + (root.media.timed ? 0 : 36)
+        height: controls.height + (root.media.timed ? (stacked ? 18 : 0) : 36)
         Rectangle {
             visible: !timeline.visible
             y: 17; width: parent.width; height: 1

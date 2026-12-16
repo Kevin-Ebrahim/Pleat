@@ -73,7 +73,7 @@ Item {
         height: parent.height
         opacity: Math.max(0, (progress - 0.65) / 0.35 - meter.progress * 2)
         // When the title won't fit, one activity icon is enough.
-        visible: opacity > 0 && (titleFits || widget !== rightEnd.provider || side === rightEnd)
+        visible: opacity > 0 && (titleFits || widget !== rightEnd.provider || side === rightEnd || !!rightEnd.shortcut)
         MouseArea {
             enabled: root.panelActive && root.host.opened && parent.opacity === 1
             width: heading.width + 12

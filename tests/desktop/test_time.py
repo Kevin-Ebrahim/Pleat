@@ -142,6 +142,7 @@ defaults: {popup: {duration: 0}}
                     const field = find(page, item => item.unit === id)
                     const input = find(field, item => item.selectAll)
                     input.forceActiveFocus()
+                    if (arg === undefined) return input.text
                     input.selectAll()
                     for (const digit of arg) keys.keyClick(digit)
                     keys.keyClick(Qt.Key_Return)
@@ -463,6 +464,7 @@ exec /usr/bin/date "$@"
         self.assertEqual(self.drive("day"), day)
         self.drive("click:bar.clock:middle")
         self.assertEqual(self.drive("popup"), "timer@bar.clock")
+        self.assertEqual(self.drive("field:min"), "25")
         self.drive("5m")
         self.drive("Start")
         self.assertEqual(self.drive("bar:timer"), "05:00")

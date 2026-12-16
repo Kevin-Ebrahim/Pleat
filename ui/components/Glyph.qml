@@ -10,6 +10,7 @@ Item {
     property int size: 18
     property string family: Style.family
     property color tint: Style.ink
+    property bool buttonIcon: false
     implicitWidth: size
     implicitHeight: size
 
@@ -72,6 +73,22 @@ Item {
         text: root.image ? "" : root.selected
     }
     readonly property rect bounds: ink.tightBoundingRect
+    // Tight font bounds still leave uneven air inside a painted button.
+    // Keep the correction on the ink so press and rotation use the same pivot.
+    readonly property point opticalOffset: {
+        if (buttonIcon) {
+            switch (selected) {
+            case "󰏤": return size === 15 ? Qt.point(0.5, 0.9) : Qt.point(0.3, 0.7)
+            case "󰐊": return size === 15 ? Qt.point(1.2, 0.9) : Qt.point(1.1, 0.7)
+            case "󰒮": case "󰒭": if (size === 21) return Qt.point(0.5, 1.5); break
+            case "󰅁": case "󰅂": return Qt.point(0, 1)
+            case "󰅀": return Qt.point(0, 1.5)
+            case "+": return Qt.point(0.5, 0.9)
+            case "󰈿": return Qt.point(1, 0.8)
+            }
+        }
+        return Qt.point(0, 0)
+    }
     Text {
         anchors.centerIn: parent
         visible: !root.selected
@@ -89,7 +106,7 @@ Item {
         font: metrics.font
         color: root.tint
         scale: Math.min(1, root.width / Math.max(1, root.bounds.width))
-        x: (root.width - root.bounds.width) / 2 - root.bounds.x
-        y: (root.height - root.bounds.height) / 2 - root.bounds.y - baselineOffset
+        x: (root.width - root.bounds.width) / 2 - root.bounds.x + root.opticalOffset.x
+        y: (root.height - root.bounds.height) / 2 - root.bounds.y - baselineOffset + root.opticalOffset.y
     }
 }

@@ -13,6 +13,8 @@ Loader {
     // Keep the outgoing layout until the loader releases it. Switching back
     // at zero opacity would build the standalone panel on the final frame.
     readonly property bool joined: host.joined
+    // Room lost at each edge while the island is narrower than its page.
+    readonly property real foldInset: joined ? Math.max(0, (width - host.width) / 2 + 8) : 0
     property real scrollOffset: 0
     readonly property real transfer: selected || startBlend > 0 ? host.transfer : 1
     property real startX: 0
@@ -25,8 +27,9 @@ Loader {
     active: !host.changingSurface && (selected || blend > 0)
     visible: blend > 0
     enabled: selected
-    // Dim overlapping labels faster than the panel changes shape.
-    opacity: Style.reduced ? blend : blend * blend
+    // Joined pages share a text origin. Hand off their ink around the
+    // midpoint while the outer surface keeps moving continuously.
+    opacity: joined ? Math.max(0, (blend - 0.55) / 0.45) : Style.reduced ? blend : blend * blend
     x: joined ? (parent.width - width) / 2 : Style.reduced && !selected ? startX - host.x + 21 : parent.width - width - 21
     transformOrigin: joined ? Item.Top : Item.TopRight
     scale: Style.reduced ? 1 : 0.95 + 0.05 * blend
@@ -118,6 +121,12 @@ Loader {
             Loader {
                 id: body
                 width: parent.width
+                Binding {
+                    target: body.item as IslandPlayer
+                    when: !!target
+                    property: "foldInset"
+                    value: page.foldInset
+                }
                 sourceComponent: !page.widget ? null : page.options.qml ? custom : page.joined ? page.widget.compactPanel
                     : page.widget.panel ?? standard
             }

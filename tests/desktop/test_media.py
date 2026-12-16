@@ -458,6 +458,17 @@ widgets: {media: {popup: {duration: DURATION}}}
         self.assertEqual((self.home / "commands").read_text().splitlines(),
                          ["Music SetPosition /track/Night 120000000", "Radio Play"])
 
+    def test_narrow_player_keeps_header_close_action_when_name_does_not_fit(self):
+        path = self.dynamic_layout()
+        path.write_text(path.read_text().replace("duration: 0", "duration: 0, width: 240"))
+        self.wait_for(lambda: self.expect()["config"]["revision"] == 3)
+        self.player("Chromium", "Playing")
+        self.expect(playing=True)
+        self.drive("wave")
+        self.assertEqual(self.expect()["popup"], "media")
+        self.drive("close")
+        self.assertIsNone(self.expect()["popup"])
+
     def test_feedback_leaves_player_in_place(self):
         self.dynamic_layout("[audio]")
         self.player("Music", "Playing")
