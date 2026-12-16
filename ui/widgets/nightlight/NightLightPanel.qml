@@ -29,7 +29,7 @@ Item {
         icon: root.light.icon
         fallback: root.light.fallback
         label: root.width < 246 ? root.status.replace(" until ", " → ") : root.status
-        Accessible.name: root.status
+        accessibleName: root.status
         trailingSpace: pause.visible ? 40 : 0
         busy: root.light.busy
         checked: root.light.active

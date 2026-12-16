@@ -287,8 +287,22 @@ esac
             page.item.backFromDetails(true)
             report(!!find(item => item instanceof DeviceRow && item.activeFocus))
             find(item => item.label === "Search Wi-Fi").forceActiveFocus()
-            keys.mouseClick(find(item => item.label === "Wi-Fi"))
+            keys.mouseClick(find(item => item instanceof SwitchMark))
             report(provider.operation, page.item.activeFocus)
+""")
+        self.assertEqual(results, [[False], [False], ["disable", True]])
+
+    def test_wifi_switch_ignores_row_clicks_and_accepts_keyboard_input(self):
+        results = self.run_panel("""
+            const row = find(item => item instanceof RadioToggle)
+            keys.mouseClick(row, 50, 18)
+            report(provider.busy)
+            keys.mouseClick(row)
+            report(provider.busy)
+            const control = row.nextItemInFocusChain(true)
+            control.forceActiveFocus()
+            keys.keyClick(Qt.Key_Space)
+            report(provider.operation, control.activeFocus)
 """)
         self.assertEqual(results, [[False], [False], ["disable", True]])
 

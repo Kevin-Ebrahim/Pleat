@@ -162,6 +162,14 @@ its data arrives. If you have to correct your aim, reserve enough space
 for the changing value or keep the previous measurement while refreshing.
 Animating a moving target still makes it a moving target.
 
+**Keep the target on the control.** In a settings row, leave the label
+and gap inert. In [ProfileSelector](ui/components/ProfileSelector.qml),
+only the icon, value and chevron open the menu. Give that group a fill
+only on hover. [SwitchMark](ui/components/SwitchMark.qml) includes a
+little padding for aiming. Use the hand cursor and the switch's own
+motion without a hover background. Keep the keyboard outline on the
+control. A device row opens one detail view, so the whole row is a target.
+
 Follow the input the person is using now.
 
 - Open Calendar and press Right. The date should move on the first press.

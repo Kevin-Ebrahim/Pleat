@@ -1,38 +1,23 @@
 import QtQuick
 import ".."
 
-Rectangle {
+Item {
     id: root
     required property var tones
     property string icon: ""
     required property string label
+    property string accessibleName: label
     property string fallback: ""
     required property bool checked
     required property bool busy
     property int trailingSpace: 0
     signal toggled(bool byPointer)
 
-    readonly property real switchX: x + mark.x
+    readonly property real switchX: x + mark.x + Style.switchInset
     width: parent.width
     height: 36
-    radius: 9
-    activeFocusOnTab: enabled
-    color: activeFocus || toggle.containsMouse ? tones.line : Qt.alpha(tones.line, 0)
-    border.width: toggle.enabled && activeFocus ? tones.focusWidth : 0
-    border.color: tones.accent
-    HoverFade on color { enabled: root.tones.motionEnabled && !root.activeFocus }
-    Accessible.role: Accessible.CheckBox
-    Accessible.name: label
-    Accessible.checked: checked
-    function activate(mouse = false) {
-        if (!enabled || busy) return
-        mark.animate = mouse
-        toggled(mouse)
-    }
-    Accessible.onPressAction: activate()
-    Keys.onSpacePressed: activate()
-    Keys.onReturnPressed: activate()
-    Keys.onEnterPressed: activate()
+    function activate(byPointer = false) { mark.activate(byPointer) }
+
     Glyph {
         id: glyph
         visible: !!root.icon || !!root.fallback
@@ -45,7 +30,7 @@ Rectangle {
     }
     Text {
         x: glyph.visible ? Style.rowLabelX : Style.rowInset
-        width: Math.max(0, mark.x - x - 6 - root.trailingSpace)
+        width: Math.max(0, mark.x - x - root.trailingSpace)
         fontSizeMode: Text.HorizontalFit
         minimumPixelSize: 11
         anchors.verticalCenter: parent.verticalCenter
@@ -59,17 +44,11 @@ Rectangle {
     SwitchMark {
         id: mark
         anchors.right: parent.right
-        anchors.rightMargin: Style.switchInset
         anchors.verticalCenter: parent.verticalCenter
         checked: root.checked
         tones: root.tones
-        pressed: toggle.pressed && !root.busy
-    }
-    MouseArea {
-        id: toggle
-        anchors.fill: parent
-        hoverEnabled: true
-        cursorShape: Qt.PointingHandCursor
-        onClicked: root.activate(true)
+        label: root.accessibleName
+        busy: root.busy
+        onToggled: byPointer => root.toggled(byPointer)
     }
 }

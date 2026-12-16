@@ -36,6 +36,7 @@ PanelField 1.0 components/PanelField.qml
 PanelHint 1.0 components/PanelHint.qml
 PanelIconButton 1.0 components/PanelIconButton.qml
 PanelSelector 1.0 components/PanelSelector.qml
+ProfileSelector 1.0 components/ProfileSelector.qml
 PanelTitle 1.0 components/PanelTitle.qml
 RadioToggle 1.0 components/RadioToggle.qml
 SearchList 1.0 components/SearchList.qml

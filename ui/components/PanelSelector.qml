@@ -62,7 +62,7 @@ ComboBox {
     }
     background: Rectangle {
         radius: 8
-        color: root.hovered || root.down ? root.tones.line : Qt.alpha(root.tones.line, 0)
+        color: root.hovered ? root.tones.line : Qt.alpha(root.tones.line, 0)
         HoverFade on color { enabled: root.tones.motionEnabled && !root.visualFocus }
         border.width: root.visualFocus && !root.down ? root.tones.focusWidth : 0
         border.color: root.tones.accent

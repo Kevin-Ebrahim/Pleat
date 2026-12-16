@@ -213,7 +213,7 @@ NavigablePanel {
                 : root.stateSource.powering ? root.stateSource.progress : root.stateSource.switching ? "Switching…"
                 : !root.adapter && !root.stateSource.canPower ? "Unavailable" : root.stateSource.canRecover ? "Blocked" : !checked ? "Off"
                 : root.stateSource.active ? root.stateSource.connected.length + " connected" : "On"
-            Accessible.name: "Bluetooth"
+            accessibleName: "Bluetooth"
             onToggled: {
                 root.stopScan()
                 root.stateSource.togglePower()
