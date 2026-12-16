@@ -29,17 +29,29 @@ struct Plugin {
 }
 
 fn shell(args: &[&str]) -> Result<String> {
-    let output = Command::new("omarchy-shell")
-        .args(args)
-        .output()
-        .context("could not run omarchy-shell")?;
-    ensure!(
-        output.status.success(),
-        "Omarchy Shell {} failed: {}",
-        args[1],
-        String::from_utf8_lossy(&output.stderr).trim()
-    );
-    Ok(String::from_utf8(output.stdout)?.trim().to_owned())
+    // A rescan can briefly interrupt IPC. Only retry reads and idempotent setters.
+    let mut retries = 4;
+    loop {
+        let output = Command::new("omarchy-shell")
+            .args(args)
+            .output()
+            .context("could not run omarchy-shell")?;
+        if output.status.success() {
+            return Ok(String::from_utf8(output.stdout)?.trim().to_owned());
+        }
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        let transient = matches!(
+            stderr.trim(),
+            "omarchy-shell is not responding"
+                | "omarchy-shell is not ready"
+                | "omarchy-shell is not running"
+        );
+        if retries == 0 || !transient || args[0] != "shell" {
+            anyhow::bail!("Omarchy Shell {} failed: {}", args[1], stderr.trim());
+        }
+        retries -= 1;
+        thread::sleep(Duration::from_millis(100));
+    }
 }
 
 fn plugins() -> Result<Vec<Plugin>> {
@@ -80,13 +92,37 @@ fn switch(enable: bool) -> Result<()> {
     Ok(())
 }
 
-pub fn manage(operation: Operation, target: Target, ui: &Path) -> Result<()> {
+fn legacy_panel(installed: &str, stock_url: &str) -> bool {
+    // Restore the two placeholders before checking the original template (a4aeda9).
+    let Some((_, args)) = installed.split_once(r#""qs", "ipc", "-p", "#) else {
+        return false;
+    };
+    let Some((encoded, _)) = args.split_once(r#", "call", "pleat", "showOsd""#) else {
+        return false;
+    };
+    let Ok(ui) = serde_json::from_str::<String>(encoded) else {
+        return false;
+    };
+    if !installed.contains(stock_url)
+        || !Path::new(&ui).is_absolute()
+        || !Path::new(&ui).ends_with("ui")
+    {
+        return false;
+    }
+    let template = installed
+        .replacen(stock_url, r#""@OMARCHY_OSD@""#, 1)
+        .replacen(encoded, r#""@PLEAT_SHELL@""#, 1);
+    crate::release::checksum(template.as_bytes())
+        == "sha256:150c7c9bfdf47d10e9e2b797858a7b1be1087f0f1714942a602cd52a12dcc23d"
+}
+
+pub fn manage(operation: Operation, target: Target) -> Result<()> {
     match target {
-        Target::OmarchyOsd => omarchy_osd(operation, ui),
+        Target::OmarchyOsd => omarchy_osd(operation),
     }
 }
 
-fn omarchy_osd(operation: Operation, ui: &Path) -> Result<()> {
+fn omarchy_osd(operation: Operation) -> Result<()> {
     let home = env::home_dir().context("could not locate your home directory")?;
     ensure!(home.is_absolute(), "HOME must be absolute");
     let parent = home.join(".config/omarchy/plugins");
@@ -94,26 +130,31 @@ fn omarchy_osd(operation: Operation, ui: &Path) -> Result<()> {
     // Quickshell does not register qs.plugins.osd for external user plugins.
     let stock = Path::new(&env::var("OMARCHY_PATH").context("OMARCHY_PATH is not set")?)
         .join("shell/plugins/osd");
-    let panel = PANEL
-        .replace(
-            "\"@OMARCHY_OSD@\"",
-            &serde_json::to_string(&format!("file://{}", stock.display()))?,
-        )
-        .replace("\"@PLEAT_SHELL@\"", &serde_json::to_string(ui)?);
+    let stock_url = serde_json::to_string(&format!("file://{}", stock.display()))?;
+    let panel = PANEL.replace("\"@OMARCHY_OSD@\"", &stock_url);
     let files = [
         ("manifest.json", MANIFEST),
         ("PleatOsd.qml", panel.as_str()),
     ];
     let exists = dir.try_exists()?;
+    let mut migrate = false;
     if exists {
+        let manifest = dir.join("manifest.json");
+        let qml = dir.join("PleatOsd.qml");
         ensure!(
             !dir.is_symlink()
                 && fs::read_dir(&dir)?.count() == files.len()
-                && files.iter().all(|(name, contents)| {
-                    let file = dir.join(name);
-                    !file.is_symlink() && fs::read_to_string(file).is_ok_and(|s| s == *contents)
-                }),
-            "{} was modified or belongs to another copy of Pleat. Leaving it untouched",
+                && manifest.symlink_metadata()?.is_file()
+                && qml.symlink_metadata()?.is_file()
+                && fs::read_to_string(manifest)? == MANIFEST,
+            "{} was modified. Leaving it untouched",
+            dir.display()
+        );
+        let installed = fs::read_to_string(qml)?;
+        migrate = installed != panel;
+        ensure!(
+            !migrate || legacy_panel(&installed, &stock_url),
+            "{} was modified. Leaving it untouched",
             dir.display()
         );
     }
@@ -136,13 +177,22 @@ fn omarchy_osd(operation: Operation, ui: &Path) -> Result<()> {
                 stock.display()
             );
             if active(&list, ID) {
-                return wait_for_panel();
+                if !migrate {
+                    return wait_for_panel();
+                }
+                switch(false)?;
+            } else {
+                ensure!(
+                    active(&list, STOCK)
+                        && !list.iter().any(|p| p.enabled && p.cloned_from == STOCK),
+                    "enable Omarchy's built-in on-screen display before enabling {ID}"
+                );
             }
-            ensure!(
-                active(&list, STOCK) && !list.iter().any(|p| p.enabled && p.cloned_from == STOCK),
-                "enable Omarchy's built-in on-screen display before enabling {ID}"
-            );
-            if !exists {
+            if migrate {
+                let stage = tempfile::NamedTempFile::new_in(&parent)?;
+                fs::write(stage.path(), panel.as_bytes())?;
+                stage.persist(dir.join("PleatOsd.qml"))?;
+            } else if !exists {
                 fs::create_dir_all(&parent)?;
                 let stage = tempfile::tempdir_in(&parent)?;
                 for (name, contents) in files {
@@ -150,18 +200,27 @@ fn omarchy_osd(operation: Operation, ui: &Path) -> Result<()> {
                 }
                 renameat_with(CWD, stage.path(), CWD, &dir, RenameFlags::NOREPLACE)?;
             }
-            // Rescan returns before Omarchy has registered the panel.
-            shell(&["shell", "rescanPlugins"])?;
+            // A rescan alone can reuse cached QML when the manifest is unchanged.
+            shell(&[
+                "shell",
+                if migrate {
+                    "reloadPlugins"
+                } else {
+                    "rescanPlugins"
+                },
+            ])?;
             for _ in 0..30 {
                 if plugins()?
                     .iter()
                     .any(|p| p.id == ID && !p.first_party && p.cloned_from == STOCK)
                 {
                     if let Err(error) = switch(true) {
-                        switch(false).context("failed to restore Omarchy's on-screen display")?;
+                        switch(false).with_context(|| {
+                            format!("{error:#}. Failed to restore Omarchy's on-screen display")
+                        })?;
                         return Err(error);
                     }
-                    println!("Enabled {ID} for {}", ui.display());
+                    println!("Enabled {ID}");
                     return Ok(());
                 }
                 thread::sleep(Duration::from_millis(75));

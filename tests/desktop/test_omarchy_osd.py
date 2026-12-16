@@ -31,11 +31,16 @@ case "$2" in
             printf ',{"id":"pleat.osd","firstParty":false,"enabled":%s,"clonedFrom":"omarchy.osd"}' "$enabled"
         fi
         echo ']' ;;
-    rescanPlugins)
+    rescanPlugins|reloadPlugins)
         if [ -f .config/omarchy/plugins/pleat.osd/manifest.json ]; then touch registered; else rm -f registered; fi ;;
     setPluginEnabled)
         [ "$3" = pleat.osd ] && [ -f registered ] || exit 1
         if [ "$4" = true ]; then touch enabled; else rm -f enabled; fi
+        if [ -f "timeout-$4" ]; then
+            rm "timeout-$4"
+            echo "omarchy-shell is not responding" >&2
+            exit 1
+        fi
         echo ok ;;
     *) exit 1 ;;
 esac
@@ -51,15 +56,21 @@ esac
         result = subprocess.run([self.cli, "integration", operation, "omarchy-osd"],
                                 env=self.env, capture_output=True, text=True, timeout=5)
         self.assertEqual(result.returncode == 0, success, result)
+        return result
 
     def test_failed_panel_load_restores_omarchy(self):
+        (self.home / "timeout-false").touch()
         (self.home / "broken").touch()
-        self.manage("enable", False)
+        result = self.manage("enable", False)
+        self.assertIn("could not load pleat.osd", result.stderr)
         self.assertFalse(self.enabled.exists())
+        self.assertFalse((self.home / "timeout-false").exists())
         self.manage("disable")
 
     def test_switch_and_restore_only_our_plugin(self):
+        (self.home / "timeout-true").touch()
         self.manage("enable")
+        self.assertFalse((self.home / "timeout-true").exists())
         self.manage("enable")
         self.assertTrue(self.enabled.exists())
         panel = self.plugin / "PleatOsd.qml"
@@ -137,7 +148,6 @@ islands:
                 return JSON.stringify([m.showing, m.level, m.muted])
             }
 """))
-        bar = self.start("qs", "-n", "-p", self.ui)
         osd = self.start_osd()
 
         def call(host, *args):
@@ -150,9 +160,11 @@ islands:
             self.assertEqual(call(osd, "probe", "send", payload), "")
             self.wait_for(lambda: call(osd, "probe", "state") == expected)
 
-        self.wait_for(lambda: call(bar, "pleat", "meter"))
         self.wait_for(lambda: call(osd, "probe", "state") == "closed")
         self.assertEqual(call(osd, "pleat.osd", "ping"), "ok")
+        send("volume-high:19", ("volume-high", 19))
+        bar = self.start("qs", "-n", "-p", self.ui)
+        self.wait_for(lambda: call(bar, "pleat", "meter"))
         send("closed", ("volume-high", 22), ("volume-high", 23), ("volume-muted", 24))
         self.assertEqual(json.loads(call(bar, "pleat", "meter")), [True, 24, True])
         send("closed", ("volume-muted", 0))
@@ -160,6 +172,13 @@ islands:
         send("brightness:67", ("brightness", 67))
         send("keyboard:42", ("brightness", 12), ("keyboard", 42))
         send("microphone-muted:50", ("microphone-muted", 50))
-        bar.terminate()
-        bar.wait(3)
+        other = shutil.copytree(self.ui, self.home / "other checkout/ui")
+        newer = self.start("qs", "-n", "-p", other)
+        self.wait_for(lambda: call(newer, "pleat", "meter"))
+        source.write_text(source.read_text().replace("function meter()", "function reloaded()"))
+        self.wait_for(lambda: call(bar, "pleat", "reloaded"))
+        send("closed", ("volume-high", 61))
+        self.assertEqual(json.loads(call(newer, "pleat", "meter")), [True, 61, False])
+        newer.terminate()
+        newer.wait(3)
         send("volume-high:37", ("volume-high", 37))

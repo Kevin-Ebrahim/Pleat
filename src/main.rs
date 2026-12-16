@@ -88,7 +88,7 @@ fn run(args: Args) -> Result<ExitCode> {
         if args.config.is_some() {
             bail!("--config cannot be used to manage integrations");
         }
-        integration::manage(operation, target, &launcher::Installation::locate()?.shell)?;
+        integration::manage(operation, target)?;
         return Ok(ExitCode::SUCCESS);
     }
     if matches!(command, Install | Update | Uninstall) {

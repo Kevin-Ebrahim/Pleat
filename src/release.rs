@@ -44,7 +44,7 @@ pub fn download(stage: &Path) -> Result<Option<Version>> {
     release.extract(stage, fetch)
 }
 
-fn checksum(data: &[u8]) -> String {
+pub(crate) fn checksum(data: &[u8]) -> String {
     use std::fmt::Write;
     let mut value = String::from("sha256:");
     for byte in Sha256::digest(data) {

@@ -197,20 +197,23 @@ Leave out `feedback` to disable the meter.
 
 #### Keep Omarchy’s hardware keys
 
-With Omarchy Shell running and its built-in on-screen display enabled,
-run `pleat integration enable omarchy-osd`. Use `./pleat` instead of
-`pleat` if you run the bar from a checkout. The plugin targets the copy
-that enabled it.
+With Omarchy Shell running, run `pleat integration enable omarchy-osd`
+once. From a checkout, use `./pleat integration enable omarchy-osd`.
+If you enabled the plugin with an older version of Pleat, run the same
+command once to upgrade it.
+
+The plugin follows the last bar you started on that display. You can
+switch worktrees without reinstalling the plugin.
 
 Omarchy still handles each keypress, including repeat and fine adjustments.
 Pleat shows the speaker volume, mute state and display brightness. At zero
 volume, Omarchy sends the same icon for silence and mute, so Pleat shows
 `0%`. Microphone, keyboard backlight and media messages stay in Omarchy.
 
-If Pleat is stopped or the island can’t show the meter, Omarchy shows its
-usual overlay. Run `pleat integration disable omarchy-osd` from the same
-copy before moving or uninstalling it. This restores the built-in overlay
-and removes `~/.config/omarchy/plugins/pleat.osd`.
+If you stop that bar or the island can't show the meter, Omarchy shows
+its usual overlay. Run `pleat integration disable omarchy-osd` from any
+copy to restore the built-in overlay and remove
+`~/.config/omarchy/plugins/pleat.osd`.
 
 #### Bind keys directly to Pleat
 

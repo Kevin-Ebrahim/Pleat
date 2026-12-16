@@ -1,4 +1,5 @@
 import QtQuick
+import Quickshell
 import Quickshell.Io
 import "@OMARCHY_OSD@" as Stock
 
@@ -44,7 +45,21 @@ Stock.Osd {
              p.progressText || "", String(p.duration ?? 1200))
     }
 
+    FileView {
+        id: route
+        readonly property string runtime: Quickshell.env("XDG_RUNTIME_DIR") || ""
+        path: runtime ? runtime + "/pleat-osd-" + encodeURIComponent(Quickshell.env("WAYLAND_DISPLAY")) : ""
+        printErrors: false
+        blockAllReads: true
+    }
+
     function send(p) {
+        route.reload()
+        const instance = route.text().split(" ")[1]
+        if (!instance) {
+            stock(p)
+            return
+        }
         sending = p
         // Omarchy uses the muted icon for zero volume too.
         const kind = p.icon === "brightness" ? "brightness"
@@ -52,7 +67,7 @@ Stock.Osd {
         // A stalled bar can still receive the request after the IPC client times out.
         const timeoutMs = 250
         relay.exec(["timeout", "-k", "0.1", String(timeoutMs / 1000),
-                    "qs", "ipc", "-p", "@PLEAT_SHELL@", "call", "pleat", "showOsd",
+                    "qs", "ipc", "--id", instance, "call", "pleat", "showOsd",
                     kind, String(p.value), String(Date.now() + timeoutMs)])
     }
 
