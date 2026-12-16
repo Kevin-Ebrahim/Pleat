@@ -106,9 +106,10 @@ class MediaTest(SwayTest):
                     const wave = find(bar, i => i.visible && i.moving && i.phase !== undefined)
                     return wave ? String(wave.phase) : "still"
                 }
-                if (action === "enterActivity" || action === "spaceActivity") {
+                if (action === "enterActivity" || action === "spaceActivity" || action === "waveReady") {
                     const hit = find(bar, i => i.activeFocusOnTab && i.visible && i.enabled && i.parent?.media === button.provider)
                     if (!hit) return "waiting"
+                    if (action === "waveReady") return "ready"
                     hit.forceActiveFocus()
                     if (action === "spaceActivity") { keys.keyClick(Qt.Key_Space); return "" }
                     keys.keyClick(Qt.Key_Return)
@@ -346,7 +347,7 @@ widgets: {media: {popup: {duration: DURATION}}}
         self.wait_for(lambda: self.expect()["config"]["revision"] == 3)
         self.player("Music", "Playing")
         self.expect(playing=True)
-        self.wait_for(lambda: self.drive("wavePhase") != "still")
+        self.wait_for(lambda: self.drive("waveReady") == "ready")
         self.drive("wave")
         self.wait_for(lambda: self.drive("unfolded") == "true")
         self.drive("wave")
