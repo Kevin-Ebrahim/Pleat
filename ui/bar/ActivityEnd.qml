@@ -77,15 +77,17 @@ Item {
                 easing.bezierCurve: Style.feedbackEase
             }
         }
-        enabled: end.visible && end.fade > 0.9 && !end.coverFold && (!end.shortcut || end.shortcut.enabled)
+        // Keep the original click target while the waveform becomes the cover.
+        enabled: end.visible && end.fade > 0.9 && (!end.coverFold || end.playerOpen)
+            && (!end.shortcut || end.shortcut.enabled)
         readonly property bool stacked: !end.shortcut && end.clock.model.choices(end.current).length > 1
         acceptedButtons: Qt.LeftButton | (!end.shortcut && action?.enabled ? Qt.MiddleButton : 0)
             | (stacked ? Qt.RightButton : 0)
         hoverEnabled: enabled
         cursorShape: Qt.PointingHandCursor
-        activeFocusOnTab: true
+        activeFocusOnTab: !end.coverFold
         Accessible.role: Accessible.Button
-        Accessible.name: description
+        Accessible.name: end.playerOpen ? "Close " + description : description
         Accessible.description: stacked ? "Right-click or press Down to switch activities" : ""
         function activate(immediate, quick = false) {
             if (!enabled) return

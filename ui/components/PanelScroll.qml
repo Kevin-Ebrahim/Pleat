@@ -45,7 +45,7 @@ Behavior {
         const delta = Scroll.distance(angle, pixels, phase, speed)
         if (!delta) return
         // Accumulate wheel ticks. Reverse from the visible position.
-        const animate = !Scroll.precise(angle, phase) && !Style.reduced
+        const animate = !Scroll.precise(angle, phase) && !Style.reduced && widget?.tones.motionEnabled !== false
         const continuing = animate && glide.running && (destination - view.contentY) * delta > 0
         const start = continuing ? destination : view.contentY
         if (delta > 0 ? start >= bottomY : start <= view.originY) {

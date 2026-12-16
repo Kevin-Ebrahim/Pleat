@@ -22,11 +22,11 @@ Item {
         && !!dynamic?.feedback?.includes(provider.spec.id) && dynamic.room >= extension
     property real progress: showing ? 1 : 0
     Behavior on progress {
-        enabled: !Style.reduced
+        enabled: !Style.reduced && !!root.provider?.tones.motionEnabled
         NumberAnimation {
-            duration: 240
+            duration: root.showing ? Style.navigationMs : 125
             easing.type: Easing.BezierSpline
-            easing.bezierCurve: [0.34, 0.1, 0.28, 1, 1, 1]
+            easing.bezierCurve: Style.feedbackEase
         }
     }
 

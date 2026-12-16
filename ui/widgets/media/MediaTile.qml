@@ -10,7 +10,7 @@ Item {
 
     Loader {
         anchors.centerIn: parent
-        active: cover.status !== Image.Ready
+        active: cover.opacity < 1
         sourceComponent: Glyph {
             choices: root.media?.iconChoices ?? []
             fallback: root.media?.fallback ?? "♪"
@@ -31,7 +31,10 @@ Item {
         fillMode: Image.PreserveAspectCrop
         clip: true
         opacity: status === Image.Ready ? 1 : 0
-        Behavior on opacity { enabled: !Style.reduced; NumberAnimation { duration: 150 } }
+        Behavior on opacity {
+            enabled: !Style.reduced && cover.status === Image.Ready && !!root.media?.tones.motionEnabled
+            NumberAnimation { duration: Style.navigationMs }
+        }
     }
     // Round the thumbnail on solid surfaces without a shader layer.
     Rectangle {

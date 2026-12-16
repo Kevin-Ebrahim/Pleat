@@ -42,6 +42,10 @@ class MediaTest(SwayTest):
                 if (action === "settled") return String(!popup.owner)
                 if (action === "right") { button.click("right"); return "" }
                 if (action === "open") { button.click("left"); return "" }
+                if (action === "instantMeter") {
+                    bar.findWidget("audio").provider.feedback(45, false)
+                    return String(bar.islandFeedback.progress)
+                }
                 if (action === "mute") { bar.findWidget("audio").provider.feedback(60, true); return "" }
                 if (action === "expireTimer") {
                     bar.findWidget("timer").provider.deadline = Date.now() - 1
@@ -320,6 +324,20 @@ widgets: {media: {popup: {duration: DURATION}}}
         self.assertEqual(self.drive("wavePhase"), "still")
         self.assertEqual(self.drive("escape"), "0")
         self.assertIsNone(self.expect()["popup"])
+
+    def test_waveform_toggles_the_fold_and_feedback_obeys_its_own_motion_setting(self):
+        path = self.dynamic_layout("[audio]", duration=285)
+        path.write_text(path.read_text().replace("widgets: {media:", "widgets: {audio: {popup: {duration: 0}}, media:"))
+        self.wait_for(lambda: self.expect()["config"]["revision"] == 3)
+        self.player("Music", "Playing")
+        self.expect(playing=True)
+        self.wait_for(lambda: self.drive("wavePhase") != "still")
+        self.drive("wave")
+        self.wait_for(lambda: self.drive("unfolded") == "true")
+        self.drive("wave")
+        self.assertIsNone(self.expect()["popup"])
+        self.wait_for(lambda: self.drive("settled") == "true")
+        self.assertEqual(self.drive("instantMeter"), "1")
 
     def activity_layout(self, activities="[media, timer, stopwatch]"):
         path = self.dynamic_layout()

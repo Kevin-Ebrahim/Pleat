@@ -25,8 +25,12 @@ PopupTarget {
     enabled: button && opacity > 0.9 && !clock.feedback.showing
     opacity: button && (!clock.panelActive || showing) && !clock.feedback.showing ? 1 : 0
     Behavior on opacity {
-        enabled: !Style.reduced && root.provider.tones.motionEnabled
-        NumberAnimation { duration: Style.feedbackMs }
+        enabled: !Style.reduced && root.provider.tones.motionEnabled && !(root.host.instant && root.clock.panelActive)
+        NumberAnimation {
+            duration: Style.feedbackMs
+            easing.type: Easing.BezierSpline
+            easing.bezierCurve: Style.feedbackEase
+        }
     }
 
     // The switcher has no separate data source. Its rows read the live
@@ -48,8 +52,8 @@ PopupTarget {
                 }
                 onChosen: value => {
                     if (!root.showing || !root.host.opened) return
-                    root.clock.model.replace(root.current, value)
                     root.host.dismiss(!byPointer)
+                    root.clock.model.replace(root.current, value)
                 }
                 Component.onCompleted: if (root.host.instant) Qt.callLater(list.focusCurrent)
             }
