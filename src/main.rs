@@ -55,7 +55,10 @@ enum Action {
     /// Stop this copy of the bar
     Stop,
     #[command(hide = true)]
-    NotificationFeed,
+    NotificationFeed {
+        #[arg(long)]
+        metadata: bool,
+    },
     #[command(hide = true)]
     WorldZones,
 }
@@ -107,7 +110,7 @@ fn run(args: Args) -> Result<ExitCode> {
     let installation = launcher::Installation::locate()?;
     match command {
         WorldZones => return world_zones::print_catalog(),
-        NotificationFeed => return notifications::print_feed(),
+        NotificationFeed { metadata } => return notifications::print_feed(metadata),
         Stop => return Err(installation.stop().into()),
         Status => return Err(installation.call("status").into()),
         FocusIsland => return Err(installation.call("focusIsland").into()),

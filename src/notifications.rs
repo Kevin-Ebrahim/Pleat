@@ -10,12 +10,12 @@ use std::{
     time::{SystemTime, UNIX_EPOCH},
 };
 
-pub fn print_feed() -> Result<ExitCode> {
+pub fn print_feed(metadata: bool) -> Result<ExitCode> {
     let dir = env::home_dir()
         .context("Missing home directory")?
         .join(".local/state/omarchy/notifications");
     let now = SystemTime::now().duration_since(UNIX_EPOCH)?.as_secs_f64();
-    println!("{}", serde_json::to_string(&feed(&dir, now)?)?);
+    println!("{}", serde_json::to_string(&feed(&dir, now, metadata)?)?);
     Ok(ExitCode::SUCCESS)
 }
 
@@ -34,7 +34,10 @@ fn read(path: &Path) -> Result<Option<Value>> {
     Ok(Some(serde_json::from_slice(&fs::read(path)?)?))
 }
 
-fn project(row: &Value, key: &str, time: u64, live: bool) -> Value {
+fn project(row: &Value, key: &str, time: u64, live: bool, metadata: bool) -> Value {
+    if metadata {
+        return json!({"key": key, "time": time, "live": live});
+    }
     let text = |field: &str, limit| {
         row[field]
             .as_str()
@@ -51,7 +54,7 @@ fn project(row: &Value, key: &str, time: u64, live: bool) -> Value {
     })
 }
 
-fn feed(dir: &Path, now: f64) -> Result<Value> {
+fn feed(dir: &Path, now: f64, metadata: bool) -> Result<Value> {
     let mut rows = Vec::new();
     let mut modern = false;
     for (file, live) in [("live.json", true), ("history.json", false)] {
@@ -78,7 +81,7 @@ fn feed(dir: &Path, now: f64) -> Result<Value> {
             {
                 continue;
             }
-            rows.push(project(row, key, (ts * 1000.) as u64, live));
+            rows.push(project(row, key, (ts * 1000.) as u64, live, metadata));
         }
     }
     // Older shell plugins store one file per popup and move it into history
@@ -107,7 +110,7 @@ fn feed(dir: &Path, now: f64) -> Result<Value> {
                 if let Ok(Some(row)) = read(&path)
                     && row.is_object()
                 {
-                    rows.push(project(&row, key, time, live));
+                    rows.push(project(&row, key, time, live, metadata));
                 }
             }
         }
@@ -143,10 +146,15 @@ mod tests {
         ]"#,
         )
         .unwrap();
-        let data = feed(dir, 100000.).unwrap();
+        let data = feed(dir, 100000., false).unwrap();
         assert_eq!(data["hasLive"], true);
         let rows = data["items"].as_array().unwrap();
         assert_eq!(rows.len(), 2);
+        let metadata = feed(dir, 100000., true).unwrap();
+        assert_eq!(
+            metadata["items"][0],
+            json!({"key":"a","time":99999000,"live":true})
+        );
         assert_eq!(rows[0]["summary"], "Live");
         assert_eq!(rows[1]["body"], "[redacted]");
         assert!(!serde_json::to_string(&rows).unwrap().contains("private"));
@@ -164,7 +172,7 @@ mod tests {
             serde_json::to_vec(&entries).unwrap(),
         )
         .unwrap();
-        let data = feed(home.path(), 100000.).unwrap();
+        let data = feed(home.path(), 100000., false).unwrap();
         assert_eq!(data["hasLive"], true);
         let rows = data["items"].as_array().unwrap();
         assert_eq!(rows.len(), 20);
@@ -181,7 +189,7 @@ mod tests {
         fs::write(dir.join("history/1000-1.json"), r#"{"summary":"Older"}"#).unwrap();
         fs::write(dir.join("2000-2.json"), r#"{"summary":"Newer"}"#).unwrap();
         fs::write(dir.join("3000-3.json"), "{").unwrap();
-        let data = feed(dir, 100000.).unwrap();
+        let data = feed(dir, 100000., false).unwrap();
         assert_eq!(data["hasLive"], true);
         let rows = data["items"].as_array().unwrap();
         assert_eq!(rows.len(), 2);
@@ -189,7 +197,7 @@ mod tests {
         assert_eq!(rows[1]["summary"], "Older");
         fs::write(dir.join("history.json"), "[]").unwrap();
         assert_eq!(
-            feed(dir, 100000.).unwrap(),
+            feed(dir, 100000., false).unwrap(),
             json!({"items": [], "hasLive": false})
         );
     }

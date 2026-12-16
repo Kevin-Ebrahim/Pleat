@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import "../.."
+import Quickshell
 import Quickshell.Io
 
 WidgetState {
@@ -12,6 +13,47 @@ WidgetState {
     property string expected: ""
     property bool expanded: false
     property real historyHeight: 0
+    property NotificationReadState readState: NotificationReadState { widgetId: root.spec.id }
+    property bool pendingUnread: false
+    readonly property bool unread: pendingUnread && !expanded
+    readonly property var feedCommand: ["timeout", "-k", "1", "3",
+        Quickshell.env("PLEAT_EXECUTABLE") || Quickshell.shellDir + "/../pleat", "notification-feed"]
+
+    // Watch both store formats without loading message text into the bar.
+    property Instantiator watchers: Instantiator {
+        active: root.spec.omarchy_shell
+        model: ["", "/history", "/live.json", "/history.json"]
+        delegate: FileView {
+            required property string modelData
+            path: Quickshell.env("HOME") + "/.local/state/omarchy/notifications" + modelData
+            preload: false
+            printErrors: false
+            watchChanges: true
+            onFileChanged: changes.restart()
+        }
+    }
+    signal feedChanged()
+    property Timer debounce: Timer {
+        id: changes
+        interval: 100
+        onTriggered: {
+            if (root.expanded) root.feedChanged()
+            else if (metadata.running) restart()
+            else metadata.running = true
+        }
+    }
+    property Process metadataProcess: Process {
+        id: metadata
+        command: root.feedCommand.concat(["--metadata"])
+        stdout: StdioCollector { id: result }
+        onExited: code => {
+            if (code !== 0 || root.expanded) return
+            const items = JSON.parse(result.text).items
+            root.pendingUnread = items.some(item => !root.dismissedKeys.has(item.key) && root.readState.isNew(item))
+        }
+    }
+    onExpandedChanged: if (!expanded) changes.restart()
+
     // Keep only identifiers across panel openings. Omarchy's dismiss-by-title
     // command can close unrelated popups with the same summary.
     readonly property var dismissedKeys: new Set()
@@ -56,12 +98,18 @@ WidgetState {
 
     onTrigger: request("toggleDnd")
     onRefresh: if (spec.omarchy_shell && !probe.running && !action.running) probe.running = true
-    Component.onCompleted: refresh()
+    Component.onCompleted: {
+        refresh()
+        if (spec.omarchy_shell) changes.start()
+    }
     property Timer poll: Timer {
         interval: root.expanded ? 2500 : 15000
         running: root.spec.omarchy_shell
         repeat: true
-        onTriggered: root.refresh()
+        onTriggered: {
+            root.refresh()
+            if (!root.expanded) changes.restart()
+        }
     }
     property Process actionProcess: Process {
         id: action

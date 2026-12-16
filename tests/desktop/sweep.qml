@@ -102,7 +102,7 @@ ShellRoot {
                         app: root.names[index % root.names.length]
                         summary: root.worst ? root.names[3] : "New message"
                         body: index === 1 ? "" : root.worst ? "👋  <b>Update</b>\nPlease review the attached file." : "See you tomorrow"
-                        urgent: root.worst && !index; live: !index
+                        urgent: root.worst && !index; unread: !index
                         time: 0; age: root.worst ? "31 Dec" : "Now"
                         expanded: false; animate: false; scrolling: false
                         onToggle: expanded = !expanded

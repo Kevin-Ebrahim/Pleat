@@ -51,6 +51,8 @@ esac
             target: "pleat"
             function drive(action: string): string {
                 const button = bar.findWidget("notifications")
+                if (action === "unread") return button.unread ? "ok" : ""
+                if (action === "seen") return !button.unread && !button.provider.expanded ? "ok" : ""
                 if (action === "refresh") { button.provider.refresh(); return "ok" }
                 if (action === "left" || action === "right") { button.click(action); return "ok" }
                 function shown(text) {
@@ -103,6 +105,8 @@ esac
                     }
                     if (item.currentItem && action === "restored" && !item.currentItem.reveal &&
                         item.atYBeginning) return "ok"
+                    if (item instanceof NotificationCard && action === (item.unread ? "new " : "old ") + item.summary)
+                        return "ok"
                     if (action === "static " + item.summary && item.expandable === false) return "ok"
                     if (item.activeFocus && item.currentItem?.expanded &&
                         action === "reading " + item.currentItem.summary) return "ok"
@@ -179,6 +183,63 @@ esac
         (self.home / "offline").unlink()
         self.drive("refresh")
         self.expect(False)
+
+    def test_unread_survives_dnd_and_tracks_cards_across_openings(self):
+        self.drive("right")
+        self.expect(True)
+        first = {"key": "first", "ts": time.time(), "summary": "Private title"}
+        self.write("live.json", [first])
+        self.drive("unread")
+        self.assertNotIn("Private title", self.ipc("status").stdout)
+        self.drive("left")
+        self.drive("new Private title")
+        self.assertEqual(self.ipc("drive", "unread").stdout.strip(), "")
+        self.write("history.json", [dict(first, closed_ts=time.time())])
+        self.write("live.json", [])
+        self.drive("left")
+        self.drive("seen")
+        self.drive("left")
+        self.drive("old Private title")
+        self.drive("left")
+        self.drive("seen")
+        # Two senders can use the same timestamp.
+        self.write("live.json", [dict(first, key="second", summary="Another")])
+        self.drive("unread")
+        self.drive("left")
+        self.drive("new Another")
+        self.drive("old Private title")
+        self.write("live.json", [dict(first, key="third", ts=time.time(), summary="Latest")])
+        self.drive("new Latest")
+        self.drive("left")
+        self.drive("seen")
+
+    def test_seen_notifications_stay_seen_after_restart(self):
+        row = {"key": "persist", "ts": time.time(), "summary": "Sensitive"}
+        self.write("history.json", [dict(row, closed_ts=time.time())])
+        self.drive("unread")
+        self.drive("left")
+        self.drive("new Sensitive")
+        self.drive("left")
+        self.drive("seen")
+        self.host.terminate()
+        self.host.wait(5)
+        self.host = self.start("qs", "-n", "-p", self.home / "ui")
+        self.expect(False)
+        self.drive("left")
+        self.drive("old Sensitive")
+
+    def test_failed_read_does_not_acknowledge_an_unseen_notification(self):
+        row = {"key": "retry", "ts": time.time(), "summary": "Try again"}
+        self.write("live.json", [row])
+        self.drive("unread")
+        self.write("history.json", {})
+        self.drive("left")
+        self.drive("History unavailable")
+        self.drive("left")
+        self.drive("unread")
+        self.write("history.json", [])
+        self.drive("left")
+        self.drive("new Try again")
 
     def test_panel_follows_store_without_exposing_messages_in_status(self):
         self.drive("left")

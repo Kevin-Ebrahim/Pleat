@@ -1,7 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import "../.."
-import Quickshell
 import Quickshell.Io
 
 Column {
@@ -14,6 +13,7 @@ Column {
     property int popupCount: 0
     readonly property bool hasLive: popupCount < 0 ? storedLive : popupCount > 0
     property var latest: []
+    readonly property var newKeys: new Set()
     property string expandedKey: ""
     property double now: Date.now()
     spacing: 10
@@ -45,8 +45,7 @@ Column {
     // Keep message text in the popup, outside the provider and status IPC.
     Process {
         id: feed
-        command: ["timeout", "-k", "1", "3",
-                  Quickshell.env("PLEAT_EXECUTABLE") || Quickshell.shellDir + "/../pleat", "notification-feed"]
+        command: root.stateSource.feedCommand
         stdout: StdioCollector { id: output }
         onExited: code => {
             let data = null
@@ -57,6 +56,14 @@ Column {
             root.loaded = true
             root.storedLive = !root.readFailed && data.hasLive
             root.latest = root.readFailed ? [] : data.items
+            if (!root.readFailed) {
+                for (const item of root.latest) {
+                    if (root.stateSource.readState.isNew(item)) root.newKeys.add(item.key)
+                    item.unread = root.newKeys.has(item.key)
+                }
+                root.stateSource.readState.seen(root.latest)
+                root.stateSource.pendingUnread = false
+            }
             if (!batchMotion.running) rows.refresh()
         }
     }
@@ -71,6 +78,7 @@ Column {
     }
     Connections {
         target: root.stateSource
+        function onFeedChanged() { root.refresh() }
         function onPopupsDismissed() {
             confirmation.restart()
             refreshFeed.restart()

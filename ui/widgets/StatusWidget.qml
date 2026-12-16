@@ -25,6 +25,7 @@ PopupTarget {
 
     provider: backend.item as WidgetState
     readonly property bool active: provider?.active ?? false
+    readonly property bool unread: (provider as NotificationsState)?.unread ?? false
     readonly property bool failed: provider?.failed ?? false
     readonly property string displayedIcon: glyph.selected || glyph.fallback
     readonly property int pillInset: 3
@@ -125,6 +126,20 @@ PopupTarget {
             HoverFade on tint { enabled: face.motionEnabled && !root.popupOpen }
             opacity: root.failed && root.spec.states?.failed?.opacity === undefined ? 0.4 : 1
         }
+        Loader {
+            active: root.spec.source === "notifications"
+            x: glyph.x + glyph.width - width * 0.65
+            y: glyph.y - height * 0.25
+            sourceComponent: UnreadDot {
+                outlined: true
+                opacity: root.unread ? 1 : 0
+                scale: Style.reduced ? 1 : 0.55 + opacity * 0.45
+                Behavior on opacity {
+                    enabled: face.motionEnabled && root.unread
+                    NumberAnimation { duration: Style.buttonMs; easing.type: Easing.OutCubic }
+                }
+            }
+        }
         TextMetrics {
             id: labelSize
             font: label.font
@@ -183,7 +198,7 @@ PopupTarget {
             if (root.spec.interactions.scroll === "adjust") root.provider.scroll(wheel.angleDelta.y, !!(wheel.modifiers & Qt.ShiftModifier))
         }
         Accessible.name: root.clock ? label.text + ", " + (root.provider?.data.date ?? "")
-                                    : root.provider?.title ?? root.spec.id
+                                    : (root.provider?.title ?? root.spec.id) + (root.unread ? ", unread notifications" : "")
         Accessible.role: Accessible.Button
         Accessible.onPressAction: root.click("left")
     }

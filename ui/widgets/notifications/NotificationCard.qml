@@ -11,7 +11,7 @@ Rectangle {
     required property string summary
     required property string body
     required property bool urgent
-    required property bool live
+    required property bool unread
     required property double time
     required property string age
     required property bool expanded
@@ -46,7 +46,7 @@ Rectangle {
     opacity: presence * presence * Math.max(0, 1 - Math.pow(offset.x / Math.max(1, width), 2))
     ListView.delayRemove: exit.running
     Accessible.role: expandable ? Accessible.Button : Accessible.StaticText
-    Accessible.name: [app, summary, body].filter(Boolean).join(". ")
+    Accessible.name: [unread ? "New" : "", app, summary, body].filter(Boolean).join(". ")
     Accessible.description: !expandable ? "" : expanded ? "Collapse message" : "Expand message"
     Accessible.onPressAction: if (expandable) toggle(false)
 
@@ -79,6 +79,7 @@ Rectangle {
         id: line
         required property string value
         property bool heading: false
+        readonly property real firstLineHeight: preview.implicitHeight
         readonly property bool truncated: preview.truncated
         width: parent.width
         height: preview.implicitHeight + (full.implicitHeight - preview.implicitHeight) * card.reveal
@@ -112,15 +113,8 @@ Rectangle {
         spacing: 5
         Item {
             width: parent.width; height: 16
-            Rectangle {
-                visible: card.live
-                anchors.verticalCenter: parent.verticalCenter
-                width: 6; height: 6; radius: 3
-                color: card.tones.accent
-            }
             Caption {
                 id: appName
-                x: card.live ? 12 : 0
                 width: Math.max(0, stamp.x - x - 8)
                 text: card.app || "Notification"
                 color: card.tones.accent
@@ -141,10 +135,20 @@ Rectangle {
                 rotation: 180 * card.reveal
             }
         }
-        Message {
-            id: title
-            heading: true
-            value: card.summary || card.body
+        Item {
+            width: parent.width
+            height: title.height
+            UnreadDot {
+                visible: card.unread
+                y: (title.firstLineHeight - height) / 2
+            }
+            Message {
+                id: title
+                x: card.unread ? 12 : 0
+                width: parent.width - x
+                heading: true
+                value: card.summary || card.body
+            }
         }
         Message {
             id: detail

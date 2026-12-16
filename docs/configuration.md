@@ -408,9 +408,14 @@ Add `notifications` to an island in a personal layout. The bundled layouts
 include it already. The bell appears when Omarchy Shell responds. Right-click
 to toggle Do Not Disturb. The bell changes to a crossed-out bell when it's on.
 
-Left-click for up to 20 recent notifications, newest first. A chevron marks
-messages with more text. Click one to expand or collapse it, or tab into
-the list, use the arrow keys and press Enter.
+A dot on the bell means there are new notifications, even with Do Not
+Disturb on. Left-click to see up to 20 recent notifications, newest first.
+Opening the panel clears the bell dot. Dots beside new titles stay until
+you close the panel. Pleat counts messages that arrive while the panel
+is open as seen once the list loads them.
+
+A chevron marks messages with more text. Click one to expand or collapse
+it, or tab into the list, use the arrow keys and press Enter.
 
 Drag a card about a third of the way left or right, give it a quick flick,
 or press Delete on the focused card to hide it from Recent. This hides the
@@ -419,16 +424,16 @@ and history stay untouched. **Clear all** hides every card in Recent at
 once. Choose **Undo** within five seconds to bring back just that batch,
 even if you closed and reopened the panel.
 
-A dot marks a saved live popup. The bell with an × (**Dismiss popups**) appears when Omarchy
-reports visible popups, including transient ones. Older plugins without
+The bell with an × (**Dismiss popups**) appears when Omarchy reports
+visible popups, including transient ones. Older plugins without
 a popup count use the saved live list. Dismissing popups leaves history intact.
 Omarchy decides which messages to save.
 
-While the panel is open, Pleat reads Omarchy's live and saved messages under
-`~/.local/state/omarchy/notifications/`. It supports both the current lists
-and the older per-message files. Pleat displays plain text, keeps no separate
-archive and leaves message contents out of `pleat status`. Use the original
-popup for app actions.
+Pleat watches `~/.local/state/omarchy/notifications/` for changes to the
+current lists or older per-message files. To remember what you have seen
+across restarts, it saves the latest timestamp and the notification IDs
+that share it. Message text stays out of that record and `pleat status`.
+Use the original popup for app actions.
 
 ### Control playback
 
