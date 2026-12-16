@@ -186,10 +186,11 @@ order.
    or press Escape mid-transition. Reverse from the visible frame. Never
    make someone wait for the entrance to finish before they can leave.
 
-Use [Style.qml](ui/Style.qml) as a starting point. A press on `PanelButton`
-shrinks its contents to 97% over `pressMs` (125 ms). The hit area stays
-fixed. The quicker release uses `feedbackMs` (100 ms). A small selection
-move uses `navigationMs` (150 ms). Use `feedbackEase` for a prompt start.
+Use [Style.qml](ui/Style.qml) as a starting point. On a pointer press,
+`PressFace` shrinks the button and its contents together to 99%. Press
+and release both take 150 ms with `buttonEase`. Keep the hit area and
+focus ring fixed. When the player confirms a change, `SwapGlyph`
+crossfades Play and Pause over 300 ms with `feedbackEase`.
 
 Give a larger movement more time only when the eye needs it. The
 [World Clock globe](ui/widgets/time/WorldClockPanel.qml) takes 250 ms to

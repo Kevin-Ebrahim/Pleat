@@ -139,9 +139,16 @@ class MediaTest(SwayTest):
                 }
                 if (action === "previousChoice") { keys.keyClick(Qt.Key_Up); return "" }
                 const page = popup.owner?.page.item
-                if (action === "transportY") {
+                if (action.startsWith("transport")) {
                     const control = find(page, i => i.description === "Pause" || i.description === "Play")
-                    return String(control.mapToItem(bar, 0, control.height / 2).y)
+                    const y = control.height / 2
+                    if (action === "transportY") return String(control.mapToItem(bar, 0, y).y)
+                    if (action === "transportPress") keys.mousePress(control, 0, y)
+                    if (action === "transportLeave") keys.mouseMove(control, -10, y)
+                    if (action === "transportReturn") keys.mouseMove(control, 0, y)
+                    if (action === "transportRelease") keys.mouseRelease(control, 0, y)
+                    const face = find(control, i => i instanceof PressFace)
+                    return JSON.stringify([control.scale, control.opacity, face.scale])
                 }
                 if (action.startsWith("pick ")) {
                     const row = find(page, i => i.choose && i.label === action.slice(5))
@@ -641,6 +648,21 @@ widgets: {media: {popup: {duration: DURATION}}}
         self.assertEqual(self.drive("sideLoads"), "0")
         self.drive("open")
         self.assertEqual(self.drive("sideLoads"), "1")
+
+    def test_pressing_play_keeps_the_outer_edge_clickable(self):
+        self.dynamic_layout(duration=125)
+        self.player("Music", "Paused")
+        self.expect(player="Music", canSeek=True)
+        self.drive("clock")
+        self.wait_for(lambda: self.drive("unfolded") == "true")
+        self.drive("transportPress")
+        self.wait_for(lambda: json.loads(self.drive("transportState")) == [1, 1, 0.99])
+        self.drive("transportLeave")
+        self.wait_for(lambda: json.loads(self.drive("transportState")) == [1, 1, 1])
+        self.drive("transportReturn")
+        self.wait_for(lambda: json.loads(self.drive("transportState")) == [1, 1, 0.99])
+        self.drive("transportRelease")
+        self.expect(playing=True)
 
     def test_subpixel_progress_is_immediate_but_larger_seeks_animate(self):
         self.dynamic_layout(duration=125)

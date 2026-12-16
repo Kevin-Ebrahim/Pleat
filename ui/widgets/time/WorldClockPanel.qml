@@ -120,7 +120,7 @@ Item {
                 x: -8
                 visible: root.reveal > 0
                 enabled: root.globe
-                opacity: Math.max(0, (root.reveal - 0.5) * 2) * (pressed ? 0.7 : 1)
+                opacity: Math.max(0, (root.reveal - 0.5) * 2)
                 tones: root.tones
                 label: "Back"
                 icon: "󰅁"; fallback: "‹"; size: 22
@@ -164,7 +164,6 @@ Item {
                 PanelIconButton {
                     visible: !!root.catalog && root.reveal === 0
                     enabled: !root.globe
-                    scale: pressed && root.animate ? 0.97 : 1
                     tones: root.tones
                     label: "Globe"
                     icon: "󰇧"; fallback: "◎"
@@ -212,7 +211,7 @@ Item {
                 label: "+ Add city"
                 tones: root.tones
                 labelColor: tones.accent
-                backgroundColor: Qt.alpha(tones.ink, 0.065)
+                secondary: true
                 onActivated: root.openSearch()
             }
             PanelButton {
@@ -221,7 +220,7 @@ Item {
                 height: 34
                 label: "Undo"
                 tones: root.tones
-                backgroundColor: Qt.alpha(tones.ink, 0.065)
+                secondary: true
                 onActivated: root.world.undo()
             }
         }

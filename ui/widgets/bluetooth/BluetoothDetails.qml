@@ -155,7 +155,7 @@ Column {
             anchors.right: parent.right; anchors.rightMargin: 4
             tones: root.tones
             checked: !!root.device?.trusted
-            pressed: parent.pressed
+            pressed: false
         }
     }
     Rectangle { width: parent.width; height: 1; color: root.tones.line }

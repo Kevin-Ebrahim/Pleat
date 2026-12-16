@@ -166,26 +166,31 @@ Column {
                     Accessible.selected: selected
                     Accessible.onPressAction: root.choose(day, false)
                     onClicked: root.choose(day, true)
-                    Rectangle {
-                        anchors.centerIn: parent
-                        width: root.step - 2; height: width; radius: width / 2
-                        color: cell.selected ? root.tones.accent
-                            : cell.containsMouse && !grid.keyboardNavigation ? root.tones.line : "transparent"
-                        border.width: grid.activeFocus && grid.keyboardNavigation && cell.selected ? root.tones.focusWidth : 0
-                        border.color: root.tones.ink
-                        Behavior on color {
-                            enabled: root.tones.motionEnabled && !Style.reduced && !grid.activeFocus && !transition.running
-                            ColorAnimation { duration: 110 }
+                    PressFace {
+                        anchors.fill: parent
+                        motionEnabled: root.tones.motionEnabled
+                        down: cell.pressed && cell.containsMouse
+                        Rectangle {
+                            anchors.centerIn: parent
+                            width: root.step - 2; height: width; radius: width / 2
+                            color: cell.selected ? root.tones.accent
+                                : cell.containsMouse && !grid.keyboardNavigation ? root.tones.line : "transparent"
+                            border.width: grid.activeFocus && grid.keyboardNavigation && cell.selected ? root.tones.focusWidth : 0
+                            border.color: root.tones.ink
+                            Behavior on color {
+                                enabled: root.tones.motionEnabled && !Style.reduced && !grid.activeFocus && !transition.running
+                                ColorAnimation { duration: 110 }
+                            }
                         }
-                    }
-                    Text {
-                        anchors.centerIn: parent
-                        text: cell.day.getDate()
-                        font.family: root.tones.family
-                        font.pixelSize: 13
-                        font.bold: cell.current || cell.selected
-                        color: cell.selected ? root.tones.paper : cell.current ? root.tones.accent : root.tones.ink
-                        opacity: cell.day.getMonth() === root.month ? 1 : 0.42
+                        Text {
+                            anchors.centerIn: parent
+                            text: cell.day.getDate()
+                            font.family: root.tones.family
+                            font.pixelSize: 13
+                            font.bold: cell.current || cell.selected
+                            color: cell.selected ? root.tones.paper : cell.current ? root.tones.accent : root.tones.ink
+                            opacity: cell.day.getMonth() === root.month ? 1 : 0.42
+                        }
                     }
                 }
             }

@@ -157,11 +157,7 @@ Column {
                     fontSize: width < 32 && label.length > 3 ? 11 : 12
                     labelColor: primary ? tones.accent : tones.muted
                     color: hovered || activeFocus ? tones.line : "transparent"
-                    Behavior on color {
-                        enabled: root.tones.motionEnabled && !preset.activeFocus
-                        ColorAnimation { duration: Style.feedbackMs }
-                    }
-                    border.color: tones.accent
+                    focusColor: tones.accent
                     Accessible.name: "Display " + label
                     Rectangle {
                         anchors.horizontalCenter: parent.horizontalCenter

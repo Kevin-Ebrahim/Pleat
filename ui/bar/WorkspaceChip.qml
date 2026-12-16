@@ -41,14 +41,12 @@ Item {
 
     TextMetrics { id: normal; text: chip.label; font: chip.strip.labelFont(Font.Normal) }
     TextMetrics { id: bold; text: chip.label; font: chip.strip.labelFont(Font.Bold) }
-    Item {
+    readonly property real pressScale: face.scale
+    PressFace {
+        id: face
+        down: pointer.pressed && pointer.containsMouse
         width: chip.extent; height: chip.height
         x: (chip.presence - 1) * width / 2
-        scale: pointer.pressed && !Style.reduced ? 0.97 : 1
-        Behavior on scale {
-            enabled: !Style.reduced
-            NumberAnimation { duration: pointer.pressed ? Style.pressMs : Style.feedbackMs; easing.type: Easing.OutCubic }
-        }
         Rectangle {
             anchors.fill: parent
             radius: chip.corner

@@ -132,12 +132,13 @@ Column {
         Accessible.name: description
         width: primary ? 38 : 32; height: width; radius: width / 2
         anchors.verticalCenter: parent.verticalCenter
-        Glyph {
+        SwapGlyph {
             buttonIcon: true
-            scale: button.contentScale
+            alternate: button.primary && root.media.active
+            animate: button.primary && root.tones.motionEnabled && !button.activeFocus
             anchors.centerIn: parent
             family: root.tones.family
-            icon: button.symbol
+            choices: [button.symbol]
             fallback: button.fallback
             tint: button.primary ? root.tones.paper : root.tones.ink
             size: button.primary ? 24 : 21

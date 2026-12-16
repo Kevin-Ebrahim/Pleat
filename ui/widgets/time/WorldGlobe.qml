@@ -212,7 +212,7 @@ Column {
             height: 34
             label: "Jump to city"
             tones: root.tones
-            backgroundColor: Qt.alpha(tones.ink, 0.065)
+            secondary: true
             onActivated: root.panel.openSearch()
         }
         PanelButton {

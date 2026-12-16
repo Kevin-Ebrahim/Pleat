@@ -69,15 +69,6 @@ Item {
         property StatusWidget pressedTarget: null
         property ActivityShortcut pressedShortcut: null
         property string pressedAction: ""
-        property real contentScale: pressed && containsMouse && end.animate ? 0.97 : 1
-        Behavior on contentScale {
-            enabled: end.animate
-            NumberAnimation {
-                duration: hit.pressed ? Style.pressMs : Style.feedbackMs
-                easing.type: Easing.BezierSpline
-                easing.bezierCurve: Style.feedbackEase
-            }
-        }
         // Keep the original click target while the waveform becomes the cover.
         enabled: end.visible && end.fade > 0.9 && (!end.coverFold || end.playerOpen)
             && (!end.shortcut || end.shortcut.enabled)
@@ -128,17 +119,21 @@ Item {
         radius: height / 2
     }
 
-    Loader {
+    PressFace {
         id: indicator
-        active: !!end.provider
+        down: hit.pressed && hit.containsMouse
+        motionEnabled: end.provider?.tones.motionEnabled ?? true
         anchors.verticalCenter: parent.verticalCenter
         x: end.contentX
         width: end.contentWidth
         height: end.iconSize
-        scale: hit.contentScale
         opacity: end.fade * Math.max(0, 1 - end.coverFold * 3) * (end.shortcut && !end.shortcut.enabled ? 0.45 : 1)
         visible: opacity > 0
-        sourceComponent: end.shortcut ? actionButton : end.media ? end.media.activityIndicator : reading
+        Loader {
+            anchors.fill: parent
+            active: !!end.provider
+            sourceComponent: end.shortcut ? actionButton : end.media ? end.media.activityIndicator : reading
+        }
     }
 
     Component {
@@ -146,11 +141,14 @@ Item {
         Rectangle {
             radius: height / 2
             color: Qt.alpha(end.provider?.tones.accent ?? Style.accent, hit.containsMouse ? 0.22 : 0.12)
-            Glyph {
+            SwapGlyph {
                 anchors.centerIn: parent
                 buttonIcon: true
                 visible: !end.expanded
-                icon: end.shortcut?.icon ?? ""
+                alternate: end.provider?.active ?? false
+                animate: indicator.motionEnabled && !end.clock.keyboardTarget?.activeFocus
+                    && !hit.activeFocus && end.provider instanceof MediaState
+                choices: [end.shortcut?.icon ?? ""]
                 fallback: end.shortcut?.fallback ?? ""
                 size: 15
                 family: measure.font.family

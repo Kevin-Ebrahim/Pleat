@@ -369,6 +369,7 @@ Item {
             color: root.tones.line
         }
         PanelButton {
+            id: pairButton
             visible: root.home && root.ready
             readonly property bool pairing: root.stateSource.operation === "pair"
             enabled: !root.stateSource.busy || pairing
@@ -379,7 +380,7 @@ Item {
             Glyph {
                 x: 9; anchors.verticalCenter: parent.verticalCenter
                 family: root.tones.family
-                visible: !parent.pairing
+                visible: !pairButton.pairing
                 icon: "󰐕"
                 fallback: "+"
                 tint: root.tones.accent
@@ -388,11 +389,11 @@ Item {
             Spinner {
                 x: 10; anchors.verticalCenter: parent.verticalCenter
                 tones: root.tones
-                active: parent.pairing
+                active: pairButton.pairing
             }
             Text {
                 x: 36; anchors.verticalCenter: parent.verticalCenter
-                text: parent.label
+                text: pairButton.label
                 color: root.tones.accent
                 font.family: root.tones.family
                 font.pixelSize: 14

@@ -177,7 +177,7 @@ Column {
             anchors.right: parent.right
             width: 92; height: parent.height
             tones: root.tones
-            backgroundColor: Qt.alpha(tones.ink, 0.065)
+            secondary: true
             label: feedback.running ? "Copied" : "Copy date"
             labelColor: feedback.running ? tones.accent : tones.ink
             Timer { id: feedback; interval: 1100 }

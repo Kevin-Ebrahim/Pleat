@@ -33,7 +33,7 @@ Column {
         PanelButton {
             width: (root.width - 8) / 2; height: 36
             tones: root.tones
-            backgroundColor: Qt.alpha(tones.ink, 0.065)
+            secondary: true
             label: root.watch.running ? "Lap" : "Reset"
             enabled: root.watch.active
             onActivated: root.watch.running ? root.watch.lap() : root.watch.reset()

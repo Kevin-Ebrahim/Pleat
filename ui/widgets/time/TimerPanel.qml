@@ -109,7 +109,7 @@ Column {
                 label: modelData + "m"
                 tones: root.tones
                 primary: root.timer.preset === modelData * 60
-                backgroundColor: Qt.alpha(tones.ink, 0.065)
+                secondary: !primary
                 onActivated: {
                     root.forceActiveFocus()
                     root.timer.preset = modelData * 60
@@ -177,7 +177,7 @@ Column {
             width: (root.width - 8) / 2; height: 36
             tones: root.tones
             label: "Cancel"
-            backgroundColor: Qt.alpha(tones.ink, 0.065)
+            secondary: true
             onActivated: root.timer.cancel()
         }
     }

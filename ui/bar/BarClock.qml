@@ -86,6 +86,7 @@ Item {
         // When the title won't fit, one activity icon is enough.
         visible: !root.stackOpen && opacity > 0 && (titleFits || widget !== rightEnd.provider || side === rightEnd || !!rightEnd.shortcut)
         MouseArea {
+            id: closeHeading
             enabled: root.panelActive && root.host.opened && parent.opacity === 1
             width: heading.width + 12
             height: parent.height
@@ -96,27 +97,32 @@ Item {
             Accessible.onPressAction: root.host.dismiss(true)
             onClicked: root.host.dismiss()
         }
-        Glyph {
-            id: playerIcon
-            anchors.verticalCenter: parent.verticalCenter
-            choices: heading.widget?.spec.source === "clock" ? ["󰃭"] : heading.widget?.iconChoices ?? []
-            fallback: heading.widget?.spec.source === "clock" ? "D" : heading.widget?.fallback ?? ""
-            size: 16
-            tint: root.host.tones.accent
-        }
-        Text {
-            id: caption
-            x: playerIcon.width + 7
-            anchors.verticalCenter: parent.verticalCenter
-            width: Math.max(0, (root.host.targetWidth - (root.label?.width ?? 0)) / 2 - 50)
-            text: (heading.widget as MediaState)?.playerName ?? (heading.widget?.spec.source === "clock" ? "Calendar" : heading.widget?.title ?? "")
-            visible: heading.titleFits
-            opacity: Math.max(0, Math.min(1, (root.extension + root.padding
-                + (root.restingWidth - (root.label?.width ?? 0)) / 2 - implicitWidth - 40) / 10))
-            textFormat: Text.PlainText
-            font.family: root.label?.font.family ?? Style.family
-            font.pixelSize: 12
-            color: root.host.tones.accent
+        PressFace {
+            anchors.fill: parent
+            down: closeHeading.pressed && closeHeading.containsMouse
+            motionEnabled: root.host.tones.motionEnabled
+            Glyph {
+                id: playerIcon
+                anchors.verticalCenter: parent.verticalCenter
+                choices: heading.widget?.spec.source === "clock" ? ["󰃭"] : heading.widget?.iconChoices ?? []
+                fallback: heading.widget?.spec.source === "clock" ? "D" : heading.widget?.fallback ?? ""
+                size: 16
+                tint: root.host.tones.accent
+            }
+            Text {
+                id: caption
+                x: playerIcon.width + 7
+                anchors.verticalCenter: parent.verticalCenter
+                width: Math.max(0, (root.host.targetWidth - (root.label?.width ?? 0)) / 2 - 50)
+                text: (heading.widget as MediaState)?.playerName ?? (heading.widget?.spec.source === "clock" ? "Calendar" : heading.widget?.title ?? "")
+                visible: heading.titleFits
+                opacity: Math.max(0, Math.min(1, (root.extension + root.padding
+                    + (root.restingWidth - (root.label?.width ?? 0)) / 2 - implicitWidth - 40) / 10))
+                textFormat: Text.PlainText
+                font.family: root.label?.font.family ?? Style.family
+                font.pixelSize: 12
+                color: root.host.tones.accent
+            }
         }
     }
     IslandFeedback {

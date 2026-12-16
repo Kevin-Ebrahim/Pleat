@@ -99,26 +99,23 @@ Column {
         property int jump: 0
         tones: root.tones
         labelOpacity: 0
-        opacity: enabled ? pressed ? 0.7 : 1 : primary ? 0.45 : 0
+        opacity: enabled ? 1 : primary ? 0.45 : 0
         onActivated: if (!pointerActivation) keyboard.restart()
         width: primary ? 46 : Math.min(38, (root.width - 54) / 4)
         height: width; radius: width / 2
         anchors.verticalCenter: parent.verticalCenter
-        scale: !root.animate ? 1 : pressed ? 0.96 : primary && hovered ? 1.04 : 1
-        Behavior on scale { enabled: root.animate; NumberAnimation { duration: button.pressed ? Style.pressMs : Style.feedbackMs; easing.type: Easing.OutCubic } }
-        Glyph {
+        SwapGlyph {
+            alternate: button.primary && root.media.active
+            animate: button.primary && root.animate
             anchors.centerIn: parent
             buttonIcon: true
             visible: !button.jump
             family: root.tones.family
-            icon: button.symbol
+            choices: [button.symbol]
             fallback: button.fallback
             tint: button.primary ? root.tones.paper : button.selected ? root.tones.accent : root.tones.ink
             Behavior on tint { enabled: root.animate; ColorAnimation { duration: 120 } }
             size: button.primary ? 24 : 20
-            opacity: button.primary && root.media.active ? 0 : 1
-            scale: root.animate ? 0.92 + 0.08 * opacity : 1
-            Behavior on opacity { enabled: root.animate; NumberAnimation { duration: 140 } }
         }
         Canvas {
             anchors.centerIn: parent
@@ -188,22 +185,10 @@ Column {
             Transport {
                 primary: true
                 label: root.media.active ? "Pause" : "Play"
-                symbol: "󰐊"; fallback: "▶"
+                symbol: root.media.active ? "󰏤" : "󰐊"
+                fallback: root.media.active ? "Ⅱ" : "▶"
                 enabled: !!root.player?.canTogglePlaying
-                onActivated: {
-                    root.media.trigger()
-                }
-                Glyph {
-                    anchors.centerIn: parent
-                    buttonIcon: true
-                    family: root.tones.family
-                    icon: "󰏤"; fallback: "Ⅱ"
-                    size: 24
-                    tint: root.tones.paper
-                    opacity: root.media.active ? 1 : 0
-                    scale: root.animate ? 0.92 + 0.08 * opacity : 1
-                    Behavior on opacity { enabled: root.animate; NumberAnimation { duration: 140 } }
-                }
+                onActivated: root.media.trigger()
             }
             Transport {
                 visible: root.jumps || root.navigation

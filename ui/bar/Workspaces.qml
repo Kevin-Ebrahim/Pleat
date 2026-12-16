@@ -191,6 +191,7 @@ Item {
         z: -1
         visible: !!root.selected
         opacity: root.selected?.presence ?? 0
+        scale: root.selected?.pressScale ?? 1
         readonly property bool pill: root.indicator === "aurora" || root.indicator === "pills"
         property real center: root.selected?.center ?? 0
         x: center - width / 2

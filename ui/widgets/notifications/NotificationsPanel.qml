@@ -263,7 +263,6 @@ Column {
                 radius: parent.radius
                 color: Qt.alpha(clearAll.tones.ink, 0.07)
             }
-            Behavior on color { enabled: root.tones.motionEnabled && !clearAll.activeFocus; ColorAnimation { duration: Style.feedbackMs } }
             onActivated: {
                 if (root.stateSource.canUndo) {
                     root.stateSource.undoClear()

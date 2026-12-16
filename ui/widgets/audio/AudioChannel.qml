@@ -11,42 +11,25 @@ Item {
     readonly property color warning: Style.config.theme.palette.yellow
     implicitHeight: 80
 
-    Rectangle {
+    PanelButton {
         id: mute
         y: 5
         width: 34; height: width; radius: width / 2
         enabled: !!root.channel.audio
-        opacity: enabled ? 1 : 0.45
-        color: root.channel.muted ? Qt.alpha(root.warning, pointer.containsMouse ? 0.24 : 0.13)
-            : pointer.containsMouse ? Qt.alpha(root.tones.ink, 0.22) : root.tones.line
-        border.width: enabled && activeFocus ? root.tones.focusWidth : 0
-        border.color: root.tones.accent
-        scale: pointer.pressed && !Style.reduced && root.tones.motionEnabled ? 0.97 : 1
-        Behavior on scale {
-            enabled: root.tones.motionEnabled && !Style.reduced
-            NumberAnimation { duration: pointer.pressed ? Style.pressMs : Style.feedbackMs; easing.type: Easing.OutCubic }
-        }
-        Behavior on color { enabled: root.tones.motionEnabled && !Style.reduced && !mute.activeFocus; ColorAnimation { duration: 120 } }
-        activeFocusOnTab: true
-        Keys.onSpacePressed: root.channel.toggleMute()
-        Keys.onReturnPressed: root.channel.toggleMute()
-        Keys.onEnterPressed: root.channel.toggleMute()
-        Accessible.role: Accessible.Button
-        Accessible.name: (root.channel.muted ? "Unmute " : "Mute ") + root.title.toLowerCase()
-        Accessible.onPressAction: root.channel.toggleMute()
-        Glyph {
+        tones: root.tones
+        label: (root.channel.muted ? "Unmute " : "Mute ") + root.title.toLowerCase()
+        labelOpacity: 0
+        color: root.channel.muted ? Qt.alpha(root.warning, hovered ? 0.24 : 0.13)
+            : hovered ? Qt.alpha(root.tones.ink, 0.22) : root.tones.line
+        onActivated: root.channel.toggleMute()
+        SwapGlyph {
             anchors.centerIn: parent
             family: root.tones.family
-            icon: root.channel.icon
+            choices: [root.channel.icon]
+            alternate: root.channel.muted
+            animate: root.tones.motionEnabled && !mute.activeFocus
             fallback: root.channel.muted ? "×" : root.channel.output ? "Vol" : "Mic"
             tint: root.channel.muted ? root.warning : root.tones.ink
-        }
-        MouseArea {
-            id: pointer
-            anchors.fill: parent
-            cursorShape: Qt.PointingHandCursor
-            hoverEnabled: true
-            onClicked: root.channel.toggleMute()
         }
     }
 
