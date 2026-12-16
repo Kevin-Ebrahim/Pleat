@@ -6,6 +6,7 @@ Item {
     required property var tones
     required property string label
     property bool primary: false
+    property bool glowEnabled: primary
     property bool secondary: false
     property color backgroundColor: secondary ? Qt.alpha(tones.ink, 0.05) : "transparent"
     property color labelColor: primary ? tones.paper : tones.ink
@@ -19,10 +20,11 @@ Item {
     default property alias content: face.data
     property alias radius: face.radius
     property color focusColor: primary ? tones.ink : tones.accent
-    property real hoverProgress: hovered ? 1 : 0
+    property real hoverProgress: hovered && !glowEnabled ? 1 : 0
     HoverFade on hoverProgress { enabled: root.tones.motionEnabled && root.hoverEnabled }
     readonly property real highlight: activeFocus ? 1 : hoverProgress
     property color color: {
+        if (glowEnabled) return glow.fill
         if (primary) return Qt.tint(tones.accent, Qt.alpha(tones.ink, 0.12 * hoverProgress))
         if (!backgroundColor.a) return Qt.alpha(tones.line, tones.line.a * highlight)
         if (backgroundColor.a === 1) return Qt.tint(backgroundColor, Qt.alpha(tones.ink, 0.12 * highlight))
@@ -43,6 +45,14 @@ Item {
     Keys.onEnterPressed: activated()
     Keys.onSpacePressed: activated()
 
+    HoverGlow {
+        id: glow
+        targetFace: face
+        base: root.tones.accent
+        paper: root.tones.paper
+        hovered: root.glowEnabled && root.hovered
+        motionEnabled: root.tones.motionEnabled
+    }
     PressFace {
         id: face
         anchors.fill: parent

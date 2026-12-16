@@ -208,7 +208,13 @@ order.
    or press Escape mid-transition. Reverse from the visible frame. Never
    make someone wait for the entrance to finish before they can leave.
 
-Use [HoverFade](ui/components/HoverFade.qml) for hover highlights on
+Use [HoverGlow](ui/components/HoverGlow.qml) for switch tracks and
+primary actions such as Play and Start. The fill and glow fade together
+over 180 ms. Keep the glow inside the panel padding and leave the hit
+area unchanged. A selected timer preset shows a choice, so it keeps
+its usual tint on hover.
+
+Use [HoverFade](ui/components/HoverFade.qml) for other hover highlights on
 buttons, bar icons and list rows. Each target fades its background or
 icon tint independently over 150 ms in both directions with
 `cubic-bezier(0.4, 0, 0.2, 1)`. Reduced motion shortens the fade to 100 ms.

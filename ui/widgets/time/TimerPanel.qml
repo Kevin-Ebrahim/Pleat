@@ -109,6 +109,7 @@ Column {
                 label: modelData + "m"
                 tones: root.tones
                 primary: root.timer.preset === modelData * 60
+                glowEnabled: false
                 secondary: !primary
                 onActivated: {
                     root.forceActiveFocus()

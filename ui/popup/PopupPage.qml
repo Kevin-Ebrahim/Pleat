@@ -84,7 +84,9 @@ Loader {
             PanelScroll on contentY { id: motion; widget: page.widget }
             readonly property alias panelScroll: motion
             y: page.joined ? 8 + parent.headerHeight : 59
-            width: parent.width
+            // Let shadows reach into the side padding without widening the controls.
+            x: -Style.hoverGlowBlur
+            width: parent.width + 2 * Style.hoverGlowBlur
             height: parent.height - y - (page.joined ? 6 : 13)
             contentWidth: width
             contentHeight: body.implicitHeight + 8
@@ -117,7 +119,8 @@ Loader {
             Loader {
                 id: body
                 Binding { target: page; property: "panel"; value: body.item }
-                width: parent.width
+                x: Style.hoverGlowBlur
+                width: page.width
                 Binding {
                     target: body.item as IslandPlayer
                     when: !!target

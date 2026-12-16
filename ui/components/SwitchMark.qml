@@ -1,5 +1,4 @@
 import QtQuick
-import QtQuick.Effects
 import ".."
 
 MouseArea {
@@ -31,14 +30,13 @@ MouseArea {
         toggled(byPointer)
     }
 
-    RectangularShadow {
-        anchors.fill: track
-        radius: track.radius
-        scale: track.scale
-        blur: Style.switchGlowBlur
-        color: track.base
-        opacity: 0.55 * track.glow
-        visible: opacity > 0
+    HoverGlow {
+        id: glow
+        targetFace: track
+        base: track.base
+        paper: root.tones.paper
+        hovered: root.enabled && !root.busy && root.containsMouse
+        motionEnabled: root.tones.motionEnabled
     }
     FocusRing { tones: root.tones; radius: height / 2 }
     Rectangle {
@@ -46,9 +44,7 @@ MouseArea {
         anchors.centerIn: parent
         width: 42; height: 24; radius: 12
         property color base: root.checked ? root.tones.accent : root.tones.muted
-        property real glow: root.enabled && !root.busy && root.containsMouse ? 1 : 0
-        HoverFade on glow { enabled: root.tones.motionEnabled; duration: Style.switchGlowMs }
-        color: Qt.tint(base, Qt.alpha(thumb.color.hslLightness < 0.5 ? "white" : "black", 0.4 * glow))
+        color: glow.fill
         scale: root.pressed && root.containsMouse && !root.busy && root.tones.motionEnabled && !Style.reduced ? 0.97 : 1
         Behavior on scale {
             enabled: root.tones.motionEnabled && !Style.reduced
@@ -59,7 +55,6 @@ MouseArea {
             ColorAnimation { duration: 130; easing.type: Easing.OutCubic }
         }
         Rectangle {
-            id: thumb
             x: root.checked ? 21 : 3
             y: 3; width: 18; height: 18; radius: 9
             color: root.tones.paper
