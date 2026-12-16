@@ -35,17 +35,22 @@ MouseArea {
         id: track
         anchors.centerIn: parent
         width: 42; height: 24; radius: 12
-        color: root.checked ? root.tones.accent : root.tones.muted
+        property color base: root.checked ? root.tones.accent : root.tones.muted
+        property real hoverFactor: root.enabled && !root.busy && root.containsMouse ? 1.1 : 1
+        HoverFade on hoverFactor { enabled: root.tones.motionEnabled }
+        color: hoverFactor === 1 ? base : thumb.color.hslLightness < 0.5
+            ? Qt.lighter(base, hoverFactor) : Qt.darker(base, hoverFactor)
         scale: root.pressed && root.containsMouse && !root.busy && root.tones.motionEnabled && !Style.reduced ? 0.97 : 1
         Behavior on scale {
             enabled: root.tones.motionEnabled && !Style.reduced
             NumberAnimation { duration: root.pressed ? Style.pressMs : Style.feedbackMs; easing.type: Easing.OutCubic }
         }
-        Behavior on color {
+        Behavior on base {
             enabled: root.animate && root.tones.motionEnabled
             ColorAnimation { duration: 130; easing.type: Easing.OutCubic }
         }
         Rectangle {
+            id: thumb
             x: root.checked ? 21 : 3
             y: 3; width: 18; height: 18; radius: 9
             color: root.tones.paper
