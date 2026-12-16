@@ -89,6 +89,7 @@ NotificationCard 1.0 widgets/notifications/NotificationCard.qml
 NotificationsPanel 1.0 widgets/notifications/NotificationsPanel.qml
 NotificationsState 1.0 widgets/notifications/NotificationsState.qml
 ListHover 1.0 components/ListHover.qml
+NavigablePanel 1.0 components/NavigablePanel.qml
 PanelScroll 1.0 components/PanelScroll.qml
 SliderTrack 1.0 components/SliderTrack.qml
 singleton TimeZones 1.0 widgets/time/TimeZones.qml

@@ -6,10 +6,10 @@ import "../.."
 import "WifiScanner.js" as WifiScanner
 import "../../components/DeviceList.js" as DeviceList
 
-Item {
+NavigablePanel {
     id: root
     required property var stateSource
-    readonly property var tones: stateSource.tones
+    tones: stateSource.tones
     readonly property var wifi: stateSource.wifi
     readonly property var wired: stateSource.wired
     readonly property var available: stateSource.canBrowse ? wifi.networks.values.filter(n => n.name && !n.connected) : []
@@ -29,35 +29,8 @@ Item {
     property var profile: null
     property var selected: null
     property bool needsPassword: false
-    property real progress: 1
     property bool wholePage: false
-    readonly property real slide: (Style.reduced ? 0 : selected || details ? 6 : -6) * (1 - progress)
-    NumberAnimation {
-        id: navigation
-        target: root; property: "progress"; to: 1
-        duration: !root.enabled || root.tones.motionEnabled === false ? 0
-            : Style.reduced ? Style.feedbackMs : Style.navigationMs
-        onDurationChanged: complete()
-        easing.type: Easing.BezierSpline
-        easing.bezierCurve: Style.feedbackEase
-    }
-    function navigate(byPointer, whole = false) {
-        wholePage = whole
-        if (!byPointer || !navigation.duration) {
-            navigation.complete()
-            resize.complete()
-            return
-        }
-        if (navigation.running) navigation.stop()
-        else progress = 0
-        navigation.start()
-    }
-
-    implicitHeight: details ? detailView.implicitHeight : content.implicitHeight
-    Behavior on implicitHeight {
-        enabled: navigation.running && !Style.reduced
-        NumberAnimation { id: resize; duration: Style.navigationMs; easing.type: Easing.OutCubic }
-    }
+    contentHeight: details ? detailView.implicitHeight : content.implicitHeight
 
     readonly property var scanDevice: enabled && stateSource.canBrowse ? wifi : null
     property var releaseScan: null
@@ -72,18 +45,19 @@ Item {
     Timer { id: joined; interval: 1200 }
     function showDetails(saved = null, byPointer = false) {
         if (stateSource.busy || (!saved && !connection)) return
+        wholePage = true
+        navigate(byPointer)
         if (selected) clearSelection()
         stateSource.error = ""
         profile = saved
         details = true
-        navigate(byPointer, true)
         detailView.forceActiveFocus()
     }
     function closeDetails(byPointer = false) {
         const fromSaved = !!profile
+        navigate(byPointer, false)
         details = false
         profile = null
-        navigate(byPointer, true)
         if (fromSaved) picker.focusResults()
         else if (connection && !byPointer) card.forceActiveFocus()
         else root.forceActiveFocus()
@@ -103,9 +77,10 @@ Item {
 
     function select(network, retry = false, byPointer = false) {
         if (stateSource.busy || !nearby.includes(network)) return
+        wholePage = false
+        navigate(byPointer)
         if (!retry) stateSource.error = ""
         selected = network
-        navigate(byPointer)
         needsPassword = retry || (!network.known && stateSource.personal(network))
         password.input.clear()
         if (needsPassword) password.input.forceActiveFocus()
@@ -118,14 +93,14 @@ Item {
         needsPassword = false
     }
     function goBack(byPointer = false) {
+        navigate(byPointer, false)
         stateSource.error = ""
         clearSelection()
-        navigate(byPointer)
         picker.focusResults()
     }
     onNearbyChanged: {
         if (selected && !nearby.includes(selected)) {
-            navigation.complete()
+            finishNavigation()
             picker.reset()
             clearSelection()
         }

@@ -387,6 +387,40 @@ esac
 """, delay=300)
         self.assertEqual(results, [[True, True], [None, True], [1, 0], [1, None, True]])
 
+    def test_details_resize_with_pointer_navigation_and_settle_on_interruption(self):
+        results = self.run_panel("""
+            const panel = page.item
+            const home = panel.implicitHeight
+            panel.showDetails()
+            const details = panel.implicitHeight
+            panel.closeDetails()
+            report(home !== details, panel.implicitHeight === home)
+            panel.showDetails(null, true)
+            report(panel.slide > 0, panel.implicitHeight === home)
+            panel.closeDetails()
+            report(panel.progress, panel.implicitHeight === home)
+            panel.showDetails(null, true)
+            provider.spec = {id: "network", popup: {duration: 0}}
+            report(panel.progress, panel.implicitHeight === details)
+""")
+        self.assertEqual(results, [[True, True], [True, True], [1, True], [1, True]])
+
+    def test_reduced_motion_fades_details_without_sliding_or_resizing(self):
+        results = self.run_panel("""
+            const panel = page.item
+            panel.showDetails()
+            const details = panel.implicitHeight
+            panel.closeDetails()
+            panel.showDetails(null, true)
+            report(panel.progress, panel.slide, panel.implicitHeight === details)
+""", after="""
+            report(page.item.progress, page.item.slide)
+""", setup="""
+            const config = Object.assign({}, Style.config, {reduced: true})
+            LiveConfig.snapshot = Object.assign({}, LiveConfig.snapshot, {config})
+""", delay=250)
+        self.assertEqual(results, [[0, 0, True], [1, 0]])
+
     def test_zero_duration_keeps_pointer_navigation_instant(self):
         results = self.run_panel("""
             provider.spec = {id: "network", popup: {duration: 0}}

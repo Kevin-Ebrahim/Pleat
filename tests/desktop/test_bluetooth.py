@@ -307,6 +307,18 @@ exit {int(reject)}
         self.assertEqual(results, [["connect", "", True], ["Connection failed", False],
                                    [2, "", False], ["disconnect", False, None], [False, None]])
 
+    def test_keyboard_back_interrupts_the_return_to_discovery(self):
+        results = self.run_panel("""
+            button("Pair new device").activated()
+            page.item.select(mock.pad, true)
+            report(page.item.slide > 0, !!button("Pair"))
+            page.item.goBack(true)
+            report(page.item.finding, page.item.slide < 0)
+            page.item.goBack()
+            report(page.item.home, page.item.progress, page.item.slide)
+        """)
+        self.assertEqual(results, [[True, True], [True, True], [True, 1, 0]])
+
     def test_keep_cancels_confirmation_during_navigation(self):
         results = self.run_panel("""
             page.item.select(mock.keyboard, true)

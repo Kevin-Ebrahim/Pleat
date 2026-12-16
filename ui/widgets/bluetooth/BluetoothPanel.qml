@@ -4,10 +4,10 @@ import Quickshell.Bluetooth
 import "../.."
 import "../../components/DeviceList.js" as DeviceList
 
-Item {
+NavigablePanel {
     id: root
     required property var stateSource
-    readonly property var tones: stateSource.tones
+    tones: stateSource.tones
     readonly property var adapter: stateSource.adapter
     readonly property bool ready: stateSource.powered && !stateSource.switching
     readonly property bool powerPending: stateSource.switching || stateSource.powering
@@ -27,37 +27,9 @@ Item {
     property bool finding: false
     property bool searching: false
     property bool editing: false
-    property bool forward: true
     readonly property bool home: !finding && !selected
     readonly property bool canRename: detail.saved && !detail.confirming
-    property real progress: 1
-    readonly property real slide: (Style.reduced ? 0 : forward ? 6 : -6) * (1 - progress)
-    NumberAnimation {
-        id: navigation
-        target: root; property: "progress"; to: 1
-        duration: !root.enabled || root.tones.motionEnabled === false ? 0
-            : Style.reduced ? Style.feedbackMs : Style.navigationMs
-        onDurationChanged: complete()
-        easing.type: Easing.BezierSpline
-        easing.bezierCurve: Style.feedbackEase
-    }
-    function navigate(byPointer, next = true) {
-        forward = next
-        if (!byPointer || !navigation.duration) {
-            navigation.complete()
-            resize.complete()
-            return
-        }
-        if (navigation.running) navigation.stop()
-        else progress = 0
-        navigation.start()
-    }
-
-    implicitHeight: content.implicitHeight
-    Behavior on implicitHeight {
-        enabled: navigation.running && !Style.reduced
-        NumberAnimation { id: resize; duration: Style.navigationMs; easing.type: Easing.OutCubic }
-    }
+    contentHeight: content.implicitHeight
 
     function deviceName(device) {
         return device.name || device.deviceName || device.address || "Unknown device"
@@ -91,7 +63,7 @@ Item {
         devices = DeviceList.update(devices, available, (a, b) =>
             rank(a) - rank(b) || deviceName(a).localeCompare(deviceName(b)))
         if (selected && !devices.includes(selected)) {
-            navigation.complete()
+            finishNavigation()
             selected = null
             picker.reset()
         }
@@ -103,8 +75,8 @@ Item {
         if ((stateSource.busy && device !== stateSource.target) || !devices.includes(device)) return
         stopScan()
         stateSource.error = ""
-        selected = device
         navigate(byPointer)
+        selected = device
         forceActiveFocus()
     }
     function goBack(byPointer = false) {
@@ -117,12 +89,12 @@ Item {
         if (editing) {
             editing = false
         } else if (selected) {
+            navigate(byPointer, false)
             if (finding && (detail.saved || selected.connected)) {
                 finding = false
                 picker.reset()
             }
             selected = null
-            navigate(byPointer, false)
             if (!byPointer) picker.focusResults()
         } else {
             stopScan()
@@ -407,9 +379,9 @@ Item {
                 }
                 picker.reset()
                 root.searching = false
+                root.navigate(pointerActivation)
                 root.finding = true
                 root.startScan()
-                root.navigate(pointerActivation)
                 if (pointerActivation) root.forceActiveFocus()
                 else picker.searchField.input.forceActiveFocus()
             }
@@ -433,7 +405,7 @@ Item {
             icon: device ? root.deviceType(device)[0] : ""
             kind: device ? root.deviceType(device)[1] : ""
             status: device ? root.status(device) : ""
-            onConfirmRequested: navigation.complete()
+            onConfirmRequested: root.finishNavigation()
         }
     }
 }
