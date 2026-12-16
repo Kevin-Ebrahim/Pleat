@@ -24,6 +24,7 @@ QtObject {
     readonly property int confirmationMs: 140
 
     readonly property int islandFadeMs: 90
+    readonly property int islandCloseMs: 220
 
     readonly property int navigationMs: 150
     readonly property int dismissMs: 125

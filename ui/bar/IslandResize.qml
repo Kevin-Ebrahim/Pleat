@@ -4,7 +4,7 @@ import ".."
 Behavior {
     onTargetValueChanged: {
         const closing = targetValue < targetProperty.object[targetProperty.name]
-        resize.duration = closing ? 220 : Style.expandMs
+        resize.duration = closing ? Style.islandCloseMs : Style.expandMs
         resize.easing.bezierCurve = closing ? Style.layoutEase : Style.feedbackEase
     }
     NumberAnimation {
