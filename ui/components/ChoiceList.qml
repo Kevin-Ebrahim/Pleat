@@ -29,6 +29,7 @@ Column {
         Text {
             width: Math.max(0, parent.width - status.width - 6)
             text: root.title
+            maximumLineCount: 1
             textFormat: Text.PlainText
             elide: Text.ElideRight
             font.family: root.tones.family
@@ -118,11 +119,13 @@ Column {
                     textFormat: Text.PlainText
                     elide: Text.ElideRight
                     text: row.label
+                    maximumLineCount: 1
                     color: row.selected ? root.accent : root.tones.ink
                 }
                 Text {
                     id: detail
                     text: root.detailFor(row.modelData)
+                    maximumLineCount: 1
                     width: Math.min(implicitWidth, parent.width * 0.45)
                     elide: Text.ElideRight
                     textFormat: Text.PlainText
@@ -153,8 +156,8 @@ Column {
             }
             PanelHint {
                 tones: root.tones
-                label: row.label
-                requested: name.truncated && pointer.containsMouse && !pointer.pressed
+                label: detail.truncated ? row.label + "\n" + detail.text : row.label
+                requested: (name.truncated || detail.truncated) && pointer.containsMouse && !pointer.pressed
             }
             MouseArea {
                 id: pointer

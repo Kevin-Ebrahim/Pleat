@@ -13,12 +13,14 @@ Item {
     readonly property var tones: widget?.tones ?? Style
     readonly property color accent: tones.accent
     implicitHeight: selection ? choices.y + choices.implicitHeight
-                              : slider ? control.y + control.implicitHeight : 40
+                              : slider ? control.y + control.implicitHeight : toggle.height + 4
 
     MouseArea {
         id: toggle
         visible: root.showToggle
-        width: parent.width; height: 36
+        readonly property bool stacked: root.readOnlyActivity && name.x + name.implicitWidth + 12 + value.implicitWidth > width
+        width: parent.width
+        height: stacked ? Math.max(36, name.height + 5 + value.height) : 36
         enabled: !!root.widget?.spec.action
         activeFocusOnTab: true
         function activate(pointer = false) {
@@ -32,13 +34,14 @@ Item {
         cursorShape: Qt.PointingHandCursor
         onClicked: activate(true)
         Accessible.name: root.widget?.title ?? ""
-        Accessible.role: Accessible.CheckBox
+        Accessible.role: root.readOnlyActivity ? Accessible.StaticText : Accessible.CheckBox
+        Accessible.description: root.readOnlyActivity ? value.text : ""
         Accessible.checked: !!root.widget?.active
         Accessible.onPressAction: activate()
         FocusRing { tones: root.tones }
         Glyph {
             id: glyph
-            anchors.verticalCenter: parent.verticalCenter
+            y: name.y + (name.height / Math.max(1, name.lineCount) - height) / 2
             x: 4
             choices: root.widget?.iconChoices ?? []
             size: root.widget?.spec.size ?? 18
@@ -48,13 +51,15 @@ Item {
                   : root.widget?.spec.popup?.color ?? root.widget?.spec.color ?? root.tones.ink
         }
         Text {
-            anchors.verticalCenter: parent.verticalCenter
+            id: name
+            y: toggle.stacked ? 0 : (parent.height - height) / 2
             x: Math.max(33, glyph.x + glyph.width + 8)
             font.family: root.tones.family
             font.pixelSize: 14
             color: root.tones.ink
-            width: Math.max(0, (mark.visible ? mark.x - 8 : value.visible ? value.x - 8 : parent.width) - x)
-            elide: Text.ElideRight
+            width: Math.max(0, (mark.visible ? mark.x - 8 : value.visible && !toggle.stacked ? value.x - 8 : parent.width) - x)
+            wrapMode: toggle.stacked ? Text.Wrap : Text.NoWrap
+            elide: toggle.stacked ? Text.ElideNone : Text.ElideRight
             textFormat: Text.PlainText
             text: root.readOnlyActivity ? root.widget.title : root.widget?.failed ? "Unavailable" : root.widget?.suffix ||
                   (root.widget?.active ? "On" : "Off")
@@ -63,9 +68,9 @@ Item {
             id: value
             visible: root.readOnlyActivity
             anchors.right: parent.right
-            anchors.verticalCenter: parent.verticalCenter
-            width: Math.min(implicitWidth, parent.width * 0.55)
-            elide: Text.ElideRight
+            y: toggle.stacked ? name.height + 5 : (parent.height - height) / 2
+            width: toggle.stacked ? name.width : implicitWidth
+            wrapMode: Text.Wrap
             textFormat: Text.PlainText
             font.family: root.tones.family
             font.pixelSize: 14
@@ -84,7 +89,7 @@ Item {
         }
     }
     Rectangle {
-        width: parent.width; height: 1; y: 50
+        width: parent.width; height: 1; y: toggle.height + 14
         visible: root.showToggle && (!!root.slider || !!root.selection)
         color: root.tones.line
     }
@@ -92,7 +97,7 @@ Item {
         id: control
         width: parent.width
         active: !!root.slider
-        y: root.showToggle ? 67 : 0
+        y: root.showToggle ? toggle.height + 31 : 0
         sourceComponent: SliderControl {
             command: root.command
             tones: root.tones

@@ -623,6 +623,31 @@ islands:
         self.assertEqual(self.drive("bar:timer"), "")
         self.assertEqual(notices.read_text().count("Timer finished"), 1)
 
+    def test_long_activity_details_wrap_in_a_narrow_panel(self):
+        (self.home / "widgets").mkdir()
+        (self.home / "widgets/job.yaml").write_text("""
+label: |
+  Personal archive
+  Encrypted drive
+  Nightly
+icon: J
+status: [printf, '%s', '{"enabled":true,"value":"1,284,319 of 2,309,915 files"}']
+activity: {field: value}
+popup: {width: 240, duration: 0}
+""")
+        self.layout.write_text("""
+reduced_motion: true
+islands:
+  - position: center
+    widgets: [bar.clock]
+    dynamic: {activities: [job]}
+""")
+        self.wait_for(lambda: self.drive("island:Open") == "yes")
+        self.drive("activity:right")
+        self.wait_for(lambda: self.drive("text:Personal archive Encrypted drive Nightly") == "yes")
+        self.assertEqual(self.drive("text:1,284,319 of 2,309,915 files"), "yes")
+        self.assertGreater(float(self.drive("height")), 90)
+
     def test_command_activity_confirms_completion_and_recovers_from_invalid_status(self):
         widgets = self.home / "widgets"
         widgets.mkdir()
