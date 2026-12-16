@@ -73,7 +73,7 @@ Item {
         enabled: !Style.reduced && root.animateActivities() && !(root.stackOpen && root.host.instant)
     }
     readonly property real extension: {
-        const closed = compact + (meter.extension - compact) * meter.progress
+        const closed = compact + (meter.displayExtension - compact) * meter.progress
         return Math.min(room, Math.max(0, closed + (openExtension - closed) * reveal))
     }
     width: restingWidth + 2 * extension

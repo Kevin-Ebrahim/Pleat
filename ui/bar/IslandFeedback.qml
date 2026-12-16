@@ -20,10 +20,19 @@ IslandReveal {
     property int level: 0
     property bool muted: false
     property var status: null
+    // Measure the destination immediately for IPC, even while the previous
+    // message is fading out.
+    property var displayed: null
+    TextMetrics { id: nameMetrics; font: caption.font; text: root.status?.label ?? "" }
+    TextMetrics { id: valueMetrics; font: stateLabel.font; text: root.status?.value.toLowerCase() ?? "" }
     // Reserve the width of "off" so a quick on/off toggle keeps the edges still.
-    readonly property real contentWidth: glyph.width + 2 * info.spacing + caption.implicitWidth
-        + Math.max(22, stateLabel.implicitWidth)
+    readonly property real contentWidth: glyph.width + 2 * info.spacing + Math.ceil(nameMetrics.advanceWidth)
+        + Math.max(22, Math.ceil(valueMetrics.advanceWidth))
     readonly property real preferredWidth: status ? Math.max(148, contentWidth + 42) : Math.max(240, clockWidth + 176)
+    property real displayExtension: extension
+    IslandResize on displayExtension {
+        enabled: root.animate && !Style.reduced && root.progress > 0
+    }
     readonly property real swap: status ? fade : 0
     showing: expiry.running && accepts(provider)
 
@@ -36,22 +45,54 @@ IslandReveal {
     }
 
     function showStatus(widget, label, value, icon = "") {
-        return show(widget, 0, false, {label, value, icon})
+        return show(widget, 0, false, {label, value, icon, widget})
     }
 
     function show(widget, percent, silent, message = null) {
-        // Measure the incoming label before deciding whether it fits.
+        const previous = status
         status = message
         if (!accepts(widget)) {
             // A newer adjustment supersedes the old reading even when Omarchy shows it.
             expiry.stop()
+            status = previous
             return false
         }
         provider = widget
         level = percent
         muted = silent
+        if (animate && reading.visible && status && displayed && status.label !== displayed.label) {
+            fadeIn.stop()
+            fadeOut.start()
+        } else {
+            fadeOut.stop()
+            displayed = message
+            if (animate && status && info.opacity < 1) {
+                fadeIn.start()
+            } else {
+                fadeIn.stop()
+                info.opacity = 1
+            }
+        }
         expiry.restart()
         return true
+    }
+    NumberAnimation {
+        id: fadeOut
+        target: info
+        property: "opacity"
+        to: 0
+        duration: Style.islandFadeMs
+        onFinished: {
+            root.displayed = root.status
+            fadeIn.start()
+        }
+    }
+    NumberAnimation {
+        id: fadeIn
+        target: info
+        property: "opacity"
+        to: 1
+        duration: Style.islandFadeMs
     }
     onDynamicChanged: if (!configured(provider)) expiry.stop()
     Timer { id: expiry; interval: root.dynamic?.feedback_ms ?? 1500 }
@@ -78,28 +119,29 @@ IslandReveal {
         }
         Row {
             id: info
-            x: root.status ? (parent.width - width) / 2 : 16
-            anchors.verticalCenterOffset: root.status && !Style.reduced ? 3 * (1 - root.fade) : 0
+            readonly property WidgetState sourceWidget: root.displayed?.widget ?? root.provider
+            x: root.displayed ? (parent.width - width) / 2 : 16
+            anchors.verticalCenterOffset: root.displayed && !Style.reduced ? 3 * (1 - root.fade) : 0
             anchors.verticalCenter: parent.verticalCenter
             spacing: 7
             Glyph {
                 id: glyph
                 anchors.verticalCenter: parent.verticalCenter
-                choices: root.status?.icon ? [root.status.icon] : root.provider?.iconChoices ?? []
-                visible: !root.status?.icon || !!selected
-                fallback: root.provider?.fallback ?? ""
-                family: root.provider?.spec.font ?? root.family
+                choices: root.displayed?.icon ? [root.displayed.icon] : info.sourceWidget?.iconChoices ?? []
+                visible: !root.displayed?.icon || !!selected
+                fallback: info.sourceWidget?.fallback ?? ""
+                family: info.sourceWidget?.spec.font ?? root.family
                 size: 16
-                tint: root.provider?.spec.active_color ?? Style.accent
+                tint: info.sourceWidget?.spec.active_color ?? Style.accent
             }
             Label {
                 id: caption
-                text: root.status?.label ?? (root.muted ? "Muted" : root.level + "%")
+                text: root.displayed?.label ?? (root.muted ? "Muted" : root.level + "%")
             }
             Label {
                 id: stateLabel
-                visible: !!root.status
-                text: root.status?.value.toLowerCase() ?? ""
+                visible: !!root.displayed
+                text: root.displayed?.value.toLowerCase() ?? ""
                 color: glyph.tint
                 font.weight: Font.DemiBold
             }
