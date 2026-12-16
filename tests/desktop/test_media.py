@@ -35,7 +35,9 @@ class MediaTest(SwayTest):
             target: "pleat"
             function drive(action: string): string {
                 const button = bar.findWidget("media")
+                if (action === "shortcutFocused") return String(!!bar.Window.activeFocusItem?.parent?.shortcut)
                 if (action === "keyboard") return String(panel.windowActive && bar.navigating)
+                if (action === "cancelTimer") { bar.findWidget("timer").provider.cancel(); return "" }
                 if (action === "startTimer") { bar.findWidget("timer").provider.start(); return "" }
                 if (action === "watchSide") { button.provider.panel = standalone; return "" }
                 if (action === "sideLoads") return String(panel.standaloneLoads)
@@ -370,8 +372,6 @@ widgets: {media: {popup: {duration: DURATION}}}
         # Keep a keyboard attached to the headless seat between keystrokes.
         self.start("wtype", "-s", "30000")
         self.activity_layout()
-        self.player("Music", "Playing")
-        self.expect(playing=True)
 
         def focus():
             self.ipc("focusIsland").check_returncode()
@@ -380,9 +380,15 @@ widgets: {media: {popup: {duration: DURATION}}}
         def key(name):
             subprocess.run(["wtype", "-k", name], env=self.env, check=True, timeout=3)
 
+        self.drive("startTimer")
         focus()
+        key("Tab")
+        self.wait_for(lambda: self.drive("shortcutFocused") == "true")
         key("Escape")
         self.wait_for(lambda: self.drive("keyboard") == "false")
+        self.player("Music", "Playing")
+        self.assertEqual(self.expect(playing=True)["activities"]["right"]["current"], "media")
+        self.drive("cancelTimer")
         focus()
         key("space")
         self.assertEqual(self.expect(playing=False)["activities"]["shortcut"], "Play")

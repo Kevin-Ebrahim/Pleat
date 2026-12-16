@@ -56,6 +56,7 @@ Item {
     }
 
     property bool navigating: false
+    onNavigatingChanged: if (!navigating) clock.clearActivityFocus()
     function focusIsland() {
         if (!clock.visible || !clock.keyboardTarget || host.opened) return
         navigating = true

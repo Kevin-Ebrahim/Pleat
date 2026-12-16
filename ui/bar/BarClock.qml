@@ -10,6 +10,11 @@ Item {
     readonly property bool panelActive: host.trigger === root
     readonly property Item keyboardTarget: leftEnd.keyTarget.enabled ? leftEnd.keyTarget
         : rightEnd.keyTarget.enabled ? rightEnd.keyTarget : null
+    // Releasing layer-shell keyboard input leaves Qt focus on the last control.
+    function clearActivityFocus() {
+        leftEnd.keyTarget.focus = false
+        rightEnd.keyTarget.focus = false
+    }
     signal popupRequested(StatusWidget target, bool immediate)
     signal stackRequested(bool leading, bool immediate)
     readonly property bool stackOpen: host.owner instanceof ActivityStack
