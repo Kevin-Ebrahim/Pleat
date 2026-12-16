@@ -10,6 +10,7 @@ Item {
     property bool showForget: true
     property bool primary: false
     property bool confirming: false
+    readonly property real choiceWidth: (width - 8) / 2
     property real confirmationOpacity: 1
     signal confirmRequested()
     signal triggered(bool forget)
@@ -43,7 +44,8 @@ Item {
         id: keep
         anchors.verticalCenter: parent.verticalCenter
         height: 34
-        width: 82
+        width: root.choiceWidth
+        secondary: root.confirming
         visible: root.showForget
         enabled: root.canForget
         tones: root.tones
@@ -63,10 +65,12 @@ Item {
         anchors.verticalCenter: parent.verticalCenter
         anchors.right: parent.right
         height: 34
-        width: Math.min(122, parent.width - (keep.visible ? keep.width + 4 : 0))
+        width: keep.visible ? root.choiceWidth : Math.min(122, parent.width)
         tones: root.tones
         fontSize: 13
-        backgroundColor: Qt.alpha(tones.ink, 0.08)
+        labelColor: root.confirming ? Qt.tint(tones.ink, Qt.alpha(Style.config.theme.palette.red, 0.65))
+            : primary ? tones.paper : tones.ink
+        backgroundColor: root.confirming ? Qt.alpha(Style.config.theme.palette.red, 0.14) : Qt.alpha(tones.ink, 0.08)
         primary: root.primary && !root.confirming
         enabled: root.confirming ? keep.visible && keep.enabled : root.canAct
         label: root.confirming ? "Forget" : root.actionLabel
