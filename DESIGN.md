@@ -76,10 +76,21 @@ whether that's what you wanted someone to see first.
   tell which switch is on and read the most important value? Restore the
   accent where it saves a glance. A check can keep showing the selection
   while a quieter fill shows which row the pointer would activate.
-- **Look at the empty space inside a highlight.** Brightness looked
-  aligned along the track until hovering Min and Max exposed the uneven
-  padding. Centre the label in its button, then position the whole button.
-  Check the first, middle and last controls with the pointer over each.
+- **Balance the space inside a highlight.** Measure from the visible
+  edges of the icon, text and switch. Keep row labels aligned with
+  neighbouring text. Let the highlight extend into the panel margin
+  so Trusted lines up with Type and Address. Use the same bounds for
+  hover and keyboard focus. Neither should move the content.
+- **Set spacing in the shared control.** Use
+  [RadioToggle](ui/components/RadioToggle.qml) for switch rows and
+  [StatusWidget](ui/widgets/StatusWidget.qml) for labelled bar pills.
+  Their defaults live in [Style.qml](ui/Style.qml). A glyph already
+  has space inside its box, so allow less padding before the box than
+  after the label. Respect explicit widget padding. Check the battery
+  at 100% and the switch row in the narrowest popup.
+- **Centre labels within their buttons.** Position the whole button along
+  the track. Hover over Min, a middle preset and Max in Brightness to
+  check the padding at both ends.
 - **Judge alignment by what you see.** The Pause button sat level with
   the clock, but the bars inside its circle sat high and left. Compare
   the space around the visible edges of icons and text. A Play triangle

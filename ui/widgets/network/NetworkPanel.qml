@@ -213,7 +213,6 @@ NavigablePanel {
             text: "Ethernet cable unplugged"
         }
         RadioToggle {
-            width: parent.width
             visible: !!root.wifi
             enabled: root.stateSource.canToggle
             busy: root.stateSource.busy

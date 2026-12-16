@@ -113,29 +113,14 @@ Column {
             address: root.device?.address ?? ""
         }
     }
-    PanelButton {
-        width: parent.width; height: 36
+    RadioToggle {
         visible: root.saved
-        enabled: !root.stateSource.busy && !root.confirming && !root.device?.blocked && !root.changingProfile
+        enabled: !busy && !root.confirming && !root.device?.blocked && !root.changingProfile
         tones: root.tones
-        label: root.device?.trusted ? "Untrust" : "Trust"
-        labelOpacity: 0
-        Accessible.role: Accessible.CheckBox
-        Accessible.name: "Trusted"
-        Accessible.checked: !!root.device?.trusted
-        onActivated: {
-            trust.animate = pointerActivation
-            root.stateSource.request(root.device, root.device.trusted ? "untrust" : "trust")
-        }
-        Label { height: parent.height; text: "Trusted" }
-        SwitchMark {
-            id: trust
-            anchors.verticalCenter: parent.verticalCenter
-            anchors.right: parent.right; anchors.rightMargin: 4
-            tones: root.tones
-            checked: !!root.device?.trusted
-            pressed: false
-        }
+        label: "Trusted"
+        checked: !!root.device?.trusted
+        busy: root.stateSource.busy
+        onToggled: root.stateSource.request(root.device, checked ? "untrust" : "trust")
     }
     Rectangle { width: parent.width; height: 1; color: root.tones.line }
     ForgetActions {

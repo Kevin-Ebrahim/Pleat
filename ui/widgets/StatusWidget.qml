@@ -33,13 +33,12 @@ PopupTarget {
     readonly property var paint: Style.paint(provider, !dynamicClock && pointer.containsMouse, popupOpen, pointer.pressed && pointer.containsMouse)
     readonly property int cellWidth: spec.padding === undefined ? Style.diameter
         : Math.max(30, glyph.size + 6 + spec.padding * 2)
-    readonly property int labelInset: spec.padding ?? (counter || spec.source === "calendar" ? 7 : 0)
     readonly property real iconCenter: clock || counter ? width / 2 : glyph.x + glyph.width / 2
     readonly property bool interactive: Object.values(spec.interactions).some(value => value !== "none")
     visible: provider?.available ?? false
     height: Style.diameter
     width: clock ? (spec.padding === undefined ? Math.max(86, label.width + 40) : label.width + 2 * spec.padding)
-         : label.text ? label.x + label.width + 3 + (spec.padding ?? 6) : cellWidth
+         : label.text ? label.x + label.width + pillInset + (spec.padding ?? Style.pillLabelPadding) : cellWidth
     opacity: paint.opacity ?? 1
 
     Loader {
@@ -116,7 +115,7 @@ PopupTarget {
             animate: face.motionEnabled && ((root.provider as AudioState)?.playback.animateMute
                 ?? ["notifications", "night-light"].includes(root.spec.source))
             visible: !root.clock
-            x: label.text ? root.pillInset + root.labelInset : (root.cellWidth - width) / 2
+            x: label.text ? root.pillInset + (root.spec.padding ?? Style.pillIconPadding) : (root.cellWidth - width) / 2
             anchors.verticalCenter: parent.verticalCenter
             choices: root.provider?.iconChoices ?? []
             fallback: root.provider?.fallback ?? ""

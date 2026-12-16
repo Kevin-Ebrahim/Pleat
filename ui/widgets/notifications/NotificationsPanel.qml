@@ -184,7 +184,6 @@ Column {
     }
 
     RadioToggle {
-        width: parent.width
         tones: root.tones
         checked: root.stateSource.dnd
         busy: root.stateSource.busy

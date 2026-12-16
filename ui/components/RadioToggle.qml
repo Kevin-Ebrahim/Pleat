@@ -4,24 +4,24 @@ import ".."
 Rectangle {
     id: root
     required property var tones
-    required property string icon
+    property string icon: ""
     required property string label
-    required property string fallback
+    property string fallback: ""
     required property bool checked
     required property bool busy
     property int trailingSpace: 0
     signal toggled(bool byPointer)
 
-    height: 32
+    readonly property real switchX: x + mark.x
+    x: -Style.toggleOutset
+    width: parent.width + 2 * Style.toggleOutset
+    height: 36
     radius: 9
     activeFocusOnTab: enabled
-    color: activeFocus || toggle.containsMouse ? tones.line : "transparent"
+    color: activeFocus || toggle.containsMouse ? tones.line : Qt.alpha(tones.line, 0)
     border.width: toggle.enabled && activeFocus ? tones.focusWidth : 0
     border.color: tones.accent
-    Behavior on color {
-        enabled: root.tones.motionEnabled && !root.activeFocus
-        ColorAnimation { duration: 90 }
-    }
+    HoverFade on color { enabled: root.tones.motionEnabled && !root.activeFocus }
     Accessible.role: Accessible.CheckBox
     Accessible.name: label
     Accessible.checked: checked
@@ -35,7 +35,9 @@ Rectangle {
     Keys.onReturnPressed: activate()
     Keys.onEnterPressed: activate()
     Glyph {
-        x: 4
+        id: glyph
+        visible: !!root.icon || !!root.fallback
+        x: Style.toggleOutset
         anchors.verticalCenter: parent.verticalCenter
         family: root.tones.family
         icon: root.icon
@@ -43,7 +45,7 @@ Rectangle {
         tint: root.checked ? root.tones.accent : root.tones.muted
     }
     Text {
-        x: 34
+        x: glyph.visible ? glyph.x + glyph.width + 9 : Style.toggleOutset
         width: Math.max(0, mark.x - x - 6 - root.trailingSpace)
         fontSizeMode: Text.HorizontalFit
         minimumPixelSize: 11
@@ -53,12 +55,12 @@ Rectangle {
         elide: Text.ElideRight
         color: root.tones.ink
         font.family: root.tones.family
-        font.pixelSize: 15
+        font.pixelSize: glyph.visible ? 15 : 13
     }
     SwitchMark {
         id: mark
         anchors.right: parent.right
-        anchors.rightMargin: 4
+        anchors.rightMargin: Style.switchInset
         anchors.verticalCenter: parent.verticalCenter
         checked: root.checked
         tones: root.tones

@@ -24,11 +24,11 @@ Item {
     }
 
     RadioToggle {
-        width: parent.width
+        id: power
         tones: root.tones
         icon: root.light.icon
         fallback: root.light.fallback
-        label: width < 246 ? root.status.replace(" until ", " → ") : root.status
+        label: root.width < 246 ? root.status.replace(" until ", " → ") : root.status
         Accessible.name: root.status
         trailingSpace: pause.visible ? 40 : 0
         busy: root.light.busy
@@ -37,7 +37,8 @@ Item {
     }
     PanelSelector {
         id: pause
-        x: parent.width - 87
+        x: power.switchX - width - 8
+        anchors.verticalCenter: power.verticalCenter
         width: 32; height: 32
         visible: root.light.active && !root.light.failed
         enabled: !root.light.busy

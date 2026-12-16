@@ -405,14 +405,16 @@ exit {int(reject)}
     def test_trust_waits_for_bluez(self):
         results = self.run_panel("""
             page.item.select(mock.keyboard)
-            button("Trust").activated()
+            const trust = button("Trusted")
+            report(trust.x < 0, trust.x + trust.width > page.width, trust.checked)
+            trust.activate(true)
         """, """
             report(provider.busy, mock.keyboard.trusted)
             mock.keyboard.trusted = true
-            report(provider.busy, provider.error, button("Untrust").enabled)
+            report(provider.busy, provider.error, button("Trusted").checked)
         """)
         self.assert_property("/org/bluez/hci3/dev_00_00_00_00_00_02", "Device1 Trusted", "true")
-        self.assertEqual(results, [[True, False], [False, "", True]])
+        self.assertEqual(results, [[True, True, False], [True, False], [False, "", True]])
 
     def test_lost_device_releases_controls_for_power_change(self):
         results = self.run_panel("""

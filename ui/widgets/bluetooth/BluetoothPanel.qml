@@ -203,7 +203,6 @@ NavigablePanel {
         spacing: 9
         RadioToggle {
             visible: root.home
-            width: parent.width
             tones: root.tones
             icon: root.stateSource.symbol
             fallback: "BT"
