@@ -1,0 +1,37 @@
+import QtQuick
+import Quickshell
+import ".."
+
+PanelButton {
+    id: root
+    required property string subject
+    required property string value
+    property bool iconOnly: true
+    width: iconOnly ? 26 : 92
+    height: iconOnly ? 30 : 34
+    secondary: !iconOnly
+    label: feedback.running ? "Copied" : "Copy " + subject
+    labelOpacity: iconOnly ? 0 : 1
+    labelColor: feedback.running ? tones.accent : tones.ink
+    onValueChanged: feedback.stop()
+    onVisibleChanged: if (!visible) feedback.stop()
+    onEnabledChanged: if (!enabled) feedback.stop()
+    onActivated: {
+        if (!enabled || !value) return
+        Quickshell.clipboardText = value
+        feedback.restart()
+    }
+    Timer { id: feedback; interval: 1100 }
+    Glyph {
+        visible: root.iconOnly
+        anchors.centerIn: parent
+        buttonIcon: true
+        family: root.tones.family
+        size: 14
+        icon: feedback.running ? "󰄬" : "󰆏"
+        fallback: feedback.running ? "✓" : "⧉"
+        tint: feedback.running ? root.tones.accent
+            : root.hovered || root.activeFocus ? root.tones.ink : root.tones.muted
+        HoverFade on tint { enabled: root.tones.motionEnabled && !root.activeFocus && !feedback.running }
+    }
+}

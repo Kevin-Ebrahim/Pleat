@@ -80,10 +80,7 @@ NavigablePanel {
         forceActiveFocus()
     }
     function goBack(byPointer = false) {
-        if (detail.confirming) {
-            detail.cancelForget()
-            return
-        }
+        if (detail.cancelForget()) return
         stateSource.error = ""
         forceActiveFocus()
         if (editing) {

@@ -1,6 +1,5 @@
 pragma ComponentBehavior: Bound
 import QtQuick
-import Quickshell
 import "../.."
 
 Column {
@@ -171,21 +170,14 @@ Column {
             icon: "󰇧"; fallback: "TZ"
             onActivated: root.openSearch()
         }
-        PanelButton {
+        CopyButton {
             id: copyDate
             enabled: root.ready
             anchors.right: parent.right
-            width: 92; height: parent.height
             tones: root.tones
-            secondary: true
-            label: feedback.running ? "Copied" : "Copy date"
-            labelColor: feedback.running ? tones.accent : tones.ink
-            Timer { id: feedback; interval: 1100 }
-            onActivated: {
-                Quickshell.clipboardText = root.dateText
-                feedback.restart()
-            }
+            iconOnly: false
+            subject: "date"
+            value: root.dateText
         }
     }
-    onDateTextChanged: feedback.stop()
 }

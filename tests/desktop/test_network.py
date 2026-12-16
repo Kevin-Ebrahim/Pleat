@@ -22,6 +22,7 @@ class NetworkTest(unittest.TestCase):
             print("MockService 1.0 MockService.qml", file=f)
         (shell / "shell.qml").write_text("""
 import QtQuick
+import QtTest
 import Quickshell
 import Quickshell.Networking
 
@@ -32,6 +33,7 @@ ShellRoot {
     Window {
         visible: true
         width: 360; height: 600
+        TestCase { id: keys; when: false }
         Loader {
             id: page
             width: 318
@@ -208,14 +210,48 @@ esac
 """, delay=3400)
         self.assertEqual(results, [[True], [True]])
 
+    def test_copy_feedback_follows_the_address_and_expires(self):
+        results = self.run_panel("""
+            press("Connection details for Studio 5G")
+            press("Copy IP address")
+            report(Quickshell.clipboardText, !!find(item => item.label === "Copied"))
+            provider.info.address = "192.0.2.51"
+            report(!!find(item => item.label === "Copy IP address"))
+            press("Copy Gateway")
+            report(Quickshell.clipboardText, !!find(item => item.label === "Copied"))
+""", after="""
+            report(!!find(item => item.label === "Copy Gateway"))
+""", delay=1300)
+        self.assertEqual(results, [["192.0.2.37", True], [True], ["192.0.2.1", True], [True]])
+
+    def test_escape_cancels_forget_before_leaving_details(self):
+        results = self.run_panel("""
+            page.width = 240 - 42
+            page.item.showDetails(null, true)
+            const forget = find(item => item.label === "Forget…")
+            keys.mouseClick(forget)
+            const warning = find(item => item.text === "Forget and disconnect?")
+            report(page.item.progress, forget.label, forget.labelOpacity, warning.paintedWidth <= warning.width)
+            keys.keyClick(Qt.Key_Escape)
+            report(page.item.details, forget.label, forget.activeFocus, forget.labelOpacity)
+            keys.keyClick(Qt.Key_Space)
+            report(forget.label, forget.labelOpacity)
+            keys.keyClick(Qt.Key_Escape)
+            keys.keyClick(Qt.Key_Escape)
+            report(page.item.details, provider.busy, mock.home.connected)
+""")
+        self.assertEqual(results, [[1, "Keep", 0, True], [True, "Forget…", True, 1],
+                                   ["Keep", 1], [False, False, True]])
+        self.assertFalse(self.deleted)
+
     def test_details_follow_the_current_connection(self):
         results = self.run_panel("""
             press("Connection details for Studio 5G")
             report(page.item.details, page.item.progress, ...["192.0.2.1", "5220 MHz", "433.3 Mbit/s", "WPA2"]
                    .map(value => labelY(page.item, value) !== undefined))
             press("Forget…")
-            report(provider.busy, mock.home.connected, !!find(item => item.label === "Cancel"))
-            press("Cancel")
+            report(provider.busy, mock.home.connected, !!find(item => item.label === "Keep"))
+            press("Keep")
             press("Disconnect")
             report(page.item.details, mock.home.connected, provider.busy)
 """)

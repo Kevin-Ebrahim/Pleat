@@ -319,6 +319,20 @@ exit {int(reject)}
         """)
         self.assertEqual(results, [[True, True], [True, True], [True, 1, 0]])
 
+    def test_copy_and_forget_feedback_follow_the_selected_device(self):
+        results = self.run_panel("""
+            page.item.select(mock.keyboard)
+            button("Copy address").activated()
+            report(Quickshell.clipboardText === mock.keyboard.address, !!button("Copied"))
+            page.item.select(mock.headphones)
+            report(!!button("Copy address"))
+            button("Forget…").activated()
+            report(shows("Forget and disconnect?"), button("Keep").activeFocus)
+            mock.headphones.connected = false
+            report(!!button("Forget…"), mock.headphones.lastAction)
+        """)
+        self.assertEqual(results, [[True, True], [True], [True, True], [True, ""]])
+
     def test_keep_cancels_confirmation_during_navigation(self):
         results = self.run_panel("""
             page.item.select(mock.keyboard, true)

@@ -18,9 +18,11 @@ Workspaces 1.0 bar/Workspaces.qml
 WorkspaceChip 1.0 bar/WorkspaceChip.qml
 WorkspacePreview 1.0 bar/WorkspacePreview.qml
 ChoiceList 1.0 components/ChoiceList.qml
+CopyButton 1.0 components/CopyButton.qml
 DeviceRow 1.0 components/DeviceRow.qml
 DisclosureButton 1.0 components/DisclosureButton.qml
 FocusRing 1.0 components/FocusRing.qml
+ForgetActions 1.0 components/ForgetActions.qml
 Glyph 1.0 components/Glyph.qml
 HoverFade 1.0 components/HoverFade.qml
 PressFace 1.0 components/PressFace.qml

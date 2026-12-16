@@ -1,6 +1,5 @@
 pragma ComponentBehavior: Bound
 import QtQuick
-import Quickshell
 import "../.."
 
 Column {
@@ -15,29 +14,13 @@ Column {
     readonly property bool pairing: stateSource.operation === "pair" && device === stateSource.target
     readonly property bool pending: stateSource.busy && device === stateSource.target
     readonly property bool changingProfile: profile.selector?.pending ?? false
-    property bool confirming: false
-    property real confirmationOpacity: 1
+    readonly property bool connected: !!device?.connected
+    readonly property bool confirming: actions.confirming
     signal confirmRequested()
+    onDeviceChanged: actions.confirming = false
+    onConnectedChanged: actions.confirming = false
+    function cancelForget() { return actions.cancelForget() }
     spacing: 12
-
-    onDeviceChanged: {
-        confirming = false
-        copied.stop()
-    }
-    onEnabledChanged: if (!enabled) confirming = false
-    onConfirmingChanged: if (!confirming) confirmation.complete()
-    NumberAnimation {
-        id: confirmation
-        target: root; property: "confirmationOpacity"; from: 0; to: 1
-        duration: !root.tones.motionEnabled ? 0 : Style.reduced ? Style.feedbackMs : Style.confirmationMs
-        onDurationChanged: complete()
-        easing.type: Easing.BezierSpline
-        easing.bezierCurve: Style.feedbackEase
-    }
-    function cancelForget() {
-        confirming = false
-        forget.forceActiveFocus()
-    }
 
     component Label: Text {
         font.family: root.tones.family
@@ -69,8 +52,11 @@ Column {
             x: 38; height: parent.height
             width: parent.width - x - 12 - (battery.visible ? battery.width + 6 : 0)
             color: root.tones.accent
-            opacity: root.confirmationOpacity
-            text: root.confirming ? "Forget this device?" : root.pending ? root.stateSource.progress : root.status
+            opacity: actions.confirmationOpacity
+            fontSizeMode: Text.HorizontalFit
+            minimumPixelSize: 10
+            text: root.confirming ? (root.connected ? "Forget and disconnect?" : "Forget this device?")
+                                  : root.pending ? root.stateSource.progress : root.status
         }
         BluetoothBattery {
             id: battery
@@ -105,19 +91,12 @@ Column {
             text: root.device?.address ?? ""
             color: root.tones.ink
         }
-        PanelIconButton {
+        CopyButton {
             anchors.right: parent.right; anchors.rightMargin: -3
             anchors.verticalCenter: parent.verticalCenter
-            width: 26; height: 30; size: 14
             tones: root.tones
-            label: copied.running ? "Copied" : "Copy address"
-            icon: copied.running ? "󰄬" : "󰆏"
-            fallback: copied.running ? "✓" : "⧉"
-            onActivated: {
-                Quickshell.clipboardText = root.device.address
-                copied.restart()
-            }
-            Timer { id: copied; interval: 1100 }
+            subject: "address"
+            value: root.device?.address ?? ""
         }
     }
     Loader {
@@ -159,48 +138,18 @@ Column {
         }
     }
     Rectangle { width: parent.width; height: 1; color: root.tones.line }
-    Item {
-        width: parent.width; height: 36
-        PanelButton {
-            id: forget
-            height: 34
-            visible: root.saved
-            enabled: !root.stateSource.busy && !root.changingProfile
-            label: root.confirming ? "Keep" : "Forget…"
-            labelOpacity: root.confirmationOpacity
-            tones: root.tones
-            fontSize: 13
-            onActivated: {
-                if (root.confirming) {
-                    root.cancelForget()
-                    return
-                }
-                root.confirmRequested()
-                root.confirming = true
-                if (pointerActivation && root.tones.motionEnabled) confirmation.start()
-                if (!pointerActivation) forceActiveFocus()
-            }
-        }
-        PanelButton {
-            anchors.right: parent.right
-            width: Math.min(122, parent.width - (forget.visible ? forget.width + 4 : 0))
-            height: 34
-            tones: root.tones
-            fontSize: 13
-            backgroundColor: Qt.alpha(tones.ink, 0.08)
-            primary: !root.device?.connected && !root.confirming && !root.pairing
-            readonly property string action: root.confirming ? "forget" : root.pairing ? "cancel"
-                : root.device?.connected ? "disconnect" : root.saved ? "connect" : "pair"
-            label: action.charAt(0).toUpperCase() + action.slice(1)
-            labelOpacity: root.confirmationOpacity
-            enabled: !!root.device && !root.changingProfile && (root.pairing || (!root.stateSource.busy
-                && !root.stateSource.changing(root.device)
-                && (root.confirming || !root.device.blocked || root.device.connected)))
-            onActivated: {
-                const requested = action
-                root.confirming = false
-                root.stateSource.request(root.device, requested)
-            }
-        }
+    ForgetActions {
+        id: actions
+        tones: root.tones
+        readonly property bool ready: !!root.device && !root.changingProfile && !root.stateSource.busy
+            && !root.stateSource.changing(root.device)
+        readonly property string action: root.pairing ? "cancel" : root.connected ? "disconnect" : root.saved ? "connect" : "pair"
+        showForget: root.saved
+        canForget: ready && root.saved
+        canAct: root.pairing || (ready && (!root.device.blocked || root.connected))
+        primary: !root.connected && !root.pairing
+        actionLabel: action.charAt(0).toUpperCase() + action.slice(1)
+        onConfirmRequested: root.confirmRequested()
+        onTriggered: forget => root.stateSource.request(root.device, forget ? "forget" : action)
     }
 }

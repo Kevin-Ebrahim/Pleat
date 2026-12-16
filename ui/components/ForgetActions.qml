@@ -1,0 +1,76 @@
+import QtQuick
+import ".."
+
+Item {
+    id: root
+    required property var tones
+    required property string actionLabel
+    required property bool canAct
+    required property bool canForget
+    property bool showForget: true
+    property bool primary: false
+    property bool confirming: false
+    property real confirmationOpacity: 1
+    signal confirmRequested()
+    signal triggered(bool forget)
+
+    width: parent.width
+    height: 36
+    onConfirmingChanged: if (!confirming) fade.complete()
+    function cancelForget() {
+        if (!confirming) return false
+        confirming = false
+        keep.forceActiveFocus()
+        return true
+    }
+    NumberAnimation {
+        id: fade
+        target: root; property: "confirmationOpacity"; from: 0; to: 1
+        duration: !root.tones.motionEnabled ? 0 : Style.reduced ? Style.feedbackMs : Style.confirmationMs
+        onDurationChanged: complete()
+        easing.type: Easing.BezierSpline
+        easing.bezierCurve: Style.feedbackEase
+    }
+
+    // A second press in the same place always keeps the device or network.
+    PanelButton {
+        id: keep
+        anchors.verticalCenter: parent.verticalCenter
+        height: 34
+        width: 82
+        visible: root.showForget
+        enabled: root.canForget
+        tones: root.tones
+        fontSize: 13
+        label: root.confirming ? "Keep" : "Forget…"
+        labelOpacity: root.confirmationOpacity
+        onVisibleChanged: if (!visible) root.confirming = false
+        onEnabledChanged: if (!enabled) root.confirming = false
+        onActivated: {
+            if (!visible || !enabled || root.cancelForget()) return
+            root.confirmRequested()
+            root.confirming = true
+            if (pointerActivation && fade.duration) fade.start()
+            if (!pointerActivation) forceActiveFocus()
+        }
+    }
+    PanelButton {
+        anchors.verticalCenter: parent.verticalCenter
+        anchors.right: parent.right
+        height: 34
+        width: Math.min(122, parent.width - (keep.visible ? keep.width + 4 : 0))
+        tones: root.tones
+        fontSize: 13
+        backgroundColor: Qt.alpha(tones.ink, 0.08)
+        primary: root.primary && !root.confirming
+        enabled: root.confirming ? keep.visible && keep.enabled : root.canAct
+        label: root.confirming ? "Forget" : root.actionLabel
+        labelOpacity: root.confirmationOpacity
+        onActivated: {
+            if (!enabled) return
+            const forget = root.confirming
+            root.confirming = false
+            root.triggered(forget)
+        }
+    }
+}

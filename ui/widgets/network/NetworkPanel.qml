@@ -62,6 +62,9 @@ NavigablePanel {
         else if (connection && !byPointer) card.forceActiveFocus()
         else root.forceActiveFocus()
     }
+    function backFromDetails(byPointer = false) {
+        if (!detailView.cancelForget()) closeDetails(byPointer)
+    }
     onConnectionChanged: {
         if (details && !profile) closeDetails()
     }
@@ -71,7 +74,7 @@ NavigablePanel {
         if (enabled && !scanDevice && details) closeDetails()
     }
     Keys.onEscapePressed: event => {
-        if (details) closeDetails()
+        if (details) backFromDetails()
         else event.accepted = false
     }
 
@@ -134,7 +137,7 @@ NavigablePanel {
     readonly property Component panelHeader: Component {
         Item {
             Keys.onEscapePressed: event => {
-                if (root.details) root.closeDetails()
+                if (root.details) root.backFromDetails()
                 else event.accepted = false
             }
             PanelIconButton {
@@ -145,7 +148,7 @@ NavigablePanel {
                 icon: "󰅁"
                 fallback: "‹"
                 size: 22
-                onActivated: root.closeDetails(pointerActivation)
+                onActivated: root.backFromDetails(pointerActivation)
             }
             Text {
                 x: root.details ? 29 : 0
@@ -185,6 +188,7 @@ NavigablePanel {
         profile: root.profile
         signalLabel: root.signalLabel
         message: root.message
+        onConfirmRequested: root.finishNavigation()
     }
 
     Column {
