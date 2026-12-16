@@ -7,8 +7,7 @@ Item {
     required property string label
     property bool primary: false
     property bool secondary: false
-    property color backgroundColor: Qt.alpha(tones.line, 0)
-    property color highlightColor: tones.line
+    property color backgroundColor: secondary ? Qt.alpha(tones.ink, 0.05) : "transparent"
     property color labelColor: primary ? tones.paper : tones.ink
     property int fontSize: 12
     property real labelOpacity: 1
@@ -20,9 +19,17 @@ Item {
     default property alias content: face.data
     property alias radius: face.radius
     property color focusColor: primary ? tones.ink : tones.accent
-    property color color: primary ? (hovered ? Qt.tint(tones.accent, Qt.alpha(tones.ink, 0.12)) : tones.accent)
-        : secondary ? Qt.alpha(tones.ink, hovered || activeFocus ? 0.08 : 0.05)
-        : hovered || activeFocus ? highlightColor : backgroundColor
+    property real hoverProgress: hovered ? 1 : 0
+    HoverFade on hoverProgress { enabled: root.tones.motionEnabled && root.hoverEnabled }
+    readonly property real highlight: activeFocus ? 1 : hoverProgress
+    property color color: {
+        if (primary) return Qt.tint(tones.accent, Qt.alpha(tones.ink, 0.12 * hoverProgress))
+        if (!backgroundColor.a) return Qt.alpha(tones.line, tones.line.a * highlight)
+        if (backgroundColor.a === 1) return Qt.tint(backgroundColor, Qt.alpha(tones.ink, 0.12 * highlight))
+        // Keep the tint fixed. Interpolating toward a different, opaque
+        // colour can flash brighter than either endpoint.
+        return Qt.alpha(backgroundColor, Math.min(1, backgroundColor.a * (1 + highlight)))
+    }
     signal activated()
 
     implicitWidth: title.implicitWidth + 20
@@ -43,7 +50,6 @@ Item {
         motionEnabled: root.tones.motionEnabled
         radius: 8
         color: root.color
-        HoverFade on color { enabled: root.tones.motionEnabled && root.hoverEnabled && !root.activeFocus }
         Text {
             id: title
             anchors.centerIn: parent

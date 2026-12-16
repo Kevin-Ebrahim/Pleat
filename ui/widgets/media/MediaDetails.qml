@@ -166,12 +166,11 @@ Item {
         tones: root.tones
         label: "Open " + root.media.playerName
         labelOpacity: 0
-        color: hovered || activeFocus ? Qt.alpha(root.tones.paper, 0.55) : "transparent"
+        color: Qt.alpha(tones.paper, 0.55 * highlight)
         onActivated: if (root.media.player?.canRaise) root.media.player.raise()
         Glyph {
             anchors.centerIn: parent
-            opacity: raisePlayer.hovered || raisePlayer.activeFocus ? 1 : 0
-            HoverFade on opacity { enabled: root.tones.motionEnabled && !raisePlayer.activeFocus }
+            opacity: raisePlayer.highlight
             family: root.tones.family
             icon: "󰏌"; fallback: "↗"
             size: 22

@@ -140,17 +140,15 @@ Column {
                     label: !scaleBar.coarse && index === 0 ? "Min" : !scaleBar.coarse && index === 4 ? "Max"
                         : Math.round(ratio * 100) + "%"
                     tones: root.tones
-                    primary: level === row.light.value
+                    Accessible.selected: level === row.light.value
                     fontSize: width < 32 && label.length > 3 ? 11 : 12
-                    labelColor: primary ? tones.accent : tones.muted
-                    color: hovered || activeFocus ? tones.line : "transparent"
-                    focusColor: tones.accent
+                    labelColor: Accessible.selected ? tones.accent : tones.muted
                     Accessible.name: "Display " + label
                     Rectangle {
                         anchors.horizontalCenter: parent.horizontalCenter
                         y: -5
                         width: 2; height: 4; radius: 1
-                        color: preset.primary ? root.tones.accent : Qt.alpha(root.tones.ink, 0.23)
+                        color: preset.Accessible.selected ? root.tones.accent : Qt.alpha(root.tones.ink, 0.23)
                     }
                     onActivated: {
                         scaleBar.animate = pointerActivation

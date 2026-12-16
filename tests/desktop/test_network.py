@@ -258,6 +258,25 @@ esac
 """)
         self.assertEqual(results, [[True, 1, True, True, True, True], [False, True, True], [False, False, False]])
 
+    def test_connect_hover_strengthens_the_resting_tint(self):
+        results = self.run_panel("""
+            page.item.showDetails(provider.info.profiles.find(entry => entry.name === "Library: guest"))
+            const button = find(item => item.label === "Connect")
+            const rest = Qt.alpha(button.color, 1)
+            const opacity = button.color.a
+            button.colorChanged.connect(() => {
+                const fill = button.color
+                report(Qt.colorEqual(Qt.alpha(fill, 1), rest), fill.a / opacity)
+            })
+            find(item => item instanceof WifiDetails).forceLayout()
+            keys.mouseMove(button, 20, 15)
+""", delay=350)
+        self.assertTrue(results)
+        for same_tint, strength in results:
+            self.assertTrue(same_tint)
+            self.assertTrue(1 <= strength <= 2.01)
+        self.assertAlmostEqual(max(strength for _, strength in results), 2, places=2)
+
     def test_pointer_keep_and_back_leave_keyboard_focus_off_controls(self):
         results = self.run_panel("""
             press("Saved (2)")

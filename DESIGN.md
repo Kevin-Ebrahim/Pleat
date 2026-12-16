@@ -193,6 +193,14 @@ icon tint independently over 150 ms in both directions with
 Keep keyboard focus immediate. Switches, sliders and text inputs keep
 their own feedback.
 
+Hover should deepen the colour already on the button. Set the resting
+fill in [PanelButton](ui/components/PanelButton.qml) with `backgroundColor`.
+The button doubles the opacity of a tint while keeping its hue. Connect
+goes from 8% ink to 16%, and Forget goes from 14% red to 28%. Transparent
+buttons fade in the theme's neutral highlight. Solid buttons mix in a
+little ink. Move the pointer on and off Connect quickly. The fill should
+reverse smoothly without flashing or turning grey.
+
 Sweep across the workspace numbers. As one highlight fades out, the
 next fades in. Only the active workspace marker slides. Split the gap
 between adjacent targets evenly across their hit areas so the pointer
