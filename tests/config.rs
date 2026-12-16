@@ -159,6 +159,17 @@ fn dynamic_islands_validate_activity_and_feedback_sources() {
         "duplicate feedback",
     );
     f.invalid(&feedback.replace("800", "0"), "feedback_ms");
+    let completion = feedback.replace("feedback_ms: 800", "feedback_ms: 800, completion_ms: 0");
+    assert_eq!(
+        f.load(&completion)["islands"][1]["dynamic"]["completion_ms"],
+        0
+    );
+    for invalid in ["-1", "2.5", "60001", "true"] {
+        f.invalid(
+            &completion.replace("completion_ms: 0", &format!("completion_ms: {invalid}")),
+            "completion_ms",
+        );
+    }
     for (options, error) in [
         ("activities: [missing]", "missing: no definition"),
         ("activities: [audio]", "dynamic activity 'audio'"),

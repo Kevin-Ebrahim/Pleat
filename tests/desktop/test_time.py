@@ -41,6 +41,14 @@ defaults: {popup: {duration: 0}}
             function drive(action: string): string {
                 const [op, id, arg] = action.split(":")
                 const widget = bar.findWidget(id)
+                if (op === "expire") {
+                    const timer = widget.provider
+                    timer.start()
+                    timer.deadline = Date.now() - 1
+                    timer.tick()
+                    return "ok"
+                }
+                if (op === "completion") return find(bar, item => item.text === id + " finished") ? "yes" : "no"
                 if (op === "activity") {
                     const clock = bar.findWidget("bar.clock")
                     if (arg === "enter") {
@@ -605,6 +613,58 @@ islands:
         self.restart()
         self.assertEqual(self.drive("bar:timer"), "")
         self.assertEqual(notices.read_text().count("Timer finished"), 1)
+
+    def test_island_completions_wait_their_turn_and_clear_on_restart_or_removal(self):
+        (self.home / "widgets").mkdir()
+        (self.home / "widgets/study.yaml").write_text("source: timer\nlabel: Study\n")
+        layout = """
+reduced_motion: true
+defaults: {popup: {duration: 0}}
+bar: {clock: {interactions: {middle: "popup:timer"}}}
+islands:
+  - position: center
+    widgets: [bar.clock]
+    dynamic: {activities: [timer, study], completion_ms: 900}
+"""
+        self.layout.write_text(layout)
+        self.wait_for(lambda: json.loads(self.ipc("status").stdout)["config"]["revision"] == 2)
+        self.drive("expire:timer")
+        self.drive("expire:study")
+        self.assertEqual(self.drive("completion:Timer"), "yes")
+        self.assertEqual(self.drive("completion:Study"), "no")
+        self.wait_for(lambda: self.drive("completion:Study") == "yes")
+        self.wait_for(lambda: self.drive("completion:Study") == "no")
+        self.drive("expire:timer")
+        self.wait_for(lambda: self.drive("completion:Timer") == "yes")
+        self.drive("click:bar.clock:middle")
+        self.assertEqual(self.drive("popup"), "timer@bar.clock")
+        self.drive("Start")
+        self.assertEqual(self.drive("completion:Timer"), "no")
+        self.drive("click:bar.clock:middle")
+        self.drive("expire:study")
+        self.wait_for(lambda: self.drive("completion:Study") == "yes")
+        self.layout.write_text(layout.replace("[timer, study]", "[timer]"))
+        self.wait_for(lambda: json.loads(self.ipc("status").stdout)["config"]["revision"] == 3)
+        self.assertEqual(self.drive("completion:Study"), "no")
+
+    def test_disabling_island_completions_keeps_the_desktop_notice(self):
+        layout = """
+reduced_motion: true
+islands:
+  - position: center
+    widgets: [bar.clock]
+    dynamic: {activities: [timer], completion_ms: 5000}
+"""
+        self.layout.write_text(layout)
+        self.wait_for(lambda: json.loads(self.ipc("status").stdout)["config"]["revision"] == 2)
+        self.drive("expire:timer")
+        self.wait_for(lambda: self.drive("completion:Timer") == "yes")
+        self.layout.write_text(layout.replace("5000", "0"))
+        self.wait_for(lambda: self.drive("completion:Timer") == "no")
+        self.drive("expire:timer")
+        notices = self.home / "notices"
+        self.wait_for(lambda: notices.exists() and notices.read_text().count("Timer finished") == 2)
+        self.assertEqual(self.drive("completion:Timer"), "no")
 
     def test_stopwatch_laps_and_pause_survive_restart(self):
         self.drive("click:stopwatch")

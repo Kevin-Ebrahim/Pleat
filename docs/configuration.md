@@ -190,6 +190,20 @@ through Pleat. Each change restarts the 1.5 second timer. Override it
 with `feedback_ms` (1–60000). The player stays open and its controls
 stay put. Leave out `feedback` to disable the meter.
 
+### Timer completions
+
+When a timer in `activities` finishes, the island shows “Timer finished”
+for three seconds, even if the timer was waiting in the stack. The
+message appears below the clock or below the controls of an open
+fold-down panel. You can still adjust volume or brightness and see both
+readings. Pleat skips the message while a separate popup is open or
+the island is too narrow.
+
+If several timers finish together, their messages appear in order.
+Restarting a timer clears its message. Set `completion_ms` under
+`dynamic` to change the duration in milliseconds, up to 60000.
+Set it to `0` to keep only the desktop notification.
+
 ## Workspaces
 
 Set `bar.workspaces` in your layout. Save the file to try another marker

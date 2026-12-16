@@ -32,7 +32,8 @@ Item {
     readonly property real target: contentWidth > 0 && contentWidth <= available ? outer + contentWidth - overlap : 0
     // Keep the outgoing panel's artwork until the fold finishes, but aim
     // straight for the idle clock if its activity has already stopped.
-    readonly property real closedTarget: host.opened || model.active.length ? target : 0
+    readonly property real closedTarget: Math.max(host.opened || model.active.length ? target : 0,
+                                                  meter.completion.extension)
     property real compact: closedTarget
     Behavior on compact {
         enabled: !Style.reduced && leftEnd.animate && (!rightEnd.current || rightEnd.animate)
@@ -112,10 +113,7 @@ Item {
     }
     IslandFeedback {
         id: meter
-        x: -root.padding
-        width: progress > 0.5 ? root.width + 2 * root.padding : 0
-        height: root.height
-        dynamic: root.dynamic
+        clock: root
         extension: Math.max(root.needed, (Math.max(240, (root.label?.width ?? 0) + 176) - root.restingWidth) / 2 - root.padding)
         clockWidth: (root.label?.width ?? 0)
         family: root.label?.font.family ?? Style.family

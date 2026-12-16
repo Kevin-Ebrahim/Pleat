@@ -127,6 +127,7 @@ Item {
             readonly property bool dynamic: group.id === root.plan.dynamic?.surface.id
             extension: dynamic ? clock.extension : 0
             drop: dynamic && root.host.joined ? root.host.height : 0
+            passiveDrop: dynamic ? clock.feedback.completion.height : 0
             region.regions: {
                 const regions = transparent && group.members ? group.members.map(root.memberRegion).filter(Boolean) : []
                 if (dynamic) regions.push(leftStack.region, rightStack.region)
@@ -219,8 +220,9 @@ Item {
             }
             onVisibleChanged: if (!visible && root.host.anchor === slot) root.host.dismiss()
             Connections {
-                target: root.plan.dynamic?.feedback?.includes(slot.spec.id) ? slot.provider : null
+                target: slot.provider
                 function onFeedback(level, muted) { root.islandFeedback.show(slot.provider, level, muted) }
+                function onActivityCompleted(message) { root.islandFeedback.completion.enqueue(slot, message) }
             }
         }
     }

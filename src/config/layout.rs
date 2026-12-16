@@ -51,6 +51,7 @@ fn dynamic(value: &Value, path: &str, activities: &mut BTreeSet<String>) -> Resu
             "activities",
             "feedback",
             "feedback_ms",
+            "completion_ms",
         ],
     )?;
     ensure!(
@@ -88,6 +89,12 @@ fn dynamic(value: &Value, path: &str, activities: &mut BTreeSet<String>) -> Resu
         ensure!(
             matches!(duration.as_u64(), Some(1..=60000)),
             "{path}.feedback_ms must be an integer from 1 to 60000"
+        );
+    }
+    if let Some(duration) = options.get("completion_ms") {
+        ensure!(
+            matches!(duration.as_u64(), Some(0..=60000)),
+            "{path}.completion_ms must be an integer from 0 to 60000"
         );
     }
     let mut dynamic = value.clone();

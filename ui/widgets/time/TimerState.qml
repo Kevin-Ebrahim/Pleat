@@ -71,6 +71,9 @@ WidgetState {
         if (remaining > 0) return
         finished.restart()
         cancel()
+        // An overdue timer can finish during construction, before the island
+        // has connected to this provider.
+        Qt.callLater(() => { if (!root.activityActive) root.activityCompleted(root.title + " finished") })
         Quickshell.execDetached(["notify-send", "--app-name=Pleat", "Timer finished", "Time’s up"])
     }
     property Timer ticker: Timer {
@@ -79,5 +82,5 @@ WidgetState {
         running: root.running
         onTriggered: root.tick()
     }
-    property Timer feedback: Timer { id: finished; interval: 1800 }
+    property Timer flash: Timer { id: finished; interval: 1800 }
 }

@@ -2,6 +2,7 @@ module qs
 MediaTile 1.0 widgets/media/MediaTile.qml
 MediaWave 1.0 widgets/media/MediaWave.qml
 IslandFeedback 1.0 bar/IslandFeedback.qml
+IslandCompletion 1.0 bar/IslandCompletion.qml
 ActivityModel 1.0 bar/ActivityModel.qml
 ActivityStack 1.0 bar/ActivityStack.qml
 PopupTarget 1.0 popup/PopupTarget.qml

@@ -43,9 +43,18 @@ class MediaTest(SwayTest):
                 if (action === "right") { button.click("right"); return "" }
                 if (action === "open") { button.click("left"); return "" }
                 if (action === "mute") { bar.findWidget("audio").provider.feedback(60, true); return "" }
+                if (action === "expireTimer") {
+                    bar.findWidget("timer").provider.deadline = Date.now() - 1
+                    return ""
+                }
+                if (action === "completion") {
+                    const notice = bar.islandFeedback.completion
+                    return notice.visible && notice.opacity === 1 ? notice.message : ""
+                }
+                if (action === "playerHeight") return String(popup.height)
                 if (action === "meter") {
-                    const meter = popup.trigger.feedback
-                    return meter.visible && meter.muted ? "Muted" : ""
+                    const feedback = bar.islandFeedback
+                    return feedback.meter.visible && feedback.muted ? "Muted" : ""
                 }
                 if (action === "middleClock" || action === "rightClock") {
                     keys.mouseClick(bar, bar.width / 2, bar.height / 2,
@@ -572,6 +581,34 @@ widgets: {media: {popup: {duration: DURATION}}}
         self.wait_for(lambda: self.drive("meter") == "")
         self.assertEqual(self.expect()["layout"], opened)
         self.assertEqual(self.expect()["popup"], "media")
+
+    def test_waiting_timer_finishes_below_player_during_volume_feedback(self):
+        path = self.activity_layout()
+        path.write_text(path.read_text().replace("feedback: []", "feedback: [audio], feedback_ms: 800"))
+        self.wait_for(lambda: self.expect()["config"]["revision"] == 4)
+        self.player("Music", "Playing")
+        self.expect(playing=True)
+        for action in ("rightClock", "Start", "rightClock", "middleClock", "Start", "middleClock"):
+            self.drive(action)
+        self.assertEqual(self.expect()["activities"]["waiting"], ["timer"])
+        self.drive("wave")
+        opened = self.expect()
+        self.assertEqual(opened["popup"], "media")
+        height = self.drive("playerHeight")
+        self.drive("mute")
+        self.drive("expireTimer")
+        self.wait_for(lambda: self.drive("completion") == "Timer finished")
+        self.assertEqual(self.drive("meter"), "Muted")
+        self.assertEqual(self.drive("playerHeight"), height)
+        self.wait_for(lambda: self.drive("meter") == "")
+        self.assertEqual(self.drive("completion"), "Timer finished")
+        state = self.expect(playing=True)
+        self.assertEqual(state["layout"], opened["layout"])
+        self.assertEqual(state["popup"], "media")
+        self.assertEqual(state["activities"]["right"]["current"], "stopwatch")
+        self.assertEqual(state["activities"]["waiting"], [])
+        self.drive("Pause")
+        self.expect(playing=False)
 
     def test_compact_notch_yields_to_neighbours(self):
         path = self.dynamic_layout()
