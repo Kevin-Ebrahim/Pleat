@@ -72,6 +72,12 @@ Item {
         return providers.find(button => button?.spec.id === id) ?? null
     }
 
+    function adjustmentTarget(source) {
+        const feedback = plan.dynamic?.feedback ?? []
+        const matches = buttons.filter(button => button?.spec.source === source)
+        return (matches.find(button => feedback.includes(button.spec.id)) ?? matches[0])?.provider
+    }
+
     ActivityModel {
         id: activities
         usingShortcut: clock.usingShortcut

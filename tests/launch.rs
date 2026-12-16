@@ -63,6 +63,18 @@ fn moved_checkout_and_package_use_their_own_defaults_and_shell() {
             run(&["reload"]),
             format!("ipc -p {} call pleat reload\n", shell.display())
         );
+        for (command, method) in [
+            ("volume-up", "volumeUp"),
+            ("volume-down", "volumeDown"),
+            ("toggle-mute", "toggleMute"),
+            ("brightness-up", "brightnessUp"),
+            ("brightness-down", "brightnessDown"),
+        ] {
+            assert_eq!(
+                run(&[command]),
+                format!("ipc -p {} call pleat {method}\n", shell.display())
+            );
+        }
     }
 }
 

@@ -32,6 +32,16 @@ enum Action {
     Widgets,
     /// Focus the dynamic island for keyboard navigation
     FocusIsland,
+    /// Raise output volume by one bar step
+    VolumeUp,
+    /// Lower output volume by one bar step
+    VolumeDown,
+    /// Toggle output mute
+    ToggleMute,
+    /// Raise display brightness by one bar step
+    BrightnessUp,
+    /// Lower display brightness by one bar step
+    BrightnessDown,
     /// Recheck the running bar's layout
     Reload,
     /// Show the running bar's state
@@ -87,6 +97,11 @@ fn run(args: Args) -> Result<ExitCode> {
         Stop => return Err(installation.stop().into()),
         Status => return Err(installation.call("status").into()),
         FocusIsland => return Err(installation.call("focusIsland").into()),
+        VolumeUp => return Err(installation.call("volumeUp").into()),
+        VolumeDown => return Err(installation.call("volumeDown").into()),
+        ToggleMute => return Err(installation.call("toggleMute").into()),
+        BrightnessUp => return Err(installation.call("brightnessUp").into()),
+        BrightnessDown => return Err(installation.call("brightnessDown").into()),
         Reload => return Err(installation.call("reload").into()),
         _ => {}
     }

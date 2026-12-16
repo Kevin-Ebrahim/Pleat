@@ -9,13 +9,17 @@ from .sway import SwayTest
 
 
 class AudioTest(SwayTest):
-    def run_channel(self, actions):
+    def mock_audio(self):
         shell = shutil.copytree(ROOT / "ui", self.home / "ui")
         device = shell / "widgets/audio/AudioDevice.qml"
         device.write_text(device.read_text().replace(
             "readonly property var audio: node?.audio ?? null",
             "readonly property QtObject audio: QtObject { property real volume: 0.44; property bool muted: false }"
         ))
+        return shell
+
+    def run_channel(self, actions):
+        shell = self.mock_audio()
         (shell / "shell.qml").write_text("""
 import QtQuick
 import QtTest
@@ -53,6 +57,45 @@ ShellRoot {
         self.assertEqual(result.returncode, 0, output)
         readings = [json.loads(line.split("RESULT ")[1]) for line in output.splitlines() if "RESULT " in line]
         return readings, output
+
+    def test_panel_keeps_feedback_local_and_bar_reports_to_island(self):
+        readings, output = self.run_channel("""
+                const events = []
+                bar.provider.feedback.connect((level, muted) => events.push([level, muted]))
+                const track = row.children.find(i => i.Accessible.role === Accessible.Slider)
+                keys.mouseClick(track, 150, 16)
+                keys.mouseClick(row.children.find(i => i instanceof PanelButton))
+                console.log("RESULT", JSON.stringify([row.channel.level, row.channel.muted, events.length]))
+                bar.provider.scroll(120)
+                bar.click("right", true)
+                console.log("RESULT", JSON.stringify(events))
+                Qt.quit()
+""")
+        self.assertEqual(readings, [[50, True, 0], [[55, False], [55, True]]], output)
+
+    def test_output_shortcuts_adjust_once_and_show_feedback(self):
+        shell = self.mock_audio()
+        layout = self.home / "pleat.yaml"
+        layout.write_text("""
+islands:
+  - position: center
+    widgets: [bar.clock]
+    dynamic: {activities: [media], feedback: [audio]}
+  - widgets: [audio, media]
+""")
+        self.env["PLEAT_SNAPSHOT"] = json.dumps(snapshot(layout))
+        host = self.start("qs", "-n", "-p", shell)
+
+        def ipc(method):
+            return subprocess.run(["qs", "ipc", "--pid", str(host.pid), "call", "pleat", method],
+                                  env=self.env, capture_output=True, text=True, timeout=3)
+
+        self.wait_for(lambda: ipc("status").returncode == 0)
+        for method, level, muted in (("volumeUp", 49, False), ("toggleMute", 49, True), ("volumeDown", 44, False)):
+            ipc(method).check_returncode()
+            state = json.loads(ipc("status").stdout)
+            self.assertEqual((state["output"], state["muted"], state["popup"]), (level, muted, None))
+        self.wait_for(lambda: json.loads(ipc("status").stdout)["layout"]["islands"][1]["width"] == 240)
 
     def test_keyboard_mute_interrupts_pointer_feedback_without_moving_the_level(self):
         readings, output = self.run_channel("""

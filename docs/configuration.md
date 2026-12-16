@@ -185,12 +185,31 @@ panel opens the controls in a separate popup below the clock.
 
 ### Show volume and brightness
 
-For a brief meter beside the time, add `feedback: [audio, brightness]`
-under `dynamic`. Use the IDs of widgets already in the bar. The meter
-shows output volume, mute or display brightness when you adjust them
-through Pleat. Each change restarts the 1.5 second timer. Override it
-with `feedback_ms` (1–60000). The player stays open and its controls
-stay put. Leave out `feedback` to disable the meter.
+Add `feedback: [audio, brightness]` under `dynamic` to show a meter beside
+the time. Use the IDs of widgets already in the bar. Scroll over a bar
+icon, right-click the speaker or use a Pleat shortcut to show the meter.
+Adjustments inside the Audio and Brightness panels stay in the panel.
+Automatic brightness changes leave the island alone.
+
+Each adjustment restarts the 1.5 second timer. Override it with
+`feedback_ms` (1–60000). The player stays open and its controls stay put.
+Leave out `feedback` to disable the meter.
+
+To use the island for hardware keys, replace the corresponding desktop
+bindings with these commands. Running both handlers can change the level
+twice and show two meters. Enable key repeat for level changes only.
+
+| Key | Command |
+| --- | --- |
+| Volume up | `pleat volume-up` |
+| Volume down | `pleat volume-down` |
+| Speaker mute | `pleat toggle-mute` |
+| Brightness up | `pleat brightness-up` |
+| Brightness down | `pleat brightness-down` |
+
+The matching widget must be on the running bar. If you launched a checkout
+with `./pleat`, use the absolute path to that checkout's `pleat` in your
+bindings. The installed command controls a separate instance.
 
 ### Timer completions
 

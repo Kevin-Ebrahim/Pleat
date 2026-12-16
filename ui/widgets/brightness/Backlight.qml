@@ -19,7 +19,7 @@ QtObject {
     property int lastLit: 0
     readonly property bool settled: !writer.running && !flush.running && preview < 0 && !pending.length
     signal refresh()
-    property bool automaticWrite: false
+    property bool reportAdjustment: false
     signal adjusted()
     signal manualInput()
 
@@ -46,15 +46,16 @@ QtObject {
         if (level > 0) lastLit = level
         if (preview >= 0) {
             failed = preview !== level
-            if (!failed && !automaticWrite) adjusted()
+            if (!failed && reportAdjustment) adjusted()
         }
         preview = -1
         if (pending.length) {
             // Clamp each direction separately so a reversal at a limit still moves.
             let target = level
             for (const input of pending) target = input.level ?? stepped(target, input.steps, input.fine)
+            const source = pending[pending.length - 1].source
             pending = []
-            if (target !== level) setLevel(target)
+            if (target !== level) setLevel(target, source)
         }
     }
 
@@ -62,34 +63,34 @@ QtObject {
         return Math.max(minimum, Math.min(maximum, Math.round(raw)))
     }
 
-    function setLevel(raw, automatic = false) {
+    function setLevel(raw, source = "panel") {
         if (!available || !Number.isFinite(raw)) return
-        if (!automatic) manualInput()
+        if (source !== "automatic") manualInput()
         pending = []
         const target = clamp(raw)
         failed = false
+        reportAdjustment = source === "bar"
         if (target === value) {
             // A slider or preset can match the cached level after a hardware change.
             if (preview < 0) {
-                pending = [{level: target}]
+                pending = [{level: target, source}]
                 refresh()
             }
             return
         }
-        automaticWrite = automatic
         preview = target
         if (!writer.running) flush.start()
     }
 
-    function nudge(steps, fine = false) {
+    function nudge(steps, fine = false, source = "panel") {
         if (!available || !steps) return
         manualInput()
         if (preview >= 0) {
-            setLevel(stepped(preview, steps, fine))
+            setLevel(stepped(preview, steps, fine), source)
             return
         }
         // Hardware keys may have changed either light since the last poll.
-        pending.push({steps, fine})
+        pending.push({steps, fine, source})
         if (pending.length === 1) refresh()
     }
 

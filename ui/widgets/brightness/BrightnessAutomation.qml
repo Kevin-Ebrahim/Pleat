@@ -67,7 +67,7 @@ QtObject {
         if (retryDue) {
             retryDue = false
             ++retries
-            display.setLevel(pendingLevel, true)
+            display.setLevel(pendingLevel, "automatic")
         } else if (!retry.running && retries < 3) {
             retry.interval = 250 * (1 << retries)
             retry.start()
@@ -131,7 +131,7 @@ QtObject {
         if (target !== display.level) {
             originalLevel = display.level
             pendingLevel = target
-            display.setLevel(target, true)
+            display.setLevel(target, "automatic")
         }
     }
 }

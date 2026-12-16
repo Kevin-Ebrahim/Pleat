@@ -81,6 +81,11 @@ ShellRoot {
                 if (spec) togglePopup(spec.id)
             }
             function focusIsland(): void { bar.focusIsland() }
+            function volumeUp(): void { bar.adjustmentTarget("audio")?.adjust(1) }
+            function volumeDown(): void { bar.adjustmentTarget("audio")?.adjust(-1) }
+            function toggleMute(): void { bar.adjustmentTarget("audio")?.trigger() }
+            function brightnessUp(): void { bar.adjustmentTarget("brightness")?.adjust(1) }
+            function brightnessDown(): void { bar.adjustmentTarget("brightness")?.adjust(-1) }
             function reload(): void { LiveConfig.reload() }
             function status(): string {
                 const widgets = []

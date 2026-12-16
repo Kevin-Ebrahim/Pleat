@@ -101,6 +101,7 @@ awk -F, -v OFS=, -v name="$4" -v kind="$2" -v level="$6" '
 
                 case "open": togglePopup("brightness"); break
                 case "visible": return String(widget.page.visible)
+                case "meter": return String(bar.islandFeedback.showing)
                 case "arrow": control("Display").nudge(1); break
                 case "wheel": control("Keyboard").scroll(120); break
                 case "midpoint": control("Display").seek(0.5); break
@@ -158,9 +159,23 @@ awk -F, -v OFS=, -v name="$4" -v kind="$2" -v level="$6" '
         self.expect(45)
         self.wait_for(lambda: self.expect(45)["layout"]["islands"][1]["width"] == 240)
         self.wait_for(lambda: self.expect(45)["layout"]["islands"] == idle)
+        self.drive("open")
+        self.drive("midpoint")
+        self.expect(50)
+        self.assertEqual(self.drive("meter"), "false")
+        self.drive("arrow")
+        self.expect(55)
+        self.assertEqual(self.drive("meter"), "false")
+        self.ipc("togglePopup", "brightness").check_returncode()
+        self.ipc("brightnessDown").check_returncode()
+        self.expect(50)
+        self.assertEqual(self.drive("meter"), "true")
+        self.ipc("brightnessUp").check_returncode()
+        self.expect(55)
+        self.wait_for(lambda: self.expect(55)["layout"]["islands"] == idle)
         (self.home / "reject").touch()
         self.drive("down")
-        self.assertEqual(self.expect(45, failed=True)["layout"]["islands"], idle)
+        self.assertEqual(self.expect(55, failed=True)["layout"]["islands"], idle)
 
     def test_display_drag_and_keyboard_levels_do_not_move_the_bar(self):
         self.launch("screen,backlight,40,40%,100\ndell::kbd_backlight,leds,1,50%,2\n",
