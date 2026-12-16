@@ -150,37 +150,20 @@ Item {
         tones: root.tones
         power: root.power
     }
-    MouseArea {
+    PanelButton {
         id: disclosure
         y: profiles.y + profiles.height + 3
         width: parent.width; height: 34
-        hoverEnabled: true
-        cursorShape: Qt.PointingHandCursor
-        activeFocusOnTab: true
-        Accessible.role: Accessible.Button
-        Accessible.name: "Battery details"
+        radius: 9
+        tones: root.tones
+        label: "Battery details"
+        labelOpacity: 0
         Accessible.expandable: true
         Accessible.expanded: root.expanded
-        Accessible.onPressAction: root.toggle(false)
-        Keys.onReturnPressed: root.toggle(false)
-        Keys.onEnterPressed: root.toggle(false)
-        Keys.onSpacePressed: root.toggle(false)
-        onClicked: root.toggle(true)
-
-        Rectangle {
-            anchors.fill: parent
-            radius: 9
-            color: disclosure.containsMouse ? root.tones.line : "transparent"
-            Behavior on color {
-                enabled: root.tones.motionEnabled && !disclosure.activeFocus
-                ColorAnimation { duration: Style.feedbackMs }
-            }
-        }
-        FocusRing { tones: root.tones }
+        onActivated: root.toggle(pointerActivation)
         Row {
             anchors.centerIn: parent
             spacing: 5
-            opacity: disclosure.pressed ? 0.75 : 1
             Label { text: root.expanded ? "Hide details" : "Show details" }
             Glyph {
                 anchors.verticalCenter: parent.verticalCenter

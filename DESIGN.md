@@ -187,9 +187,11 @@ order.
    make someone wait for the entrance to finish before they can leave.
 
 Use [Style.qml](ui/Style.qml) as a starting point. On a pointer press,
-`PressFace` shrinks the button and its contents together to 99%. Press
-and release both take 150 ms with `buttonEase`. Keep the hit area and
-focus ring fixed. When the player confirms a change, `SwapGlyph`
+`PressFace` shrinks the button and its contents together. A 1% change is
+hard to see on a small icon, so compact buttons shrink to 97% and wider
+buttons to 99%. Use `feedbackEase` for both the 150 ms press and the
+quicker 100 ms release. Keep the hit area and focus ring fixed.
+When the player confirms a change, `SwapGlyph`
 crossfades Play and Pause over 300 ms with `feedbackEase`.
 
 Give a larger movement more time only when the eye needs it. The

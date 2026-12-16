@@ -347,6 +347,28 @@ exit {int(reject)}
         self.assertEqual(results, [["cancel", False, ""], ["pair", False, False],
                                    ["forget", False, "", None]])
 
+    def test_switch_stays_lit_and_ignores_repeat_presses_while_power_changes(self):
+        results = self.run_panel("""
+            const toggle = find(page.item, i => i instanceof RadioToggle)
+            const mark = find(toggle, i => i instanceof SwitchMark)
+            let presses = 0
+            toggle.toggled.connect(() => ++presses)
+            mock.radio.enabled = false
+            toggle.activate(true)
+            mock.radio.state = BluetoothAdapterState.Enabling
+            toggle.activate(true)
+            report(mark.opacity, toggle.label, presses)
+            mock.radio.enabled = true
+            mock.radio.state = BluetoothAdapterState.Enabled
+        """, """
+            const toggle = find(page.item, i => i instanceof RadioToggle)
+            report(toggle.checked, toggle.busy)
+            provider.hardwareBlocked = true
+            report(toggle.enabled)
+        """)
+        self.assertEqual(results, [[1, "Turning on…", 1], [True, False], [False]])
+        self.assert_property("/org/bluez/hci3", "Adapter1 Powered", "true")
+
     def test_rejected_power_change_preserves_devices(self):
         results = self.run_panel("provider.togglePower()", """
             report(provider.powered, provider.busy, provider.error, page.item.devices.length)

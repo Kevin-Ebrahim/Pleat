@@ -84,11 +84,15 @@ PopupTarget {
     Component { id: customActivity; CustomActivity { spec: root.spec } }
     Component { id: command; CommandState { spec: root.spec } }
 
-    function click(gesture) {
+    function click(gesture, byPointer = false) {
         const binding = spec.interactions[gesture]
         if (binding === "popup") popupRequested(spec.id)
         else if (binding?.startsWith("popup:")) popupRequested(binding.slice(6))
-        else if (binding === "action") provider.trigger()
+        else if (binding === "action") {
+            provider.pointerActivation = byPointer
+            try { provider.trigger() }
+            finally { provider.pointerActivation = false }
+        }
     }
 
     PressFace {
@@ -108,7 +112,8 @@ PopupTarget {
         SwapGlyph {
             id: glyph
             alternate: root.active
-            animate: face.motionEnabled && ["audio", "notifications", "night-light"].includes(root.spec.source)
+            animate: face.motionEnabled && ((root.provider as AudioState)?.playback.animateMute
+                ?? ["notifications", "night-light"].includes(root.spec.source))
             visible: !root.clock
             x: label.text ? root.pillInset + root.labelInset : (root.cellWidth - width) / 2
             anchors.verticalCenter: parent.verticalCenter
@@ -171,7 +176,7 @@ PopupTarget {
         cursorShape: root.interactive ? Qt.PointingHandCursor : Qt.ArrowCursor
         acceptedButtons: root.interactive ? Qt.LeftButton | Qt.RightButton | Qt.MiddleButton : Qt.NoButton
         onClicked: mouse => root.click(mouse.button === Qt.LeftButton ? "left"
-            : mouse.button === Qt.RightButton ? "right" : "middle")
+            : mouse.button === Qt.RightButton ? "right" : "middle", true)
         onWheel: wheel => {
             if (root.spec.interactions.scroll === "adjust") root.provider.scroll(wheel.angleDelta.y, !!(wheel.modifiers & Qt.ShiftModifier))
         }

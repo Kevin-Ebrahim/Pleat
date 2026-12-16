@@ -7,13 +7,14 @@ Rectangle {
     required property bool down
     property bool motionEnabled: true
     color: "transparent"
-    scale: down && motionEnabled && !Style.reduced ? 0.99 : 1
+    readonly property real pressedScale: width <= height ? 0.97 : 0.99
+    scale: down && motionEnabled && !Style.reduced ? pressedScale : 1
     Behavior on scale {
         enabled: face.motionEnabled && !Style.reduced
         NumberAnimation {
-            duration: Style.buttonMs
+            duration: face.down ? Style.buttonMs : Style.feedbackMs
             easing.type: Easing.BezierSpline
-            easing.bezierCurve: Style.buttonEase
+            easing.bezierCurve: Style.feedbackEase
         }
     }
 }

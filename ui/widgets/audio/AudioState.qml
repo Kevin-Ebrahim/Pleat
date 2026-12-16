@@ -12,7 +12,7 @@ WidgetState {
 
     symbol: playback.icon
     active: playback.muted
-    onTrigger: playback.toggleMute()
+    onTrigger: playback.toggleMute(pointerActivation)
     onAdjust: steps => playback.setVolume(playback.level / 100 + steps * 0.05)
     data: ({
         output: playback.level, input: capture.level, muted: playback.muted,

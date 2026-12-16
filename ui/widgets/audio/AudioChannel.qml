@@ -21,13 +21,13 @@ Item {
         labelOpacity: 0
         color: root.channel.muted ? Qt.alpha(root.warning, hovered ? 0.24 : 0.13)
             : hovered ? Qt.alpha(root.tones.ink, 0.22) : root.tones.line
-        onActivated: root.channel.toggleMute()
+        onActivated: root.channel.toggleMute(pointerActivation)
         SwapGlyph {
             anchors.centerIn: parent
             family: root.tones.family
             choices: [root.channel.icon]
             alternate: root.channel.muted
-            animate: root.tones.motionEnabled && !mute.activeFocus
+            animate: root.tones.motionEnabled && root.channel.animateMute
             fallback: root.channel.muted ? "×" : root.channel.output ? "Vol" : "Mic"
             tint: root.channel.muted ? root.warning : root.tones.ink
         }
@@ -61,7 +61,7 @@ Item {
     }
     Text {
         anchors.right: parent.right
-        y: root.channel.muted ? 10 : 14
+        y: 14
         height: 30
         verticalAlignment: Text.AlignVCenter
         font.family: root.tones.family

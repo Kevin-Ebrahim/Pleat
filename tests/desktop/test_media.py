@@ -656,11 +656,11 @@ widgets: {media: {popup: {duration: DURATION}}}
         self.drive("clock")
         self.wait_for(lambda: self.drive("unfolded") == "true")
         self.drive("transportPress")
-        self.wait_for(lambda: json.loads(self.drive("transportState")) == [1, 1, 0.99])
+        self.wait_for(lambda: json.loads(self.drive("transportState")) == [1, 1, 0.97])
         self.drive("transportLeave")
         self.wait_for(lambda: json.loads(self.drive("transportState")) == [1, 1, 1])
         self.drive("transportReturn")
-        self.wait_for(lambda: json.loads(self.drive("transportState")) == [1, 1, 0.99])
+        self.wait_for(lambda: json.loads(self.drive("transportState")) == [1, 1, 0.97])
         self.drive("transportRelease")
         self.expect(playing=True)
 

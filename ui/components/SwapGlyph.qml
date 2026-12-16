@@ -23,7 +23,8 @@ Item {
     // Snapshot the confirmed state once all its icon bindings have settled.
     // Continuous readings such as volume changes update the visible layer in place.
     function sync() {
-        if (previous !== alternate && current.choices.length && animate && visible
+        // Retarget both layers if a keyboard action interrupts a pointer crossfade.
+        if (previous !== alternate && current.choices.length && (animate || b.active) && visible
                 && (String(current.choices) !== String(choices) || current.fallback !== fallback)) {
             b.active = true
             second = !second

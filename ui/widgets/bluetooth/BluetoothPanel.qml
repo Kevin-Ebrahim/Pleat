@@ -10,12 +10,13 @@ Item {
     readonly property var tones: stateSource.tones
     readonly property var adapter: stateSource.adapter
     readonly property bool ready: stateSource.powered && !stateSource.switching
+    readonly property bool powerPending: stateSource.switching || stateSource.powering
     readonly property string unavailableMessage: {
         if (stateSource.hardwareBlocked) return "Clear the hardware block to enable Bluetooth."
         if (stateSource.error) return stateSource.error
+        if (powerPending) return ""
         if (!adapter && !stateSource.canPower) return "No Bluetooth adapter found."
         if (stateSource.blocked && !stateSource.canPower) return "Bluetooth is blocked by rfkill."
-        if (stateSource.switching || stateSource.powering) return ""
         return stateSource.canRecover ? "Turn on Bluetooth to unblock the radio." : "Turn on Bluetooth to see devices."
     }
     readonly property var available: ready ? stateSource.devices : []
@@ -249,11 +250,11 @@ Item {
             icon: root.stateSource.symbol
             fallback: "BT"
             checked: root.stateSource.powered
-            enabled: root.stateSource.canPower
-            busy: root.stateSource.busy
+            enabled: root.stateSource.canPower || (root.powerPending && !root.stateSource.hardwareBlocked)
+            busy: root.stateSource.busy || root.stateSource.switching
             label: root.stateSource.hardwareBlocked ? "Blocked"
-                : !root.adapter && !root.stateSource.canPower ? "Unavailable" : root.stateSource.powering ? root.stateSource.progress
-                : root.stateSource.switching ? "Switching…" : root.stateSource.canRecover ? "Blocked" : !checked ? "Off"
+                : root.stateSource.powering ? root.stateSource.progress : root.stateSource.switching ? "Switching…"
+                : !root.adapter && !root.stateSource.canPower ? "Unavailable" : root.stateSource.canRecover ? "Blocked" : !checked ? "Off"
                 : root.stateSource.active ? root.stateSource.connected.length + " connected" : "On"
             Accessible.name: "Bluetooth"
             onToggled: {

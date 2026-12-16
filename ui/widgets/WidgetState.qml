@@ -30,6 +30,7 @@ QtObject {
     readonly property string fallback: spec.fallback ?? "?"
 
     signal refresh()
+    property bool pointerActivation: false
     signal trigger()
     signal adjust(int steps)
     signal feedback(int level, bool muted)
