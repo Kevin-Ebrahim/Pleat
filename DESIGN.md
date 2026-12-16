@@ -80,6 +80,12 @@ whether that's what you wanted someone to see first.
   aligned along the track until hovering Min and Max exposed the uneven
   padding. Centre the label in its button, then position the whole button.
   Check the first, middle and last controls with the pointer over each.
+- **Judge alignment by what you see.** The Pause button sat level with
+  the clock, but the bars inside its circle sat high and left. Compare
+  the space around the visible edges of icons and text. A Play triangle
+  carries more weight on the left, so equal margins can still look uneven.
+  If several icons drift the same way, fix the shared cause before
+  adjusting individual glyphs.
 
 Pleat pairs soft, rounded islands with precise, mostly monospaced text.
 Let the [theme](docs/styling.md) supply colour and type through
@@ -226,6 +232,11 @@ faster than a sentence. That's a good reason to bring the graph back.
 Try two versions with the same data. Change one decision between them.
 Use each at normal speed, in the bar, with a real task waiting behind it.
 Describe the difference in terms of what your eyes or hands had to do.
+
+For alignment changes, capture the control at 100% and 125% display
+scaling. Compare the before and after screenshots at actual size. Check it at rest,
+on hover, with keyboard focus and while pressed. Watch for a jump when
+Play changes to Pause or the stopwatch gains an hour digit.
 
 | If it feels... | Try this | Watch for |
 | --- | --- | --- |
