@@ -42,10 +42,16 @@ QtObject {
         if (usingShortcut && !secondary && available.includes(primary) && !pinned) return
 
         if (groups.length === 2) {
-            selected = groups.map(group => {
+            const pair = groups.map(group => {
                 const live = available.filter(item => group.includes(item))
                 return live.includes(pinned) ? pinned : selected.find(item => live.includes(item)) ?? live[0]
-            }).filter(Boolean)
+            })
+            // A single right-group reading normally moves to the left. While
+            // pinned, keep its actual slot even if the other group changes.
+            if (pinned && selected.includes(pinned)) {
+                if (pair.indexOf(pinned) !== selected.indexOf(pinned)) pair.reverse()
+                selected = pair
+            } else selected = pair.filter(Boolean)
             return
         }
         const pair = [primary, secondary].map(item => available.includes(item) ? item : null)
@@ -54,7 +60,7 @@ QtObject {
             if (!pair[i]) pair[i] = waiting.shift()
         }
         if (pinned && !pair.includes(pinned)) pair[1] = pinned
-        selected = pair.filter(Boolean)
+        selected = pinned ? pair : pair.filter(Boolean)
     }
 
     onActiveChanged: choose()

@@ -35,6 +35,7 @@ class MediaTest(SwayTest):
             target: "pleat"
             function drive(action: string): string {
                 const button = bar.findWidget("media")
+                if (action === "startTimer") { bar.findWidget("timer").provider.start(); return "" }
                 if (action === "watchSide") { button.provider.panel = standalone; return "" }
                 if (action === "sideLoads") return String(panel.standaloneLoads)
                 if (action === "unfolded") return String(popup.fold === 1)
@@ -363,6 +364,30 @@ widgets: {media: {popup: {duration: DURATION}}}
             + "reduced_motion: true\ndefaults: {popup: {duration: 0}}\n")
         self.wait_for(lambda: self.expect()["config"]["revision"] == 3)
         return path
+
+    def test_stopped_player_releases_its_retained_slot(self):
+        self.dynamic_layout()
+        self.player("Music", "Playing")
+        self.expect(playing=True)
+        self.drive("spaceActivity")
+        self.assertEqual(self.expect(playing=False)["activities"]["shortcut"], "Play")
+        subprocess.run(["gdbus", "call", "--session", "--dest", "org.mpris.MediaPlayer2.Music",
+                        "--object-path", "/org/mpris/MediaPlayer2", "--method", "org.mpris.MediaPlayer2.Player.Stop"],
+                       env=self.env, check=True, capture_output=True)
+        self.wait_for(lambda: self.expect(players=1)["activities"]["left"]["current"] is None)
+
+    def test_pinned_group_keeps_its_displayed_side_until_close(self):
+        self.activity_layout("{left: [timer], right: [media]}")
+        self.player("Music", "Playing")
+        self.expect(playing=True)
+        self.drive("wave")
+        self.assertEqual(self.expect()["popup"], "media")
+        self.drive("startTimer")
+        state = self.expect()["activities"]
+        self.assertEqual(state["left"]["current"], "media")
+        self.assertEqual(state["right"]["current"], "timer")
+        self.drive("escape")
+        self.wait_for(lambda: self.expect()["activities"]["right"]["current"] == "media")
 
     def test_new_activity_waits_for_the_pointer_then_fills_the_next_vacancy(self):
         self.activity_layout()

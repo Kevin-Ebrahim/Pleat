@@ -59,7 +59,13 @@ WidgetState {
         onActivated: root.toggleCompact()
     }
     property MprisPlayer pausedHere: null
-    activityActive: active || (!!player && player === pausedHere)
+    activityActive: active || (player === pausedHere && player?.playbackState === MprisPlaybackState.Paused)
+    readonly property Connections pauseWatch: Connections {
+        target: root.pausedHere
+        function onPlaybackStateChanged() {
+            if (root.pausedHere?.playbackState === MprisPlaybackState.Stopped) root.pausedHere = null
+        }
+    }
     onPlayerChanged: pausedHere = null
     onActiveChanged: if (active) pausedHere = null
     function toggleCompact() {
