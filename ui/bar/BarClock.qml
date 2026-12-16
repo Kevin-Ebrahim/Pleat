@@ -38,15 +38,17 @@ Item {
         ? Math.min(room, openExtension) : room) - outer + overlap)
     // Keep only the visual of the last activity. Selection and hit targets
     // follow the live model, including a restart during the fade.
+    function animateActivities() {
+        return ((model.primary ?? displayed)?.provider?.tones.motionEnabled ?? meter.completion.animate)
+            && (model.secondary?.provider?.tones.motionEnabled ?? true)
+    }
     readonly property bool empty: !model.primary && !model.secondary
-    readonly property bool animateActivities: !Style.reduced
-        && ((model.primary ?? displayed)?.provider?.tones.motionEnabled ?? meter.completion.animate)
-        && (model.secondary?.provider?.tones.motionEnabled ?? true)
     property real presence: empty ? 0 : 1
     Behavior on presence {
-        // The width guard already reveals fresh entries. Only fade out or reverse.
-        enabled: root.presence > 0 && root.animateActivities && !root.panelActive
-        NumberAnimation { duration: Style.islandFadeMs }
+        // With travel, the width guard already reveals fresh entries.
+        enabled: (Style.reduced || root.presence > 0) && !root.panelActive
+        onTargetValueChanged: fade.duration = root.animateActivities() ? Style.islandFadeMs : 0
+        NumberAnimation { id: fade }
     }
     property StatusWidget displayed
     Binding on displayed {
@@ -59,11 +61,11 @@ Item {
     readonly property real target: contentWidth > 0 && contentWidth <= available ? outer + contentWidth - overlap : 0
     // Keep the outgoing panel's artwork until the fold finishes, but aim
     // straight for the idle clock if its activity has already stopped.
-    readonly property real closedTarget: Math.max(!empty && (host.opened || model.active.length) ? target : 0,
-                                                  meter.completion.extension)
+    readonly property bool keepEnds: empty ? Style.reduced && presence > 0 : host.opened || model.active.length > 0
+    readonly property real closedTarget: Math.max(keepEnds ? target : 0, meter.completion.extension)
     property real compact: closedTarget
     IslandResize on compact {
-        enabled: root.animateActivities && !(root.stackOpen && root.host.instant)
+        enabled: !Style.reduced && root.animateActivities() && !(root.stackOpen && root.host.instant)
     }
     readonly property real extension: {
         const closed = compact + (meter.extension - compact) * meter.progress

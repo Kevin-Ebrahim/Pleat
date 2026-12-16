@@ -5,7 +5,7 @@ Behavior {
     onTargetValueChanged: {
         const closing = targetValue < targetProperty.object[targetProperty.name]
         resize.duration = closing ? 220 : Style.expandMs
-        resize.easing.bezierCurve = closing ? [0.65, 0, 0.35, 1, 1, 1] : Style.feedbackEase
+        resize.easing.bezierCurve = closing ? Style.layoutEase : Style.feedbackEase
     }
     NumberAnimation {
         id: resize

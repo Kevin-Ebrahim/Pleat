@@ -42,10 +42,13 @@ class MediaTest(SwayTest):
                     const timer = bar.findWidget("timer").provider
                     const face = find(bar, i => i instanceof PressFace && i.visible
                         && i.parent?.provider === timer && !i.parent.shortcut)
-                    if (!face || face.opacity < 1) return ""
+                    const shortcut = find(bar, i => i instanceof PressFace && i.visible
+                        && i.parent?.shortcut === timer.activityShortcut)
+                    if (!face || face.opacity < 1 || !shortcut || shortcut.opacity < 1) return ""
                     timer.cancel()
                     if (bar.islandFeedback.clock.keyboardTarget) return "interactive"
-                    return face.visible && face.opacity > 0 ? "fading" : "gone"
+                    if (!face.visible || !face.opacity) return "gone"
+                    return shortcut.visible && shortcut.opacity === face.opacity ? "fading" : "dimmed"
                 }
                 if (action === "startTimer") { bar.findWidget("timer").provider.start(); return "" }
                 if (action === "watchSide") { button.provider.panel = standalone; return "" }
@@ -400,6 +403,14 @@ widgets: {media: {popup: {duration: DURATION}}}
             result = self.wait_for(lambda: self.drive("cancelVisibleTimer"))
             self.assertEqual(result, "fading")
         self.wait_for(lambda: self.expect()["layout"]["islands"][1]["width"] == idle)
+
+        layout = "reduced_motion: true\n" + path.read_text()
+        for revision, defaults, expected in ((4, "", "fading"), (5, "defaults: {popup: {duration: 0}}", "gone")):
+            path.write_text(layout + defaults)
+            self.wait_for(lambda: self.expect()["config"]["revision"] == revision)
+            self.drive("startTimer")
+            self.assertEqual(self.wait_for(lambda: self.drive("cancelVisibleTimer")), expected)
+            self.wait_for(lambda: self.expect()["layout"]["islands"][1]["width"] == idle)
 
     def test_waveform_toggles_the_fold_and_feedback_obeys_its_own_motion_setting(self):
         path = self.dynamic_layout("[audio]", duration=285)

@@ -48,13 +48,19 @@ Item {
     height: clock.height
     visible: !!provider && !!clock.target && (fade > 0 || coverFold > 0)
 
-    // A reset can clear the text before the model drops the activity.
-    // Sample once those changes have settled, keeping the last visible value.
-    property string readingText
-    Binding on readingText {
+    // A reset can clear the reading and change the shortcut before selection
+    // settles. Keep the last painted state while input follows the live model.
+    property var face: ({})
+    Binding on face {
         when: !end.clock.empty
         delayed: true
-        value: end.provider?.activityText ?? ""
+        value: end.shortcut ? {
+            text: end.shortcut.text,
+            icon: end.shortcut.icon,
+            fallback: end.shortcut.fallback,
+            active: end.provider?.active ?? false,
+            disabled: !end.shortcut.enabled
+        } : {text: end.provider?.activityText ?? ""}
         restoreMode: Binding.RestoreNone
     }
     TextMetrics {
@@ -63,7 +69,7 @@ Item {
         font.pixelSize: end.shortcut ? 12 : 13
         font.bold: true
         text: {
-            const label = String(end.shortcut ? end.shortcut.text : end.readingText)
+            const label = String(end.face.text ?? "")
             if (!end.shortcut && /^\d{1,3}%$/.test(label)) return "888%"
             return label.replace(/[0-9]/g, "8")
         }
@@ -135,7 +141,7 @@ Item {
         x: end.contentX
         width: end.contentWidth
         height: end.iconSize
-        opacity: end.fade * Math.max(0, 1 - end.coverFold * 3) * (end.shortcut && !end.shortcut.enabled ? 0.45 : 1)
+        opacity: end.fade * Math.max(0, 1 - end.coverFold * 3) * (end.face.disabled ? 0.45 : 1)
         visible: opacity > 0
         Loader {
             anchors.fill: parent
@@ -154,10 +160,10 @@ Item {
                 anchors.centerIn: parent
                 buttonIcon: true
                 visible: !end.expanded
-                alternate: end.provider?.active ?? false
+                alternate: end.face.active ?? false
                 animate: (end.provider as MediaState)?.animatePlayback ?? false
-                choices: [end.shortcut?.icon ?? ""]
-                fallback: end.shortcut?.fallback ?? ""
+                choices: [end.face.icon ?? ""]
+                fallback: end.face.fallback ?? ""
                 size: 15
                 family: measure.font.family
                 tint: end.provider?.tones.accent ?? Style.accent
@@ -167,7 +173,7 @@ Item {
                 visible: end.expanded
                 width: end.textWidth
                 elide: Text.ElideRight
-                text: end.shortcut?.text ?? ""
+                text: end.face.text ?? ""
                 textFormat: Text.PlainText
                 font: measure.font
                 color: end.provider?.tones.accent ?? Style.accent
@@ -201,7 +207,7 @@ Item {
             Text {
                 visible: end.expanded
                 anchors.verticalCenter: parent.verticalCenter
-                text: end.readingText
+                text: end.face.text ?? ""
                 textFormat: Text.PlainText
                 font: measure.font
                 width: Math.max(0, end.preferred - end.iconSize - end.textGap)

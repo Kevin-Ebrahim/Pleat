@@ -51,7 +51,7 @@ IslandReveal {
         && (!clock.host.visible || clock.host.joined)
     // Long labels must not push a stack button out of the way.
     readonly property real extension: {
-        if (!showing) return 0
+        if (!expanded) return 0
         const limit = clock.model.active.length > clock.model.selected.length ? 154 : 260
         const desired = Math.min(maximum, limit, caption.implicitWidth + mark.size + row.spacing + 28)
         return Math.max(0, Math.ceil((desired - clock.restingWidth) / 2 - clock.padding))
@@ -75,7 +75,11 @@ IslandReveal {
         Text {
             id: caption
             anchors.verticalCenter: parent.verticalCenter
-            width: Math.min(implicitWidth, Math.max(0, root.width - mark.size - row.spacing - 24))
+            Binding on width {
+                when: root.showing
+                value: Math.min(caption.implicitWidth, Math.max(0, root.width - mark.size - row.spacing - 24))
+                restoreMode: Binding.RestoreNone
+            }
             text: root.message
             textFormat: Text.PlainText
             elide: Text.ElideMiddle
