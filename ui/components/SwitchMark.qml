@@ -8,6 +8,10 @@ MouseArea {
     required property string label
     property bool busy: false
     property bool animate: true
+    // Only preview a request started here. Other operations can also make the row busy.
+    property var requested: null
+    readonly property bool displayedChecked: requested ?? checked
+    onBusyChanged: if (!busy) requested = null
     signal toggled(bool byPointer)
 
     width: track.width + 2 * Style.switchInset
@@ -27,7 +31,9 @@ MouseArea {
     function activate(byPointer = false) {
         if (!enabled || busy) return
         animate = byPointer
+        const target = !checked
         toggled(byPointer)
+        if (busy) requested = target
     }
 
     HoverGlow {
@@ -35,7 +41,7 @@ MouseArea {
         targetFace: track
         base: track.base
         paper: root.tones.paper
-        hovered: root.enabled && !root.busy && root.containsMouse
+        hovered: root.enabled && (!root.busy || root.requested !== null) && root.containsMouse
         motionEnabled: root.tones.motionEnabled
     }
     FocusRing { tones: root.tones; radius: height / 2 }
@@ -43,7 +49,7 @@ MouseArea {
         id: track
         anchors.centerIn: parent
         width: 42; height: 24; radius: 12
-        property color base: root.checked ? root.tones.accent : root.tones.muted
+        property color base: root.displayedChecked ? root.tones.accent : root.tones.muted
         color: glow.fill
         scale: root.pressed && root.containsMouse && !root.busy && root.tones.motionEnabled && !Style.reduced ? 0.97 : 1
         Behavior on scale {
@@ -55,7 +61,7 @@ MouseArea {
             ColorAnimation { duration: 130; easing.type: Easing.OutCubic }
         }
         Rectangle {
-            x: root.checked ? 21 : 3
+            x: root.displayedChecked ? 21 : 3
             y: 3; width: 18; height: 18; radius: 9
             color: root.tones.paper
             Behavior on x {

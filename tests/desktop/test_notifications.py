@@ -19,9 +19,13 @@ class NotificationsTest(SwayTest):
 cd "$HOME" || exit 1
 [ "$1" = notifications ] && [ ! -f offline ] || exit 1
 case "$2" in
-    isDnd) cat dnd ;;
+    isDnd)
+        if [ -f hold-read ]; then touch verifying; fi
+        while [ -f hold-read ]; do sleep 0.02; done
+        cat dnd ;;
     count) cat popup-count ;;
     setDnd|toggleDnd)
+        while [ -f hold-write ]; do sleep 0.02; done
         if [ "$2" = setDnd ]; then new=$3
         elif [ "$(cat dnd)" = on ]; then new=off
         else new=on; fi
@@ -60,6 +64,14 @@ esac
                 }
                 function find(item, action) {
                     if (!item || !item.visible) return ""
+                    if (item instanceof SwitchMark) {
+                        if (action === "click switch") {
+                            pointer.mouseClick(item)
+                            return "ok"
+                        }
+                        if (action === "switch on" && item.displayedChecked) return "ok"
+                        if (action === "switch off" && !item.displayedChecked) return "ok"
+                    }
                     if (item.currentItem && action === "hide newer") {
                         item.hideKeys(Array.from({length: 101}, (_, i) => String(i)))
                         return "ok"
@@ -164,6 +176,25 @@ esac
         pending = self.store / "pending"
         pending.write_text(json.dumps(data))
         pending.replace(self.store / name)
+
+    def test_switch_moves_before_write_and_reverts_if_verification_fails(self):
+        self.drive("left")
+        self.drive("No recent notifications")
+        (self.home / "reject").touch()
+        write = self.home / "hold-write"
+        read = self.home / "hold-read"
+        write.touch()
+        read.touch()
+        self.drive("click switch")
+        self.drive("switch on")
+        self.expect(False)
+        write.unlink()
+        self.wait_for((self.home / "verifying").exists)
+        self.drive("switch on")
+        read.unlink()
+        self.drive("Do Not Disturb unchanged")
+        self.drive("switch off")
+        self.expect(False)
 
     def test_controls_verify_state_and_recover_from_service_loss(self):
         self.drive("right")

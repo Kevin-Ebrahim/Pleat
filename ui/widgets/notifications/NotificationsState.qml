@@ -93,6 +93,7 @@ WidgetState {
         error = ""
         probe.stale = probe.running
         action.method = method
+        if (method === "setDnd") expected = args[0]
         action.exec(["timeout", "-k", "1", "3", "omarchy-shell", "notifications", method, ...args])
     }
 
@@ -121,10 +122,9 @@ WidgetState {
                 if (code !== 0 || result !== "ok") root.error = "Could not dismiss popups"
                 else root.popupsDismissed()
             } else if (code !== 0 || !["on", "off"].includes(result)) {
+                root.expected = ""
                 root.error = "Could not change Do Not Disturb"
-            } else {
-                root.expected = method === "toggleDnd" ? result : (root.dnd ? "off" : "on")
-            }
+            } else if (method === "toggleDnd") root.expected = result
             Qt.callLater(root.refresh)
         }
     }
