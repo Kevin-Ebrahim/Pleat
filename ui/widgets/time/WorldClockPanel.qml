@@ -103,11 +103,12 @@ Item {
         dragged = -1
         if (world.move(from, to) && keyboard) (rows.itemAt(to) as WorldCity)?.focusTime()
     }
-    Keys.onEscapePressed: event => {
+    function handleEscape() {
         if (searching) closeSearch(false)
         else if (globe) showGlobe(false, false)
         else if (preview >= 0) resetTime(false)
-        else event.accepted = false
+        else return false
+        return true
     }
     Keys.onLeftPressed: event => { if (!searching && !globe) shift(event, -1) }
     Keys.onRightPressed: event => { if (!searching && !globe) shift(event, 1) }
@@ -145,7 +146,6 @@ Item {
                 labelColor: tones.accent
                 backgroundColor: Qt.alpha(tones.accent, 0.12)
                 onActivated: root.resetTime(pointerActivation)
-                Keys.onEscapePressed: root.resetTime(false)
             }
             Item {
                 id: origin

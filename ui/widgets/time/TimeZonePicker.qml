@@ -14,7 +14,7 @@ SearchList {
     property var excluded: []
     signal back(bool byPointer)
     signal picked(string zone, bool byPointer)
-    onChosen: zone => picked(zone, false)
+    onChosen: (zone, pointer) => picked(zone, pointer)
 
     readonly property Component panelHeader: Component {
         Item {
@@ -22,7 +22,6 @@ SearchList {
                 id: backButton
                 tones: root.tones
                 onActivated: root.back(pointerActivation)
-                Keys.onEscapePressed: root.back(false)
             }
             PanelTitle {
                 tones: root.tones
@@ -49,6 +48,7 @@ SearchList {
     }
     emptyMessage: TimeZones.failed ? "Install tzdata to add cities." : "No more cities"
     delegate: DeviceRow {
+        searchList: root
         tones: root.tones
         label: entry ? TimeZones.city(entry) : "Automatic"
         status: !entry ? root.localZone : root.width < 240 || entry === "UTC" ? ""
@@ -57,8 +57,5 @@ SearchList {
         highlighted: connected
         icon: !root.clockMode ? "󰐕" : connected ? "󰄬" : "󰇧"
         fallback: !root.clockMode ? "+" : connected ? "✓" : "○"
-        hoverEnabled: root.hoverEnabled
-        onPressed: root.stopScroll()
-        onActivated: root.picked(entry, pointerActivation)
     }
 }

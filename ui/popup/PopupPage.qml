@@ -34,6 +34,7 @@ Loader {
     transformOrigin: joined ? Item.Top : Item.TopRight
     scale: Style.reduced ? 1 : 0.95 + 0.05 * blend
 
+    property var panel: null
     sourceComponent: Item {
         readonly property real headerHeight: page.joined && header.item ? 40 : 0
         implicitHeight: body.implicitHeight + (page.joined ? 22 + headerHeight : 80)
@@ -66,8 +67,7 @@ Loader {
             id: header
             y: page.joined ? 5 : 14; height: 32
             width: parent.width - (page.joined ? 0 : 36)
-            readonly property var panel: body.item
-            sourceComponent: page.joined && page.widget?.spec.source === "clock" && !panel?.searching ? null : panel?.panelHeader ?? null
+            sourceComponent: page.joined && page.widget?.spec.source === "clock" && !page.panel?.searching ? null : page.panel?.panelHeader ?? null
         }
         PanelTitle {
             tones: page.tones
@@ -114,6 +114,7 @@ Loader {
 
             Loader {
                 id: body
+                Binding { target: page; property: "panel"; value: body.item }
                 width: parent.width
                 Binding {
                     target: body.item as IslandPlayer

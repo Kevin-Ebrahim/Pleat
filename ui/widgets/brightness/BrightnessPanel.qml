@@ -20,14 +20,13 @@ Column {
         settings = value
         forceActiveFocus()
     }
-    function escapePage(event) {
+    function handleEscape() {
         if (settings) showSettings(false)
-        else event.accepted = false
+        else return false
+        return true
     }
-    Keys.onEscapePressed: event => escapePage(event)
     readonly property Component panelHeader: Component {
         Item {
-            Keys.onEscapePressed: event => root.escapePage(event)
             PanelBackButton {
                 id: backButton
                 visible: root.settings

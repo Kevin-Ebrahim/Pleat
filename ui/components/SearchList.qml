@@ -14,7 +14,9 @@ Column {
     required property string hint
     required property string emptyMessage
     property var labelFor: entry => entry.name
-    signal chosen(var item)
+    property var keyFor: entry => entry
+    property var canChoose: entry => true
+    signal chosen(var item, bool pointer)
     property bool showSearch: true
     property int rowHeight: 38
     property int rowSpacing: 0
@@ -24,12 +26,47 @@ Column {
     // Replacing an array model resets ListView's scroll and keyboard selection.
     // Keep the existing delegates when another batch of results arrives.
     ListModel { id: rows; dynamicRoles: true }
+    property var previousKeys: []
+    property string previousQuery: ""
     onResultsChanged: {
-        let keep = 0
-        while (keep < rows.count && keep < results.length && rows.get(keep).entry === results[keep])
-            ++keep
-        if (keep < rows.count) rows.remove(keep, rows.count - keep)
-        for (let i = keep; i < results.length; ++i) rows.append({entry: results[i]})
+        const keys = results.map(keyFor)
+        const old = previousKeys
+        const selected = old[list.currentIndex]
+        const live = new Set(keys)
+        for (let i = old.length - 1; i >= 0; --i) {
+            if (live.has(old[i])) continue
+            rows.remove(i)
+            old.splice(i, 1)
+        }
+        for (let i = 0; i < results.length; ++i) {
+            const key = keys[i]
+            const from = i === old.length ? -1 : old.indexOf(key, i)
+            if (from < 0) {
+                rows.insert(i, {entry: results[i]})
+                old.splice(i, 0, key)
+            } else {
+                if (from !== i) {
+                    rows.move(from, i, 1)
+                    old.splice(from, 1)
+                    old.splice(i, 0, key)
+                }
+                if (rows.get(i).entry !== results[i]) rows.setProperty(i, "entry", results[i])
+            }
+        }
+        // A vanished selection must not let Enter activate its neighbour.
+        const index = keys.indexOf(selected)
+        list.currentIndex = query !== previousQuery || (!list.activeFocus && index < 0)
+            ? (results.length ? 0 : -1) : index
+        previousQuery = query
+        previousKeys = keys
+    }
+    function choose(entry, pointer = false) {
+        if (enabled && entry != null && canChoose(entry)) chosen(entry, pointer)
+    }
+    Connections {
+        target: root.searchField
+        function onMoveDown() { root.focusResults() }
+        function onAccepted() { if (root.results.length === 1) root.choose(root.results[0]) }
     }
     spacing: 6
     function reset() { searchField.input.clear() }
@@ -45,8 +82,6 @@ Column {
         width: parent.width
         tones: root.tones
         hint: root.hint
-        onMoveDown: root.focusResults()
-        onAccepted: if (root.results.length === 1) root.chosen(root.results[0])
     }
     Text {
         visible: !list.count
@@ -92,7 +127,7 @@ Column {
         Keys.onEnterPressed: choose()
         Keys.onSpacePressed: choose()
         function choose() {
-            if (currentIndex >= 0 && currentIndex < count) root.chosen(root.results[currentIndex])
+            if (currentIndex >= 0 && currentIndex < count) root.choose(root.results[currentIndex])
         }
     }
 }

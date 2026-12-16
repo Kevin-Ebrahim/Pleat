@@ -36,6 +36,7 @@ ShellRoot {
         TestCase { id: keys; when: false }
         Loader {
             id: page
+            Keys.onEscapePressed: event => event.accepted = item.handleEscape()
             width: 318
             sourceComponent: provider.panel
         }
@@ -281,7 +282,7 @@ esac
                 results = self.run_panel("""
                     press("Saved (2)")
                     const list = find(item => item instanceof SearchList)
-                    list.chosen(list.results.find(entry => entry.name === "Library: guest"))
+                    list.choose(list.results.find(entry => entry.name === "Library: guest"))
                     press("Forget…")
                     report(!!find(item => item.text === "Forget this network and disconnect?"))
                     press("Forget")
@@ -295,7 +296,7 @@ esac
         self.run_panel("""
             press("Saved (2)")
             const list = find(item => item instanceof SearchList)
-            list.chosen(list.results.find(entry => entry.name === "Library: guest"))
+            list.choose(list.results.find(entry => entry.name === "Library: guest"))
             press("Forget…")
             press("Forget")
 """, setup="mock.home.connected = false", active_uuid="", delay=250)
@@ -307,7 +308,7 @@ esac
                 results = self.run_panel("""
                     press("Saved (2)")
                     const list = find(item => item instanceof SearchList)
-                    list.chosen(list.results.find(entry => entry.name === "Library: guest"))
+                    list.choose(list.results.find(entry => entry.name === "Library: guest"))
                     press("Forget…")
                     report(!!find(item => item.text === "Forget this saved network?"))
                     press("Forget")
@@ -325,7 +326,7 @@ esac
         results = self.run_panel("""
             press("Saved (2)")
             const list = find(item => item instanceof SearchList)
-            list.chosen(list.results.find(entry => entry.name === "Studio 5G"))
+            list.choose(list.results.find(entry => entry.name === "Studio 5G"))
             report(find(item => item.label === "Forget…").enabled, !!find(item => item.enabled && item.label === "Connect"))
 """, after="""
             press("Forget…")
@@ -337,7 +338,7 @@ esac
         results = self.run_panel("""
             press("Saved (2)")
             const list = find(item => item instanceof SearchList)
-            list.chosen(list.results.find(entry => entry.name === "Studio 5G"))
+            list.choose(list.results.find(entry => entry.name === "Studio 5G"))
             press("Forget…")
             report(!!find(item => item.label === "Forget"))
             mock.home.connected = true
@@ -350,13 +351,46 @@ esac
         results = self.run_panel("""
             press("Saved (2)")
             const list = find(item => item instanceof SearchList)
-            list.chosen(list.results.find(entry => entry.name === "Library: guest"))
+            list.choose(list.results.find(entry => entry.name === "Library: guest"))
             press("Connect")
             report(provider.operation)
 """, after="""
             report(page.item.details, !!provider.error, provider.busy, mock.home.connected)
 """, delay=200)
         self.assertEqual(results, [["activate"], [True, True, False, True]])
+
+    def test_discovery_keeps_keyboard_selection_with_the_network(self):
+        for removed, expected in (("saved", "Terrace"), ("secure", None)):
+            results = self.run_panel("""
+                const list = find(item => item instanceof SearchList)
+                list.focusResults()
+                keys.keyClick(Qt.Key_Down)
+                keys.keyClick(Qt.Key_Down)
+                mock.wifi.networks = {values: mock.wifi.networks.values.filter(n => n !== mock.REMOVED)}
+            """.replace("REMOVED", removed), after="""
+                keys.keyClick(Qt.Key_Return)
+                report(page.item.selected?.name ?? null)
+            """)
+            self.assertEqual(results, [[expected]])
+
+    def test_search_edits_reset_selection_and_disabled_rows_cannot_activate(self):
+        results = self.run_panel("""
+            press("Search Wi-Fi")
+            const list = find(item => item instanceof SearchList)
+            const field = list.searchField
+            list.focusResults()
+            keys.keyClick(Qt.Key_Down)
+            field.input.text = "terr"
+            list.canChoose = () => false
+            field.accepted()
+            list.focusResults()
+            keys.keyClick(Qt.Key_Return)
+            report(page.item.selected?.name ?? null)
+            list.canChoose = () => true
+            keys.keyClick(Qt.Key_Return)
+            report(page.item.selected?.name ?? null)
+        """)
+        self.assertEqual(results, [[None], ["Terrace"]])
 
     def test_search_and_rescan_preserve_the_selected_network(self):
         results = self.run_panel("""

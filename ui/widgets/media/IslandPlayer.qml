@@ -10,13 +10,11 @@ Column {
     readonly property bool selectable: media.players.length > 1 || !!media.pinned
     property bool choosing: false
     onSelectableChanged: if (!selectable) choosing = false
-    Keys.onEscapePressed: event => {
-        if (!choosing) {
-            event.accepted = false
-            return
-        }
+    function handleEscape() {
+        if (!choosing) return false
         choosing = false
         selector.forceActiveFocus()
+        return true
     }
 
     component Caption: Text {

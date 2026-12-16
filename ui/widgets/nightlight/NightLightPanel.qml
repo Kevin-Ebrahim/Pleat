@@ -15,11 +15,12 @@ Item {
     }
     implicitHeight: disclosure.y + disclosure.height + (editor.height + 9) * disclosure.heightFraction
 
-    Keys.onEscapePressed: event => {
+    function handleEscape() {
         if (disclosure.expanded) {
             disclosure.toggle()
             disclosure.forceActiveFocus()
-        } else event.accepted = false
+        } else return false
+        return true
     }
 
     RadioToggle {

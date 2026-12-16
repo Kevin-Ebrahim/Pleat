@@ -35,9 +35,10 @@ Column {
         else if (source.calendar) zoneShortcut.forceActiveFocus()
         else zoneButton.forceActiveFocus()
     }
-    Keys.onEscapePressed: event => {
+    function handleEscape() {
         if (searching) closeSearch()
-        else event.accepted = false
+        else return false
+        return true
     }
 
     readonly property Component panelHeader: searching ? picker.panelHeader : heading

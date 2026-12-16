@@ -73,9 +73,12 @@ NavigablePanel {
         releaseScan = scanDevice ? WifiScanner.acquire(scanDevice) : null
         if (enabled && !scanDevice && details) closeDetails()
     }
-    Keys.onEscapePressed: event => {
+    function handleEscape() {
         if (details) backFromDetails()
-        else event.accepted = false
+        else if (selected) goBack()
+        else if (picker.searching) picker.toggleSearch()
+        else return false
+        return true
     }
 
     function select(network, retry = false, byPointer = false) {
@@ -136,10 +139,6 @@ NavigablePanel {
 
     readonly property Component panelHeader: Component {
         Item {
-            Keys.onEscapePressed: event => {
-                if (root.details) root.backFromDetails()
-                else event.accepted = false
-            }
             PanelBackButton {
                 id: backButton
                 visible: root.details
@@ -322,7 +321,6 @@ NavigablePanel {
             visible: !!root.selected
             opacity: root.progress
             spacing: 9
-            Keys.onEscapePressed: root.goBack()
             Note {
                 transform: Translate { x: root.slide }
                 width: parent.width - 24

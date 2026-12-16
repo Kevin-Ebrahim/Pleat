@@ -153,7 +153,9 @@ Surface {
     onOwnerChanged: if (!owner) opened = false
     visible: !!owner
     focus: opened
-    Keys.onEscapePressed: dismiss(true)
+    // Focused editors and menus get first refusal. The header, body and close
+    // button then share the selected panel's navigation before dismissal.
+    Keys.onEscapePressed: if (!owner?.page.panel?.handleEscape?.()) dismiss(true)
 
     x: joined ? origin - width / 2 : interpolate(startX, (origin - triggerWidth / 2) * (1 - fold) + targetX * fold)
     y: Style.top * barScale + (joined ? triggerSize : (triggerSize + 10) * dock)

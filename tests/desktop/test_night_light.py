@@ -56,7 +56,12 @@ ShellRoot {
         visible: true
         width: 322; height: 450
         TestCase { id: keys; when: false }
-        Loader { id: panel; width: 280; sourceComponent: light.panel }
+        Loader {
+            id: panel
+            width: 280
+            sourceComponent: light.panel
+            Keys.onEscapePressed: event => event.accepted = item.handleEscape()
+        }
     }
     function at(minute) { light.now = new Date(2026, 11, 14, 0, minute) }
     function report() {

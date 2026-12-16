@@ -22,10 +22,6 @@ Column {
         if (searching) search.input.forceActiveFocus()
         else find.forceActiveFocus()
     }
-    Keys.onEscapePressed: event => {
-        if (searching) toggleSearch()
-        else event.accepted = false
-    }
 
     Item {
         width: parent.width; height: 34
@@ -55,8 +51,6 @@ Column {
             width: tabs.width
             tones: root.tones
             hint: root.saved ? "Search saved" : "Search Wi-Fi"
-            onMoveDown: picker.focusResults()
-            onAccepted: if (picker.results.length === 1) root.chosen(picker.results[0], false)
         }
         PanelIconButton {
             id: find
@@ -89,10 +83,10 @@ Column {
         entries: root.saved ? root.info.profiles : root.nearby
         emptyMessage: root.saved ? (root.info.profilesFailed ? "Could not load saved networks" : "No saved networks")
             : root.stateSource.wireless ? "No other networks nearby" : "No networks found"
-        onChosen: entry => root.chosen(entry, false)
+        keyFor: entry => entry.uuid ?? entry
+        onChosen: (entry, pointer) => root.chosen(entry, pointer)
         delegate: DeviceRow {
-            hoverEnabled: picker.hoverEnabled
-            onPressed: picker.stopScroll()
+            searchList: picker
             tones: root.tones
             label: entry.name
             fallback: "W"
@@ -101,7 +95,6 @@ Column {
                                : root.stateSource.securityLabel(entry)
             locked: !entry.uuid && !entry.known && entry.security !== WifiSecurityType.Open
             highlighted: !!entry.known || root.info.isActive(entry.uuid)
-            onActivated: root.chosen(entry, pointerActivation)
         }
     }
 }

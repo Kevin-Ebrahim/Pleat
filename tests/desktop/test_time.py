@@ -118,6 +118,11 @@ defaults: {popup: {duration: 0}}
                         return !disk ? "list" : disk.scale === 1 ? "globe" : "moving"
                     }
                     if (id === "right") keys.keyClick(Qt.Key_Right, arg ? Qt.ShiftModifier : Qt.NoModifier)
+                    if (id === "focusBack") {
+                        const back = find(page, item => item instanceof PanelBackButton)
+                        back.forceActiveFocus()
+                        return String(back.activeFocus)
+                    }
                     if (id === "escape") keys.keyClick(Qt.Key_Escape)
                     if (id === "drag" || id === "scrub") {
                         const row = find(page, item => item.name === arg && item.focusTime)
@@ -885,6 +890,20 @@ islands:
         self.assertEqual(self.drive("text:9:00 PM"), "yes")
         self.drive("Now")
         self.assertEqual(self.drive("world:preview"), "-1")
+
+    def test_world_clock_escape_works_from_globe_and_header(self):
+        self.drive("click:world-clock")
+        self.wait_for(lambda: self.drive("text:Tokyo") == "yes")
+        for header in (False, True):
+            self.drive("Globe")
+            self.assertEqual(self.drive("world:view"), "globe")
+            if header:
+                self.assertEqual(self.drive("world:focusBack"), "true")
+            self.drive("world:escape")
+            self.assertTrue(self.drive("popup"))
+            self.assertEqual(self.drive("world:view"), "list")
+        self.drive("world:escape")
+        self.assertFalse(self.drive("popup"))
 
     def test_world_clock_globe_transition(self):
         self.layout.write_text(self.layout.read_text().replace("duration: 0", "duration: 120"))

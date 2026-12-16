@@ -100,11 +100,11 @@ NavigablePanel {
             picker.reset()
         }
     }
-    function handleEscape(event) {
+    function handleEscape() {
         if (!home || searching) goBack()
-        else event.accepted = false
+        else return false
+        return true
     }
-    Keys.onEscapePressed: event => handleEscape(event)
     function saveName() {
         if (editing && selected) stateSource.rename(selected, aliasField.input.text)
     }
@@ -145,7 +145,6 @@ NavigablePanel {
 
     readonly property Component panelHeader: Component {
         Item {
-            Keys.onEscapePressed: event => root.handleEscape(event)
             PanelBackButton {
                 id: backButton
                 visible: !root.home
@@ -272,10 +271,10 @@ NavigablePanel {
             emptyMessage: !root.finding ? "No paired devices" : root.scanning || root.stateSource.discovering
                 ? "Looking for devices…" : "Put your device in pairing mode and scan again."
             widget: root.stateSource
-            onChosen: device => root.select(device)
+            canChoose: device => !root.stateSource.busy || device === root.stateSource.target
+            onChosen: (device, pointer) => root.select(device, pointer)
             delegate: DeviceRow {
-                hoverEnabled: picker.hoverEnabled
-                onPressed: picker.stopScroll()
+                searchList: picker
                 id: row
                 height: picker.rowHeight
                 tones: root.tones
@@ -283,7 +282,6 @@ NavigablePanel {
                 fallback: "BT"
                 label: root.deviceName(entry)
                 status: root.status(entry)
-                enabled: !root.stateSource.busy || entry === root.stateSource.target
                 highlighted: connected
                 connected: entry.connected
                 trailingSpace: 34 + actions.width
@@ -291,7 +289,6 @@ NavigablePanel {
                     enabled: root.tones.motionEnabled && !row.activeFocus
                     ColorAnimation { duration: Style.feedbackMs }
                 }
-                onActivated: root.select(entry, pointerActivation)
                 Chevron {}
                 Row {
                     id: actions

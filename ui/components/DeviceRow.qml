@@ -14,11 +14,11 @@ Rectangle {
     property bool locked: false
     property bool connected: false
     property real contentOffset: 0
-    property bool pointerActivation: false
-    property bool hoverEnabled: true
+    required property var searchList
+    readonly property bool hoverEnabled: searchList.hoverEnabled
+    enabled: searchList.canChoose(entry)
     readonly property bool hovered: hoverEnabled && mouse.containsMouse && !activeFocus
-    signal pressed()
-    signal activated()
+    function activated(pointer = false) { if (enabled) searchList.choose(entry, pointer) }
 
     width: ListView.view.width; height: 38
     radius: 9
@@ -98,11 +98,7 @@ Rectangle {
         anchors.bottomMargin: anchors.topMargin
         hoverEnabled: true
         cursorShape: Qt.PointingHandCursor
-        onPressed: root.pressed()
-        onClicked: {
-            root.pointerActivation = true
-            try { root.activated() }
-            finally { root.pointerActivation = false }
-        }
+        onPressed: root.searchList.stopScroll()
+        onClicked: root.activated(true)
     }
 }

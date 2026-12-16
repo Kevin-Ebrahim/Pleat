@@ -80,6 +80,7 @@ ShellRoot {
                     emptyMessage: "No devices"
                     entries: Array.from({length: root.count}, (_, i) => ({name: root.names[i % root.names.length]}))
                     delegate: DeviceRow {
+                        searchList: devices
                         required property int index
                         label: entry.name
                         icon: ""; fallback: "W"; tones: Style
