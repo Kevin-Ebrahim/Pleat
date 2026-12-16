@@ -12,7 +12,7 @@ permissions:
 jobs:
   verify:
     runs-on: ubuntu-latest
-    container: archlinux:base-devel
+    container: ghcr.io/archlinux/archlinux:base-devel
     timeout-minutes: 25
     steps:
       - name: Install build and desktop tools
@@ -76,7 +76,7 @@ jobs:
   upgrade:
     needs: release
     runs-on: ubuntu-latest
-    container: archlinux:base
+    container: ghcr.io/archlinux/archlinux:base
     timeout-minutes: 10
     steps:
       - name: Download the previous stable release

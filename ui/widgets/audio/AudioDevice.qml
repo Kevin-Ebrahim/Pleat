@@ -4,10 +4,16 @@ import Quickshell.Services.Pipewire
 QtObject {
     id: root
     required property bool output
-    signal adjusted()
     readonly property var node: output ? Pipewire.defaultAudioSink : Pipewire.defaultAudioSource
     readonly property var audio: node?.audio ?? null
     readonly property bool muted: audio?.muted ?? false
+    // Both the panel and bar consume the same confirmed mute change.
+    property bool pointerMute: false
+    property bool animateMute: false
+    onMutedChanged: {
+        animateMute = pointerMute
+        pointerMute = false
+    }
     readonly property int level: Math.round((audio?.volume ?? 0) * 100)
     readonly property var devices: Pipewire.nodes.values.filter(n =>
         !n.isStream && n.isSink === output && n.audio)
@@ -33,16 +39,19 @@ QtObject {
         else Pipewire.preferredDefaultAudioSource = device
     }
 
+    function adjust(steps, percent = 5) {
+        if (audio) setVolume(audio.volume + steps * percent / 100)
+    }
+
     function setVolume(value) {
         if (!audio) return
         audio.volume = Math.max(0, Math.min(1, value))
         if (output && audio.muted && value > 0) audio.muted = false
-        adjusted()
     }
 
-    function toggleMute() {
+    function toggleMute(pointer = false) {
         if (!audio) return
+        pointerMute = pointer
         audio.muted = !audio.muted
-        adjusted()
     }
 }

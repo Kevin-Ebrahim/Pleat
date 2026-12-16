@@ -75,6 +75,7 @@ defaults: {popup: {duration: 0}}
                     return panel.WlrLayershell.keyboardFocus === WlrKeyboardFocus.OnDemand ? "on-demand" : "other"
                 }
                 if (op === "click") { widget.click(arg ?? "left"); return "ok" }
+                if (op === "width") return String(popup.width)
                 if (op === "height") return String(popup.height)
                 if (op === "bar") return widget.provider.suffix
                 if (op === "zone") { widget.provider.setZone(arg); return "ok" }
@@ -97,9 +98,19 @@ defaults: {popup: {duration: 0}}
                     keys.mouseClick(item, item.width / 2, item.height / 2, Qt.RightButton)
                     return "ok"
                 }
+                if (op === "stopwatch") {
+                    const watch = bar.findWidget("stopwatch").provider
+                    const digits = find(page, i => typeof i.text === "string" && /^[0-9:]+[.][0-9]{2}$/.test(i.text))
+                    return JSON.stringify([digits.text, watch.read(), watch.laps])
+                }
                 if (op === "text") return find(page, item => item.text === action.slice(5)) ? "yes" : "no"
                 if (op === "world") {
                     const clock = find(page, item => item.world && item.order)
+                    if (id === "pins") {
+                        const globe = find(page, item => item.project && item.points)
+                        globe.turn(0, Number(arg), false)
+                        return globe.points.map(p => p.id).join(",")
+                    }
                     if (id === "centered") {
                         const globe = find(page, item => item.project && item.points)
                         const point = globe.points.find(p => p.id === globe.selected)
@@ -118,6 +129,11 @@ defaults: {popup: {duration: 0}}
                         return !disk ? "list" : disk.scale === 1 ? "globe" : "moving"
                     }
                     if (id === "right") keys.keyClick(Qt.Key_Right, arg ? Qt.ShiftModifier : Qt.NoModifier)
+                    if (id === "focusBack") {
+                        const back = find(page, item => item instanceof PanelBackButton)
+                        back.forceActiveFocus()
+                        return String(back.activeFocus)
+                    }
                     if (id === "escape") keys.keyClick(Qt.Key_Escape)
                     if (id === "drag" || id === "scrub") {
                         const row = find(page, item => item.name === arg && item.focusTime)
@@ -152,7 +168,10 @@ defaults: {popup: {duration: 0}}
                 }
                 if (op === "day") {
                     const grid = find(page, item => item.browse)
-                    if (id) keys.keyClick(id === "next" ? Qt.Key_Right : Qt.Key_Home)
+                    if (id === "wheel") {
+                        for (let i = 0; i < 6; ++i)
+                            keys.mouseWheel(grid, grid.width / 2, grid.height / 2, 0, -20, Qt.NoButton)
+                    } else if (id) keys.keyClick(id === "next" ? Qt.Key_Right : Qt.Key_Home)
                     return Qt.formatDate(grid.selected, "yyyy-MM-dd") + "," + grid.offset
                 }
                 if (op === "field") {
@@ -184,9 +203,11 @@ defaults: {popup: {duration: 0}}
                     return JSON.stringify([list.currentIndex, outer.contentY,
                                            row.activeFocus && y >= 0 && y + row.height <= list.height])
                 }
-                if (op === "search") {
-                    const input = find(page, item => item.hint?.startsWith("Search cities") && item.input).input
-                    input.text = action.slice(7)
+                if (op === "search" || op === "filter") {
+                    const picker = find(page, item => item instanceof TimeZonePicker)
+                    const input = picker.searchField.input
+                    if (action.includes(":")) input.text = action.slice(7)
+                    if (op === "filter") return picker.results.join(",")
                     input.accepted()
                     return "ok"
                 }
@@ -476,7 +497,10 @@ exec /usr/bin/date "$@"
         self.assertNotEqual(self.drive("day:next"), day)
         self.assertEqual(self.drive("day:home"), day)
         self.drive("Next month")
-        self.assertNotEqual(self.drive("day"), day)
+        next_month = self.drive("day")
+        self.assertNotEqual(next_month, day)
+        self.drive("Today")
+        self.assertEqual(self.drive("day:wheel"), next_month)
         self.drive("Today")
         self.assertEqual(self.drive("day"), day)
         self.drive("click:bar.clock:middle")
@@ -705,7 +729,7 @@ islands:
     dynamic: {activities: [tally]}
   - widgets: [tally]
 widgets:
-  tally: {popup: {qml: Standalone.qml}}
+  tally: {popup: {qml: Standalone.qml, width: 376}}
 """)
         self.wait_for(lambda: self.drive("island:+1") == "yes")
         self.drive("activity:left")
@@ -713,6 +737,7 @@ widgets:
         self.drive("activity:left")
         self.ipc("togglePopup", "tally").check_returncode()
         self.wait_for(lambda: self.drive("text:Standalone") == "yes")
+        self.assertEqual(float(self.drive("width")), 376)
 
     def test_qml_activity_keeps_state_through_visual_edits_and_reloads_its_source(self):
         widgets = shutil.copytree(ROOT / "config/examples/widgets", self.home / "widgets")
@@ -799,6 +824,35 @@ islands:
         self.wait_for(lambda: notices.exists() and notices.read_text().count("Timer finished") == 2)
         self.assertEqual(self.drive("completion:Timer"), "no")
 
+    def test_stopwatch_display_resyncs_when_reopened_running_and_paused(self):
+        def reading():
+            digits, elapsed, laps = json.loads(self.drive("stopwatch"))
+            minutes, seconds = digits.split(":")
+            return int(minutes) * 6000 + round(float(seconds) * 100), elapsed, laps
+
+        self.drive("click:stopwatch")
+        self.drive("Start")
+        self.wait_for(lambda: reading()[0] > 0)
+        self.drive("Lap")
+        first, _, laps = reading()
+        self.assertGreater(laps[0], 0)
+        self.drive("click:stopwatch")
+        time.sleep(0.12)
+        self.drive("click:stopwatch")
+        self.assertGreater(reading()[0], first)
+        self.restart()
+        self.drive("click:stopwatch")
+        self.drive("Pause")
+        paused, elapsed, saved = reading()
+        self.assertEqual(saved, laps)
+        self.assertGreater(elapsed, laps[0])
+        self.assertEqual(paused, elapsed // 10)
+        self.drive("click:stopwatch")
+        self.drive("click:stopwatch")
+        self.assertEqual(reading(), (paused, elapsed, saved))
+        self.drive("Reset")
+        self.assertEqual(reading(), (0, 0, []))
+
     def test_stopwatch_laps_and_pause_survive_restart(self):
         self.drive("click:stopwatch")
         self.drive("Start")
@@ -832,6 +886,35 @@ islands:
             (self.home / "ready").touch()
         self.wait_for(lambda: self.drive("text:Tokyo") == "yes")
         self.assertEqual(self.drive("height"), height)
+
+    def test_city_search_follows_daylight_saving_with_the_same_query(self):
+        self.mock_zones()
+        self.catalog.write_text(self.rules)
+        self.drive("click:world-clock")
+        self.wait_for(lambda: self.drive("world:order") == "UTC,Asia/Tokyo")
+        self.drive("+ Add city")
+        self.assertEqual(self.drive("filter:new york"), "America/New_York")
+        self.assertEqual(self.drive("filter:UTC-05:00"), "America/New_York")
+        self.drive(f"tick:{self.jump}")
+        self.assertEqual(self.drive("filter"), "")
+        self.assertEqual(self.drive("filter:utc-4:00"), "America/New_York")
+
+    def test_globe_projects_only_visible_locations_after_catalog_replacement(self):
+        self.mock_zones()
+        data = json.loads(self.rules)
+        data["cities"]["Asia/Tokyo"]["point"] = [0, 89]
+        data["cities"]["America/New_York"]["point"] = [0, -91]
+        self.catalog.write_text(json.dumps(data))
+        self.drive("click:world-clock")
+        self.wait_for(lambda: self.drive("world:order") == "UTC,Asia/Tokyo")
+        self.drive("Globe")
+        self.assertEqual(self.drive("world:pins:0"), "Asia/Tokyo")
+        self.assertEqual(self.drive("world:pins:180"), "America/New_York")
+        del data["cities"]["Asia/Tokyo"]["point"]
+        data["cities"]["America/New_York"]["point"] = [0, 0]
+        self.catalog.write_text(json.dumps(data))
+        self.drive(f"tick:{self.jump + 120}")
+        self.wait_for(lambda: self.drive("world:pins:0") == "America/New_York")
 
     def test_world_clock_city_search_and_removal(self):
         self.drive("click:world-clock")
@@ -885,6 +968,20 @@ islands:
         self.assertEqual(self.drive("text:9:00 PM"), "yes")
         self.drive("Now")
         self.assertEqual(self.drive("world:preview"), "-1")
+
+    def test_world_clock_escape_works_from_globe_and_header(self):
+        self.drive("click:world-clock")
+        self.wait_for(lambda: self.drive("text:Tokyo") == "yes")
+        for header in (False, True):
+            self.drive("Globe")
+            self.assertEqual(self.drive("world:view"), "globe")
+            if header:
+                self.assertEqual(self.drive("world:focusBack"), "true")
+            self.drive("world:escape")
+            self.assertTrue(self.drive("popup"))
+            self.assertEqual(self.drive("world:view"), "list")
+        self.drive("world:escape")
+        self.assertFalse(self.drive("popup"))
 
     def test_world_clock_globe_transition(self):
         self.layout.write_text(self.layout.read_text().replace("duration: 0", "duration: 120"))

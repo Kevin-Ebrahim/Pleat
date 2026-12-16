@@ -41,19 +41,15 @@ QtObject {
         function onReloadCompleted() { root.reload() }
     }
 
-    // Lists preserve placement, rule and command order. Among mappings
-    // only selection.options uses key order to place rows in the panel.
-    function sameSettings(a: var, b: var, ordered: bool): bool {
+    // Ordered settings, including selection keys, travel as arrays.
+    function sameSettings(a: var, b: var): bool {
         if (a === b) return true
         if (!a || !b || typeof a !== "object" || typeof b !== "object") return false
         if (Array.isArray(a) !== Array.isArray(b)) return false
         const keys = Object.keys(a)
-        const other = Object.keys(b)
-        if (keys.length !== other.length) return false
-        for (let i = 0; i < keys.length; i++) {
-            const key = keys[i]
-            if (ordered && other[i] !== key) return false
-            if (!sameSettings(a[key], b[key], key === "options")) return false
+        if (keys.length !== Object.keys(b).length) return false
+        for (const key of keys) {
+            if (!sameSettings(a[key], b[key])) return false
         }
         return true
     }
@@ -75,7 +71,7 @@ QtObject {
             // Creating a state directory can move a watch closer to a missing
             // theme file without changing any of the resolved settings.
             if (next.path !== snapshot.path) bundled = false
-            if (next.path === snapshot.path && sameSettings(snapshot.config, next.config, false)) {
+            if (next.path === snapshot.path && sameSettings(snapshot.config, next.config)) {
                 snapshot.watch = next.watch
                 return
             }

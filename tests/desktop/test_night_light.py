@@ -43,6 +43,7 @@ echo "$3" > "$HOME/temperature"
     def run_light(self, start, *steps):
         (self.shell / "shell.qml").write_text("""
 import QtQuick
+import QtTest
 import Quickshell
 
 ShellRoot {
@@ -54,7 +55,13 @@ ShellRoot {
     Window {
         visible: true
         width: 322; height: 450
-        Loader { id: panel; width: 280; sourceComponent: light.panel }
+        TestCase { id: keys; when: false }
+        Loader {
+            id: panel
+            width: 280
+            sourceComponent: light.panel
+            Keys.onEscapePressed: event => event.accepted = item.handleEscape()
+        }
     }
     function at(minute) { light.now = new Date(2026, 11, 14, 0, minute) }
     function report() {
@@ -80,6 +87,29 @@ ShellRoot {
         self.assertEqual(result.returncode, 0, output)
         self.assertNotRegex(output, r"TypeError|ReferenceError|Binding loop|Unable to assign|Cannot assign")
         return [json.loads(line.split("RESULT ")[1]) for line in output.splitlines() if "RESULT " in line]
+
+    def test_schedule_opens_on_click_and_escape_restores_focus(self):
+        setup = """
+            const button = panel.item.children.find(c => c.Accessible.name === "Schedule")
+            function sample() {
+                console.log("RESULT", JSON.stringify([button.Accessible.expanded,
+                    button.activeFocus, panel.item.implicitHeight > button.y + button.height]))
+            }
+        """
+        readings = self.run_light(1200, setup + """
+            keys.mouseClick(button)
+            sample()
+        """, setup + """
+            sample()
+            keys.keyClick(Qt.Key_Escape)
+            sample()
+            keys.keyClick(Qt.Key_Space)
+            sample()
+            keys.keyClick(Qt.Key_Escape)
+            sample()
+        """)
+        self.assertEqual(readings, [[True, False, False], [True, False, True], [False, True, False],
+                                    [True, True, True], [False, True, False]])
 
     def test_overnight_schedule_and_manual_override_survive_restart(self):
         self.assertEqual(self.run_light(1199,

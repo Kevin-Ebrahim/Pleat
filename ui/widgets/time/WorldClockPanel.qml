@@ -34,7 +34,7 @@ Item {
         globe = open
         if (pointer && animate) {
             morph.to = open ? 1 : 0
-            morph.duration = open ? 250 : 200
+            morph.duration = open ? Style.expandMs : Style.collapseMs
             morph.start()
         } else {
             reveal = open ? 1 : 0
@@ -103,11 +103,12 @@ Item {
         dragged = -1
         if (world.move(from, to) && keyboard) (rows.itemAt(to) as WorldCity)?.focusTime()
     }
-    Keys.onEscapePressed: event => {
+    function handleEscape() {
         if (searching) closeSearch(false)
         else if (globe) showGlobe(false, false)
         else if (preview >= 0) resetTime(false)
-        else event.accepted = false
+        else return false
+        return true
     }
     Keys.onLeftPressed: event => { if (!searching && !globe) shift(event, -1) }
     Keys.onRightPressed: event => { if (!searching && !globe) shift(event, 1) }
@@ -116,31 +117,22 @@ Item {
     Component {
         id: heading
         Item {
-            PanelIconButton {
-                x: -8
+            PanelBackButton {
+                id: backButton
                 visible: root.reveal > 0
                 enabled: root.globe
-                opacity: Math.max(0, (root.reveal - 0.5) * 2) * (pressed ? 0.7 : 1)
+                opacity: Math.max(0, (root.reveal - 0.5) * 2)
                 tones: root.tones
-                label: "Back"
-                icon: "󰅁"; fallback: "‹"; size: 22
                 onActivated: root.showGlobe(false, pointerActivation)
             }
-            Text {
-                x: 29 * root.reveal
+            PanelTitle {
+                tones: root.tones
+                x: backButton.titleX * root.reveal
                 width: now.x - x
-                height: parent.height
-                verticalAlignment: Text.AlignVCenter
                 text: root.preview < 0 ? root.world.title
                     : (width < 130 ? "" : "Preview ") + (root.instant < root.live ? "−" : "+") + Time.duration(root.instant - root.live)
-                textFormat: Text.PlainText
-                font.family: root.tones.family
-                font.pixelSize: 17
-                font.bold: true
                 fontSizeMode: Text.HorizontalFit
                 minimumPixelSize: 12
-                elide: Text.ElideRight
-                color: root.tones.ink
             }
             PanelButton {
                 id: now
@@ -154,7 +146,6 @@ Item {
                 labelColor: tones.accent
                 backgroundColor: Qt.alpha(tones.accent, 0.12)
                 onActivated: root.resetTime(pointerActivation)
-                Keys.onEscapePressed: root.resetTime(false)
             }
             Item {
                 id: origin
@@ -164,7 +155,6 @@ Item {
                 PanelIconButton {
                     visible: !!root.catalog && root.reveal === 0
                     enabled: !root.globe
-                    scale: pressed && root.animate ? 0.97 : 1
                     tones: root.tones
                     label: "Globe"
                     icon: "󰇧"; fallback: "◎"
@@ -212,7 +202,7 @@ Item {
                 label: "+ Add city"
                 tones: root.tones
                 labelColor: tones.accent
-                backgroundColor: Qt.alpha(tones.ink, 0.065)
+                secondary: true
                 onActivated: root.openSearch()
             }
             PanelButton {
@@ -221,7 +211,7 @@ Item {
                 height: 34
                 label: "Undo"
                 tones: root.tones
-                backgroundColor: Qt.alpha(tones.ink, 0.065)
+                secondary: true
                 onActivated: root.world.undo()
             }
         }

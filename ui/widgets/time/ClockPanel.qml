@@ -1,6 +1,5 @@
 pragma ComponentBehavior: Bound
 import QtQuick
-import Quickshell
 import "../.."
 
 Column {
@@ -36,9 +35,10 @@ Column {
         else if (source.calendar) zoneShortcut.forceActiveFocus()
         else zoneButton.forceActiveFocus()
     }
-    Keys.onEscapePressed: event => {
+    function handleEscape() {
         if (searching) closeSearch()
-        else event.accepted = false
+        else return false
+        return true
     }
 
     readonly property Component panelHeader: searching ? picker.panelHeader : heading
@@ -171,21 +171,14 @@ Column {
             icon: "󰇧"; fallback: "TZ"
             onActivated: root.openSearch()
         }
-        PanelButton {
+        CopyButton {
             id: copyDate
             enabled: root.ready
             anchors.right: parent.right
-            width: 92; height: parent.height
             tones: root.tones
-            backgroundColor: Qt.alpha(tones.ink, 0.065)
-            label: feedback.running ? "Copied" : "Copy date"
-            labelColor: feedback.running ? tones.accent : tones.ink
-            Timer { id: feedback; interval: 1100 }
-            onActivated: {
-                Quickshell.clipboardText = root.dateText
-                feedback.restart()
-            }
+            iconOnly: false
+            subject: "date"
+            value: root.dateText
         }
     }
-    onDateTextChanged: feedback.stop()
 }

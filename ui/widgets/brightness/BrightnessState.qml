@@ -35,7 +35,7 @@ WidgetState {
     panel: Component { BrightnessPanel { stateSource: root } }
 
     onAdjust: steps => {
-        if (!readFailed) display.nudge(steps, fineScroll)
+        if (!readFailed) display.nudge(steps, fineScroll, "bar")
     }
     onRefresh: {
         if (selector.running) return

@@ -6,10 +6,10 @@ import "../.."
 import "WifiScanner.js" as WifiScanner
 import "../../components/DeviceList.js" as DeviceList
 
-Item {
+NavigablePanel {
     id: root
     required property var stateSource
-    readonly property var tones: stateSource.tones
+    tones: stateSource.tones
     readonly property var wifi: stateSource.wifi
     readonly property var wired: stateSource.wired
     readonly property var available: stateSource.canBrowse ? wifi.networks.values.filter(n => n.name && !n.connected) : []
@@ -29,35 +29,8 @@ Item {
     property var profile: null
     property var selected: null
     property bool needsPassword: false
-    property real progress: 1
     property bool wholePage: false
-    readonly property real slide: (Style.reduced ? 0 : selected || details ? 6 : -6) * (1 - progress)
-    NumberAnimation {
-        id: navigation
-        target: root; property: "progress"; to: 1
-        duration: !root.enabled || root.tones.motionEnabled === false ? 0
-            : Style.reduced ? Style.feedbackMs : Style.navigationMs
-        onDurationChanged: complete()
-        easing.type: Easing.BezierSpline
-        easing.bezierCurve: Style.feedbackEase
-    }
-    function navigate(byPointer, whole = false) {
-        wholePage = whole
-        if (!byPointer || !navigation.duration) {
-            navigation.complete()
-            resize.complete()
-            return
-        }
-        if (navigation.running) navigation.stop()
-        else progress = 0
-        navigation.start()
-    }
-
-    implicitHeight: details ? detailView.implicitHeight : content.implicitHeight
-    Behavior on implicitHeight {
-        enabled: navigation.running && !Style.reduced
-        NumberAnimation { id: resize; duration: Style.navigationMs; easing.type: Easing.OutCubic }
-    }
+    contentHeight: details ? detailView.implicitHeight : content.implicitHeight
 
     readonly property var scanDevice: enabled && stateSource.canBrowse ? wifi : null
     property var releaseScan: null
@@ -72,21 +45,25 @@ Item {
     Timer { id: joined; interval: 1200 }
     function showDetails(saved = null, byPointer = false) {
         if (stateSource.busy || (!saved && !connection)) return
+        wholePage = true
+        navigate(byPointer)
         if (selected) clearSelection()
         stateSource.error = ""
         profile = saved
         details = true
-        navigate(byPointer, true)
         detailView.forceActiveFocus()
     }
     function closeDetails(byPointer = false) {
         const fromSaved = !!profile
+        navigate(byPointer, false)
         details = false
         profile = null
-        navigate(byPointer, true)
         if (fromSaved) picker.focusResults()
         else if (connection && !byPointer) card.forceActiveFocus()
         else root.forceActiveFocus()
+    }
+    function backFromDetails(byPointer = false) {
+        if (!detailView.cancelForget()) closeDetails(byPointer)
     }
     onConnectionChanged: {
         if (details && !profile) closeDetails()
@@ -96,16 +73,20 @@ Item {
         releaseScan = scanDevice ? WifiScanner.acquire(scanDevice) : null
         if (enabled && !scanDevice && details) closeDetails()
     }
-    Keys.onEscapePressed: event => {
-        if (details) closeDetails()
-        else event.accepted = false
+    function handleEscape() {
+        if (details) backFromDetails()
+        else if (selected) goBack()
+        else if (picker.searching) picker.toggleSearch()
+        else return false
+        return true
     }
 
     function select(network, retry = false, byPointer = false) {
         if (stateSource.busy || !nearby.includes(network)) return
+        wholePage = false
+        navigate(byPointer)
         if (!retry) stateSource.error = ""
         selected = network
-        navigate(byPointer)
         needsPassword = retry || (!network.known && stateSource.personal(network))
         password.input.clear()
         if (needsPassword) password.input.forceActiveFocus()
@@ -118,14 +99,14 @@ Item {
         needsPassword = false
     }
     function goBack(byPointer = false) {
+        navigate(byPointer, false)
         stateSource.error = ""
         clearSelection()
-        navigate(byPointer)
         picker.focusResults()
     }
     onNearbyChanged: {
         if (selected && !nearby.includes(selected)) {
-            navigation.complete()
+            finishNavigation()
             picker.reset()
             clearSelection()
         }
@@ -158,32 +139,18 @@ Item {
 
     readonly property Component panelHeader: Component {
         Item {
-            Keys.onEscapePressed: event => {
-                if (root.details) root.closeDetails()
-                else event.accepted = false
-            }
-            PanelIconButton {
-                x: -8
+            PanelBackButton {
+                id: backButton
                 visible: root.details
                 tones: root.tones
                 label: "Back to networks"
-                icon: "󰅁"
-                fallback: "‹"
-                size: 22
-                onActivated: root.closeDetails(pointerActivation)
+                onActivated: root.backFromDetails(pointerActivation)
             }
-            Text {
-                x: root.details ? 29 : 0
+            PanelTitle {
+                tones: root.tones
+                x: root.details ? backButton.titleX : 0
                 width: parent.width - (root.details ? x : 36)
-                height: parent.height
-                verticalAlignment: Text.AlignVCenter
                 text: root.details ? root.profile?.name ?? root.stateSource.current?.name ?? "Wi-Fi" : root.stateSource.title
-                textFormat: Text.PlainText
-                elide: Text.ElideRight
-                font.family: root.tones.family
-                font.pixelSize: 17
-                font.bold: true
-                color: root.tones.ink
             }
             PanelIconButton {
                 anchors.right: parent.right
@@ -210,6 +177,7 @@ Item {
         profile: root.profile
         signalLabel: root.signalLabel
         message: root.message
+        onConfirmRequested: root.finishNavigation()
     }
 
     Column {
@@ -353,7 +321,6 @@ Item {
             visible: !!root.selected
             opacity: root.progress
             spacing: 9
-            Keys.onEscapePressed: root.goBack()
             Note {
                 transform: Translate { x: root.slide }
                 width: parent.width - 24

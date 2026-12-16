@@ -61,6 +61,7 @@ ShellRoot {
             // When joined, the island paints the surface behind the controls.
             z: joined ? 2 : 0
             clockSpace: bar.clockSpace
+            clockMinimum: bar.clockMinimum
             clockWidth: bar.clockWidth
             maxHeight: Math.max(120, panel.screen.height - Style.top - Style.diameter - 40)
             edge: bar.x
@@ -81,6 +82,18 @@ ShellRoot {
                 if (spec) togglePopup(spec.id)
             }
             function focusIsland(): void { bar.focusIsland() }
+            function showOsd(kind: string, percent: int, deadline: string): string {
+                if (!(Date.now() < Number(deadline)) || percent < 0 || percent > 100
+                        || !["audio", "muted", "brightness"].includes(kind)) return "fallback"
+                const widget = bar.adjustmentTarget(kind === "muted" ? "audio" : kind)
+                const available = panel.visible && (kind !== "brightness" || widget?.data?.percent != null)
+                return bar.islandFeedback.show(available ? widget : null, percent, kind === "muted") ? "shown" : "fallback"
+            }
+            function volumeUp(): void { bar.adjustmentTarget("audio")?.adjust(1) }
+            function volumeDown(): void { bar.adjustmentTarget("audio")?.adjust(-1) }
+            function toggleMute(): void { bar.adjustmentTarget("audio")?.trigger() }
+            function brightnessUp(): void { bar.adjustmentTarget("brightness")?.adjust(1) }
+            function brightnessDown(): void { bar.adjustmentTarget("brightness")?.adjust(-1) }
             function reload(): void { LiveConfig.reload() }
             function status(): string {
                 const widgets = []

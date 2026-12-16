@@ -28,7 +28,7 @@ Rectangle {
             NumberAnimation {
                 duration: 165
                 easing.type: Easing.BezierSpline
-                easing.bezierCurve: [0.23, 1, 0.32, 1, 1, 1]
+                easing.bezierCurve: Style.feedbackEase
             }
         }
     }

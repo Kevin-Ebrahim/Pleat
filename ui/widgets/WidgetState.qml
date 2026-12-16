@@ -1,5 +1,6 @@
 import QtQuick
 import ".."
+import "../components/Scroll.js" as Scroll
 
 QtObject {
     required property var spec
@@ -30,6 +31,7 @@ QtObject {
     readonly property string fallback: spec.fallback ?? "?"
 
     signal refresh()
+    property bool pointerActivation: false
     signal trigger()
     signal adjust(int steps)
     signal feedback(int level, bool muted)
@@ -37,11 +39,9 @@ QtObject {
 
     // Accumulate high-resolution touchpad events until a whole step is available.
     property bool fineScroll: false
-    property real wheelRemainder: 0
+    property int wheelRemainder: 0
     function scroll(delta, fine = false) {
-        wheelRemainder += delta / 120
-        const steps = Math.trunc(wheelRemainder)
-        wheelRemainder -= steps
+        const steps = Scroll.steps(this, delta)
         if (steps) {
             fineScroll = fine
             adjust(steps)

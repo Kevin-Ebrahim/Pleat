@@ -1,6 +1,9 @@
 module qs
+MediaFold 1.0 widgets/media/MediaFold.qml
 MediaTile 1.0 widgets/media/MediaTile.qml
 MediaWave 1.0 widgets/media/MediaWave.qml
+IslandResize 1.0 bar/IslandResize.qml
+IslandReveal 1.0 bar/IslandReveal.qml
 IslandFeedback 1.0 bar/IslandFeedback.qml
 IslandCompletion 1.0 bar/IslandCompletion.qml
 ActivityModel 1.0 bar/ActivityModel.qml
@@ -18,17 +21,26 @@ Workspaces 1.0 bar/Workspaces.qml
 WorkspaceChip 1.0 bar/WorkspaceChip.qml
 WorkspacePreview 1.0 bar/WorkspacePreview.qml
 ChoiceList 1.0 components/ChoiceList.qml
+CopyButton 1.0 components/CopyButton.qml
 DeviceRow 1.0 components/DeviceRow.qml
+DisclosureButton 1.0 components/DisclosureButton.qml
 FocusRing 1.0 components/FocusRing.qml
+ForgetActions 1.0 components/ForgetActions.qml
 Glyph 1.0 components/Glyph.qml
+HoverFade 1.0 components/HoverFade.qml
+PressFace 1.0 components/PressFace.qml
+SwapGlyph 1.0 components/SwapGlyph.qml
+PanelBackButton 1.0 components/PanelBackButton.qml
 PanelButton 1.0 components/PanelButton.qml
 PanelField 1.0 components/PanelField.qml
 PanelHint 1.0 components/PanelHint.qml
 PanelIconButton 1.0 components/PanelIconButton.qml
 PanelSelector 1.0 components/PanelSelector.qml
+PanelTitle 1.0 components/PanelTitle.qml
 RadioToggle 1.0 components/RadioToggle.qml
 SearchList 1.0 components/SearchList.qml
 SegmentedControl 1.0 components/SegmentedControl.qml
+SliderInput 1.0 components/SliderInput.qml
 SliderControl 1.0 components/SliderControl.qml
 Spinner 1.0 components/Spinner.qml
 Surface 1.0 components/Surface.qml
@@ -79,12 +91,15 @@ BrightnessValue 1.0 widgets/brightness/BrightnessValue.qml
 IslandPlayer 1.0 widgets/media/IslandPlayer.qml
 MediaPanel 1.0 widgets/media/MediaPanel.qml
 MediaDetails 1.0 widgets/media/MediaDetails.qml
+MediaSeekBar 1.0 widgets/media/MediaSeekBar.qml
 MediaTimeline 1.0 widgets/media/MediaTimeline.qml
+MediaTransport 1.0 widgets/media/MediaTransport.qml
 MediaState 1.0 widgets/media/MediaState.qml
 NotificationCard 1.0 widgets/notifications/NotificationCard.qml
 NotificationsPanel 1.0 widgets/notifications/NotificationsPanel.qml
 NotificationsState 1.0 widgets/notifications/NotificationsState.qml
 ListHover 1.0 components/ListHover.qml
+NavigablePanel 1.0 components/NavigablePanel.qml
 PanelScroll 1.0 components/PanelScroll.qml
 SliderTrack 1.0 components/SliderTrack.qml
 singleton TimeZones 1.0 widgets/time/TimeZones.qml

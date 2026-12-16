@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import "../.."
+import "../../components/Scroll.js" as Scroll
 
 Column {
     id: root
@@ -20,36 +21,24 @@ Column {
         settings = value
         forceActiveFocus()
     }
-    function escapePage(event) {
+    function handleEscape() {
         if (settings) showSettings(false)
-        else event.accepted = false
+        else return false
+        return true
     }
-    Keys.onEscapePressed: event => escapePage(event)
     readonly property Component panelHeader: Component {
         Item {
-            Keys.onEscapePressed: event => root.escapePage(event)
-            PanelIconButton {
+            PanelBackButton {
+                id: backButton
                 visible: root.settings
-                x: -8
                 tones: root.tones
-                label: "Back"
-                icon: "󰅁"
-                fallback: "‹"
-                size: 22
                 onActivated: root.showSettings(false)
             }
-            Text {
-                x: root.settings ? 29 : 0
+            PanelTitle {
+                tones: root.tones
+                x: root.settings ? backButton.titleX : 0
                 width: (gear.visible ? gear.x : parent.width) - x
-                height: parent.height
-                verticalAlignment: Text.AlignVCenter
-                elide: Text.ElideRight
-                font.family: root.tones.family
-                font.pixelSize: 17
-                font.bold: true
-                color: root.tones.ink
                 text: root.settings ? "Automation" : root.stateSource.title
-                textFormat: Text.PlainText
             }
             PanelIconButton {
                 id: gear
@@ -69,7 +58,6 @@ Column {
         readonly property bool stepped: light.keyboard && light.maximum <= 4
         readonly property string title: light.keyboard ? "Keyboard" : "Display"
         readonly property string error: root.stateSource.readFailed ? "Unavailable" : light.failed ? "Set failed" : ""
-        property real remainder: 0
         width: root.width
         visible: light.available && !root.settings
         enabled: !root.stateSource.readFailed
@@ -126,10 +114,9 @@ Column {
             animateSeek: scaleBar.animate
             fraction: row.light.available ? row.light.value / row.light.maximum : 0
             onSeek: ratio => row.light.setLevel(ratio * row.light.maximum)
+            property int wheelRemainder: 0
             onScroll: delta => {
-                row.remainder += delta / 120
-                const steps = Math.trunc(row.remainder)
-                row.remainder -= steps
+                const steps = Scroll.steps(slider, delta)
                 if (steps) row.light.nudge(steps, fine)
             }
             onNudge: steps => row.light.nudge(steps, fine)
@@ -157,11 +144,7 @@ Column {
                     fontSize: width < 32 && label.length > 3 ? 11 : 12
                     labelColor: primary ? tones.accent : tones.muted
                     color: hovered || activeFocus ? tones.line : "transparent"
-                    Behavior on color {
-                        enabled: root.tones.motionEnabled && !preset.activeFocus
-                        ColorAnimation { duration: Style.feedbackMs }
-                    }
-                    border.color: tones.accent
+                    focusColor: tones.accent
                     Accessible.name: "Display " + label
                     Rectangle {
                         anchors.horizontalCenter: parent.horizontalCenter

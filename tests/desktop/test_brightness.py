@@ -3,6 +3,7 @@
 import json
 import shutil
 import subprocess
+import time
 
 from .pleat_cli import ROOT, snapshot
 from .sway import SwayTest
@@ -72,7 +73,7 @@ awk -F, -v OFS=, -v name="$4" -v kind="$2" -v level="$6" '
                     return ""
                 }
                 switch (action) {
-                case "fine": light.scroll(120, true); break
+                case "fine": for (let i = 0; i < 6; ++i) light.scroll(20, true); break
                 case "fine drag": {
                     const track = control("Display")
                     track.dragRatio = track.fraction
@@ -101,8 +102,9 @@ awk -F, -v OFS=, -v name="$4" -v kind="$2" -v level="$6" '
 
                 case "open": togglePopup("brightness"); break
                 case "visible": return String(widget.page.visible)
+                case "meter": return String(bar.islandFeedback.showing)
                 case "arrow": control("Display").nudge(1); break
-                case "wheel": control("Keyboard").scroll(120); break
+                case "wheel": for (let i = 0; i < 6; ++i) control("Keyboard").scroll(20); break
                 case "midpoint": control("Display").seek(0.5); break
                 case "presets": return JSON.stringify(control("50%").parent.children
                     .filter(item => item.label).map(item => [item.label, item.primary]))
@@ -154,13 +156,35 @@ awk -F, -v OFS=, -v name="$4" -v kind="$2" -v level="$6" '
     dynamic: {activities: [media], feedback: [brightness], feedback_ms: 800}
   - widgets: [brightness, audio, media]""")
         idle = self.expect(40)["layout"]["islands"]
+        deadline = str(int(time.time() * 1000) + 5000)
+        self.assertEqual(self.ipc("showOsd", "audio", "65", deadline).stdout.strip(), "fallback")
+        self.assertEqual(self.ipc("showOsd", "brightness", "65", "0").stdout.strip(), "fallback")
+        self.assertEqual(self.drive("meter"), "false")
+        self.assertEqual(self.ipc("showOsd", "brightness", "65", deadline).stdout.strip(), "shown")
+        self.assertEqual(self.drive("meter"), "true")
+        self.assertFalse(self.calls.exists())
+        self.wait_for(lambda: self.expect(40)["layout"]["islands"] == idle and self.drive("meter") == "false")
         self.drive("up")
         self.expect(45)
         self.wait_for(lambda: self.expect(45)["layout"]["islands"][1]["width"] == 240)
         self.wait_for(lambda: self.expect(45)["layout"]["islands"] == idle)
+        self.drive("open")
+        self.drive("midpoint")
+        self.expect(50)
+        self.assertEqual(self.drive("meter"), "false")
+        self.drive("arrow")
+        self.expect(55)
+        self.assertEqual(self.drive("meter"), "false")
+        self.ipc("togglePopup", "brightness").check_returncode()
+        self.ipc("brightnessDown").check_returncode()
+        self.expect(50)
+        self.assertEqual(self.drive("meter"), "true")
+        self.ipc("brightnessUp").check_returncode()
+        self.expect(55)
+        self.wait_for(lambda: self.expect(55)["layout"]["islands"] == idle)
         (self.home / "reject").touch()
         self.drive("down")
-        self.assertEqual(self.expect(45, failed=True)["layout"]["islands"], idle)
+        self.assertEqual(self.expect(55, failed=True)["layout"]["islands"], idle)
 
     def test_display_drag_and_keyboard_levels_do_not_move_the_bar(self):
         self.launch("screen,backlight,40,40%,100\ndell::kbd_backlight,leds,1,50%,2\n",

@@ -1,6 +1,5 @@
 pragma ComponentBehavior: Bound
 import QtQuick
-import Quickshell
 import "../.."
 
 Column {
@@ -15,16 +14,12 @@ Column {
     readonly property bool connected: !profile || info.isActive(uuid)
     readonly property bool inUse: info.inUse(uuid)
     readonly property bool canForget: !!uuid && info.identityKnown && !!info.activeUuids
-    onInUseChanged: confirming = false
-    onCanForgetChanged: confirming = false
-    onConnectedChanged: confirming = false
-    property bool confirming: false
-    onUuidChanged: confirming = false
-    onVisibleChanged: confirming = false
-    Keys.onEscapePressed: event => {
-        if (confirming) confirming = false
-        else event.accepted = false
-    }
+    readonly property bool confirming: actions.confirming
+    signal confirmRequested()
+    onInUseChanged: actions.confirming = false
+    onConnectedChanged: actions.confirming = false
+    onUuidChanged: actions.confirming = false
+    function cancelForget() { return actions.cancelForget() }
     spacing: 12
 
     component Label: Text {
@@ -38,11 +33,13 @@ Column {
         width: parent.width; height: 22
         Label {
             visible: root.confirming
+            opacity: actions.confirmationOpacity
             width: parent.width; height: parent.height
             color: root.tones.accent
             fontSizeMode: Text.HorizontalFit
             minimumPixelSize: 10
-            text: root.inUse ? "Forget this network and disconnect?" : "Forget this saved network?"
+            text: !root.inUse ? "Forget this saved network?"
+                : width < 255 ? "Forget and disconnect?" : "Forget this network and disconnect?"
         }
         Spinner {
             anchors.right: parent.right
@@ -99,23 +96,15 @@ Column {
             color: root.tones.ink
             text: metric.value || "—"
         }
-        PanelIconButton {
+        CopyButton {
             anchors.right: parent.right
             anchors.rightMargin: -3
             visible: metric.copyable && !!metric.value
             width: 25; height: 29
-            size: 14
             tones: root.tones
-            label: copied.running ? "Copied" : "Copy " + metric.label
-            icon: copied.running ? "󰄬" : "󰆏"
-            fallback: copied.running ? "✓" : "⧉"
-            onActivated: {
-                Quickshell.clipboardText = metric.value
-                copied.restart()
-            }
-            Timer { id: copied; interval: 1100 }
+            subject: metric.label
+            value: metric.value
         }
-        onValueChanged: copied.stop()
     }
     Column {
         visible: root.connected
@@ -134,36 +123,20 @@ Column {
         text: root.confirming ? "" : root.message
     }
     Rectangle { width: parent.width; height: 1; color: root.tones.line }
-    Item {
-        width: parent.width; height: 36
+    ForgetActions {
+        id: actions
+        tones: root.tones
         enabled: !root.stateSource.busy
-        PanelButton {
-            id: forget
-            y: 2; height: 34
-            enabled: root.canForget
-            label: root.confirming ? "Cancel" : "Forget…"
-            tones: root.tones
-            fontSize: 13
-            labelOpacity: 0.8
-            onActivated: {
-                root.stateSource.error = ""
-                root.confirming = !root.confirming
-            }
+        canForget: root.canForget
+        canAct: root.connected || root.info.identityKnown
+        actionLabel: root.connected ? "Disconnect" : "Connect"
+        onConfirmRequested: {
+            root.stateSource.error = ""
+            root.confirmRequested()
         }
-        PanelButton {
-            y: 2; height: 34
-            width: Math.min(121, parent.width - forget.width - 4)
-            anchors.right: parent.right
-            enabled: root.connected || root.info.identityKnown
-            label: root.confirming ? "Forget" : root.connected ? "Disconnect" : "Connect"
-            tones: root.tones
-            backgroundColor: Qt.alpha(tones.ink, 0.08)
-            fontSize: 13
-            onActivated: {
-                if (root.confirming || !root.connected) root.stateSource.useProfile(root.uuid, root.confirming)
-                else root.stateSource.leave(root.stateSource.wifi)
-                root.confirming = false
-            }
+        onTriggered: forget => {
+            if (forget || !root.connected) root.stateSource.useProfile(root.uuid, forget)
+            else root.stateSource.leave(root.stateSource.wifi)
         }
     }
 }

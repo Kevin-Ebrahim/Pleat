@@ -62,11 +62,8 @@ ComboBox {
     }
     background: Rectangle {
         radius: 8
-        color: root.hovered || root.down ? root.tones.line : "transparent"
-        Behavior on color {
-            enabled: root.tones.motionEnabled && !root.visualFocus
-            ColorAnimation { duration: Style.feedbackMs }
-        }
+        color: root.hovered || root.down ? root.tones.line : Qt.alpha(root.tones.line, 0)
+        HoverFade on color { enabled: root.tones.motionEnabled && !root.visualFocus }
         border.width: root.visualFocus && !root.down ? root.tones.focusWidth : 0
         border.color: root.tones.accent
     }
@@ -177,13 +174,13 @@ ComboBox {
             id: closing
             NumberAnimation {
                 property: "opacity"; to: 0
-                duration: Style.reduced ? Style.feedbackMs : 125
+                duration: Style.reduced ? Style.feedbackMs : Style.dismissMs
                 easing.type: Easing.BezierSpline
                 easing.bezierCurve: Style.feedbackEase
             }
             NumberAnimation {
                 property: "scale"; to: Style.reduced ? 1 : 0.98
-                duration: Style.reduced ? 0 : 125
+                duration: Style.reduced ? 0 : Style.dismissMs
                 easing.type: Easing.BezierSpline
                 easing.bezierCurve: Style.feedbackEase
             }
@@ -234,12 +231,8 @@ ComboBox {
             radius: 8
             color: option.selected && root.tintSelection
                  ? Qt.alpha(root.tones.accent, option.pointed ? 0.26 : 0.14)
-                 : option.pointed || (option.highlighted && root.visualFocus)
-                     ? Qt.alpha(root.tones.ink, 0.12) : "transparent"
-            Behavior on color {
-                enabled: root.tones.motionEnabled && !root.visualFocus
-                ColorAnimation { duration: Style.feedbackMs }
-            }
+                 : Qt.alpha(root.tones.ink, option.pointed || (option.highlighted && root.visualFocus) ? 0.12 : 0)
+            HoverFade on color { enabled: root.tones.motionEnabled && listHover.hoverEnabled && !root.visualFocus }
             border.width: option.highlighted && root.visualFocus ? root.tones.focusWidth : 0
             border.color: root.tones.accent
         }

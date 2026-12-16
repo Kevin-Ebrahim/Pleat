@@ -4,6 +4,7 @@ import json
 import shutil
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 from .pleat_cli import ROOT, snapshot
@@ -38,6 +39,18 @@ class MediaTest(SwayTest):
                 if (action === "shortcutFocused") return String(!!bar.Window.activeFocusItem?.parent?.shortcut)
                 if (action === "keyboard") return String(panel.windowActive && bar.navigating)
                 if (action === "cancelTimer") { bar.findWidget("timer").provider.cancel(); return "" }
+                if (action === "cancelVisibleTimer") {
+                    const timer = bar.findWidget("timer").provider
+                    const face = find(bar, i => i instanceof PressFace && i.visible
+                        && i.parent?.provider === timer && !i.parent.shortcut)
+                    const shortcut = find(bar, i => i instanceof PressFace && i.visible
+                        && i.parent?.shortcut === timer.activityShortcut)
+                    if (!face || face.opacity < 1 || !shortcut || shortcut.opacity < 1) return ""
+                    timer.cancel()
+                    if (bar.islandFeedback.clock.keyboardTarget) return "interactive"
+                    if (!face.visible || !face.opacity) return "gone"
+                    return shortcut.visible && shortcut.opacity === face.opacity ? "fading" : "dimmed"
+                }
                 if (action === "startTimer") { bar.findWidget("timer").provider.start(); return "" }
                 if (action === "watchSide") { button.provider.panel = standalone; return "" }
                 if (action === "sideLoads") return String(panel.standaloneLoads)
@@ -60,6 +73,7 @@ class MediaTest(SwayTest):
                     return notice.visible && notice.opacity === 1 ? notice.message : ""
                 }
                 if (action === "playerHeight") return String(popup.height)
+                if (action === "meterShowing") return String(bar.islandFeedback.showing)
                 if (action === "meter") {
                     const feedback = bar.islandFeedback
                     return feedback.meter.visible && feedback.muted ? "Muted" : ""
@@ -88,6 +102,15 @@ class MediaTest(SwayTest):
                                     action === "middleRight" ? Qt.MiddleButton : Qt.LeftButton)
                     return ""
                 }
+                if (action === "geometry") return JSON.stringify([popup.width, popup.owner.page.width])
+                if (action === "reverse") {
+                    keys.mouseClick(bar, bar.width / 2, bar.height / 2, Qt.MiddleButton)
+                    popup.transfer = 0.5
+                    const outgoing = button.page.width
+                    const narrow = popup.owner.page.width
+                    keys.mouseClick(bar, bar.width / 2, bar.height / 2)
+                    return JSON.stringify([outgoing, narrow, popup.owner.page.width])
+                }
                 if (action === "panelCenter") return String(popup.x + popup.width / 2)
                 if (action === "panelTop") return String(popup.y - bar.height)
                 if (action.startsWith("fold ")) {
@@ -105,6 +128,16 @@ class MediaTest(SwayTest):
                         const result = find(child, match)
                         if (result) return result
                     }
+                }
+                if (action === "art" || action === "scrollArt") {
+                    const tile = find(bar, i => i instanceof MediaTile && i.visible)
+                    const title = find(button.page.item, i => i.text === "Night Drive")
+                    if (!tile || !title) return "waiting"
+                    const scroll = find(button.page.item, i => i.panelScroll)
+                    if (action === "scrollArt") scroll.contentY = 12
+                    const pos = tile.mapToItem(title.parent, tile.width, 0)
+                    const loaded = !!find(tile, i => i instanceof Image && i.status === Image.Ready)
+                    return JSON.stringify([Math.round(-pos.x), Math.round(pos.y), loaded, scroll.contentY])
                 }
                 if (action === "wavePhase") {
                     const wave = find(bar, i => i.visible && i.moving && i.phase !== undefined)
@@ -139,14 +172,45 @@ class MediaTest(SwayTest):
                 }
                 if (action === "previousChoice") { keys.keyClick(Qt.Key_Up); return "" }
                 const page = popup.owner?.page.item
-                if (action === "transportY") {
-                    const control = find(page, i => i.description === "Pause" || i.description === "Play")
-                    return String(control.mapToItem(bar, 0, control.height / 2).y)
+                function playButton() {
+                    return find(page, i => i instanceof PanelButton && ["Pause", "Play"].includes(i.Accessible.name))
+                }
+                if (action.startsWith("playback ")) {
+                    const control = page
+                        ? playButton()
+                        : find(bar, i => i.activeFocusOnTab && i.parent?.shortcut === button.provider.activityShortcut)
+                    if (!control?.visible || !control.enabled) return "waiting"
+                    const glyph = find(page ? control : control.parent, i => i instanceof SwapGlyph)
+                    if (action === "playback feedback") {
+                        if (glyph.animate) return "fade"
+                        return glyph.current.opacity === 1 ? "instant" : "fading"
+                    }
+                    keys.mouseMove(control, control.width / 2, control.height / 2)
+                    control.forceActiveFocus()
+                    if (action === "playback click") keys.mouseClick(control)
+                    else keys.keyClick(Qt.Key_Space)
+                    return ""
+                }
+                if (action.startsWith("transport")) {
+                    const control = playButton()
+                    const y = control.height / 2
+                    if (action === "transportY") return String(control.mapToItem(bar, 0, y).y)
+                    if (action === "transportPress") keys.mousePress(control, 0, y)
+                    if (action === "transportLeave") keys.mouseMove(control, -10, y)
+                    if (action === "transportReturn") keys.mouseMove(control, 0, y)
+                    if (action === "transportRelease") keys.mouseRelease(control, 0, y)
+                    const face = find(control, i => i instanceof PressFace)
+                    if (action === "transportFace") return JSON.stringify([face.scale, face.opacity])
+                    return JSON.stringify([control.scale, control.opacity, face.scale])
                 }
                 if (action.startsWith("pick ")) {
                     const row = find(page, i => i.choose && i.label === action.slice(5))
                     if (!row) return "missing"
                     keys.mouseClick(row)
+                    return ""
+                }
+                if (action === "playerClick") {
+                    keys.mouseClick(find(page, i => i.toggle))
                     return ""
                 }
                 if (action === "playerKey") {
@@ -207,10 +271,11 @@ class MediaTest(SwayTest):
                     keys.keyClick(Qt.Key_Return)
                     return speed.model.join(",")
                 }
-                const item = find(page, i => i.description === action || i.label === action ||
+                const item = find(page, i => i.label === action ||
                     (i.label === "Playback position" && action.startsWith("seek")))
                 if (!item) return "missing"
                 if (!item.enabled || !item.visible) return "disabled"
+                if (action === "seekRing") return String(item.children.find(i => i instanceof FocusRing).visible)
                 if (action === "seekMotion" || action === "seekSettled") {
                     const span = item.width - item.thumbSize
                     const handle = item.children.find(child => child.width === item.thumbSize)
@@ -245,6 +310,11 @@ class MediaTest(SwayTest):
 
     def player(self, name, state):
         return self.start(sys.executable, "-B", Path(__file__).with_name("mpris_player.py"), name, state)
+
+    def external_playback(self, method):
+        subprocess.run(["gdbus", "call", "--session", "--dest", "org.mpris.MediaPlayer2.Music",
+                        "--object-path", "/org/mpris/MediaPlayer2", "--method", "org.mpris.MediaPlayer2.Player." + method],
+                       env=self.env, check=True, capture_output=True)
 
     def expect(self, **fields):
         def matches():
@@ -345,6 +415,25 @@ widgets: {media: {popup: {duration: DURATION}}}
         self.assertEqual(self.drive("escape"), "0")
         self.assertIsNone(self.expect()["popup"])
 
+    def test_last_activity_releases_input_before_fading_and_can_restart(self):
+        path = self.dynamic_layout(duration=285)
+        path.write_text(path.read_text().replace("activities: [media]", "activities: [media, timer]"))
+        self.wait_for(lambda: self.expect()["config"]["revision"] == 3)
+        idle = self.expect()["layout"]["islands"][1]["width"]
+        for _ in range(2):
+            self.drive("startTimer")
+            result = self.wait_for(lambda: self.drive("cancelVisibleTimer"))
+            self.assertEqual(result, "fading")
+        self.wait_for(lambda: self.expect()["layout"]["islands"][1]["width"] == idle)
+
+        layout = "reduced_motion: true\n" + path.read_text()
+        for revision, defaults, expected in ((4, "", "fading"), (5, "defaults: {popup: {duration: 0}}", "gone")):
+            path.write_text(layout + defaults)
+            self.wait_for(lambda: self.expect()["config"]["revision"] == revision)
+            self.drive("startTimer")
+            self.assertEqual(self.wait_for(lambda: self.drive("cancelVisibleTimer")), expected)
+            self.wait_for(lambda: self.expect()["layout"]["islands"][1]["width"] == idle)
+
     def test_waveform_toggles_the_fold_and_feedback_obeys_its_own_motion_setting(self):
         path = self.dynamic_layout("[audio]", duration=285)
         path.write_text(path.read_text().replace("widgets: {media:", "widgets: {audio: {popup: {duration: 0}}, media:"))
@@ -411,9 +500,7 @@ widgets: {media: {popup: {duration: DURATION}}}
         self.expect(playing=True)
         self.drive("spaceActivity")
         self.assertEqual(self.expect(playing=False)["activities"]["shortcut"], "Play")
-        subprocess.run(["gdbus", "call", "--session", "--dest", "org.mpris.MediaPlayer2.Music",
-                        "--object-path", "/org/mpris/MediaPlayer2", "--method", "org.mpris.MediaPlayer2.Player.Stop"],
-                       env=self.env, check=True, capture_output=True)
+        self.external_playback("Stop")
         self.wait_for(lambda: self.expect(players=1)["activities"]["left"]["current"] is None)
 
     def test_pinned_group_keeps_its_displayed_side_until_close(self):
@@ -606,6 +693,8 @@ widgets: {media: {popup: {duration: DURATION}}}
         self.drive("choose Radio")
         self.expect(player="Radio")
         self.assertEqual(float(self.drive("transportY")), point)
+        self.assertEqual(self.drive("Previous track"), "disabled")
+        self.assertEqual(self.drive("Next track"), "disabled")
 
     def test_revealing_playback_controls_preserves_fold_height(self):
         self.dynamic_layout()
@@ -617,6 +706,45 @@ widgets: {media: {popup: {duration: DURATION}}}
         full = float(self.drive("fold 1"))
         self.assertGreater(half, 0)
         self.assertAlmostEqual(half * 2, full)
+
+    def test_artwork_follows_title_from_both_slots_and_during_scroll(self):
+        path = self.dynamic_layout()
+        layout = path.read_text().replace("duration: 0", "duration: 0, height: 120")
+        self.player("Music", "Playing")
+        self.expect(playing=True)
+        path.write_text(layout.replace("[media]", "{left: [timer], right: [media]}"))
+        self.wait_for(lambda: self.expect()["config"]["revision"] == 3)
+        for side in ("left", "right"):
+            if side == "right":
+                self.drive("startTimer")
+            self.wait_for(lambda: self.expect()["activities"][side]["current"] == "media")
+            self.drive("clock")
+            before = json.loads(self.drive("art"))
+            self.assertEqual(before, [14, 0, side == "right", 0])
+            if side == "left":
+                (self.home / "cover.ppm").write_bytes(b"P6\n1 1\n255\nabc")
+                self.external_playback("Play")
+                self.wait_for(lambda: json.loads(self.drive("art"))[2])
+            self.assertEqual(json.loads(self.drive("scrollArt")), [14, 0, True, 12])
+            self.drive("clock")
+            self.wait_for(lambda: self.drive("settled") == "true")
+
+    def test_joined_width_survives_mid_switch_reversal(self):
+        path = self.dynamic_layout(duration=125)
+        path.write_text(path.read_text().replace('left: "popup:media"', 'left: "popup:media", middle: "popup:timer"')
+                        .replace('widgets: {media:', 'widgets: {timer: {popup: {width: 240}}, media:'))
+        self.wait_for(lambda: self.expect()["config"]["revision"] == 3)
+        self.player("Music", "Playing")
+        self.expect(playing=True)
+        self.drive("clock")
+        self.wait_for(lambda: self.drive("unfolded") == "true")
+        self.assertEqual(json.loads(self.drive("geometry")), [360, 318])
+        self.assertEqual(json.loads(self.drive("reverse")), [318, 198, 318])
+        self.wait_for(lambda: self.drive("switched") == "true")
+        self.assertEqual(json.loads(self.drive("geometry")), [360, 318])
+        self.drive("middleClock")
+        self.wait_for(lambda: self.drive("switched") == "true")
+        self.assertEqual(json.loads(self.drive("geometry")), [240, 198])
 
     def test_folding_up_or_switching_does_not_load_the_side_panel(self):
         path = self.dynamic_layout()
@@ -641,6 +769,89 @@ widgets: {media: {popup: {duration: DURATION}}}
         self.assertEqual(self.drive("sideLoads"), "0")
         self.drive("open")
         self.assertEqual(self.drive("sideLoads"), "1")
+
+    def test_playback_feedback_follows_input_even_with_focus_and_hover_together(self):
+        self.dynamic_layout(duration=125)
+        self.player("Music", "Playing")
+        self.expect(playing=True)
+        for surface in ("shortcut", "clock", "open"):
+            with self.subTest(surface=surface):
+                if surface != "shortcut":
+                    self.drive(surface)
+                    self.wait_for(lambda: self.drive("unfolded") == "true")
+                self.wait_for(lambda: self.drive("playback feedback") != "waiting")
+                self.assertEqual(self.drive("playback click"), "")
+                self.expect(playing=False)
+                self.assertEqual(self.drive("playback feedback"), "fade")
+                self.assertEqual(self.drive("playback key"), "")
+                self.expect(playing=True)
+                self.assertEqual(self.drive("playback feedback"), "instant")
+                if surface == "clock":
+                    self.drive("clock")
+                    self.wait_for(lambda: self.drive("settled") == "true")
+
+    def test_delayed_playback_feedback_is_consumed_once(self):
+        self.dynamic_layout(duration=125)
+        slow = self.home / "slow-playback"
+        slow.touch()
+        self.player("Music", "Paused")
+        self.expect(player="Music")
+        self.drive("open")
+        self.wait_for(lambda: self.drive("unfolded") == "true")
+        self.drive("playback key")
+        self.expect(playing=True)
+        self.assertEqual(self.drive("playback feedback"), "instant")
+        self.drive("playback click")
+        self.expect(playing=False)
+        self.assertEqual(self.drive("playback feedback"), "fade")
+        slow.unlink()
+        self.external_playback("Play")
+        self.expect(playing=True)
+        self.assertEqual(self.drive("playback feedback"), "instant")
+
+    def test_unconfirmed_click_is_superseded_by_keyboard_or_player_change(self):
+        self.dynamic_layout(duration=125)
+        self.player("Music", "Paused")
+        self.expect(player="Music")
+        self.drive("open")
+        self.wait_for(lambda: self.drive("unfolded") == "true")
+        ignore = self.home / "ignore-playback"
+        ignore.touch()
+        self.drive("playback click")
+        commands = self.home / "commands"
+        self.wait_for(lambda: commands.exists() and "Music Play" in commands.read_text())
+        ignore.unlink()
+        self.drive("playback key")
+        self.expect(playing=True)
+        self.assertEqual(self.drive("playback feedback"), "instant")
+
+        ignore.touch()
+        self.drive("playback click")
+        self.wait_for(lambda: "Music Pause" in commands.read_text())
+        self.player("Radio", "Paused")
+        self.expect(players=2)
+        self.drive("players")
+        self.drive("choose Radio")
+        self.expect(player="Radio", playing=False)
+        self.assertEqual(self.drive("playback feedback"), "instant")
+
+    def test_pressing_play_keeps_the_outer_edge_clickable(self):
+        self.dynamic_layout(duration=125)
+        self.player("Music", "Paused")
+        self.expect(player="Music", canSeek=True)
+        for surface in ("clock", "open"):
+            self.drive(surface)
+            self.wait_for(lambda: self.drive("unfolded") == "true")
+            self.drive("transportPress")
+            self.wait_for(lambda: json.loads(self.drive("transportState")) == [1, 1, 0.96])
+            self.drive("transportLeave")
+            self.wait_for(lambda: json.loads(self.drive("transportState")) == [1, 1, 1])
+            self.drive("transportReturn")
+            self.wait_for(lambda: json.loads(self.drive("transportState")) == [1, 1, 0.96])
+            self.drive("transportRelease")
+            self.expect(playing=surface == "clock")
+            self.drive(surface)
+            self.wait_for(lambda: self.drive("settled") == "true")
 
     def test_subpixel_progress_is_immediate_but_larger_seeks_animate(self):
         self.dynamic_layout(duration=125)
@@ -676,28 +887,34 @@ widgets: {media: {popup: {duration: DURATION}}}
         self.assertEqual(self.drive("focusedPlayer"), focused)
         self.assertEqual(self.drive("escape"), "1")
         self.assertEqual(self.drive("focusedPlayer"), "selector")
+        self.drive("playerClick")
+        self.drive("pick Automatic")
+        self.assertEqual(self.drive("focusedPlayer"), "none")
         self.assertEqual(self.drive("escape"), "0")
 
     def test_clock_player_seeks_and_shares_selection_with_side_panel(self):
         self.dynamic_layout()
-        self.player("Radio", "Paused")
-        self.expect(player="Radio")
+        self.player("Podcast", "Paused")
+        self.expect(player="Podcast")
         self.player("Music", "Playing")
         self.expect(player="Music", players=2)
         self.drive("clock")
         self.drive("seekStart")
         self.drive("seekEnd")
+        # A drag started on Music must not seek Podcast when released.
+        self.drive("seekStart")
         self.drive("players")
-        self.drive("choose Radio")
-        self.expect(player="Radio", playing=False)
+        self.drive("choose Podcast")
+        self.expect(player="Podcast", playing=False)
+        self.assertEqual(self.drive("seekEnd"), "")
         self.ipc("toggleAudio").check_returncode()
         self.assertEqual(self.expect()["popup"], "audio")
         self.drive("open")
         self.assertGreater(float(self.drive("panelTop")), 0)
         self.drive("Play")
-        self.expect(player="Radio", playing=True)
+        self.expect(player="Podcast", playing=True)
         self.assertEqual((self.home / "commands").read_text().splitlines(),
-                         ["Music SetPosition /track/Night 120000000", "Radio Play"])
+                         ["Music SetPosition /track/Night 120000000", "Podcast Play"])
 
     def test_narrow_player_keeps_header_close_action_when_name_does_not_fit(self):
         path = self.dynamic_layout()
@@ -709,6 +926,48 @@ widgets: {media: {popup: {duration: DURATION}}}
         self.assertEqual(self.expect()["popup"], "media")
         self.drive("close")
         self.assertIsNone(self.expect()["popup"])
+
+    def test_narrow_player_declines_meter_that_fits_only_when_closed(self):
+        path = self.dynamic_layout("[audio]")
+        path.write_text(path.read_text().replace("duration: 0", "duration: 0, width: 240")
+                        .replace("clock: {", 'clock: {format: "hh:mm:ss AP", font_size: 17, '))
+        self.wait_for(lambda: self.expect()["config"]["revision"] == 3)
+        self.player("Music", "Playing")
+        self.expect(playing=True)
+
+        def request(kind):
+            deadline = str(int(time.time() * 1000) + 5000)
+            return self.ipc("showOsd", kind, "50", deadline).stdout.strip()
+
+        self.assertEqual(request("muted"), "shown")
+        self.wait_for(lambda: self.drive("meter") == "Muted")
+        self.drive("clock")
+        self.assertEqual(self.expect()["popup"], "media")
+        self.assertEqual(request("audio"), "fallback")
+        self.drive("clock")
+        self.assertIsNone(self.expect()["popup"])
+        self.assertEqual(self.drive("meterShowing"), "false")
+        self.assertEqual(request("audio"), "shown")
+
+    def test_press_without_scaling_clears_when_pointer_leaves(self):
+        path = self.dynamic_layout()
+        self.player("Music", "Paused")
+        self.expect(player="Music")
+        for reduced in (False, True):
+            if reduced:
+                path.write_text("reduced_motion: true\n" + path.read_text().replace("duration: 0", "duration: 125"))
+                self.wait_for(lambda: self.expect()["config"]["revision"] == 3)
+            self.drive("clock")
+            self.wait_for(lambda: self.drive("unfolded") == "true")
+            self.drive("transportPress")
+            scale, opacity = json.loads(self.drive("transportFace"))
+            self.assertEqual(scale, 1)
+            self.assertLess(opacity, 1)
+            self.drive("transportLeave")
+            self.assertEqual(json.loads(self.drive("transportFace")), [1, 1])
+            self.drive("transportRelease")
+            self.drive("clock")
+            self.wait_for(lambda: self.drive("settled") == "true")
 
     def test_feedback_leaves_player_in_place(self):
         self.dynamic_layout("[audio]")
@@ -865,7 +1124,11 @@ widgets: {media: {popup: {duration: DURATION}}}
         self.drive("caption 2:00")
         self.assertFalse((self.home / "commands").exists())
         self.drive("seekFine")
+        self.assertEqual(self.drive("seekRing"), "false")
         self.drive("seekKey")
+        self.assertEqual(self.drive("seekRing"), "true")
+        self.drive("seekPreview")
+        self.assertEqual(self.drive("seekRing"), "true")
         # The pointer travelled half the track. Shift scales the change to a tenth.
         self.assertEqual((self.home / "commands").read_text().splitlines(), [
             "Music SetPosition /track/Night 107000000", "Music SetPosition /track/Night 102000000",

@@ -1,7 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import Quickshell.Widgets
-import Quickshell.Services.Mpris
 import "../.."
 
 Item {
@@ -12,14 +11,17 @@ Item {
     readonly property bool compact: width < 265
     readonly property int size: compact ? 62 : 80
     height: 84
-    readonly property string status: media.active ? "Playing"
-        : media.player?.playbackState === MprisPlaybackState.Paused ? "Paused" : "Stopped"
     readonly property var snapshot: ({
         player: media.player?.dbusName, id: media.player?.uniqueId,
         title: media.track || "Untitled", artist: media.data.artist,
-        album: media.data.album, art: media.player?.trackArtUrl ?? ""
+        album: media.data.album, art: media.artUrl
     })
     property bool second: false
+    function expectTrack(byPointer) {
+        if (byPointer) keyboardTrack.stop()
+        else keyboardTrack.restart()
+    }
+    Timer { id: keyboardTrack; interval: root.animate ? root.media.requestTimeoutMs : 0 }
     onSnapshotChanged: Qt.callLater(updateTrack)
     Component.onCompleted: updateTrack()
 
@@ -27,8 +29,10 @@ Item {
     function updateTrack() {
         const current = second ? b : a
         const old = current.track
-        if (animate && old && (old.id !== snapshot.id || old.player !== snapshot.player))
-            second = !second
+        if (old && (old.id !== snapshot.id || old.player !== snapshot.player)) {
+            if (animate && !keyboardTrack.running) second = !second
+            keyboardTrack.stop()
+        }
         const next = second ? b : a
         next.track = snapshot
     }
@@ -87,14 +91,13 @@ Item {
             Image {
                 id: cover
                 anchors.fill: parent
-                readonly property string url: details.track?.art ?? ""
-                source: /^(file:\/\/\/|https:\/\/)/i.test(url) ? url : ""
+                source: details.track?.art ?? ""
                 asynchronous: true
                 sourceSize: Qt.size(192, 192)
                 fillMode: Image.PreserveAspectCrop
                 clip: true
                 opacity: status === Image.Ready ? 1 : 0
-                Behavior on opacity { enabled: root.animate; NumberAnimation { duration: 150 } }
+                Behavior on opacity { enabled: root.animate; NumberAnimation { duration: Style.navigationMs } }
             }
         }
 
@@ -125,7 +128,7 @@ Item {
                 textFormat: Text.PlainText
                 elide: Text.ElideRight
                 maximumLineCount: 1
-                text: details.track?.artist || (details.track?.album ? "" : root.status)
+                text: details.track?.artist || (details.track?.album ? "" : root.media.playbackLabel)
                 visible: !!text
             }
             Text {
@@ -167,7 +170,8 @@ Item {
         onActivated: if (root.media.player?.canRaise) root.media.player.raise()
         Glyph {
             anchors.centerIn: parent
-            visible: raisePlayer.hovered || raisePlayer.activeFocus
+            opacity: raisePlayer.hovered || raisePlayer.activeFocus ? 1 : 0
+            HoverFade on opacity { enabled: root.tones.motionEnabled && !raisePlayer.activeFocus }
             family: root.tones.family
             icon: "󰏌"; fallback: "↗"
             size: 22

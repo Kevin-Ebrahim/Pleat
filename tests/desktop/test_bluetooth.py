@@ -307,6 +307,32 @@ exit {int(reject)}
         self.assertEqual(results, [["connect", "", True], ["Connection failed", False],
                                    [2, "", False], ["disconnect", False, None], [False, None]])
 
+    def test_keyboard_back_interrupts_the_return_to_discovery(self):
+        results = self.run_panel("""
+            button("Pair new device").activated()
+            page.item.select(mock.pad, true)
+            report(page.item.slide > 0, !!button("Pair"))
+            page.item.goBack(true)
+            report(page.item.finding, page.item.slide < 0)
+            page.item.goBack()
+            report(page.item.home, page.item.progress, page.item.slide)
+        """)
+        self.assertEqual(results, [[True, True], [True, True], [True, 1, 0]])
+
+    def test_copy_and_forget_feedback_follow_the_selected_device(self):
+        results = self.run_panel("""
+            page.item.select(mock.keyboard)
+            button("Copy address").activated()
+            report(Quickshell.clipboardText === mock.keyboard.address, !!button("Copied"))
+            page.item.select(mock.headphones)
+            report(!!button("Copy address"))
+            button("Forget…").activated()
+            report(shows("Forget and disconnect?"), button("Keep").activeFocus)
+            mock.headphones.connected = false
+            report(!!button("Forget…"), mock.headphones.lastAction)
+        """)
+        self.assertEqual(results, [[True, True], [True], [True, True], [True, ""]])
+
     def test_keep_cancels_confirmation_during_navigation(self):
         results = self.run_panel("""
             page.item.select(mock.keyboard, true)
@@ -346,6 +372,28 @@ exit {int(reject)}
         """)
         self.assertEqual(results, [["cancel", False, ""], ["pair", False, False],
                                    ["forget", False, "", None]])
+
+    def test_switch_stays_lit_and_ignores_repeat_presses_while_power_changes(self):
+        results = self.run_panel("""
+            const toggle = find(page.item, i => i instanceof RadioToggle)
+            const mark = find(toggle, i => i instanceof SwitchMark)
+            let presses = 0
+            toggle.toggled.connect(() => ++presses)
+            mock.radio.enabled = false
+            toggle.activate(true)
+            mock.radio.state = BluetoothAdapterState.Enabling
+            toggle.activate(true)
+            report(mark.opacity, toggle.label, presses)
+            mock.radio.enabled = true
+            mock.radio.state = BluetoothAdapterState.Enabled
+        """, """
+            const toggle = find(page.item, i => i instanceof RadioToggle)
+            report(toggle.checked, toggle.busy)
+            provider.hardwareBlocked = true
+            report(toggle.enabled)
+        """)
+        self.assertEqual(results, [[1, "Turning on…", 1], [True, False], [False]])
+        self.assert_property("/org/bluez/hci3", "Adapter1 Powered", "true")
 
     def test_rejected_power_change_preserves_devices(self):
         results = self.run_panel("provider.togglePower()", """

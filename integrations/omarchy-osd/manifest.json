@@ -1,0 +1,11 @@
+{
+  "schemaVersion": 1,
+  "id": "pleat.osd",
+  "name": "Pleat on-screen display",
+  "version": "1.0.0",
+  "description": "Show speaker and display levels in Pleat's dynamic island when available.",
+  "kinds": ["panel"],
+  "keepLoaded": true,
+  "entryPoints": { "panel": "PleatOsd.qml" },
+  "omarchy": { "clonedFrom": "omarchy.osd" }
+}

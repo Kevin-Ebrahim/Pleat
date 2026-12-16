@@ -4,18 +4,19 @@ import Quickshell.Bluetooth
 import "../.."
 import "../../components/DeviceList.js" as DeviceList
 
-Item {
+NavigablePanel {
     id: root
     required property var stateSource
-    readonly property var tones: stateSource.tones
+    tones: stateSource.tones
     readonly property var adapter: stateSource.adapter
     readonly property bool ready: stateSource.powered && !stateSource.switching
+    readonly property bool powerPending: stateSource.switching || stateSource.powering
     readonly property string unavailableMessage: {
         if (stateSource.hardwareBlocked) return "Clear the hardware block to enable Bluetooth."
         if (stateSource.error) return stateSource.error
+        if (powerPending) return ""
         if (!adapter && !stateSource.canPower) return "No Bluetooth adapter found."
         if (stateSource.blocked && !stateSource.canPower) return "Bluetooth is blocked by rfkill."
-        if (stateSource.switching || stateSource.powering) return ""
         return stateSource.canRecover ? "Turn on Bluetooth to unblock the radio." : "Turn on Bluetooth to see devices."
     }
     readonly property var available: ready ? stateSource.devices : []
@@ -26,37 +27,9 @@ Item {
     property bool finding: false
     property bool searching: false
     property bool editing: false
-    property bool forward: true
     readonly property bool home: !finding && !selected
     readonly property bool canRename: detail.saved && !detail.confirming
-    property real progress: 1
-    readonly property real slide: (Style.reduced ? 0 : forward ? 6 : -6) * (1 - progress)
-    NumberAnimation {
-        id: navigation
-        target: root; property: "progress"; to: 1
-        duration: !root.enabled || root.tones.motionEnabled === false ? 0
-            : Style.reduced ? Style.feedbackMs : Style.navigationMs
-        onDurationChanged: complete()
-        easing.type: Easing.BezierSpline
-        easing.bezierCurve: Style.feedbackEase
-    }
-    function navigate(byPointer, next = true) {
-        forward = next
-        if (!byPointer || !navigation.duration) {
-            navigation.complete()
-            resize.complete()
-            return
-        }
-        if (navigation.running) navigation.stop()
-        else progress = 0
-        navigation.start()
-    }
-
-    implicitHeight: content.implicitHeight
-    Behavior on implicitHeight {
-        enabled: navigation.running && !Style.reduced
-        NumberAnimation { id: resize; duration: Style.navigationMs; easing.type: Easing.OutCubic }
-    }
+    contentHeight: content.implicitHeight
 
     function deviceName(device) {
         return device.name || device.deviceName || device.address || "Unknown device"
@@ -90,7 +63,7 @@ Item {
         devices = DeviceList.update(devices, available, (a, b) =>
             rank(a) - rank(b) || deviceName(a).localeCompare(deviceName(b)))
         if (selected && !devices.includes(selected)) {
-            navigation.complete()
+            finishNavigation()
             selected = null
             picker.reset()
         }
@@ -102,26 +75,23 @@ Item {
         if ((stateSource.busy && device !== stateSource.target) || !devices.includes(device)) return
         stopScan()
         stateSource.error = ""
-        selected = device
         navigate(byPointer)
+        selected = device
         forceActiveFocus()
     }
     function goBack(byPointer = false) {
-        if (detail.confirming) {
-            detail.cancelForget()
-            return
-        }
+        if (detail.cancelForget()) return
         stateSource.error = ""
         forceActiveFocus()
         if (editing) {
             editing = false
         } else if (selected) {
+            navigate(byPointer, false)
             if (finding && (detail.saved || selected.connected)) {
                 finding = false
                 picker.reset()
             }
             selected = null
-            navigate(byPointer, false)
             if (!byPointer) picker.focusResults()
         } else {
             stopScan()
@@ -130,11 +100,11 @@ Item {
             picker.reset()
         }
     }
-    function handleEscape(event) {
+    function handleEscape() {
         if (!home || searching) goBack()
-        else event.accepted = false
+        else return false
+        return true
     }
-    Keys.onEscapePressed: event => handleEscape(event)
     function saveName() {
         if (editing && selected) stateSource.rename(selected, aliasField.input.text)
     }
@@ -175,29 +145,18 @@ Item {
 
     readonly property Component panelHeader: Component {
         Item {
-            Keys.onEscapePressed: event => root.handleEscape(event)
-            PanelIconButton {
-                x: -8
+            PanelBackButton {
+                id: backButton
                 visible: !root.home
                 tones: root.tones
                 label: root.editing ? "Cancel rename" : "Back"
-                icon: "󰅁"
-                fallback: "‹"
-                size: 22
                 onActivated: root.goBack(pointerActivation)
             }
-            Text {
-                x: root.home ? 0 : 29
+            PanelTitle {
+                tones: root.tones
+                x: root.home ? 0 : backButton.titleX
                 width: parent.width - x - (action.visible ? 28 : 0)
-                height: parent.height
-                verticalAlignment: Text.AlignVCenter
                 text: root.selected ? root.deviceName(root.selected) : root.finding ? "Pair new device" : root.stateSource.title
-                textFormat: Text.PlainText
-                elide: Text.ElideRight
-                font.family: root.tones.family
-                font.pixelSize: 17
-                font.bold: true
-                color: root.tones.ink
             }
             PanelIconButton {
                 id: action
@@ -249,11 +208,11 @@ Item {
             icon: root.stateSource.symbol
             fallback: "BT"
             checked: root.stateSource.powered
-            enabled: root.stateSource.canPower
-            busy: root.stateSource.busy
+            enabled: root.stateSource.canPower || (root.powerPending && !root.stateSource.hardwareBlocked)
+            busy: root.stateSource.busy || root.stateSource.switching
             label: root.stateSource.hardwareBlocked ? "Blocked"
-                : !root.adapter && !root.stateSource.canPower ? "Unavailable" : root.stateSource.powering ? root.stateSource.progress
-                : root.stateSource.switching ? "Switching…" : root.stateSource.canRecover ? "Blocked" : !checked ? "Off"
+                : root.stateSource.powering ? root.stateSource.progress : root.stateSource.switching ? "Switching…"
+                : !root.adapter && !root.stateSource.canPower ? "Unavailable" : root.stateSource.canRecover ? "Blocked" : !checked ? "Off"
                 : root.stateSource.active ? root.stateSource.connected.length + " connected" : "On"
             Accessible.name: "Bluetooth"
             onToggled: {
@@ -307,15 +266,15 @@ Item {
             showSearch: root.finding || root.searching
             rowHeight: 44
             rowSpacing: 6
-            labelFor: root.deviceName
+            searchText: device => root.deviceName(device).toLowerCase()
             hint: "Search devices"
             emptyMessage: !root.finding ? "No paired devices" : root.scanning || root.stateSource.discovering
                 ? "Looking for devices…" : "Put your device in pairing mode and scan again."
             widget: root.stateSource
-            onChosen: device => root.select(device)
+            canChoose: device => !root.stateSource.busy || device === root.stateSource.target
+            onChosen: (device, pointer) => root.select(device, pointer)
             delegate: DeviceRow {
-                hoverEnabled: picker.hoverEnabled
-                onPressed: picker.stopScroll()
+                searchList: picker
                 id: row
                 height: picker.rowHeight
                 tones: root.tones
@@ -323,7 +282,6 @@ Item {
                 fallback: "BT"
                 label: root.deviceName(entry)
                 status: root.status(entry)
-                enabled: !root.stateSource.busy || entry === root.stateSource.target
                 highlighted: connected
                 connected: entry.connected
                 trailingSpace: 34 + actions.width
@@ -331,7 +289,6 @@ Item {
                     enabled: root.tones.motionEnabled && !row.activeFocus
                     ColorAnimation { duration: Style.feedbackMs }
                 }
-                onActivated: root.select(entry, pointerActivation)
                 Chevron {}
                 Row {
                     id: actions
@@ -369,6 +326,7 @@ Item {
             color: root.tones.line
         }
         PanelButton {
+            id: pairButton
             visible: root.home && root.ready
             readonly property bool pairing: root.stateSource.operation === "pair"
             enabled: !root.stateSource.busy || pairing
@@ -379,7 +337,7 @@ Item {
             Glyph {
                 x: 9; anchors.verticalCenter: parent.verticalCenter
                 family: root.tones.family
-                visible: !parent.pairing
+                visible: !pairButton.pairing
                 icon: "󰐕"
                 fallback: "+"
                 tint: root.tones.accent
@@ -388,11 +346,11 @@ Item {
             Spinner {
                 x: 10; anchors.verticalCenter: parent.verticalCenter
                 tones: root.tones
-                active: parent.pairing
+                active: pairButton.pairing
             }
             Text {
                 x: 36; anchors.verticalCenter: parent.verticalCenter
-                text: parent.label
+                text: pairButton.label
                 color: root.tones.accent
                 font.family: root.tones.family
                 font.pixelSize: 14
@@ -405,9 +363,9 @@ Item {
                 }
                 picker.reset()
                 root.searching = false
+                root.navigate(pointerActivation)
                 root.finding = true
                 root.startScan()
-                root.navigate(pointerActivation)
                 if (pointerActivation) root.forceActiveFocus()
                 else picker.searchField.input.forceActiveFocus()
             }
@@ -431,7 +389,7 @@ Item {
             icon: device ? root.deviceType(device)[0] : ""
             kind: device ? root.deviceType(device)[1] : ""
             status: device ? root.status(device) : ""
-            onConfirmRequested: navigation.complete()
+            onConfirmRequested: root.finishNavigation()
         }
     }
 }

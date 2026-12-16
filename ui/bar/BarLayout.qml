@@ -12,12 +12,9 @@ Item {
     readonly property real clockWidth: clock.width + 2 * clock.padding
     readonly property var clockFill: plan.dynamic?.surface.style.background ?? Style.paper
     readonly property color clockColor: Array.isArray(clockFill) ? clockFill[0] : clockFill
-    readonly property real clockSpace: {
-        if (!plan.dynamic || scale !== 1 || !clockColor.a) return 0
-        const surface = plan.dynamic.surface
-        const width = Math.min(host.options.width ?? 322, surface.width + 2 * plan.dynamic.room)
-        return width >= surface.width + 2 * clock.needed ? width : 0
-    }
+    readonly property real clockSpace: plan.dynamic && scale === 1 && clockColor.a
+        ? plan.dynamic.surface.width + 2 * plan.dynamic.room : 0
+    readonly property real clockMinimum: (plan.dynamic?.surface.width ?? 0) + 2 * clock.needed
     readonly property Region input: Region {
         x: preview.open ? root.x + preview.x * root.scale : root.host.x
         y: preview.open ? preview.y * root.scale : root.host.y
@@ -30,7 +27,7 @@ Item {
     property var buttons: []
     property var providers: []
     // Keep room for the minimum panel width even with large edge margins.
-    x: Math.min(Style.edge, Math.max(0, (parent.width - 240) / 2))
+    x: Math.min(Style.edge, Math.max(0, (parent.width - Style.popupMinWidth) / 2))
     width: Math.max(1, parent.width - 2 * x)
     height: Style.top + Style.diameter
     transformOrigin: Item.TopLeft
@@ -70,6 +67,12 @@ Item {
 
     function findWidget(id) {
         return providers.find(button => button?.spec.id === id) ?? null
+    }
+
+    function adjustmentTarget(source) {
+        const feedback = plan.dynamic?.feedback ?? []
+        const matches = buttons.filter(button => button?.spec.source === source)
+        return (matches.find(button => feedback.includes(button.spec.id)) ?? matches[0])?.provider
     }
 
     ActivityModel {
@@ -177,8 +180,6 @@ Item {
         widget: target.provider
         selected: root.host.owner === target
         host: root.host
-        width: joined && !selected ? previousWidth : (joined ? root.clockSpace : Math.min(options.width ?? 322, root.host.maxWidth)) - 42
-        height: Math.min(options.height ?? implicitHeight, root.host.maxHeight)
     }
 
     component Stack: ActivityStack {

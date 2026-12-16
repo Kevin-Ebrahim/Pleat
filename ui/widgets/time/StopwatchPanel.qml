@@ -20,12 +20,14 @@ Column {
         minimumPixelSize: 19
         font.bold: true
         color: root.watch.active ? root.tones.accent : root.tones.ink
-        text: Duration.stopwatch(root.watch.elapsed)
+        property double sample: 0
+        text: Duration.stopwatch(root.watch.running ? sample : root.watch.base)
         Timer {
             running: root.visible && root.watch.running
             interval: 32
             repeat: true
-            onTriggered: root.watch.elapsed = root.watch.read()
+            triggeredOnStart: true
+            onTriggered: reading.sample = root.watch.read()
         }
     }
     Row {
@@ -33,7 +35,7 @@ Column {
         PanelButton {
             width: (root.width - 8) / 2; height: 36
             tones: root.tones
-            backgroundColor: Qt.alpha(tones.ink, 0.065)
+            secondary: true
             label: root.watch.running ? "Lap" : "Reset"
             enabled: root.watch.active
             onActivated: root.watch.running ? root.watch.lap() : root.watch.reset()

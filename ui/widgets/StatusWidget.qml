@@ -30,7 +30,7 @@ PopupTarget {
     readonly property int pillInset: 3
     // Keep the hit target stable when hover or pressed styles change the radius.
     readonly property real hitRadius: Math.min(pill.width / 2, pill.height / 2, spec.radius ?? pill.baseRadius)
-    readonly property var paint: Style.paint(provider, !dynamicClock && pointer.containsMouse, popupOpen, pointer.pressed)
+    readonly property var paint: Style.paint(provider, !dynamicClock && pointer.containsMouse, popupOpen, pointer.pressed && pointer.containsMouse)
     readonly property int cellWidth: spec.padding === undefined ? Style.diameter
         : Math.max(30, glyph.size + 6 + spec.padding * 2)
     readonly property int labelInset: spec.padding ?? (counter || spec.source === "calendar" ? 7 : 0)
@@ -84,67 +84,73 @@ PopupTarget {
     Component { id: customActivity; CustomActivity { spec: root.spec } }
     Component { id: command; CommandState { spec: root.spec } }
 
-    function click(gesture) {
+    function click(gesture, byPointer = false) {
         const binding = spec.interactions[gesture]
         if (binding === "popup") popupRequested(spec.id)
         else if (binding?.startsWith("popup:")) popupRequested(binding.slice(6))
-        else if (binding === "action") provider.trigger()
+        else if (binding === "action") {
+            provider.pointerActivation = byPointer
+            try { provider.trigger() }
+            finally { provider.pointerActivation = false }
+        }
     }
 
-    Surface {
-        id: pill
-        anchors.centerIn: parent
-        width: parent.width - 2 * root.pillInset
-        height: parent.height - 2 * root.pillInset
-        skin: root.paint
-        baseColor: "transparent"
-        duration: 125
-    }
-    Glyph {
-        id: glyph
-        visible: !root.clock
-        x: label.text ? root.pillInset + root.labelInset : (root.cellWidth - width) / 2
-        anchors.verticalCenter: parent.verticalCenter
-        choices: root.provider?.iconChoices ?? []
-        fallback: root.provider?.fallback ?? ""
-        size: root.spec.size ?? 18
-        family: root.spec.font ?? Style.family
-        tint: root.paint.color ?? Style.ink
-        opacity: root.failed && root.spec.states?.failed?.opacity === undefined ? 0.4
-                 : pointer.pressed && root.spec.states?.pressed?.opacity === undefined ? 0.7 : 1
-    }
-    TextMetrics {
-        id: labelSize
-        font: label.font
-        text: label.text && (root.spec.source === "battery" || root.spec.source === "brightness") ? "100%"
-            : root.clock || root.counter ? label.text.replace(/[0-9]/g, "8") : label.text
-    }
-    Text {
-        id: label
-        scale: root.dynamicClock && pointer.pressed && !Style.reduced && root.provider?.tones.motionEnabled ? 0.97 : 1
-        Behavior on scale {
-            enabled: root.dynamicClock && !Style.reduced && root.provider?.tones.motionEnabled
-            NumberAnimation {
-                duration: pointer.pressed ? Style.pressMs : Style.feedbackMs
-                easing.type: Easing.BezierSpline
-                easing.bezierCurve: Style.feedbackEase
-            }
+    PressFace {
+        id: face
+        anchors.fill: parent
+        down: pointer.pressed && pointer.containsMouse
+        motionEnabled: root.provider?.tones.motionEnabled ?? true
+        Surface {
+            id: pill
+            anchors.centerIn: parent
+            width: parent.width - 2 * root.pillInset
+            height: parent.height - 2 * root.pillInset
+            skin: root.paint
+            baseColor: Qt.alpha(Style.line, 0)
+            HoverFade on color { enabled: face.motionEnabled }
+            HoverFade on bottomColor { enabled: face.motionEnabled }
         }
-        // Reserve the same space across track changes, including short titles.
-        width: root.spec.source === "media" ? 10 * font.pixelSize : labelSize.advanceWidth
-        horizontalAlignment: root.spec.source === "media" ? Text.AlignLeft : Text.AlignHCenter
-        textFormat: Text.PlainText
-        elide: Text.ElideRight
-        maximumLineCount: 1
-        anchors.verticalCenter: parent.verticalCenter
-        x: root.clock ? (parent.width - width) / 2 : glyph.x + (root.spec.padding === undefined ? Math.max(18, glyph.size) : glyph.size)
-           + (root.spec.gap ?? 4)
-        font.family: root.spec.font ?? Style.family
-        font.pixelSize: root.spec.font_size ?? (root.clock ? 15 : 13)
-        font.weight: root.spec.font_weight ?? (root.clock ? Font.Bold : Font.Normal)
-        font.letterSpacing: root.spec.letter_spacing ?? 0
-        text: !root.clock && root.spec.show_label === false ? "" : root.provider?.suffix ?? ""
-        color: (root.counter && root.active) || root.clock ? root.paint.color ?? Style.ink : root.paint.labelColor ?? Style.ink
+        SwapGlyph {
+            id: glyph
+            alternate: root.active
+            animate: face.motionEnabled && ((root.provider as AudioState)?.playback.animateMute
+                ?? ["notifications", "night-light"].includes(root.spec.source))
+            visible: !root.clock
+            x: label.text ? root.pillInset + root.labelInset : (root.cellWidth - width) / 2
+            anchors.verticalCenter: parent.verticalCenter
+            choices: root.provider?.iconChoices ?? []
+            fallback: root.provider?.fallback ?? ""
+            size: root.spec.size ?? 18
+            family: root.spec.font ?? Style.family
+            tint: root.paint.color ?? Style.ink
+            HoverFade on tint { enabled: face.motionEnabled && !root.popupOpen }
+            opacity: root.failed && root.spec.states?.failed?.opacity === undefined ? 0.4 : 1
+        }
+        TextMetrics {
+            id: labelSize
+            font: label.font
+            text: label.text && (root.spec.source === "battery" || root.spec.source === "brightness") ? "100%"
+                : root.clock || root.counter ? label.text.replace(/[0-9]/g, "8") : label.text
+        }
+        Text {
+            id: label
+            // Reserve the same space across track changes, including short titles.
+            width: root.spec.source === "media" ? 10 * font.pixelSize : labelSize.advanceWidth
+            horizontalAlignment: root.spec.source === "media" ? Text.AlignLeft : Text.AlignHCenter
+            textFormat: Text.PlainText
+            elide: Text.ElideRight
+            maximumLineCount: 1
+            anchors.verticalCenter: parent.verticalCenter
+            x: root.clock ? (parent.width - width) / 2 : glyph.x + (root.spec.padding === undefined ? Math.max(18, glyph.size) : glyph.size)
+               + (root.spec.gap ?? 4)
+            font.family: root.spec.font ?? Style.family
+            font.pixelSize: root.spec.font_size ?? (root.clock ? 15 : 13)
+            font.weight: root.spec.font_weight ?? (root.clock ? Font.Bold : Font.Normal)
+            font.letterSpacing: root.spec.letter_spacing ?? 0
+            text: !root.clock && root.spec.show_label === false ? "" : root.provider?.suffix ?? ""
+            color: (root.counter && root.active) || root.clock ? root.paint.color ?? Style.ink : root.paint.labelColor ?? Style.ink
+            HoverFade on color { enabled: face.motionEnabled && !root.popupOpen }
+        }
     }
     MouseArea {
         id: pointer
@@ -173,7 +179,7 @@ PopupTarget {
         cursorShape: root.interactive ? Qt.PointingHandCursor : Qt.ArrowCursor
         acceptedButtons: root.interactive ? Qt.LeftButton | Qt.RightButton | Qt.MiddleButton : Qt.NoButton
         onClicked: mouse => root.click(mouse.button === Qt.LeftButton ? "left"
-            : mouse.button === Qt.RightButton ? "right" : "middle")
+            : mouse.button === Qt.RightButton ? "right" : "middle", true)
         onWheel: wheel => {
             if (root.spec.interactions.scroll === "adjust") root.provider.scroll(wheel.angleDelta.y, !!(wheel.modifiers & Qt.ShiftModifier))
         }

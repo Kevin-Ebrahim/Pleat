@@ -12,6 +12,7 @@ Column {
     property string hovered: ""
     readonly property var city: panel.cities[selected]
     readonly property var terrain: Globe.terrain()
+    readonly property var locations: Globe.locations(panel.cities)
     property real latitude: 20
     property real longitude: 0
     Component.onCompleted: {
@@ -22,7 +23,7 @@ Column {
     }
     readonly property var project: Globe.camera(latitude, longitude)
     readonly property real radius: disk.width / 2 - 10
-    readonly property var points: Globe.pins(panel.cities, project, radius)
+    readonly property var points: Globe.pins(locations, project, radius)
     spacing: 10
 
     function turn(lat, lon, smooth) {
@@ -47,8 +48,9 @@ Column {
     }
     ParallelAnimation {
         id: spin
-        NumberAnimation { id: tilt; target: root; property: "latitude"; duration: 260; easing.type: Easing.OutCubic }
-        NumberAnimation { id: rotate; target: root; property: "longitude"; duration: 260; easing.type: Easing.OutCubic }
+        readonly property int turnMs: 260
+        NumberAnimation { id: tilt; target: root; property: "latitude"; duration: spin.turnMs; easing.type: Easing.OutCubic }
+        NumberAnimation { id: rotate; target: root; property: "longitude"; duration: spin.turnMs; easing.type: Easing.OutCubic }
     }
     Keys.onLeftPressed: turn(latitude, longitude - 10, false)
     Keys.onRightPressed: turn(latitude, longitude + 10, false)
@@ -212,7 +214,7 @@ Column {
             height: 34
             label: "Jump to city"
             tones: root.tones
-            backgroundColor: Qt.alpha(tones.ink, 0.065)
+            secondary: true
             onActivated: root.panel.openSearch()
         }
         PanelButton {

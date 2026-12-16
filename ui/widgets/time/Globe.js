@@ -39,13 +39,20 @@ function camera(lat, lon) {
     }
 }
 
-function pins(cities, project, radius) {
+function locations(cities) {
     const result = []
     for (const id in cities) {
         const point = cities[id].point
-        if (!point) continue
-        const p = project(vector(point[0], point[1]))
-        if (p[2] > 0) result.push({id, x: p[0]*radius, y: p[1]*radius})
+        if (point) result.push({id, position: vector(point[0], point[1])})
+    }
+    return result
+}
+
+function pins(locations, project, radius) {
+    const result = []
+    for (const city of locations) {
+        const p = project(city.position)
+        if (p[2] > 0) result.push({id: city.id, x: p[0]*radius, y: p[1]*radius})
     }
     return result
 }
@@ -117,7 +124,11 @@ function draw(ctx, size, radius, colors, map, project, instant, points, saved, s
         ctx.fillStyle = Qt.alpha(colors.ink, 0.68)
         circle(ctx, p.x, p.y, 1.5)
     }
-    for (const id of [...saved, selected, hovered]) {
+    // Paint each halo once, with the hovered pin above its neighbours.
+    const highlights = saved.filter(id => id !== selected && id !== hovered)
+    if (selected && selected !== hovered) highlights.push(selected)
+    if (hovered) highlights.push(hovered)
+    for (const id of highlights) {
         const p = points.find(pin => pin.id === id)
         if (!p) continue
         const active = id === selected || id === hovered

@@ -14,7 +14,6 @@ Item {
     // A page exchange can reverse while the cover is between the two positions.
     readonly property real coverFold: media && clock.panelActive && clock.host.switchingPages && !Style.reduced
         ? clock.reveal * current.page.blend : playerOpen ? clock.reveal : 0
-    readonly property bool animate: !Style.reduced && (provider?.tones.motionEnabled ?? true)
     readonly property alias keyTarget: hit
     readonly property bool interacting: hit.enabled && (hit.containsMouse || hit.pressed || hit.activeFocus)
     readonly property int iconSize: shortcut ? 24 : provider?.activityIndicator ? 18 : 12
@@ -42,20 +41,35 @@ Item {
         restoreMode: Binding.RestoreNone
     }
     readonly property real contentX: (leading ? clock.outer : 0) + (shortcut ? Math.min(inset, shortcutInset) : inset)
-    readonly property real fade: Math.max(0, Math.min(1, (room - (shortcut ? preferred : slotWidth) + 12) / 12,
+    readonly property real fade: Math.max(0, Math.min(clock.presence, (room - (shortcut ? preferred : slotWidth) + 12) / 12,
         1 - clock.feedback.progress * 2, shortcut ? 1 - clock.reveal * 3 : 1))
     x: leading ? clock.extension - width + clock.overlap : clock.extension + clock.restingWidth - clock.overlap
     width: clock.outer + slotWidth
     height: clock.height
     visible: !!provider && !!clock.target && (fade > 0 || coverFold > 0)
 
+    // A reset can clear the reading and change the shortcut before selection
+    // settles. Keep the last painted state while input follows the live model.
+    property var face: ({})
+    Binding on face {
+        when: !end.clock.empty
+        delayed: true
+        value: end.shortcut ? {
+            text: end.shortcut.text,
+            icon: end.shortcut.icon,
+            fallback: end.shortcut.fallback,
+            active: end.provider?.active ?? false,
+            disabled: !end.shortcut.enabled
+        } : {text: end.provider?.activityText ?? ""}
+        restoreMode: Binding.RestoreNone
+    }
     TextMetrics {
         id: measure
         font.family: end.provider?.spec.font ?? Style.family
         font.pixelSize: end.shortcut ? 12 : 13
         font.bold: true
         text: {
-            const label = String(end.shortcut ? end.shortcut.text : end.provider?.activityText ?? "")
+            const label = String(end.face.text ?? "")
             if (!end.shortcut && /^\d{1,3}%$/.test(label)) return "888%"
             return label.replace(/[0-9]/g, "8")
         }
@@ -69,17 +83,8 @@ Item {
         property StatusWidget pressedTarget: null
         property ActivityShortcut pressedShortcut: null
         property string pressedAction: ""
-        property real contentScale: pressed && containsMouse && end.animate ? 0.97 : 1
-        Behavior on contentScale {
-            enabled: end.animate
-            NumberAnimation {
-                duration: hit.pressed ? Style.pressMs : Style.feedbackMs
-                easing.type: Easing.BezierSpline
-                easing.bezierCurve: Style.feedbackEase
-            }
-        }
         // Keep the original click target while the waveform becomes the cover.
-        enabled: end.visible && end.fade > 0.9 && (!end.coverFold || end.playerOpen)
+        enabled: !end.clock.empty && end.visible && end.fade > 0.9 && (!end.coverFold || end.playerOpen)
             && (!end.shortcut || end.shortcut.enabled)
         readonly property bool stacked: !end.shortcut && end.clock.model.choices(end.current).length > 1
         acceptedButtons: Qt.LeftButton | (!end.shortcut && action?.enabled ? Qt.MiddleButton : 0)
@@ -90,10 +95,10 @@ Item {
         Accessible.role: Accessible.Button
         Accessible.name: end.playerOpen ? "Close " + description : description
         Accessible.description: stacked ? "Right-click or press Down to switch activities" : ""
-        function activate(immediate, quick = false) {
+        function activate(byPointer, quick = false) {
             if (!enabled) return
-            if ((!end.shortcut && !quick) || action?.opensPanel) end.clock.popupRequested(end.current, immediate)
-            else if (action?.enabled) action.activated()
+            if ((!end.shortcut && !quick) || action?.opensPanel) end.clock.popupRequested(end.current, !byPointer)
+            else if (action?.enabled) action.activated(byPointer)
         }
         onPressed: {
             pressedTarget = end.current
@@ -108,16 +113,16 @@ Item {
             }
             const quick = mouse.button === Qt.MiddleButton
             if ((quick || end.shortcut) && pressedAction !== action?.label) return
-            activate(false, quick)
+            activate(true, quick)
         }
-        Keys.onReturnPressed: activate(true)
-        Keys.onEnterPressed: activate(true)
-        Keys.onSpacePressed: activate(true, !!action?.enabled)
+        Keys.onReturnPressed: activate(false)
+        Keys.onEnterPressed: activate(false)
+        Keys.onSpacePressed: activate(false, !!action?.enabled)
         Keys.onDownPressed: event => {
             event.accepted = stacked
             if (stacked) end.clock.stackRequested(end.leading, true)
         }
-        Accessible.onPressAction: activate(true)
+        Accessible.onPressAction: activate(false)
     }
 
     FocusRing {
@@ -128,17 +133,21 @@ Item {
         radius: height / 2
     }
 
-    Loader {
+    PressFace {
         id: indicator
-        active: !!end.provider
+        down: hit.pressed && hit.containsMouse
+        motionEnabled: end.provider?.tones.motionEnabled ?? true
         anchors.verticalCenter: parent.verticalCenter
         x: end.contentX
         width: end.contentWidth
         height: end.iconSize
-        scale: hit.contentScale
-        opacity: end.fade * Math.max(0, 1 - end.coverFold * 3) * (end.shortcut && !end.shortcut.enabled ? 0.45 : 1)
+        baseOpacity: end.fade * Math.max(0, 1 - end.coverFold * 3) * (end.face.disabled ? 0.45 : 1)
         visible: opacity > 0
-        sourceComponent: end.shortcut ? actionButton : end.media ? end.media.activityIndicator : reading
+        Loader {
+            anchors.fill: parent
+            active: !!end.provider
+            sourceComponent: end.shortcut ? actionButton : end.media ? end.media.activityIndicator : reading
+        }
     }
 
     Component {
@@ -146,12 +155,15 @@ Item {
         Rectangle {
             radius: height / 2
             color: Qt.alpha(end.provider?.tones.accent ?? Style.accent, hit.containsMouse ? 0.22 : 0.12)
-            Glyph {
+            HoverFade on color { enabled: indicator.motionEnabled && !hit.activeFocus }
+            SwapGlyph {
                 anchors.centerIn: parent
                 buttonIcon: true
                 visible: !end.expanded
-                icon: end.shortcut?.icon ?? ""
-                fallback: end.shortcut?.fallback ?? ""
+                alternate: end.face.active ?? false
+                animate: (end.provider as MediaState)?.animatePlayback ?? false
+                choices: [end.face.icon ?? ""]
+                fallback: end.face.fallback ?? ""
                 size: 15
                 family: measure.font.family
                 tint: end.provider?.tones.accent ?? Style.accent
@@ -161,7 +173,7 @@ Item {
                 visible: end.expanded
                 width: end.textWidth
                 elide: Text.ElideRight
-                text: end.shortcut?.text ?? ""
+                text: end.face.text ?? ""
                 textFormat: Text.PlainText
                 font: measure.font
                 color: end.provider?.tones.accent ?? Style.accent
@@ -190,11 +202,12 @@ Item {
                 size: 16
                 family: measure.font.family
                 tint: hit.containsMouse ? Style.ink : end.provider?.tint ?? Style.accent
+                HoverFade on tint { enabled: indicator.motionEnabled && !hit.activeFocus }
             }
             Text {
                 visible: end.expanded
                 anchors.verticalCenter: parent.verticalCenter
-                text: end.provider?.activityText ?? ""
+                text: end.face.text ?? ""
                 textFormat: Text.PlainText
                 font: measure.font
                 width: Math.max(0, end.preferred - end.iconSize - end.textGap)
@@ -208,36 +221,21 @@ Item {
         }
     }
 
-    // Reveal the artwork from the waveform only as the player unfolds.
     Loader {
         id: cover
-        active: end.playerOpen || end.coverFold > 0
-        // Drop clear of the digits first. Finish crossing before the page
-        // becomes visible, keeping the tile's right edge beside the title.
-        readonly property real drop: 1 - Math.pow(1 - end.coverFold, 3)
-        readonly property real travel: Math.max(0, Math.min(1, (end.coverFold - 0.25) / 0.30))
-        readonly property real slide: travel * travel * (3 - 2 * travel)
-        readonly property real tileSize: end.iconSize + (58 - end.iconSize) * end.coverFold
-        readonly property real start: end.contentX + (end.contentWidth - tileSize) / 2
-        readonly property real target: (end.clock.width - (end.current?.page.width ?? 0)) / 2
-            + (end.current?.page.foldInset ?? 0) + 58 - tileSize - end.x
-        x: start + (target - start) * slide - 7
-        y: end.height * drop
-        width: 72; height: 72
-        clip: end.coverFold > 0
+        readonly property IslandPlayer player: end.current?.page.panel as IslandPlayer
+        active: !!player && (end.playerOpen || end.coverFold > 0)
+        x: -end.x
+        width: end.clock.width
+        height: end.height
         opacity: Math.min(1, end.coverFold * 3, end.current?.page.opacity ?? 1)
-        sourceComponent: Item {
-            MediaTile {
-                media: end.media
-                paper: end.clock.dynamic?.surface.style.background ?? Style.paper
-                x: 7
-                y: (end.height - end.iconSize) / 2 * (1 - cover.drop)
-                    + (8 - (end.current?.page.scrollOffset ?? 0)) * cover.drop
-                // Render the image and its rounded mask once at the open size.
-                width: 58
-                transformOrigin: Item.TopLeft
-                scale: cover.tileSize / width
-            }
+        sourceComponent: MediaFold {
+            player: cover.player
+            paper: end.clock.dynamic?.surface.style.background ?? Style.paper
+            fold: end.coverFold
+            iconSize: end.iconSize
+            originX: end.x + end.contentX + end.contentWidth / 2
+            bodyY: end.current?.page.bodyY ?? 0
         }
     }
 }

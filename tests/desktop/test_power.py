@@ -39,9 +39,12 @@ ShellRoot {
             "busctl": """
 echo "$*" >> "$HOME/history-calls"
 case "$*" in
+    *battery_BAT2*GetHistory*) sleep 0.3; exit 1 ;;
+    *battery_BAT1*GetHistory*) sleep 0.3; echo '{"data":[[]]}' ;;
     *GetHistory*)
         now=$(date +%s)
-        printf '{"data":[[[%s,10.2,2],[%s,11.3,2],[%s,12.4,2]]]}\\n' "$((now-60))" "$((now-300))" "$((now-7200))" ;;
+        printf '{"data":[[[%s,80,4],[%s,79.6,1],[%s,74.2,1],[%s,68,2],[%s,59,2],[%s,0,0],[%s,101,1]]]}\\n' \
+            "$((now-60))" "$((now-300))" "$((now-600))" "$((now-28800))" "$((now-90000))" "$((now-150))" "$((now-180))" ;;
     *ChargeCycles*) echo '{"data":418}' ;;
 esac
 """,
@@ -131,6 +134,7 @@ fi
         sourceComponent: device.panel
     }
     function labels(item) {
+        if (item instanceof BatteryGraph && !item.visible) return []
         let result = item.text ? [item.text] : []
         for (const child of item.children) result = result.concat(labels(child))
         return result
@@ -141,10 +145,11 @@ fi
                           state: UPowerDeviceState.Discharging}
         Qt.callLater(() => {
             console.log("RESULT", JSON.stringify(labels(panel)))
-            panel.item.toggle(false)
+            const disclosure = panel.item.children.find(c => c.Accessible.name === "Battery details")
+            disclosure.activated()
             Qt.callLater(() => {
                 console.log("RESULT", JSON.stringify(labels(panel)))
-                panel.item.toggle(false)
+                disclosure.activated()
                 console.log("RESULT", JSON.stringify(labels(panel)))
                 Qt.quit()
             })
@@ -156,8 +161,9 @@ fi
             self.assertIn("Show details", labels)
             self.assertIn("10.0 W out", labels)
             self.assertNotIn("Battery health", labels)
-            self.assertNotIn("Power draw", labels)
-        for label in ["Hide details", "Battery health", "87%", "30.0 / 50.0 Wh", "Power draw", "1h", "6h"]:
+
+        self.assertNotIn("Battery level", expanded)
+        for label in ["Hide details", "Battery health", "87%", "30.0 / 50.0 Wh", "10.0 W out"]:
             self.assertIn(label, expanded)
         self.assertFalse((home / "history-calls").exists())
 
@@ -180,9 +186,10 @@ fi
                 if (details.cycles !== 418 || !details.samples.length) return
                 for (const graph of details.children) {
                     if (!(graph instanceof BatteryGraph)) continue
-                    for (const hours of [1, 6, 1]) {
+                    console.log("RESULT", JSON.stringify([graph.visible, graph.hours, graph.points.map(p => p[1])]))
+                    for (const hours of [6, 24, 168]) {
                         // A keyboard selection must settle even during a pointer transition.
-                        graph.selectRange(hours === 1 ? 6 : 1, true)
+                        graph.selectRange(hours, true)
                         graph.selectRange(hours)
                         console.log("RESULT", JSON.stringify([graph.blend, graph.points.map(p => p[1])]))
                     }
@@ -192,11 +199,163 @@ fi
         }
     }
 """)
-        self.assertEqual(readings, [[0, [11.3, 10.2]], [1, [12.4, 11.3, 10.2]], [0, [11.3, 10.2]]])
+        recent = [74.2, 79.6, 80]
+        day = [68, *recent]
+        self.assertEqual(readings, [[True, 24, day], [1, recent], [1, day], [1, [59, *day]]])
         calls = (home / "history-calls").read_text()
-        self.assertEqual(calls.count("GetHistory suu rate 21600"), 1)
+        self.assertEqual(calls.count("GetHistory suu charge 604800 10080"), 1)
         self.assertEqual(calls.count("ChargeCycles"), 1)
         self.assertEqual(calls.count("/devices/battery_BAT0"), 2)
+
+    def test_failed_history_keeps_metrics_still_and_ranges_out_of_tab_order(self):
+        readings, _ = self.run_provider("""
+    Window {
+        visible: true
+        width: 320; height: 260
+        BatteryDetails {
+            id: details
+            width: parent.width
+            device: "BAT2"
+            info: ({percent: 70, capacity: 50, energy: 35, health: null})
+            tones: Style
+            accent: Style.accent
+        }
+        Timer {
+            property bool sampled: false
+            property bool settled: false
+            interval: 30; running: true; repeat: true
+            onTriggered: {
+                if (sampled && details.historyPending) return
+                if (sampled && !settled) {
+                    settled = true
+                    return
+                }
+                const energy = details.children.find(item => item.label === "Energy")
+                const graph = details.children.find(item => item instanceof BatteryGraph)
+                const ranges = graph.children.find(c => c instanceof Row).children
+                    .filter(c => c.Accessible.role === Accessible.RadioButton)
+                console.log("RESULT", JSON.stringify([energy.y, graph.visible,
+                    ranges.filter(c => c.activeFocusOnTab).length]))
+                if (sampled) Qt.quit()
+                sampled = true
+            }
+        }
+    }
+""")
+        pending, failed = readings
+        self.assertGreater(pending[0], 0)
+        self.assertEqual(failed, pending)
+        self.assertEqual(pending[1:], [True, 0])
+
+    def test_empty_history_keeps_ranges_and_defaults_to_week_if_only_older_readings_exist(self):
+        readings, _ = self.run_provider("""
+    Window {
+        visible: true
+        width: 198; height: 240
+        BatteryDetails {
+            id: details
+            width: parent.width
+            device: "BAT1"
+            info: ({percent: 70, capacity: 50, energy: 35, health: null})
+            tones: Style
+            accent: Style.accent
+        }
+        Timer {
+            property real initialY: -1
+            interval: 25; running: true; repeat: true
+            onTriggered: {
+                const energy = details.children.find(item => item.label === "Energy")
+                if (!details.historyAvailable) {
+                    if (initialY < 0) initialY = energy.y
+                    return
+                }
+                console.log("RESULT", JSON.stringify([initialY, energy.y]))
+                const graph = details.children.find(item => item instanceof BatteryGraph)
+                const report = () => console.log("RESULT", JSON.stringify([graph.visible, graph.hours, graph.points.length]))
+                report()
+                details.samples = [[details.now - 180000, 90, 1], [details.now - 179700, 92, 1]]
+                report()
+                graph.selectRange(24)
+                details.now += 60
+                report()
+                Qt.quit()
+            }
+        }
+    }
+""")
+        before, after = readings[0]
+        self.assertGreater(before, 0)
+        self.assertEqual(before, after)
+        self.assertEqual(readings[1:], [[True, 24, 0], [True, 168, 2], [True, 24, 0]])
+
+    def test_scrubbing_chooses_the_earlier_reading_on_ties_and_across_sleep(self):
+        readings, _ = self.run_provider("""
+    BatteryGraph {
+        id: graph
+        width: 282
+        tones: Style
+        accent: Style.accent
+        percent: 80
+        now: 86400
+        samples: [[10800, 90, 2], [21600, 80, 2], [21600, 79, 2], [64800, 52, 2], [75600, 45, 2]]
+    }
+    Component.onCompleted: Qt.callLater(() => {
+        const plot = graph.children.find(item => item.Accessible.role === Accessible.Slider)
+        const indices = [0, 48, 49, 64, 65, 128, 129, 256].map(x => {
+            plot.inspect(x)
+            return graph.cursor
+        })
+        console.log("RESULT", JSON.stringify(indices))
+        Qt.quit()
+    })
+""")
+        self.assertEqual(readings, [[0, 0, 1, 1, 2, 2, 3, 4]])
+
+    def test_level_history_scrubs_charging_samples_and_keeps_sparse_ranges_visible(self):
+        readings, _ = self.run_provider("""
+    Window {
+        visible: true
+        width: 198; height: 240
+        BatteryGraph {
+            id: graph
+            width: parent.width
+            tones: Style
+            accent: Style.accent
+            percent: 80
+            now: 100000
+            samples: [[20000, 30, 2], [80000, 51.6, 1], [80300, 55, 1], [99990, 80, 4]]
+        }
+        Component.onCompleted: Qt.callLater(() => {
+            const plot = graph.children.find(item => item.Accessible.role === Accessible.Slider)
+            const report = () => console.log("RESULT", JSON.stringify(
+                [graph.visible, graph.hours, plot.enabled, plot.Accessible.description]))
+            report()
+            graph.selectRange(6)
+            plot.inspect(0)
+            report()
+            plot.step(1)
+            report()
+            graph.samples = [[20000, 80, 4], [99990, 80, 4]]
+            graph.selectRange(6)
+            report()
+            graph.samples = [[99990, 80, 4]]
+            report()
+            graph.samples = []
+            report()
+            graph.selectRange(168)
+            report()
+            Qt.quit()
+        })
+    }
+""")
+        current, first, charging, sparse, single, empty, week = readings
+        self.assertEqual(current, [True, 24, True, "80% Now"])
+        self.assertEqual(first[:3], [True, 6, True])
+        self.assertRegex(first[3], r"^52% \d\d:\d\d · Charging$")
+        self.assertRegex(charging[3], r"^55% \d\d:\d\d · Charging$")
+        for reading in [sparse, single, empty]:
+            self.assertEqual(reading, [True, 6, False, "80% Now"])
+        self.assertEqual(week, [True, 168, False, "80% Now"])
 
     def test_focus_scrolls_profile_and_disclosure_into_view_in_both_directions(self):
         positions, _ = self.run_provider("""

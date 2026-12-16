@@ -25,7 +25,12 @@ Item {
     readonly property real needed: Math.max(40, (label?.width ?? 0) / 2 + 48 - restingWidth / 2)
     readonly property real reveal: panelActive ? host.reveal : 0
     readonly property real padding: dynamic?.surface.style.padding ?? 9
-    readonly property real openExtension: ((host.switchingPages ? host.fullWidth : host.targetWidth) - restingWidth) / 2 - padding
+    readonly property real targetExtension: (host.targetWidth - restingWidth) / 2 - padding
+    readonly property real openExtension: host.switchingPages
+        ? (host.fullWidth - restingWidth) / 2 - padding : targetExtension
+    // During page switches the meter must fit both the current and destination widths.
+    readonly property real meterRoom: panelActive && host.joined && host.opened
+        ? Math.min(room, openExtension, targetExtension) : room
     readonly property alias feedback: meter
     readonly property bool usingShortcut: !!rightEnd.shortcut && rightEnd.interacting
     readonly property real room: dynamic?.room ?? 0
@@ -36,20 +41,36 @@ Item {
     // The switcher sizes itself around the resting ends, so it cannot constrain them.
     readonly property real available: Math.max(0, (panelActive && !stackOpen && host.joined
         ? Math.min(room, openExtension) : room) - outer + overlap)
+    // Keep only the visual of the last activity. Selection and hit targets
+    // follow the live model, including a restart during the fade.
+    function animateActivities() {
+        return ((model.primary ?? displayed)?.provider?.tones.motionEnabled ?? meter.completion.animate)
+            && (model.secondary?.provider?.tones.motionEnabled ?? true)
+    }
+    readonly property bool empty: !model.primary && !model.secondary
+    property real presence: empty ? 0 : 1
+    Behavior on presence {
+        // With travel, the width guard already reveals fresh entries.
+        enabled: (Style.reduced || root.presence > 0) && !root.panelActive
+        onTargetValueChanged: fade.duration = root.animateActivities() ? Style.islandFadeMs : 0
+        NumberAnimation { id: fade }
+    }
+    property StatusWidget displayed
+    Binding on displayed {
+        when: !root.empty || (!root.presence && (!root.compact || meter.completion.showing))
+        value: root.model.primary
+        restoreMode: Binding.RestoreNone
+    }
+
     readonly property real contentWidth: Math.max(leftEnd.preferred, rightEnd.preferred)
     readonly property real target: contentWidth > 0 && contentWidth <= available ? outer + contentWidth - overlap : 0
     // Keep the outgoing panel's artwork until the fold finishes, but aim
     // straight for the idle clock if its activity has already stopped.
-    readonly property real closedTarget: Math.max(host.opened || model.active.length ? target : 0,
-                                                  meter.completion.extension)
+    readonly property bool keepEnds: empty ? Style.reduced && presence > 0 : host.opened || model.active.length > 0
+    readonly property real closedTarget: Math.max(keepEnds ? target : 0, meter.completion.extension)
     property real compact: closedTarget
-    Behavior on compact {
-        enabled: !(root.stackOpen && root.host.instant) && leftEnd.animate && (!rightEnd.current || rightEnd.animate)
-        NumberAnimation {
-            duration: root.closedTarget ? 250 : 200
-            easing.type: Easing.BezierSpline
-            easing.bezierCurve: Style.feedbackEase
-        }
+    IslandResize on compact {
+        enabled: !Style.reduced && root.animateActivities() && !(root.stackOpen && root.host.instant)
     }
     readonly property real extension: {
         const closed = compact + (meter.extension - compact) * meter.progress
@@ -62,14 +83,14 @@ Item {
         id: leftEnd
         clock: root
         leading: true
-        current: root.model.primary
+        current: root.displayed
     }
     ActivityEnd {
         id: rightEnd
         clock: root
         leading: false
-        current: root.model.secondary ?? (shortcut ? root.model.primary : null)
-        shortcut: root.model.shortcut
+        current: root.model.secondary ?? (shortcut ? root.displayed : null)
+        shortcut: root.empty ? leftEnd.provider?.activityShortcut ?? null : root.model.shortcut
     }
 
     // Give the artwork's place to the player name, whichever side it came from.
@@ -86,6 +107,7 @@ Item {
         // When the title won't fit, one activity icon is enough.
         visible: !root.stackOpen && opacity > 0 && (titleFits || widget !== rightEnd.provider || side === rightEnd || !!rightEnd.shortcut)
         MouseArea {
+            id: closeHeading
             enabled: root.panelActive && root.host.opened && parent.opacity === 1
             width: heading.width + 12
             height: parent.height
@@ -96,27 +118,32 @@ Item {
             Accessible.onPressAction: root.host.dismiss(true)
             onClicked: root.host.dismiss()
         }
-        Glyph {
-            id: playerIcon
-            anchors.verticalCenter: parent.verticalCenter
-            choices: heading.widget?.spec.source === "clock" ? ["󰃭"] : heading.widget?.iconChoices ?? []
-            fallback: heading.widget?.spec.source === "clock" ? "D" : heading.widget?.fallback ?? ""
-            size: 16
-            tint: root.host.tones.accent
-        }
-        Text {
-            id: caption
-            x: playerIcon.width + 7
-            anchors.verticalCenter: parent.verticalCenter
-            width: Math.max(0, (root.host.targetWidth - (root.label?.width ?? 0)) / 2 - 50)
-            text: (heading.widget as MediaState)?.playerName ?? (heading.widget?.spec.source === "clock" ? "Calendar" : heading.widget?.title ?? "")
-            visible: heading.titleFits
-            opacity: Math.max(0, Math.min(1, (root.extension + root.padding
-                + (root.restingWidth - (root.label?.width ?? 0)) / 2 - implicitWidth - 40) / 10))
-            textFormat: Text.PlainText
-            font.family: root.label?.font.family ?? Style.family
-            font.pixelSize: 12
-            color: root.host.tones.accent
+        PressFace {
+            anchors.fill: parent
+            down: closeHeading.pressed && closeHeading.containsMouse
+            motionEnabled: root.host.tones.motionEnabled
+            Glyph {
+                id: playerIcon
+                anchors.verticalCenter: parent.verticalCenter
+                choices: heading.widget?.spec.source === "clock" ? ["󰃭"] : heading.widget?.iconChoices ?? []
+                fallback: heading.widget?.spec.source === "clock" ? "D" : heading.widget?.fallback ?? ""
+                size: 16
+                tint: root.host.tones.accent
+            }
+            Text {
+                id: caption
+                x: playerIcon.width + 7
+                anchors.verticalCenter: parent.verticalCenter
+                width: Math.max(0, (root.host.targetWidth - (root.label?.width ?? 0)) / 2 - 50)
+                text: (heading.widget as MediaState)?.playerName ?? (heading.widget?.spec.source === "clock" ? "Calendar" : heading.widget?.title ?? "")
+                visible: heading.titleFits
+                opacity: Math.max(0, Math.min(1, (root.extension + root.padding
+                    + (root.restingWidth - (root.label?.width ?? 0)) / 2 - implicitWidth - 40) / 10))
+                textFormat: Text.PlainText
+                font.family: root.label?.font.family ?? Style.family
+                font.pixelSize: 12
+                color: root.host.tones.accent
+            }
         }
     }
     IslandFeedback {

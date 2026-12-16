@@ -33,7 +33,7 @@ Item {
     Behavior on presence {
         enabled: !Style.reduced
         NumberAnimation {
-            duration: chip.leaving ? 125 : 165
+            duration: chip.leaving ? Style.dismissMs : 165
             easing.type: Easing.BezierSpline
             easing.bezierCurve: Style.feedbackEase
         }
@@ -41,28 +41,24 @@ Item {
 
     TextMetrics { id: normal; text: chip.label; font: chip.strip.labelFont(Font.Normal) }
     TextMetrics { id: bold; text: chip.label; font: chip.strip.labelFont(Font.Bold) }
-    Item {
+    readonly property real pressScale: face.scale
+    property real hover: pointer.containsMouse ? 1 : 0
+    HoverFade on hover {}
+    PressFace {
+        id: face
+        down: pointer.pressed && pointer.containsMouse
         width: chip.extent; height: chip.height
         x: (chip.presence - 1) * width / 2
-        scale: pointer.pressed && !Style.reduced ? 0.97 : 1
-        Behavior on scale {
-            enabled: !Style.reduced
-            NumberAnimation { duration: pointer.pressed ? Style.pressMs : Style.feedbackMs; easing.type: Easing.OutCubic }
-        }
         Rectangle {
             anchors.fill: parent
             radius: chip.corner
             color: Style.line
-            opacity: pointer.containsMouse && !chip.current && !chip.covered ? 0.75 : 0
-            Behavior on opacity {
-                enabled: !Style.reduced
-                NumberAnimation { duration: Style.feedbackMs; easing.type: Easing.OutCubic }
-            }
+            opacity: chip.current || chip.covered ? 0 : chip.hover
         }
         Item {
             anchors.fill: parent
-            opacity: chip.current || chip.covered || chip.occupied || chip.urgent || pointer.containsMouse
-                || chip.strip.skin.show_occupancy === false ? 1 : 0.48
+            opacity: chip.current || chip.covered || chip.occupied || chip.urgent
+                || chip.strip.skin.show_occupancy === false ? 1 : 0.48 + 0.52 * chip.hover
             Rectangle {
                 anchors.centerIn: parent
                 visible: chip.strip.compact
@@ -105,7 +101,11 @@ Item {
     }
     MouseArea {
         id: pointer
-        width: chip.extent; height: chip.height
+        // Meet the neighbouring target halfway across the gap without moving the face.
+        x: chip.x > 0 ? -chip.strip.gap / 2 : 0
+        width: chip.extent - x + (chip.number === chip.strip.ids[chip.strip.ids.length - 1] ? 0 : chip.strip.gap / 2)
+        anchors.verticalCenter: parent.verticalCenter
+        height: chip.strip.height
         hoverEnabled: true
         cursorShape: Qt.PointingHandCursor
         Accessible.name: "Workspace " + chip.number

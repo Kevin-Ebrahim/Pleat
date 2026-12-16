@@ -22,6 +22,7 @@ class NetworkTest(unittest.TestCase):
             print("MockService 1.0 MockService.qml", file=f)
         (shell / "shell.qml").write_text("""
 import QtQuick
+import QtTest
 import Quickshell
 import Quickshell.Networking
 
@@ -32,8 +33,10 @@ ShellRoot {
     Window {
         visible: true
         width: 360; height: 600
+        TestCase { id: keys; when: false }
         Loader {
             id: page
+            Keys.onEscapePressed: event => event.accepted = item.handleEscape()
             width: 318
             sourceComponent: provider.panel
         }
@@ -208,14 +211,48 @@ esac
 """, delay=3400)
         self.assertEqual(results, [[True], [True]])
 
+    def test_copy_feedback_follows_the_address_and_expires(self):
+        results = self.run_panel("""
+            press("Connection details for Studio 5G")
+            press("Copy IP address")
+            report(Quickshell.clipboardText, !!find(item => item.label === "Copied"))
+            provider.info.address = "192.0.2.51"
+            report(!!find(item => item.label === "Copy IP address"))
+            press("Copy Gateway")
+            report(Quickshell.clipboardText, !!find(item => item.label === "Copied"))
+""", after="""
+            report(!!find(item => item.label === "Copy Gateway"))
+""", delay=1300)
+        self.assertEqual(results, [["192.0.2.37", True], [True], ["192.0.2.1", True], [True]])
+
+    def test_escape_cancels_forget_before_leaving_details(self):
+        results = self.run_panel("""
+            page.width = 240 - 42
+            page.item.showDetails(null, true)
+            const forget = find(item => item.label === "Forget…")
+            keys.mouseClick(forget)
+            const warning = find(item => item.text === "Forget and disconnect?")
+            report(page.item.progress, forget.label, forget.labelOpacity, warning.paintedWidth <= warning.width)
+            keys.keyClick(Qt.Key_Escape)
+            report(page.item.details, forget.label, forget.activeFocus, forget.labelOpacity)
+            keys.keyClick(Qt.Key_Space)
+            report(forget.label, forget.labelOpacity)
+            keys.keyClick(Qt.Key_Escape)
+            keys.keyClick(Qt.Key_Escape)
+            report(page.item.details, provider.busy, mock.home.connected)
+""")
+        self.assertEqual(results, [[1, "Keep", 0, True], [True, "Forget…", True, 1],
+                                   ["Keep", 1], [False, False, True]])
+        self.assertFalse(self.deleted)
+
     def test_details_follow_the_current_connection(self):
         results = self.run_panel("""
             press("Connection details for Studio 5G")
             report(page.item.details, page.item.progress, ...["192.0.2.1", "5220 MHz", "433.3 Mbit/s", "WPA2"]
                    .map(value => labelY(page.item, value) !== undefined))
             press("Forget…")
-            report(provider.busy, mock.home.connected, !!find(item => item.label === "Cancel"))
-            press("Cancel")
+            report(provider.busy, mock.home.connected, !!find(item => item.label === "Keep"))
+            press("Keep")
             press("Disconnect")
             report(page.item.details, mock.home.connected, provider.busy)
 """)
@@ -245,7 +282,7 @@ esac
                 results = self.run_panel("""
                     press("Saved (2)")
                     const list = find(item => item instanceof SearchList)
-                    list.chosen(list.results.find(entry => entry.name === "Library: guest"))
+                    list.choose(list.results.find(entry => entry.name === "Library: guest"))
                     press("Forget…")
                     report(!!find(item => item.text === "Forget this network and disconnect?"))
                     press("Forget")
@@ -259,7 +296,7 @@ esac
         self.run_panel("""
             press("Saved (2)")
             const list = find(item => item instanceof SearchList)
-            list.chosen(list.results.find(entry => entry.name === "Library: guest"))
+            list.choose(list.results.find(entry => entry.name === "Library: guest"))
             press("Forget…")
             press("Forget")
 """, setup="mock.home.connected = false", active_uuid="", delay=250)
@@ -271,7 +308,7 @@ esac
                 results = self.run_panel("""
                     press("Saved (2)")
                     const list = find(item => item instanceof SearchList)
-                    list.chosen(list.results.find(entry => entry.name === "Library: guest"))
+                    list.choose(list.results.find(entry => entry.name === "Library: guest"))
                     press("Forget…")
                     report(!!find(item => item.text === "Forget this saved network?"))
                     press("Forget")
@@ -289,7 +326,7 @@ esac
         results = self.run_panel("""
             press("Saved (2)")
             const list = find(item => item instanceof SearchList)
-            list.chosen(list.results.find(entry => entry.name === "Studio 5G"))
+            list.choose(list.results.find(entry => entry.name === "Studio 5G"))
             report(find(item => item.label === "Forget…").enabled, !!find(item => item.enabled && item.label === "Connect"))
 """, after="""
             press("Forget…")
@@ -301,7 +338,7 @@ esac
         results = self.run_panel("""
             press("Saved (2)")
             const list = find(item => item instanceof SearchList)
-            list.chosen(list.results.find(entry => entry.name === "Studio 5G"))
+            list.choose(list.results.find(entry => entry.name === "Studio 5G"))
             press("Forget…")
             report(!!find(item => item.label === "Forget"))
             mock.home.connected = true
@@ -314,13 +351,46 @@ esac
         results = self.run_panel("""
             press("Saved (2)")
             const list = find(item => item instanceof SearchList)
-            list.chosen(list.results.find(entry => entry.name === "Library: guest"))
+            list.choose(list.results.find(entry => entry.name === "Library: guest"))
             press("Connect")
             report(provider.operation)
 """, after="""
             report(page.item.details, !!provider.error, provider.busy, mock.home.connected)
 """, delay=200)
         self.assertEqual(results, [["activate"], [True, True, False, True]])
+
+    def test_discovery_keeps_keyboard_selection_with_the_network(self):
+        for removed, expected in (("saved", "Terrace"), ("secure", None)):
+            results = self.run_panel("""
+                const list = find(item => item instanceof SearchList)
+                list.focusResults()
+                keys.keyClick(Qt.Key_Down)
+                keys.keyClick(Qt.Key_Down)
+                mock.wifi.networks = {values: mock.wifi.networks.values.filter(n => n !== mock.REMOVED)}
+            """.replace("REMOVED", removed), after="""
+                keys.keyClick(Qt.Key_Return)
+                report(page.item.selected?.name ?? null)
+            """)
+            self.assertEqual(results, [[expected]])
+
+    def test_search_edits_reset_selection_and_disabled_rows_cannot_activate(self):
+        results = self.run_panel("""
+            press("Search Wi-Fi")
+            const list = find(item => item instanceof SearchList)
+            const field = list.searchField
+            list.focusResults()
+            keys.keyClick(Qt.Key_Down)
+            field.input.text = "terr"
+            list.canChoose = () => false
+            field.accepted()
+            list.focusResults()
+            keys.keyClick(Qt.Key_Return)
+            report(page.item.selected?.name ?? null)
+            list.canChoose = () => true
+            keys.keyClick(Qt.Key_Return)
+            report(page.item.selected?.name ?? null)
+        """)
+        self.assertEqual(results, [[None], ["Terrace"]])
 
     def test_search_and_rescan_preserve_the_selected_network(self):
         results = self.run_panel("""
@@ -386,6 +456,40 @@ esac
             report(page.item.progress, page.item.selected, labelY(page.item, "Guest") !== undefined)
 """, delay=300)
         self.assertEqual(results, [[True, True], [None, True], [1, 0], [1, None, True]])
+
+    def test_details_resize_with_pointer_navigation_and_settle_on_interruption(self):
+        results = self.run_panel("""
+            const panel = page.item
+            const home = panel.implicitHeight
+            panel.showDetails()
+            const details = panel.implicitHeight
+            panel.closeDetails()
+            report(home !== details, panel.implicitHeight === home)
+            panel.showDetails(null, true)
+            report(panel.slide > 0, panel.implicitHeight === home)
+            panel.closeDetails()
+            report(panel.progress, panel.implicitHeight === home)
+            panel.showDetails(null, true)
+            provider.spec = {id: "network", popup: {duration: 0}}
+            report(panel.progress, panel.implicitHeight === details)
+""")
+        self.assertEqual(results, [[True, True], [True, True], [1, True], [1, True]])
+
+    def test_reduced_motion_fades_details_without_sliding_or_resizing(self):
+        results = self.run_panel("""
+            const panel = page.item
+            panel.showDetails()
+            const details = panel.implicitHeight
+            panel.closeDetails()
+            panel.showDetails(null, true)
+            report(panel.progress, panel.slide, panel.implicitHeight === details)
+""", after="""
+            report(page.item.progress, page.item.slide)
+""", setup="""
+            const config = Object.assign({}, Style.config, {reduced: true})
+            LiveConfig.snapshot = Object.assign({}, LiveConfig.snapshot, {config})
+""", delay=250)
+        self.assertEqual(results, [[0, 0, True], [1, 0]])
 
     def test_zero_duration_keeps_pointer_navigation_instant(self):
         results = self.run_panel("""

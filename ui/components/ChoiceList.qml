@@ -62,10 +62,16 @@ Column {
             required property int index
             readonly property string label: root.labelFor(modelData)
             readonly property bool selected: root.current === modelData.value
+            property real selection: selected ? 1 : 0
+            Behavior on selection {
+                enabled: !Style.reduced && root.byPointer && root.tones.motionEnabled
+                NumberAnimation { duration: 145; easing.type: Easing.OutCubic }
+            }
             width: root.width; height: 34; radius: 9
             readonly property bool pointed: pointer.containsMouse && hover.hoverEnabled
             onActiveFocusChanged: if (activeFocus) hover.keyboardNavigation = true
-            color: pointed || (activeFocus && hover.keyboardNavigation) ? root.tones.line : "transparent"
+            color: pointed || (activeFocus && hover.keyboardNavigation) ? root.tones.line : Qt.alpha(root.tones.line, 0)
+            HoverFade on color { enabled: root.tones.motionEnabled && hover.hoverEnabled && !row.activeFocus }
             border.width: enabled && activeFocus ? root.tones.focusWidth : 0
             border.color: root.accent
             activeFocusOnTab: enabled
@@ -91,77 +97,57 @@ Column {
                 anchors.fill: parent
                 radius: parent.radius
                 color: root.accent
-                opacity: row.selected ? 0.14 : 0
-                Behavior on opacity {
-                    enabled: !Style.reduced && root.byPointer && root.tones.motionEnabled
-                    NumberAnimation { duration: 145; easing.type: Easing.OutCubic }
-                }
+                opacity: 0.14 * row.selection
             }
-            Item {
-                anchors.fill: parent
-                opacity: visible && enabled && !root.busy && pointer.pressed && pointer.containsMouse ? 0.75 : 1
-                Behavior on opacity {
-                    enabled: !Style.reduced && root.tones.motionEnabled !== false && row.visible
-                    NumberAnimation {
-                        duration: Style.feedbackMs
-                        easing.type: Easing.BezierSpline
-                        easing.bezierCurve: Style.feedbackEase
-                    }
-                }
-                Glyph {
-                    id: glyph
-                    visible: !!icon
-                    x: 10
-                    anchors.verticalCenter: parent.verticalCenter
-                    family: root.tones.family
-                    icon: row.modelData.icon ?? ""
-                    fallback: row.modelData.fallback ?? ""
-                    size: 16
-                    tint: row.selected ? root.accent : root.tones.muted
-                }
-                Text {
-                    id: name
-                    x: glyph.visible ? 36 : 10
-                    width: Math.max(0, detail.x - x - (detail.text ? 8 : 0))
-                    anchors.verticalCenter: parent.verticalCenter
-                    font.family: root.tones.family
-                    font.pixelSize: 14
-                    textFormat: Text.PlainText
-                    elide: Text.ElideRight
-                    text: row.label
-                    maximumLineCount: 1
-                    color: row.selected ? root.accent : root.tones.ink
-                }
-                Text {
-                    id: detail
-                    text: root.detailFor(row.modelData)
-                    maximumLineCount: 1
-                    width: Math.min(implicitWidth, parent.width * 0.45)
-                    elide: Text.ElideRight
-                    textFormat: Text.PlainText
-                    font.family: root.tones.family
-                    font.pixelSize: 12
-                    color: root.tones.muted
-                    x: parent.width - width - 34
-                    anchors.verticalCenter: parent.verticalCenter
-                }
+            Glyph {
+                id: glyph
+                visible: !!icon
+                x: 10
+                anchors.verticalCenter: parent.verticalCenter
+                family: root.tones.family
+                icon: row.modelData.icon ?? ""
+                fallback: row.modelData.fallback ?? ""
+                size: 16
+                tint: row.selected ? root.accent : root.tones.muted
+            }
+            Text {
+                id: name
+                x: glyph.visible ? 36 : 10
+                width: Math.max(0, detail.x - x - (detail.text ? 8 : 0))
+                anchors.verticalCenter: parent.verticalCenter
+                font.family: root.tones.family
+                font.pixelSize: 14
+                textFormat: Text.PlainText
+                elide: Text.ElideRight
+                text: row.label
+                maximumLineCount: 1
+                color: row.selected ? root.accent : root.tones.ink
+            }
+            Text {
+                id: detail
+                text: root.detailFor(row.modelData)
+                maximumLineCount: 1
+                width: Math.min(implicitWidth, parent.width * 0.45)
+                elide: Text.ElideRight
+                textFormat: Text.PlainText
+                font.family: root.tones.family
+                font.pixelSize: 12
+                color: root.tones.muted
+                x: parent.width - width - 34
+                anchors.verticalCenter: parent.verticalCenter
+            }
+            Rectangle {
+                anchors.right: parent.right
+                anchors.rightMargin: 11
+                anchors.verticalCenter: parent.verticalCenter
+                width: 13; height: width; radius: width / 2
+                color: "transparent"
+                border.color: row.selected ? root.accent : root.tones.muted
                 Rectangle {
-                    anchors.right: parent.right
-                    anchors.rightMargin: 11
-                    anchors.verticalCenter: parent.verticalCenter
-                    width: 13; height: width; radius: width / 2
-                    color: "transparent"
-                    border.color: row.selected ? root.accent : root.tones.muted
-                    Rectangle {
-                        anchors.centerIn: parent
-                        width: 7; height: width; radius: width / 2
-                        color: root.accent
-                        opacity: row.selected ? 1 : 0
-                        Behavior on opacity {
-                            enabled: !Style.reduced && root.byPointer && root.tones.motionEnabled
-                            NumberAnimation { duration: 145; easing.type: Easing.OutCubic }
-                        }
-                    }
+                    anchors.centerIn: parent
+                    width: 7; height: width; radius: width / 2
+                    color: root.accent
+                    opacity: row.selection
                 }
             }
             PanelHint {
@@ -172,6 +158,8 @@ Column {
             MouseArea {
                 id: pointer
                 anchors.fill: parent
+                anchors.topMargin: row.index === 0 ? 0 : -root.spacing / 2
+                anchors.bottomMargin: row.index === rows.count - 1 ? 0 : -root.spacing / 2
                 hoverEnabled: true
                 cursorShape: root.busy ? Qt.BusyCursor : Qt.PointingHandCursor
                 onPressed: hover.keyboardNavigation = false

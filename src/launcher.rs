@@ -69,14 +69,26 @@ impl Installation {
     }
 
     fn target(&self, action: &str) -> Command {
+        let Some(id) = self.legacy_instance() else {
+            return self.current_target(action);
+        };
         let mut qs = Command::new("qs");
-        qs.arg(action);
-        if let Some(id) = self.legacy_instance() {
-            qs.args(["--id", &id]);
-        } else {
-            qs.arg("-p").arg(&self.shell);
-        }
+        qs.args([action, "--id", &id]);
         qs
+    }
+
+    fn current_target(&self, action: &str) -> Command {
+        let mut qs = Command::new("qs");
+        qs.args([action, "-p"]).arg(&self.shell);
+        qs
+    }
+
+    // These methods were added after the native/ migration. A repeated key
+    // should dispatch once, without listing instances or retrying a toggle.
+    pub fn adjust(&self, method: &str) -> io::Error {
+        self.current_target("ipc")
+            .args(["call", "pleat", method])
+            .exec()
     }
 
     pub fn stop(&self) -> io::Error {

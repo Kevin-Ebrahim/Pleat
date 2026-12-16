@@ -40,7 +40,7 @@ For each reading, ask **what would someone do differently if they knew this?**
 | --- | --- | --- |
 | Whether I need to open the panel | In the bar | Charge percentage |
 | What I'll do in the next few seconds | In the opening view | Time remaining and power profile |
-| How I investigate something unusual | Behind a disclosure | Power history, health and cycle count |
+| How I investigate something unusual | Behind a disclosure | Battery level history, health and cycle count |
 
 Try removing the most visually interesting part. If the common task gets
 easier, you've found a good candidate for disclosure. The graph was worth
@@ -186,10 +186,25 @@ order.
    or press Escape mid-transition. Reverse from the visible frame. Never
    make someone wait for the entrance to finish before they can leave.
 
-Use [Style.qml](ui/Style.qml) as a starting point. A press on `PanelButton`
-shrinks its contents to 97% over `pressMs` (125 ms). The hit area stays
-fixed. The quicker release uses `feedbackMs` (100 ms). A small selection
-move uses `navigationMs` (150 ms). Use `feedbackEase` for a prompt start.
+Use [HoverFade](ui/components/HoverFade.qml) for hover highlights on
+buttons, bar icons and list rows. Each target fades its background or
+icon tint independently over 150 ms in both directions with
+`cubic-bezier(0.4, 0, 0.2, 1)`. Reduced motion shortens the fade to 100 ms.
+Keep keyboard focus immediate. Switches, sliders and text inputs keep
+their own feedback.
+
+Sweep across the workspace numbers. As one highlight fades out, the
+next fades in. Only the active workspace marker slides. Split the gap
+between adjacent targets evenly across their hit areas so the pointer
+never loses both highlights. Keep the visible spacing unchanged.
+
+Use [Style.qml](ui/Style.qml) as a starting point. On a pointer press,
+`PressFace` shrinks the button and its contents together. A 1% change is
+hard to see on a small icon, so compact buttons shrink to 96% and wider
+buttons to 98.5%. Use `buttonEase` for both the 150 ms press and the
+quicker 100 ms release. Keep the hit area and focus ring fixed.
+When the player confirms a change, `SwapGlyph`
+crossfades Play and Pause over 300 ms with `feedbackEase`.
 
 Give a larger movement more time only when the eye needs it. The
 [World Clock globe](ui/widgets/time/WorldClockPanel.qml) takes 250 ms to

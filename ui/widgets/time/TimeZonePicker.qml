@@ -14,26 +14,18 @@ SearchList {
     property var excluded: []
     signal back(bool byPointer)
     signal picked(string zone, bool byPointer)
-    onChosen: zone => picked(zone, false)
+    onChosen: (zone, pointer) => picked(zone, pointer)
 
     readonly property Component panelHeader: Component {
         Item {
-            PanelIconButton {
-                x: -8
+            PanelBackButton {
+                id: backButton
                 tones: root.tones
-                label: "Back"
-                icon: "󰅁"; fallback: "‹"
-                size: 22
                 onActivated: root.back(pointerActivation)
-                Keys.onEscapePressed: root.back(false)
             }
-            Text {
-                x: 29; height: parent.height
-                verticalAlignment: Text.AlignVCenter
-                font.family: root.tones.family
-                font.pixelSize: 17
-                font.bold: true
-                color: root.tones.ink
+            PanelTitle {
+                tones: root.tones
+                x: backButton.titleX; width: parent.width - x
                 text: root.clockMode ? "Time zone" : root.jump ? "Jump to city" : "Add city"
             }
         }
@@ -47,15 +39,20 @@ SearchList {
         if (TimeZones.zones.includes(selection)) first.splice(1, 0, selection)
         return [...first, ...TimeZones.zones.filter(zone => zone !== selection)]
     }
-    labelFor: zone => {
-        if (!zone) return "Automatic"
+    // Only starting or clearing a query changes this binding while typing.
+    readonly property bool filtering: query.length > 0
+    readonly property var labels: filtering ? entries.map(zone => {
+        if (!zone) return "automatic"
         const name = zone + " " + zone.replace(/_/g, " ")
-        if (!cities) return name
-        const minutes = Time.offset(cities[zone], instant)
-        return [name, cities[zone].country, Time.utc(minutes), Time.utc(minutes, false)].join(" ")
-    }
+        const city = cities?.[zone]
+        if (!city) return name.toLowerCase()
+        const minutes = Time.offset(city, instant)
+        return [name, city.country, Time.utc(minutes), Time.utc(minutes, false)].join(" ").toLowerCase()
+    }) : []
+    searchText: (zone, index) => labels[index] ?? ""
     emptyMessage: TimeZones.failed ? "Install tzdata to add cities." : "No more cities"
     delegate: DeviceRow {
+        searchList: root
         tones: root.tones
         label: entry ? TimeZones.city(entry) : "Automatic"
         status: !entry ? root.localZone : root.width < 240 || entry === "UTC" ? ""
@@ -64,8 +61,5 @@ SearchList {
         highlighted: connected
         icon: !root.clockMode ? "󰐕" : connected ? "󰄬" : "󰇧"
         fallback: !root.clockMode ? "+" : connected ? "✓" : "○"
-        hoverEnabled: root.hoverEnabled
-        onPressed: root.stopScroll()
-        onActivated: root.picked(entry, pointerActivation)
     }
 }
