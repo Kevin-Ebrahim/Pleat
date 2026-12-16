@@ -160,9 +160,15 @@ not guarantee internet access.
 
 ## Battery and power profiles
 
-Click Battery to see charge, energy, capacity and health. Pleat uses
-UPower's time estimate when available. Otherwise it estimates time to
-full or empty from the remaining energy and power in watts.
+Click Battery to see the current charge and power flow in watts. Pleat
+uses UPower's time estimate when available. Otherwise it estimates time
+to full or empty from the remaining energy and power in watts.
+
+Choose **Show details** to check energy, battery health and charge cycles.
+When UPower has enough readings, the graph shows the last 24 hours of
+battery level. Shaded bands mark charging periods. Choose **6h** for a
+closer look. Hover over the graph or focus it and use the arrow keys to
+read the percentage at a specific time.
 
 Choose a power profile in Battery. The list comes from `powerprofilesctl`.
 Omarchy remembers separate choices for AC and battery. Elsewhere Pleat

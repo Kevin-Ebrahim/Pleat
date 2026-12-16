@@ -39,13 +39,15 @@ Column {
         id: history
         command: ["busctl", "--system", "--timeout=3", "--json=short", "call",
                   "org.freedesktop.UPower", root.path, "org.freedesktop.UPower.Device",
-                  "GetHistory", "suu", "rate", "21600", "360"]
-        stdout: StdioCollector { id: rates }
+                  "GetHistory", "suu", "charge", "86400", "1440"]
+        stdout: StdioCollector { id: levels }
         onExited: code => {
-            const points = code === 0 ? root.readData(rates.text)?.[0] : null
+            const points = code === 0 ? root.readData(levels.text)?.[0] : null
             root.now = Date.now() / 1000
+            // An unknown state with a zero value can mark a gap in the history.
             root.samples = Array.isArray(points) ? points.filter(p =>
-                Array.isArray(p) && Number.isFinite(p[0]) && Number.isFinite(p[1]) && p[1] >= 0
+                Array.isArray(p) && Number.isFinite(p[0]) && Number.isFinite(p[1])
+                && p[1] >= 0 && p[1] <= 100 && !(p[1] === 0 && p[2] === 0)
             ).sort((a, b) => a[0] - b[0]) : []
         }
     }
@@ -70,8 +72,7 @@ Column {
         opacity: root.graphOpacity
         samples: root.samples
         now: root.now
-        loading: history.running
-        info: root.info
+        percent: root.info.percent
         tones: root.tones
         accent: root.accent
     }

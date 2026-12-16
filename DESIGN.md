@@ -40,7 +40,7 @@ For each reading, ask **what would someone do differently if they knew this?**
 | --- | --- | --- |
 | Whether I need to open the panel | In the bar | Charge percentage |
 | What I'll do in the next few seconds | In the opening view | Time remaining and power profile |
-| How I investigate something unusual | Behind a disclosure | Power history, health and cycle count |
+| How I investigate something unusual | Behind a disclosure | Battery level history, health and cycle count |
 
 Try removing the most visually interesting part. If the common task gets
 easier, you've found a good candidate for disclosure. The graph was worth

@@ -6,34 +6,37 @@ Rectangle {
     id: root
     required property var tones
     required property color accent
-    required property var info
+    required property int percent
     required property var samples
     required property real now
-    required property bool loading
-    property Trace trace: shortTrace
+    property Trace trace: longTrace
     readonly property real span: trace.span
     readonly property int hours: span / 3600
     readonly property var points: trace.points
-    property real blend: 0
+    property real blend: 1
     property int cursor: -1
     readonly property var sample: points[cursor]
-    readonly property bool mixed: points.some(p => p[2] === 1) && points.some(p => p[2] === 2)
+    readonly property int maxGap: 600
+    readonly property bool hasRecent: shortTrace.points.length > 1
+    visible: longTrace.points.length > 1
+    onHasRecentChanged: if (!hasRecent) selectRange(24)
     height: 172
     radius: 13
     color: Qt.tint(tones.paper, Qt.alpha(tones.ink, 0.065))
     onPointsChanged: cursor = -1
 
     function selectRange(value, pointer = false) {
+        if (value === 6 && !hasRecent) return
         if (value === hours && (pointer || !fade.running)) return
         fade.stop()
-        trace = value === 6 ? longTrace : shortTrace
+        trace = value === 24 ? longTrace : shortTrace
         if (pointer && tones.motionEnabled) fade.start()
-        else blend = Number(hours === 6)
+        else blend = Number(hours === 24)
     }
 
     NumberAnimation {
         id: fade
-        target: root; property: "blend"; to: Number(root.hours === 6)
+        target: root; property: "blend"; to: Number(root.hours === 24)
         duration: Style.reduced ? Style.feedbackMs : Style.navigationMs
         easing.type: Easing.BezierSpline
         easing.bezierCurve: Style.feedbackEase
@@ -50,8 +53,7 @@ Rectangle {
     Label {
         x: 13; y: 14
         font.pixelSize: 12
-        text: root.mixed ? "Battery power" : root.info.discharging ? "Power draw"
-            : root.info.charging ? "Charging power" : "Battery power"
+        text: "Battery level"
     }
     Rectangle {
         id: indicator
@@ -60,7 +62,7 @@ Rectangle {
         width: 32; height: 23; radius: 6
         color: Qt.alpha(root.tones.ink, 0.1)
         transform: Translate {
-            x: (ranges.width - indicator.width) * (Style.reduced ? Number(root.hours === 6) : root.blend)
+            x: (ranges.width - indicator.width) * (Style.reduced ? Number(root.hours === 24) : root.blend)
         }
     }
     Row {
@@ -70,16 +72,18 @@ Rectangle {
         y: 7
         spacing: 2
         Repeater {
-            model: [1, 6]
+            model: [6, 24]
             delegate: MouseArea {
                 id: range
                 required property int modelData
                 width: indicator.width; height: 30
-                activeFocusOnTab: true
+                enabled: modelData === 24 || root.hasRecent
+                opacity: enabled ? 1 : 0.45
+                activeFocusOnTab: enabled
                 hoverEnabled: true
                 cursorShape: Qt.PointingHandCursor
                 Accessible.role: Accessible.RadioButton
-                Accessible.name: modelData === 1 ? "Last hour" : "Last six hours"
+                Accessible.name: modelData === 6 ? "Last six hours" : "Last 24 hours"
                 Accessible.checked: root.hours === modelData
                 Accessible.onPressAction: root.selectRange(modelData)
                 onClicked: root.selectRange(modelData, true)
@@ -105,7 +109,7 @@ Rectangle {
     TextMetrics {
         id: readingSize
         font: reading.font
-        text: Math.max(longTrace.peak, root.info.watts) >= 100 ? "999.9 W" : "99.9 W"
+        text: "100%"
     }
     Row {
         x: 13; y: 36
@@ -116,13 +120,13 @@ Rectangle {
             font.pixelSize: 18
             font.bold: true
             color: root.tones.ink
-            text: (root.sample ? root.sample[1] : root.info.watts).toFixed(1) + " W"
+            text: (root.sample ? Math.round(root.sample[1]) : root.percent) + "%"
         }
         Label {
             id: stamp
             anchors.baseline: reading.baseline
             text: !root.sample ? "Now" : root.time(root.sample[0])
-                + (root.sample[2] === 1 ? " in" : root.sample[2] === 2 ? " out" : "")
+                + (root.sample[2] === 1 ? " · Charging" : "")
         }
     }
     // Scrubbing and blending use the painted traces without redrawing the lines.
@@ -130,7 +134,6 @@ Rectangle {
         id: plot
         required property real span
         readonly property var points: root.samples.filter(p => p[0] >= root.now - span && p[0] <= root.now)
-        readonly property real peak: Math.max(5, Math.ceil(Math.max(...points.map(p => p[1])) / 5) * 5)
         readonly property color accent: root.accent
         anchors.fill: parent
         visible: points.length > 1 && opacity > 0
@@ -138,7 +141,7 @@ Rectangle {
             return (1 - (root.now - point[0]) / span) * width
         }
         function yPos(point) {
-            return height - 3 - point[1] / peak * (height - 6)
+            return height - 3 - point[1] / 100 * (height - 6)
         }
         onPointsChanged: if (visible) requestPaint()
         onAccentChanged: if (visible) requestPaint()
@@ -154,26 +157,46 @@ Rectangle {
             fill.addColorStop(0, Qt.alpha(root.accent, 0.32))
             fill.addColorStop(1, Qt.alpha(root.accent, 0.02))
             ctx.strokeStyle = root.accent
-            ctx.fillStyle = fill
             ctx.lineWidth = 1.6
             ctx.lineJoin = "round"
             // Leave breaks in the trace when the machine was asleep.
             for (let i = 0; i < points.length; ++i) {
                 const first = xPos(points[i])
+                const start = i
                 ctx.beginPath()
                 ctx.moveTo(first, yPos(points[i]))
-                while (i + 1 < points.length && points[i + 1][0] - points[i][0] <= 600) {
+                while (i + 1 < points.length && points[i + 1][0] - points[i][0] <= root.maxGap) {
                     ++i
                     ctx.lineTo(xPos(points[i]), yPos(points[i]))
                 }
+                if (i === start) {
+                    ctx.fillStyle = root.accent
+                    ctx.fillRect(first - 1, yPos(points[i]) - 1, 2, 2)
+                    continue
+                }
                 ctx.stroke()
+                ctx.fillStyle = fill
                 ctx.lineTo(xPos(points[i]), height)
                 ctx.lineTo(first, height)
                 ctx.fill()
+
+                // Shade only intervals bounded by charging samples.
+                for (let j = start; j < i; ++j) {
+                    if (points[j][2] !== 1) continue
+                    const left = xPos(points[j])
+                    while (j < i && points[j + 1][2] === 1) ++j
+                    const spanWidth = xPos(points[j]) - left
+                    if (!spanWidth) continue
+                    ctx.fillStyle = Qt.alpha(root.accent, 0.10)
+                    ctx.fillRect(left, 0, spanWidth, height)
+                    ctx.fillStyle = root.accent
+                    ctx.fillRect(left, height - 2, spanWidth, 2)
+                }
             }
         }
         Rectangle {
             readonly property var point: (root.trace === plot && root.sample) || plot.points[plot.points.length - 1]
+            visible: !!point && (root.trace === plot && !!root.sample || root.now - point[0] <= root.maxGap)
             x: (point ? plot.xPos(point) : 0) - width / 2
             y: (point ? plot.yPos(point) : 0) - height / 2
             width: 7; height: 7; radius: 4
@@ -184,13 +207,8 @@ Rectangle {
     Item {
         id: graph
         x: 13; y: 68; width: parent.width - 26; height: 70
-        Trace { id: shortTrace; span: 3600; opacity: 1 - root.blend }
-        Trace { id: longTrace; span: 21600; opacity: root.blend }
-    }
-    Label {
-        anchors.centerIn: graph
-        visible: root.points.length < 2
-        text: root.loading ? "Loading history…" : "No history available"
+        Trace { id: shortTrace; span: 21600; opacity: 1 - root.blend }
+        Trace { id: longTrace; span: 86400; opacity: root.blend }
     }
     MouseArea {
         anchors.fill: graph
@@ -199,7 +217,7 @@ Rectangle {
         cursorShape: Qt.CrossCursor
         activeFocusOnTab: enabled
         Accessible.role: Accessible.Slider
-        Accessible.name: "Power history"
+        Accessible.name: "Battery level history"
         Accessible.description: reading.text + " " + stamp.text
         Accessible.onDecreaseAction: step(-1)
         Accessible.onIncreaseAction: step(1)
@@ -221,7 +239,7 @@ Rectangle {
         onExited: root.cursor = -1
         FocusRing { tones: root.tones; anchors.margins: -5 }
     }
-    Label { x: 13; y: 145; text: root.time(root.now - root.span) }
-    Label { anchors.horizontalCenter: parent.horizontalCenter; y: 145; text: root.time(root.now - root.span / 2) }
+    Label { x: 13; y: 145; text: root.hours + "h ago" }
+    Label { anchors.horizontalCenter: parent.horizontalCenter; y: 145; text: root.hours / 2 + "h ago" }
     Label { anchors.right: graph.right; y: 145; text: "Now" }
 }
