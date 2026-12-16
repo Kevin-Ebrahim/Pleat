@@ -15,8 +15,13 @@ PopupTarget {
     // it, so a second click always lands on the same control.
     readonly property bool button: available && (!leading || clock.model.groups.length === 2 || showing)
         && clock.target > 0 && clock.target + width + 10 <= clock.room
-    readonly property real offset: clock.restingWidth / 2 + clock.compact + clock.padding + 5
-    readonly property real center: clock.x + clock.width / 2
+    // Only the visible button follows the animation. Size the popup once
+    // for its destination, independent of the intermediate button positions.
+    readonly property real base: clock.restingWidth / 2 + clock.padding + 5
+    readonly property real offset: visible ? base + clock.compact : 0
+    readonly property real center: (clock.timeWidget?.x ?? 0) + clock.restingWidth / 2
+    readonly property real panelWidth: available ? Math.max(322, 2 * (base + clock.closedTarget + width + 5)) : 322
+    readonly property var duration: current?.spec.popup?.duration
     x: leading ? center - offset - width : center + offset
     y: clock.y
     width: Style.diameter
@@ -36,7 +41,7 @@ PopupTarget {
     // The switcher has no separate data source. Its rows read the live
     // providers and a selection only changes the model's visible pair.
     spec: ({id: leading ? "bar.activities.left" : "bar.activities.right", label: "Activities",
-            popup: {width: Math.max(322, 2 * (offset + width + 5)), duration: current?.spec.popup?.duration}})
+            popup: {width: panelWidth, duration: root.duration}})
     provider: WidgetState {
         spec: root.spec
         panel: Component {
