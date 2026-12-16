@@ -10,6 +10,7 @@ Rectangle {
     property color labelColor: primary ? tones.paper : tones.ink
     property int fontSize: 12
     property real labelOpacity: 1
+    property real hitMargin: 0
     property bool pointerActivation: false
     readonly property bool hovered: enabled && hover.hovered
     readonly property bool pressed: mouse.pressed && mouse.containsMouse
@@ -57,12 +58,14 @@ Rectangle {
     }
     HoverHandler {
         id: hover
+        margin: root.hitMargin
         acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
         cursorShape: Qt.PointingHandCursor
     }
     MouseArea {
         id: mouse
         anchors.fill: parent
+        anchors.margins: -root.hitMargin
         onClicked: {
             root.pointerActivation = true
             try { root.activated() }

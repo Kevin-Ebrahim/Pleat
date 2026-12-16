@@ -9,6 +9,7 @@ Column {
     required property var options
     required property var current
     property var labelFor: option => option.label
+    property var detailFor: option => ""
     property string title: ""
     property string message: ""
     property bool busy: false
@@ -16,6 +17,11 @@ Column {
     property color accent: root.tones.accent
     signal chosen(var value)
     spacing: 3
+
+    function focusCurrent() {
+        const index = options.findIndex(option => option.value === current)
+        if (index >= 0) rows.itemAt(index)?.forceActiveFocus()
+    }
 
     Item {
         visible: root.title !== "" || root.message !== ""
@@ -54,6 +60,7 @@ Column {
             activeFocusOnTab: enabled
             Accessible.role: Accessible.RadioButton
             Accessible.name: label
+            Accessible.description: detail.text
             Accessible.checked: selected
             Accessible.checkable: true
             Accessible.focusable: true
@@ -104,7 +111,7 @@ Column {
                 Text {
                     id: name
                     x: glyph.visible ? 36 : 10
-                    width: parent.width - x - 34
+                    width: Math.max(0, detail.x - x - (detail.text ? 8 : 0))
                     anchors.verticalCenter: parent.verticalCenter
                     font.family: root.tones.family
                     font.pixelSize: 14
@@ -112,6 +119,16 @@ Column {
                     elide: Text.ElideRight
                     text: row.label
                     color: row.selected ? root.accent : root.tones.ink
+                }
+                Text {
+                    id: detail
+                    text: root.detailFor(row.modelData)
+                    textFormat: Text.PlainText
+                    font.family: root.tones.family
+                    font.pixelSize: 12
+                    color: root.tones.muted
+                    x: parent.width - width - 34
+                    anchors.verticalCenter: parent.verticalCenter
                 }
                 Rectangle {
                     anchors.right: parent.right

@@ -3,6 +3,8 @@ MediaTile 1.0 widgets/media/MediaTile.qml
 MediaWave 1.0 widgets/media/MediaWave.qml
 IslandFeedback 1.0 bar/IslandFeedback.qml
 ActivityModel 1.0 bar/ActivityModel.qml
+ActivityStack 1.0 bar/ActivityStack.qml
+PopupTarget 1.0 popup/PopupTarget.qml
 ActivityShortcut 1.0 widgets/ActivityShortcut.qml
 ActivityEnd 1.0 bar/ActivityEnd.qml
 BarClock 1.0 bar/BarClock.qml

@@ -69,12 +69,15 @@ Item {
             }
         }
         enabled: end.visible && end.fade > 0.9 && !end.coverFold && (!end.shortcut || end.shortcut.enabled)
-        acceptedButtons: !end.shortcut && action?.enabled ? Qt.LeftButton | Qt.MiddleButton : Qt.LeftButton
+        readonly property bool stacked: !end.shortcut && end.clock.model.choices(end.current).length > 1
+        acceptedButtons: Qt.LeftButton | (!end.shortcut && action?.enabled ? Qt.MiddleButton : 0)
+            | (stacked ? Qt.RightButton : 0)
         hoverEnabled: enabled
         cursorShape: Qt.PointingHandCursor
         activeFocusOnTab: true
         Accessible.role: Accessible.Button
         Accessible.name: description
+        Accessible.description: stacked ? "Right-click or press Down to switch activities" : ""
         function activate(immediate, quick = false) {
             if (!enabled) return
             if (!end.shortcut && !quick) end.clock.popupRequested(end.current, immediate)
@@ -87,6 +90,10 @@ Item {
         }
         onClicked: mouse => {
             if (pressedTarget !== end.current || pressedShortcut !== end.shortcut) return
+            if (mouse.button === Qt.RightButton) {
+                end.clock.stackRequested(end.leading, false)
+                return
+            }
             const quick = mouse.button === Qt.MiddleButton
             if ((quick || end.shortcut) && pressedAction !== action?.label) return
             activate(false, quick)
@@ -94,6 +101,10 @@ Item {
         Keys.onReturnPressed: activate(true)
         Keys.onEnterPressed: activate(true)
         Keys.onSpacePressed: activate(true, !!action?.enabled)
+        Keys.onDownPressed: event => {
+            event.accepted = stacked
+            if (stacked) end.clock.stackRequested(end.leading, true)
+        }
         Accessible.onPressAction: activate(true)
     }
 

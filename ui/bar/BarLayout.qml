@@ -67,7 +67,7 @@ Item {
     ActivityModel {
         id: activities
         usingShortcut: clock.usingShortcut
-        owner: root.host.pinned ? root.host.owner : null
+        owner: root.host.pinned ? root.host.owner as StatusWidget : null
     }
 
     // Region.item does not account for the bar's scale. Use the same
@@ -101,7 +101,7 @@ Item {
         buttons = delegates.slice(0, config.widgets.length)
         const sources = config.islands.find(island => island.dynamic)?.dynamic.activities
         activities.configure(sources, findWidget)
-        if (host.owner && (!providers.includes(host.owner) || !host.owner.spec.popup
+        if (host.owner && ((host.owner instanceof StatusWidget && !providers.includes(host.owner)) || !host.owner.spec.popup
                            || !providers.includes(host.anchor) || !host.anchor.visible
                            || (host.trigger === clock && !sources)
                            || (host.pinned && !activities.members.includes(host.owner))))
@@ -127,7 +127,11 @@ Item {
             readonly property bool dynamic: group.id === root.plan.dynamic?.surface.id
             extension: dynamic ? clock.extension : 0
             drop: dynamic && root.host.joined ? root.host.height : 0
-            region.regions: transparent && group.members ? group.members.map(root.memberRegion).filter(Boolean) : []
+            region.regions: {
+                const regions = transparent && group.members ? group.members.map(root.memberRegion).filter(Boolean) : []
+                if (dynamic) regions.push(leftStack.region, rightStack.region)
+                return regions
+            }
             shoulder: root.plan.surfaces.length === 1 ? 14 : Math.min(14, root.plan.gap / 2)
         }
     }
@@ -150,10 +154,35 @@ Item {
         host: root.host
         dynamic: root.plan.dynamic
         onPopupRequested: (target, immediate) => root.host.toggle(target, timeWidget, clock, true, immediate)
+        onStackRequested: (leading, immediate) => (leading ? leftStack : rightStack).toggle(immediate)
         visible: !!dynamic && !!timeWidget
         x: (root.plan.items["bar.clock"] ?? 0) - extension
         y: Style.top
     }
+
+    component BarPage: PopupPage {
+        required property PopupTarget target
+        parent: root.host.viewport
+        widget: target.provider
+        selected: root.host.owner === target
+        host: root.host
+        width: joined && !selected ? previousWidth : (joined ? root.clockSpace : Math.min(options.width ?? 322, root.host.maxWidth)) - 42
+        height: Math.min(options.height ?? implicitHeight, root.host.maxHeight)
+    }
+
+    component Stack: ActivityStack {
+        id: stack
+        z: 2
+        clock: clock
+        page: BarPage { target: stack }
+        readonly property Region region: MemberRegion {
+            member: stack
+            width: stack.enabled ? stack.width * root.scale : 0
+            radius: width / 2
+        }
+    }
+    Stack { id: leftStack; leading: true }
+    Stack { id: rightStack; leading: false }
 
     WorkspacePreview {
         id: preview
@@ -180,14 +209,7 @@ Item {
             x: root.plan.items[spec.id] ?? 0
             y: Style.top
             popupOpen: root.host.opened && root.host.anchor === slot && (!dynamicClock || root.host.owner === slot)
-            page: PopupPage {
-                parent: root.host.viewport
-                widget: slot.provider
-                selected: root.host.owner === slot
-                host: root.host
-                width: joined && !selected ? previousWidth : (joined ? root.clockSpace : Math.min(options.width ?? 322, root.host.maxWidth)) - 42
-                height: Math.min(options.height ?? implicitHeight, root.host.maxHeight)
-            }
+            page: BarPage { target: slot }
             onPopupRequested: id => {
                 const target = root.findWidget(id)
                 const player = target?.provider instanceof MediaState

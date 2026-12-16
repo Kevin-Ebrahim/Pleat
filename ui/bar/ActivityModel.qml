@@ -16,6 +16,19 @@ QtObject {
     readonly property ActivityShortcut shortcut: !secondary ? primary?.provider?.activityShortcut ?? null : null
     readonly property StatusWidget pinned: owner && members.includes(owner) ? owner : null
 
+    // A flat list can swap either reading. A split list can only swap
+    // readings from the same group, even when that group is alone on the left.
+    function choices(current) {
+        if (!current || !active.includes(current) || (!secondary && groups.length === 1)) return []
+        const group = groups.find(list => list.includes(current))
+        return active.filter(item => group?.includes(item) && (item === current || !selected.includes(item)))
+    }
+
+    function replace(current, next) {
+        if (!selected.includes(current) || !choices(current).includes(next)) return
+        selected = selected.map(item => item === current ? next : item)
+    }
+
     function configure(activities, findWidget) {
         const lists = Array.isArray(activities) ? [activities] : [activities?.left ?? [], activities?.right ?? []]
         groups = lists.map(ids => ids.map(findWidget).filter(Boolean))

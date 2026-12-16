@@ -14,7 +14,7 @@ Surface {
     required property real edge
     required property real origin
     required property real maxHeight
-    property StatusWidget owner: null
+    property PopupTarget owner: null
     // A second trigger can open the same widget's page from another position.
     property Item trigger: null
     property bool pinned: false

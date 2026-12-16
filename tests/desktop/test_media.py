@@ -102,7 +102,31 @@ class MediaTest(SwayTest):
                     return popup.joined && popup.fold === 1 ? "open" : "opening"
                 }
                 if (action === "escape") { keys.keyClick(Qt.Key_Escape); return String(popup.fold) }
+                if (action === "stack" || action === "stackKey") {
+                    const control = find(bar, i => i.visible && i.enabled && i.label === "Switch right activity")
+                    if (!control) return "waiting"
+                    if (action === "stackKey") {
+                        control.forceActiveFocus()
+                        keys.keyClick(Qt.Key_Return)
+                    } else {
+                        // The painted circle extends beyond the focus ring.
+                        const button = control.parent
+                        keys.mouseClick(button, button.width - 1, button.height / 2)
+                    }
+                    return "opened"
+                }
+                if (action === "stackLeft") {
+                    keys.mouseClick(bar, bar.width / 2 - 60, bar.height / 2, Qt.RightButton)
+                    return ""
+                }
+                if (action === "previousChoice") { keys.keyClick(Qt.Key_Up); return "" }
                 const page = popup.owner?.page.item
+                if (action.startsWith("pick ")) {
+                    const row = find(page, i => i.choose && i.label === action.slice(5))
+                    if (!row) return "missing"
+                    keys.mouseClick(row)
+                    return ""
+                }
                 if (popup.joined && action === "players") {
                     find(page, i => i.toggle).toggle()
                     return ""
@@ -284,13 +308,17 @@ widgets: {media: {popup: {duration: DURATION}}}
         self.assertEqual(self.drive("escape"), "0")
         self.assertIsNone(self.expect()["popup"])
 
-    def test_new_activity_waits_for_the_pointer_then_fills_the_next_vacancy(self):
+    def activity_layout(self, activities="[media, timer, stopwatch]"):
         path = self.dynamic_layout()
         path.write_text(path.read_text().replace('left: "popup:media"',
             'left: "popup:media", middle: "popup:timer", right: "popup:stopwatch"')
-            .replace("activities: [media]", "activities: [media, timer, stopwatch]")
+            .replace("activities: [media]", f"activities: {activities}")
             + "reduced_motion: true\ndefaults: {popup: {duration: 0}}\n")
         self.wait_for(lambda: self.expect()["config"]["revision"] == 3)
+        return path
+
+    def test_new_activity_waits_for_the_pointer_then_fills_the_next_vacancy(self):
+        self.activity_layout()
         self.drive("middleClock")
         self.drive("Start")
         self.drive("middleClock")
@@ -313,6 +341,67 @@ widgets: {media: {popup: {duration: DURATION}}}
         self.assertEqual(pair["left"]["current"], "timer")
         self.assertEqual(pair["right"]["current"], "stopwatch")
         self.assertEqual(pair["waiting"], [])
+
+    def test_stack_switches_only_the_chosen_side_and_keeps_the_other_activity_running(self):
+        self.activity_layout()
+        music = self.player("Music", "Playing")
+        self.expect(playing=True)
+        for action in ("middleClock", "Start", "middleClock"):
+            self.drive(action)
+        pair = self.expect()["layout"]
+        for action in ("rightClock", "Start", "rightClock"):
+            self.drive(action)
+        self.assertEqual(self.expect()["layout"], pair)
+        self.assertEqual(self.drive("stack"), "opened")
+        self.assertEqual(self.expect()["popup"], "bar.activities.right")
+        self.drive("pick Stopwatch")
+        state = self.expect(playing=True)
+        self.assertIsNone(state["popup"])
+        self.assertEqual(state["activities"]["left"]["current"], "media")
+        self.assertEqual(state["activities"]["right"]["current"], "stopwatch")
+        self.assertEqual(state["activities"]["waiting"], ["timer"])
+        self.assertEqual(state["layout"], pair)
+        self.assertEqual(self.drive("stackKey"), "opened")
+        self.drive("previousChoice")
+        self.drive("confirm")
+        self.assertEqual(self.expect()["activities"]["right"]["current"], "timer")
+        self.drive("stackLeft")
+        self.assertEqual(self.expect()["popup"], "bar.activities.left")
+        self.drive("pick Stopwatch")
+        state = self.expect(playing=True)["activities"]
+        self.assertEqual(state["left"]["current"], "stopwatch")
+        self.assertEqual(state["right"]["current"], "timer")
+        self.assertEqual(state["waiting"], ["media"])
+        self.drive("stack")
+        music.terminate()
+        self.assertIsNone(self.expect(players=0)["popup"])
+        self.assertEqual(self.drive("stack"), "waiting")
+
+    def test_grouped_stack_preserves_shortcuts_and_selection_across_reload(self):
+        path = self.activity_layout("{left: [media], right: [timer, stopwatch]}")
+        for action in ("middleClock", "Start", "middleClock", "rightClock", "Start", "rightClock"):
+            self.drive(action)
+        self.assertEqual(self.expect()["activities"]["shortcut"], "Add one minute")
+        self.drive("stackLeft")
+        self.drive("pick Stopwatch")
+        state = self.expect()["activities"]
+        self.assertEqual(state["shortcut"], "Record lap")
+        self.assertEqual(state["waiting"], ["timer"])
+        self.player("Music", "Playing")
+        self.assertEqual(self.expect(playing=True)["activities"]["right"]["current"], "stopwatch")
+        self.drive("stackLeft")
+        self.assertIsNone(self.expect()["popup"])
+        self.drive("stack")
+        self.drive("escape")
+        self.assertEqual(self.expect()["activities"]["right"]["current"], "stopwatch")
+        path.write_text(path.read_text().replace("[timer, stopwatch]", "[stopwatch, timer]"))
+        self.wait_for(lambda: self.expect()["config"]["revision"] == 4)
+        self.assertEqual(self.expect()["activities"]["right"]["current"], "stopwatch")
+        self.drive("stack")
+        path.write_text(path.read_text().replace("[stopwatch, timer]", "[timer]"))
+        self.wait_for(lambda: self.expect()["config"]["revision"] == 5)
+        self.assertIsNone(self.expect()["popup"])
+        self.assertEqual(self.expect()["activities"]["right"]["current"], "timer")
 
     def test_clock_shares_media_panel_and_preserves_layout(self):
         path = self.dynamic_layout()

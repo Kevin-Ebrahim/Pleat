@@ -13,19 +13,17 @@ import "nightlight"
 import "notifications"
 import "time"
 
-Item {
+PopupTarget {
     id: root
-    required property var spec
     property bool twelveHour: false
     required property bool popupOpen
-    required property PopupPage page
     signal popupRequested(string id)
     readonly property alias clockLabel: label
     property bool dynamicClock: false
     readonly property bool clock: spec.source === "clock"
     readonly property bool counter: spec.source === "timer" || spec.source === "stopwatch"
 
-    readonly property WidgetState provider: backend.item as WidgetState
+    provider: backend.item as WidgetState
     readonly property bool active: provider?.active ?? false
     readonly property bool failed: provider?.failed ?? false
     readonly property string displayedIcon: glyph.selected || glyph.fallback

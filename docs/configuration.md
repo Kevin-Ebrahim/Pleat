@@ -122,15 +122,27 @@ at the shortcut or it has keyboard focus, Pleat waits until you move away.
 Middle-click either reading or focus it and press Space to run its
 shortcut. Press Enter to open its panel.
 
-A third activity waits for a free place. The two visible activities keep
-their positions even if you reorder the list. At startup, list order
-decides which activities appear first. An activity you opened from its
-reading keeps its place until you close the panel.
+### Switch activities
+
+When a third activity starts, a stack button appears beside the island.
+Click it to see the live readings and choose what to show on the right.
+For example, if Media and Timer are visible, you can switch Timer to
+Stopwatch. The timer keeps counting down and Media stays on the left.
+
+Right-click either reading to switch that side. This also works on narrow
+bars where the button won't fit. With a reading focused, press Down to
+open the list. Use the arrow keys and Enter to choose, or Escape to cancel.
+
+At startup, list order decides which activities appear first. Reordering
+the list keeps the current pair. When a place opens up, the next waiting
+activity fills it. An activity you opened from its reading keeps its
+place until you close the panel.
 
 To show at most one activity from each group, give each side a list.
-With the example below, Timer and Stopwatch share a place. When only
-one activity is visible, it still appears on the left with its shortcut
-on the right.
+With the example below, Timer and Stopwatch share a place. The stack
+button appears beside their reading and switches only between them.
+When only one group is active, its reading appears on the left with
+its shortcut on the right.
 
 ```yaml
 dynamic:

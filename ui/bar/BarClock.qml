@@ -9,6 +9,8 @@ Item {
     required property PopupHost host
     readonly property bool panelActive: host.trigger === root
     signal popupRequested(StatusWidget target, bool immediate)
+    signal stackRequested(bool leading, bool immediate)
+    readonly property bool stackOpen: host.owner instanceof ActivityStack
     required property StatusWidget timeWidget
     readonly property Text label: timeWidget?.clockLabel ?? null
     readonly property real restingWidth: timeWidget?.width ?? 0
@@ -73,7 +75,7 @@ Item {
         height: parent.height
         opacity: Math.max(0, (progress - 0.65) / 0.35 - meter.progress * 2)
         // When the title won't fit, one activity icon is enough.
-        visible: opacity > 0 && (titleFits || widget !== rightEnd.provider || side === rightEnd || !!rightEnd.shortcut)
+        visible: !root.stackOpen && opacity > 0 && (titleFits || widget !== rightEnd.provider || side === rightEnd || !!rightEnd.shortcut)
         MouseArea {
             enabled: root.panelActive && root.host.opened && parent.opacity === 1
             width: heading.width + 12
