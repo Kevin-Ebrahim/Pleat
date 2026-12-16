@@ -68,9 +68,10 @@ Item {
         width: keep.visible ? root.choiceWidth : Math.min(122, parent.width)
         tones: root.tones
         fontSize: 13
-        labelColor: root.confirming ? Qt.tint(tones.ink, Qt.alpha(Style.config.theme.palette.red, 0.65))
+        labelColor: root.confirming ? Qt.tint(tones.ink, Qt.alpha(Style.config.theme.palette.red, 0.45))
             : primary ? tones.paper : tones.ink
         backgroundColor: root.confirming ? Qt.alpha(Style.config.theme.palette.red, 0.14) : Qt.alpha(tones.ink, 0.08)
+        highlightColor: root.confirming ? Qt.alpha(Style.config.theme.palette.red, 0.28) : tones.line
         primary: root.primary && !root.confirming
         enabled: root.confirming ? keep.visible && keep.enabled : root.canAct
         label: root.confirming ? "Forget" : root.actionLabel

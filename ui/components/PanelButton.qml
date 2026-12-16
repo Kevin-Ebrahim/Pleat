@@ -8,6 +8,7 @@ Item {
     property bool primary: false
     property bool secondary: false
     property color backgroundColor: Qt.alpha(tones.line, 0)
+    property color highlightColor: tones.line
     property color labelColor: primary ? tones.paper : tones.ink
     property int fontSize: 12
     property real labelOpacity: 1
@@ -21,7 +22,7 @@ Item {
     property color focusColor: primary ? tones.ink : tones.accent
     property color color: primary ? (hovered ? Qt.tint(tones.accent, Qt.alpha(tones.ink, 0.12)) : tones.accent)
         : secondary ? Qt.alpha(tones.ink, hovered || activeFocus ? 0.08 : 0.05)
-        : hovered || activeFocus ? tones.line : backgroundColor
+        : hovered || activeFocus ? highlightColor : backgroundColor
     signal activated()
 
     implicitWidth: title.implicitWidth + 20
