@@ -195,9 +195,29 @@ Each adjustment restarts the 1.5 second timer. Override it with
 `feedback_ms` (1–60000). The player stays open and its controls stay put.
 Leave out `feedback` to disable the meter.
 
-To use the island for hardware keys, replace the corresponding desktop
-bindings with these commands. Running both handlers can change the level
-twice and show two meters. Enable key repeat for level changes only.
+#### Keep Omarchy’s hardware keys
+
+With Omarchy Shell running and its built-in on-screen display enabled,
+run `pleat integration enable omarchy-osd`. Use `./pleat` instead of
+`pleat` if you run the bar from a checkout. The plugin targets the copy
+that enabled it.
+
+Omarchy still handles each keypress, including repeat and fine adjustments.
+Pleat shows the speaker volume, mute state and display brightness. At zero
+volume, Omarchy sends the same icon for silence and mute, so Pleat shows
+`0%`. Microphone, keyboard backlight and media messages stay in Omarchy.
+
+If Pleat is stopped or the island can’t show the meter, Omarchy shows its
+usual overlay. Run `pleat integration disable omarchy-osd` from the same
+copy before moving or uninstalling it. This restores the built-in overlay
+and removes `~/.config/omarchy/plugins/pleat.osd`.
+
+#### Bind keys directly to Pleat
+
+If you want Pleat to adjust the levels itself, replace the corresponding
+desktop bindings with these commands. Skip this step if you enabled the
+Omarchy integration. Running both handlers can change the level twice and
+show two meters. Enable key repeat for level changes only.
 
 | Key | Command |
 | --- | --- |

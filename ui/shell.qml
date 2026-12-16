@@ -81,6 +81,13 @@ ShellRoot {
                 if (spec) togglePopup(spec.id)
             }
             function focusIsland(): void { bar.focusIsland() }
+            function showOsd(kind: string, percent: int, deadline: string): string {
+                if (!panel.visible || !(Date.now() < Number(deadline)) || percent < 0 || percent > 100
+                        || !["audio", "muted", "brightness"].includes(kind)) return "fallback"
+                const widget = bar.adjustmentTarget(kind === "muted" ? "audio" : kind)
+                if (kind === "brightness" && widget?.data?.percent == null) return "fallback"
+                return bar.islandFeedback.show(widget, percent, kind === "muted") ? "shown" : "fallback"
+            }
             function volumeUp(): void { bar.adjustmentTarget("audio")?.adjust(1) }
             function volumeDown(): void { bar.adjustmentTarget("audio")?.adjust(-1) }
             function toggleMute(): void { bar.adjustmentTarget("audio")?.trigger() }

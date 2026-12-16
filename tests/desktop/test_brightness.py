@@ -3,6 +3,7 @@
 import json
 import shutil
 import subprocess
+import time
 
 from .pleat_cli import ROOT, snapshot
 from .sway import SwayTest
@@ -155,6 +156,14 @@ awk -F, -v OFS=, -v name="$4" -v kind="$2" -v level="$6" '
     dynamic: {activities: [media], feedback: [brightness], feedback_ms: 800}
   - widgets: [brightness, audio, media]""")
         idle = self.expect(40)["layout"]["islands"]
+        deadline = str(int(time.time() * 1000) + 5000)
+        self.assertEqual(self.ipc("showOsd", "audio", "65", deadline).stdout.strip(), "fallback")
+        self.assertEqual(self.ipc("showOsd", "brightness", "65", "0").stdout.strip(), "fallback")
+        self.assertEqual(self.drive("meter"), "false")
+        self.assertEqual(self.ipc("showOsd", "brightness", "65", deadline).stdout.strip(), "shown")
+        self.assertEqual(self.drive("meter"), "true")
+        self.assertFalse(self.calls.exists())
+        self.wait_for(lambda: self.expect(40)["layout"]["islands"] == idle and self.drive("meter") == "false")
         self.drive("up")
         self.expect(45)
         self.wait_for(lambda: self.expect(45)["layout"]["islands"][1]["width"] == 240)

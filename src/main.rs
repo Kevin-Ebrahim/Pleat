@@ -1,4 +1,5 @@
 mod install;
+mod integration;
 mod launcher;
 mod layout;
 mod notifications;
@@ -6,11 +7,11 @@ mod release;
 mod world_zones;
 
 use anyhow::{Result, bail};
-use clap::{CommandFactory, Parser, ValueEnum, error::ErrorKind};
+use clap::{CommandFactory, Parser, Subcommand, error::ErrorKind};
 use pleat::{Definition, Outcome, entries, snapshot};
 use std::{path::PathBuf, process::ExitCode};
 
-#[derive(Clone, Copy, ValueEnum)]
+#[derive(Clone, Copy, Subcommand)]
 enum Action {
     /// Run in the foreground
     Run,
@@ -18,6 +19,11 @@ enum Action {
     Start,
     /// Install this copy for the current user
     Install,
+    /// Manage optional desktop integrations
+    Integration {
+        operation: integration::Operation,
+        target: integration::Target,
+    },
     /// Update the installed copy from GitHub Releases
     Update,
     /// Remove the installed copy and keep your layout
@@ -48,9 +54,9 @@ enum Action {
     Status,
     /// Stop this copy of the bar
     Stop,
-    #[value(hide = true)]
+    #[command(hide = true)]
     NotificationFeed,
-    #[value(hide = true)]
+    #[command(hide = true)]
     WorldZones,
 }
 
@@ -58,18 +64,19 @@ enum Action {
 #[derive(Parser)]
 #[command(version)]
 struct Args {
-    #[arg(value_enum, default_value = "run")]
-    command: Action,
-    #[arg(long)]
+    #[command(subcommand)]
+    command: Option<Action>,
+    #[arg(long, global = true)]
     config: Option<PathBuf>,
     /// Machine-readable output for check and widgets
-    #[arg(long)]
+    #[arg(long, global = true)]
     json: bool,
 }
 
 fn run(args: Args) -> Result<ExitCode> {
     use Action::*;
-    if args.json && !matches!(args.command, Check | Widgets) {
+    let command = args.command.unwrap_or(Run);
+    if args.json && !matches!(command, Check | Widgets) {
         Args::command()
             .error(
                 ErrorKind::ArgumentConflict,
@@ -77,12 +84,19 @@ fn run(args: Args) -> Result<ExitCode> {
             )
             .exit()
     }
-    if matches!(args.command, Install | Update | Uninstall) {
+    if let Integration { operation, target } = command {
+        if args.config.is_some() {
+            bail!("--config cannot be used to manage integrations");
+        }
+        integration::manage(operation, target, &launcher::Installation::locate()?.shell)?;
+        return Ok(ExitCode::SUCCESS);
+    }
+    if matches!(command, Install | Update | Uninstall) {
         if args.config.is_some() {
             bail!("--config cannot be used to manage an installation");
         }
         let local = install::Local::locate()?;
-        match args.command {
+        match command {
             Install => local.install(&launcher::Installation::locate()?)?,
             Update => local.update()?,
             Uninstall => local.uninstall()?,
@@ -91,7 +105,7 @@ fn run(args: Args) -> Result<ExitCode> {
         return Ok(ExitCode::SUCCESS);
     }
     let installation = launcher::Installation::locate()?;
-    match args.command {
+    match command {
         WorldZones => return world_zones::print_catalog(),
         NotificationFeed => return notifications::print_feed(),
         Stop => return Err(installation.stop().into()),
@@ -107,12 +121,12 @@ fn run(args: Args) -> Result<ExitCode> {
     }
     let defaults = &installation.defaults;
     let personal = layout::personal();
-    if matches!(args.command, Init | Edit) {
+    if matches!(command, Init | Edit) {
         let path = args.config.as_deref().unwrap_or(&personal);
         if layout::create(path, defaults)? && path == personal {
             installation.refresh_layout();
         }
-        if matches!(args.command, Edit) {
+        if matches!(command, Edit) {
             return layout::edit(path);
         }
         println!("{}", path.display());
@@ -124,7 +138,7 @@ fn run(args: Args) -> Result<ExitCode> {
     } else {
         args.config.unwrap_or(personal)
     })?;
-    if matches!(args.command, Widgets) {
+    if matches!(command, Widgets) {
         let entries = entries(&path, defaults)?;
         if args.json {
             println!("{}", serde_json::to_string(&entries)?);
@@ -159,7 +173,7 @@ fn run(args: Args) -> Result<ExitCode> {
         Outcome::Config(config) => config,
         Outcome::Error(error) => bail!("{error}"),
     };
-    if matches!(args.command, Check) {
+    if matches!(command, Check) {
         let ids = config
             .widgets
             .iter()
@@ -168,7 +182,7 @@ fn run(args: Args) -> Result<ExitCode> {
         println!("{}: {}", path.display(), ids.join(", "));
         return Ok(ExitCode::SUCCESS);
     }
-    installation.launch(&result, matches!(args.command, Start), fallback)?;
+    installation.launch(&result, matches!(command, Start), fallback)?;
     Ok(ExitCode::SUCCESS)
 }
 

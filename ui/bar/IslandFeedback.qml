@@ -19,15 +19,20 @@ IslandReveal {
     animate: !!provider?.tones.motionEnabled
     property int level: 0
     property bool muted: false
-    showing: expiry.running && !!provider?.available
-        && !!dynamic?.feedback?.includes(provider.spec.id) && dynamic.room >= extension
+    showing: expiry.running && accepts(provider)
+
+    function accepts(widget) {
+        return !!widget?.available && !!dynamic?.feedback?.includes(widget.spec.id)
+            && dynamic.room >= extension
+    }
 
     function show(widget, percent, silent) {
-        if (!dynamic?.feedback?.includes(widget.spec.id)) return
+        if (!accepts(widget)) return false
         provider = widget
         level = percent
         muted = silent
         expiry.restart()
+        return true
     }
     onDynamicChanged: if (!dynamic?.feedback?.includes(provider?.spec.id)) expiry.stop()
     Timer { id: expiry; interval: root.dynamic?.feedback_ms ?? 1500 }
