@@ -81,16 +81,25 @@ Item {
         preventStealing: true
         cursorShape: Qt.PointingHandCursor
         activeFocusOnTab: true
+        property bool pointerFocus: false
+        onActiveFocusChanged: if (!activeFocus) pointerFocus = false
         readonly property int inset: 8
         readonly property real span: width - 2 * inset
         readonly property real pitch: span / bars.count
         readonly property int hot: containsMouse ? Math.floor((mouseX - inset) / pitch) : -1
         readonly property int filled: root.channel.level > 0 ? Math.max(1, Math.round(root.channel.level * bars.count / 100)) : 0
         function seek(x) { root.channel.setVolume((x - inset) / span) }
-        function adjust(delta) { root.channel.setVolume((root.channel.level + delta) / 100) }
-        onPressed: mouse => { forceActiveFocus(); seek(mouse.x) }
+        function adjust(delta, pointer = false) {
+            pointerFocus = pointer && activeFocus
+            root.channel.setVolume((root.channel.level + delta) / 100)
+        }
+        onPressed: mouse => {
+            pointerFocus = true
+            forceActiveFocus()
+            seek(mouse.x)
+        }
         onPositionChanged: mouse => { if (pressed) seek(mouse.x) }
-        onWheel: wheel => { if (wheel.angleDelta.y) adjust(wheel.angleDelta.y / 24) }
+        onWheel: wheel => { if (wheel.angleDelta.y) adjust(wheel.angleDelta.y / 24, true) }
         Keys.onRightPressed: adjust(1)
         Keys.onLeftPressed: adjust(-1)
         Keys.onUpPressed: adjust(1)
@@ -103,7 +112,7 @@ Item {
 
         FocusRing {
             tones: root.tones
-            enabled: !track.pressed
+            enabled: !track.pressed && !track.pointerFocus
             anchors.topMargin: -2
             anchors.bottomMargin: -2
             color: Qt.alpha(root.tones.accent, 0.05)
