@@ -146,10 +146,22 @@ Item {
             }
         }
     }
+    Binding {
+        target: root.label
+        property: "opacity"
+        when: !!root.label
+        value: Math.max(0, 1 - 2 * meter.swap)
+    }
+    Binding {
+        target: root.label
+        property: "anchors.verticalCenterOffset"
+        when: !!root.label && !Style.reduced
+        value: -5 * meter.swap
+    }
     IslandFeedback {
         id: meter
         clock: root
-        extension: Math.max(root.needed, (Math.max(240, clockWidth + 2 * sideWidth) - root.restingWidth) / 2 - root.padding)
+        extension: Math.max(status ? 0 : root.needed, (preferredWidth - root.restingWidth) / 2 - root.padding)
         clockWidth: (root.label?.width ?? 0)
         family: root.label?.font.family ?? Style.family
         ink: root.label?.color ?? Style.ink

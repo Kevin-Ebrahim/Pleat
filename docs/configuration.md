@@ -186,9 +186,10 @@ panel opens the controls in a separate popup below the clock.
 ### Show volume, brightness and Night Light
 
 Add `feedback: [audio, brightness, night-light]` under `dynamic` to show
-feedback beside the time. Use the IDs of widgets already in the bar.
-Night Light shows “On” or “Off” when its state changes, including scheduled
-changes. Adjusting the warmth while it stays on leaves the island alone.
+feedback in the island. Use the IDs of widgets already in the bar.
+“Night Light on” or “Night Light off” briefly replaces the time when the
+state changes, including scheduled changes. Adjusting the warmth while
+it stays on leaves the island alone.
 
 Scroll over a bar icon, right-click the speaker or use a Pleat shortcut
 to show the meter. Adjustments inside the Audio and Brightness panels
@@ -213,9 +214,9 @@ With audio feedback enabled, run `omarchy-osd -i volume-high -p 47` to
 check that the island shows 47% without changing the volume.
 
 Omarchy still handles each keypress, including repeat and fine adjustments.
-With audio feedback enabled, the microphone key shows “Mic” beside the
-clock and “Muted” or “On” on the other side. Omarchy still controls the
-microphone LED and shows a warning if no microphone is available.
+With audio feedback enabled, the microphone key briefly replaces the time
+with “Mic muted” or “Mic on”. Omarchy controls the microphone LED and
+shows a warning if no microphone is available.
 
 At zero speaker volume, Omarchy sends the same icon for silence and mute,
 so Pleat shows `0%`. Keyboard backlight and media messages stay in Omarchy.

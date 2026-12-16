@@ -20,8 +20,11 @@ IslandReveal {
     property int level: 0
     property bool muted: false
     property var status: null
-    readonly property real sideWidth: status
-        ? Math.max(88, info.x + glyph.width + info.spacing + caption.implicitWidth + 10) : 88
+    // Reserve the width of "off" so a quick on/off toggle keeps the edges still.
+    readonly property real contentWidth: glyph.width + 2 * info.spacing + caption.implicitWidth
+        + Math.max(22, stateLabel.implicitWidth)
+    readonly property real preferredWidth: status ? Math.max(148, contentWidth + 42) : Math.max(240, clockWidth + 176)
+    readonly property real swap: status ? fade : 0
     showing: expiry.running && accepts(provider)
 
     function configured(widget) {
@@ -63,7 +66,9 @@ IslandReveal {
     Item {
         id: reading
         anchors.fill: parent
-        opacity: Math.max(0, Math.min(root.fade, (width - root.clockWidth - 2 * root.sideWidth + 32) / 24))
+        opacity: root.status
+            ? Math.max(0, Math.min(root.swap * 2 - 1, (width - root.contentWidth - 8) / 16))
+            : Math.max(0, Math.min(root.fade, (width - root.clockWidth - 144) / 24))
         visible: opacity > 0
         component Label: Text {
             anchors.verticalCenter: parent.verticalCenter
@@ -73,7 +78,8 @@ IslandReveal {
         }
         Row {
             id: info
-            x: 16
+            x: root.status ? (parent.width - width) / 2 : 16
+            anchors.verticalCenterOffset: root.status && !Style.reduced ? 3 * (1 - root.fade) : 0
             anchors.verticalCenter: parent.verticalCenter
             spacing: 7
             Glyph {
@@ -90,12 +96,13 @@ IslandReveal {
                 id: caption
                 text: root.status?.label ?? (root.muted ? "Muted" : root.level + "%")
             }
-        }
-        Label {
-            visible: !!root.status
-            anchors.right: parent.right
-            anchors.rightMargin: 16
-            text: root.status?.value ?? ""
+            Label {
+                id: stateLabel
+                visible: !!root.status
+                text: root.status?.value.toLowerCase() ?? ""
+                color: glyph.tint
+                font.weight: Font.DemiBold
+            }
         }
         Rectangle {
             visible: !root.status

@@ -146,10 +146,9 @@ islands:
             function meter(): string {
                 const m = bar.islandFeedback
                 if (m.status) {
-                    const state = m.meter.children.find(i => i instanceof Text && i.visible)
                     const row = m.meter.children.find(i => i instanceof Row)
-                    const label = row.children.find(i => i instanceof Text)
-                    return JSON.stringify([m.showing, label.text, state?.text])
+                    const labels = row.children.filter(i => i instanceof Text && i.visible)
+                    return JSON.stringify([m.meter.visible, m.clock.label.opacity, labels.map(i => i.text).join(" ")])
                 }
                 return JSON.stringify([m.showing, m.level, m.muted])
             }
@@ -177,9 +176,10 @@ islands:
         self.wait_for(lambda: call(bar, "pleat", "meter"))
         send("closed", ("volume-high", 22), ("volume-high", 23), ("volume-muted", 24))
         self.assertEqual(json.loads(call(bar, "pleat", "meter")), [True, 24, True])
-        for event, label in ((muted, "Muted"), (live, "On")):
+        for event, label in ((muted, "Mic muted"), (live, "Mic on")):
             send("closed", event)
-            self.wait_for(lambda: json.loads(call(bar, "pleat", "meter")) == [True, "Mic", label])
+            self.wait_for(lambda: json.loads(call(bar, "pleat", "meter")) == [True, 0, label])
+        self.wait_for(lambda: json.loads(call(bar, "pleat", "meter")) == [False, 1, ""])
         send("microphone-off:0", dict(icon="microphone-off", message="No microphone", value=""))
         send("closed", ("volume-muted", 0))
         self.assertEqual(json.loads(call(bar, "pleat", "meter")), [True, 0, False])
