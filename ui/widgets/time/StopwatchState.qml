@@ -10,11 +10,12 @@ WidgetState {
     property ElapsedTimer clock: ElapsedTimer {}
     property bool running: false
     property double base: 0
-    property double elapsed: 0
+    property double seconds: 0
     property var laps: []
-    active: running || elapsed > 0
-    suffix: active ? Duration.clock(Math.floor(elapsed / 1000), true) : ""
-    activityText: active ? Duration.clock(Math.floor(elapsed / 1000)) : ""
+    onBaseChanged: seconds = Math.floor(base / 1000)
+    active: running || base > 0
+    suffix: active ? Duration.clock(seconds, true) : ""
+    activityText: active ? Duration.clock(seconds) : ""
     activityShortcut: ActivityShortcut {
         label: root.running ? "Record lap" : "Resume stopwatch"
         text: root.running ? "Lap" : "Run"
@@ -32,29 +33,29 @@ WidgetState {
         const saved = store.load(null)
         if (!saved) return
         laps = saved.laps
-        base = elapsed = saved.elapsed + (saved.started ? Math.max(0, Date.now() - saved.started) : 0)
+        base = saved.elapsed + (saved.started ? Math.max(0, Date.now() - saved.started) : 0)
         clock.restart()
         running = !!saved.started
     }
-    function save() {
+    function save(elapsed = base) {
         store.save({elapsed, started: running ? Date.now() : 0, laps})
     }
     function read() { return running ? base + clock.elapsedMs() : base }
     function toggle() {
-        base = elapsed = read()
+        base = read()
         clock.restart()
         running = !running
         save()
     }
     function lap() {
         if (!running) return
-        elapsed = read()
+        const elapsed = read()
         laps = [...laps, elapsed]
-        save()
+        save(elapsed)
     }
     function reset() {
         if (running) return
-        base = elapsed = 0
+        base = 0
         laps = []
         save()
     }
@@ -62,6 +63,6 @@ WidgetState {
         running: root.running
         repeat: true
         interval: 250
-        onTriggered: root.elapsed = root.read()
+        onTriggered: root.seconds = Math.floor(root.read() / 1000)
     }
 }

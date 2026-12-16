@@ -155,8 +155,8 @@ ShellRoot {
                     width: parent.width
                     watch: StopwatchState {
                         spec: ({id: "sample", source: "stopwatch"})
-                        elapsed: root.worst ? 359990000 : 65000
-                        laps: Array.from({length: root.count}, (_, i) => Math.floor((i + 1) * elapsed / root.count))
+                        base: root.worst ? 359990000 : 65000
+                        laps: Array.from({length: root.count}, (_, i) => Math.floor((i + 1) * base / root.count))
                     }
                 }
                 WifiBrowser {

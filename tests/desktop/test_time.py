@@ -98,6 +98,11 @@ defaults: {popup: {duration: 0}}
                     keys.mouseClick(item, item.width / 2, item.height / 2, Qt.RightButton)
                     return "ok"
                 }
+                if (op === "stopwatch") {
+                    const watch = bar.findWidget("stopwatch").provider
+                    const digits = find(page, i => typeof i.text === "string" && /^[0-9:]+[.][0-9]{2}$/.test(i.text))
+                    return JSON.stringify([digits.text, watch.read(), watch.laps])
+                }
                 if (op === "text") return find(page, item => item.text === action.slice(5)) ? "yes" : "no"
                 if (op === "world") {
                     const clock = find(page, item => item.world && item.order)
@@ -812,6 +817,35 @@ islands:
         notices = self.home / "notices"
         self.wait_for(lambda: notices.exists() and notices.read_text().count("Timer finished") == 2)
         self.assertEqual(self.drive("completion:Timer"), "no")
+
+    def test_stopwatch_display_resyncs_when_reopened_running_and_paused(self):
+        def reading():
+            digits, elapsed, laps = json.loads(self.drive("stopwatch"))
+            minutes, seconds = digits.split(":")
+            return int(minutes) * 6000 + round(float(seconds) * 100), elapsed, laps
+
+        self.drive("click:stopwatch")
+        self.drive("Start")
+        self.wait_for(lambda: reading()[0] > 0)
+        self.drive("Lap")
+        first, _, laps = reading()
+        self.assertGreater(laps[0], 0)
+        self.drive("click:stopwatch")
+        time.sleep(0.12)
+        self.drive("click:stopwatch")
+        self.assertGreater(reading()[0], first)
+        self.restart()
+        self.drive("click:stopwatch")
+        self.drive("Pause")
+        paused, elapsed, saved = reading()
+        self.assertEqual(saved, laps)
+        self.assertGreater(elapsed, laps[0])
+        self.assertEqual(paused, elapsed // 10)
+        self.drive("click:stopwatch")
+        self.drive("click:stopwatch")
+        self.assertEqual(reading(), (paused, elapsed, saved))
+        self.drive("Reset")
+        self.assertEqual(reading(), (0, 0, []))
 
     def test_stopwatch_laps_and_pause_survive_restart(self):
         self.drive("click:stopwatch")
