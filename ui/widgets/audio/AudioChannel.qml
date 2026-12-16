@@ -71,53 +71,30 @@ Item {
         text: root.channel.audio ? root.channel.level + "%" : "—"
     }
 
-    MouseArea {
+    SliderInput {
         id: track
         anchors.bottom: parent.bottom
         width: parent.width; height: 32
         enabled: !!root.channel.audio
         opacity: enabled ? 1 : 0.45
-        hoverEnabled: true
-        preventStealing: true
-        cursorShape: Qt.PointingHandCursor
-        activeFocusOnTab: true
-        property bool pointerFocus: false
-        onActiveFocusChanged: if (!activeFocus) pointerFocus = false
+        tones: root.tones
+        label: root.title + " volume"
+        focusMargin: 2
         readonly property int inset: 8
         readonly property real span: width - 2 * inset
         readonly property real pitch: span / bars.count
         readonly property int hot: containsMouse ? Math.floor((mouseX - inset) / pitch) : -1
         readonly property int filled: root.channel.level > 0 ? Math.max(1, Math.round(root.channel.level * bars.count / 100)) : 0
         function seek(x) { root.channel.setVolume((x - inset) / span) }
-        function adjust(delta, pointer = false) {
-            pointerFocus = pointer && activeFocus
-            root.channel.setVolume((root.channel.level + delta) / 100)
-        }
-        onPressed: mouse => {
-            pointerFocus = true
-            forceActiveFocus()
-            seek(mouse.x)
-        }
+        function adjust(delta) { root.channel.setVolume((root.channel.level + delta) / 100) }
+        onPressed: mouse => seek(mouse.x)
         onPositionChanged: mouse => { if (pressed) seek(mouse.x) }
-        onWheel: wheel => { if (wheel.angleDelta.y) adjust(wheel.angleDelta.y / 24, true) }
-        Keys.onRightPressed: adjust(1)
-        Keys.onLeftPressed: adjust(-1)
-        Keys.onUpPressed: adjust(1)
-        Keys.onDownPressed: adjust(-1)
-        Accessible.role: Accessible.Slider
-        Accessible.name: root.title + " volume"
+        onScroll: delta => adjust(delta / 24)
+        onNudge: steps => adjust(steps)
+        Keys.onUpPressed: step(1, 0)
+        Keys.onDownPressed: step(-1, 0)
         Accessible.description: root.channel.level + "%" + (root.channel.muted ? ", muted" : "")
-        Accessible.onIncreaseAction: adjust(1)
-        Accessible.onDecreaseAction: adjust(-1)
 
-        FocusRing {
-            tones: root.tones
-            enabled: !track.pressed && !track.pointerFocus
-            anchors.topMargin: -2
-            anchors.bottomMargin: -2
-            color: Qt.alpha(root.tones.accent, 0.05)
-            radius: 10
-        }
         Repeater {
             id: bars
             model: 40

@@ -133,7 +133,8 @@ Column {
         function toggle(pointer = false) {
             if (!enabled) return
             root.choosing = !root.choosing
-            if (root.choosing && !pointer) choices.focusCurrent()
+            if (pointer) root.forceActiveFocus()
+            else if (root.choosing) choices.focusCurrent()
         }
         onClicked: toggle(true)
         Keys.onReturnPressed: toggle()
@@ -182,7 +183,8 @@ Column {
         onChosen: value => {
             root.media.pinned = root.media.players.find(p => p.dbusName === value) ?? null
             root.choosing = false
-            selector.forceActiveFocus()
+            if (byPointer) root.forceActiveFocus()
+            else selector.forceActiveFocus()
         }
     }
 }

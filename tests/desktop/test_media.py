@@ -175,6 +175,10 @@ class MediaTest(SwayTest):
                     keys.mouseClick(row)
                     return ""
                 }
+                if (action === "playerClick") {
+                    keys.mouseClick(find(page, i => i.toggle))
+                    return ""
+                }
                 if (action === "playerKey") {
                     find(page, i => i.toggle).forceActiveFocus()
                     keys.keyClick(Qt.Key_Return)
@@ -237,6 +241,7 @@ class MediaTest(SwayTest):
                     (i.label === "Playback position" && action.startsWith("seek")))
                 if (!item) return "missing"
                 if (!item.enabled || !item.visible) return "disabled"
+                if (action === "seekRing") return String(item.children.find(i => i instanceof FocusRing).visible)
                 if (action === "seekMotion" || action === "seekSettled") {
                     const span = item.width - item.thumbSize
                     const handle = item.children.find(child => child.width === item.thumbSize)
@@ -790,6 +795,9 @@ widgets: {media: {popup: {duration: DURATION}}}
         self.assertEqual(self.drive("focusedPlayer"), focused)
         self.assertEqual(self.drive("escape"), "1")
         self.assertEqual(self.drive("focusedPlayer"), "selector")
+        self.drive("playerClick")
+        self.drive("pick Automatic")
+        self.assertEqual(self.drive("focusedPlayer"), "none")
         self.assertEqual(self.drive("escape"), "0")
 
     def test_clock_player_seeks_and_shares_selection_with_side_panel(self):
@@ -982,7 +990,11 @@ widgets: {media: {popup: {duration: DURATION}}}
         self.drive("caption 2:00")
         self.assertFalse((self.home / "commands").exists())
         self.drive("seekFine")
+        self.assertEqual(self.drive("seekRing"), "false")
         self.drive("seekKey")
+        self.assertEqual(self.drive("seekRing"), "true")
+        self.drive("seekPreview")
+        self.assertEqual(self.drive("seekRing"), "true")
         # The pointer travelled half the track. Shift scales the change to a tenth.
         self.assertEqual((self.home / "commands").read_text().splitlines(), [
             "Music SetPosition /track/Night 107000000", "Music SetPosition /track/Night 102000000",

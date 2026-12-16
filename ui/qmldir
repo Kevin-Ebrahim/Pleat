@@ -37,6 +37,7 @@ PanelTitle 1.0 components/PanelTitle.qml
 RadioToggle 1.0 components/RadioToggle.qml
 SearchList 1.0 components/SearchList.qml
 SegmentedControl 1.0 components/SegmentedControl.qml
+SliderInput 1.0 components/SliderInput.qml
 SliderControl 1.0 components/SliderControl.qml
 Spinner 1.0 components/Spinner.qml
 Surface 1.0 components/Surface.qml
