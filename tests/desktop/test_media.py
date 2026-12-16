@@ -38,6 +38,15 @@ class MediaTest(SwayTest):
                 if (action === "shortcutFocused") return String(!!bar.Window.activeFocusItem?.parent?.shortcut)
                 if (action === "keyboard") return String(panel.windowActive && bar.navigating)
                 if (action === "cancelTimer") { bar.findWidget("timer").provider.cancel(); return "" }
+                if (action === "cancelVisibleTimer") {
+                    const timer = bar.findWidget("timer").provider
+                    const face = find(bar, i => i instanceof PressFace && i.visible
+                        && i.parent?.provider === timer && !i.parent.shortcut)
+                    if (!face || face.opacity < 1) return ""
+                    timer.cancel()
+                    if (bar.islandFeedback.clock.keyboardTarget) return "interactive"
+                    return face.visible && face.opacity > 0 ? "fading" : "gone"
+                }
                 if (action === "startTimer") { bar.findWidget("timer").provider.start(); return "" }
                 if (action === "watchSide") { button.provider.panel = standalone; return "" }
                 if (action === "sideLoads") return String(panel.standaloneLoads)
@@ -380,6 +389,17 @@ widgets: {media: {popup: {duration: DURATION}}}
         self.assertEqual(self.drive("wavePhase"), "still")
         self.assertEqual(self.drive("escape"), "0")
         self.assertIsNone(self.expect()["popup"])
+
+    def test_last_activity_releases_input_before_fading_and_can_restart(self):
+        path = self.dynamic_layout(duration=285)
+        path.write_text(path.read_text().replace("activities: [media]", "activities: [media, timer]"))
+        self.wait_for(lambda: self.expect()["config"]["revision"] == 3)
+        idle = self.expect()["layout"]["islands"][1]["width"]
+        for _ in range(2):
+            self.drive("startTimer")
+            result = self.wait_for(lambda: self.drive("cancelVisibleTimer"))
+            self.assertEqual(result, "fading")
+        self.wait_for(lambda: self.expect()["layout"]["islands"][1]["width"] == idle)
 
     def test_waveform_toggles_the_fold_and_feedback_obeys_its_own_motion_setting(self):
         path = self.dynamic_layout("[audio]", duration=285)

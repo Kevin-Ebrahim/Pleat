@@ -36,20 +36,34 @@ Item {
     // The switcher sizes itself around the resting ends, so it cannot constrain them.
     readonly property real available: Math.max(0, (panelActive && !stackOpen && host.joined
         ? Math.min(room, openExtension) : room) - outer + overlap)
+    // Keep only the visual of the last activity. Selection and hit targets
+    // follow the live model, including a restart during the fade.
+    readonly property bool empty: !model.primary && !model.secondary
+    readonly property bool animateActivities: !Style.reduced
+        && ((model.primary ?? displayed)?.provider?.tones.motionEnabled ?? meter.completion.animate)
+        && (model.secondary?.provider?.tones.motionEnabled ?? true)
+    property real presence: empty ? 0 : 1
+    Behavior on presence {
+        // The width guard already reveals fresh entries. Only fade out or reverse.
+        enabled: root.presence > 0 && root.animateActivities && !root.panelActive
+        NumberAnimation { duration: Style.islandFadeMs }
+    }
+    property StatusWidget displayed
+    Binding on displayed {
+        when: !root.empty || (!root.presence && (!root.compact || meter.completion.showing))
+        value: root.model.primary
+        restoreMode: Binding.RestoreNone
+    }
+
     readonly property real contentWidth: Math.max(leftEnd.preferred, rightEnd.preferred)
     readonly property real target: contentWidth > 0 && contentWidth <= available ? outer + contentWidth - overlap : 0
     // Keep the outgoing panel's artwork until the fold finishes, but aim
     // straight for the idle clock if its activity has already stopped.
-    readonly property real closedTarget: Math.max(host.opened || model.active.length ? target : 0,
+    readonly property real closedTarget: Math.max(!empty && (host.opened || model.active.length) ? target : 0,
                                                   meter.completion.extension)
     property real compact: closedTarget
-    Behavior on compact {
-        enabled: !(root.stackOpen && root.host.instant) && leftEnd.animate && (!rightEnd.current || rightEnd.animate)
-        NumberAnimation {
-            duration: root.closedTarget ? Style.expandMs : Style.collapseMs
-            easing.type: Easing.BezierSpline
-            easing.bezierCurve: Style.feedbackEase
-        }
+    IslandResize on compact {
+        enabled: root.animateActivities && !(root.stackOpen && root.host.instant)
     }
     readonly property real extension: {
         const closed = compact + (meter.extension - compact) * meter.progress
@@ -62,14 +76,14 @@ Item {
         id: leftEnd
         clock: root
         leading: true
-        current: root.model.primary
+        current: root.displayed
     }
     ActivityEnd {
         id: rightEnd
         clock: root
         leading: false
-        current: root.model.secondary ?? (shortcut ? root.model.primary : null)
-        shortcut: root.model.shortcut
+        current: root.model.secondary ?? (shortcut ? root.displayed : null)
+        shortcut: root.empty ? leftEnd.provider?.activityShortcut ?? null : root.model.shortcut
     }
 
     // Give the artwork's place to the player name, whichever side it came from.

@@ -1,6 +1,8 @@
 module qs
 MediaTile 1.0 widgets/media/MediaTile.qml
 MediaWave 1.0 widgets/media/MediaWave.qml
+IslandResize 1.0 bar/IslandResize.qml
+IslandReveal 1.0 bar/IslandReveal.qml
 IslandFeedback 1.0 bar/IslandFeedback.qml
 IslandCompletion 1.0 bar/IslandCompletion.qml
 ActivityModel 1.0 bar/ActivityModel.qml

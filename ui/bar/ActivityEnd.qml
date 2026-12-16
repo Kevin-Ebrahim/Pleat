@@ -14,7 +14,6 @@ Item {
     // A page exchange can reverse while the cover is between the two positions.
     readonly property real coverFold: media && clock.panelActive && clock.host.switchingPages && !Style.reduced
         ? clock.reveal * current.page.blend : playerOpen ? clock.reveal : 0
-    readonly property bool animate: !Style.reduced && (provider?.tones.motionEnabled ?? true)
     readonly property alias keyTarget: hit
     readonly property bool interacting: hit.enabled && (hit.containsMouse || hit.pressed || hit.activeFocus)
     readonly property int iconSize: shortcut ? 24 : provider?.activityIndicator ? 18 : 12
@@ -42,20 +41,29 @@ Item {
         restoreMode: Binding.RestoreNone
     }
     readonly property real contentX: (leading ? clock.outer : 0) + (shortcut ? Math.min(inset, shortcutInset) : inset)
-    readonly property real fade: Math.max(0, Math.min(1, (room - (shortcut ? preferred : slotWidth) + 12) / 12,
+    readonly property real fade: Math.max(0, Math.min(clock.presence, (room - (shortcut ? preferred : slotWidth) + 12) / 12,
         1 - clock.feedback.progress * 2, shortcut ? 1 - clock.reveal * 3 : 1))
     x: leading ? clock.extension - width + clock.overlap : clock.extension + clock.restingWidth - clock.overlap
     width: clock.outer + slotWidth
     height: clock.height
     visible: !!provider && !!clock.target && (fade > 0 || coverFold > 0)
 
+    // A reset can clear the text before the model drops the activity.
+    // Sample once those changes have settled, keeping the last visible value.
+    property string readingText
+    Binding on readingText {
+        when: !end.clock.empty
+        delayed: true
+        value: end.provider?.activityText ?? ""
+        restoreMode: Binding.RestoreNone
+    }
     TextMetrics {
         id: measure
         font.family: end.provider?.spec.font ?? Style.family
         font.pixelSize: end.shortcut ? 12 : 13
         font.bold: true
         text: {
-            const label = String(end.shortcut ? end.shortcut.text : end.provider?.activityText ?? "")
+            const label = String(end.shortcut ? end.shortcut.text : end.readingText)
             if (!end.shortcut && /^\d{1,3}%$/.test(label)) return "888%"
             return label.replace(/[0-9]/g, "8")
         }
@@ -70,7 +78,7 @@ Item {
         property ActivityShortcut pressedShortcut: null
         property string pressedAction: ""
         // Keep the original click target while the waveform becomes the cover.
-        enabled: end.visible && end.fade > 0.9 && (!end.coverFold || end.playerOpen)
+        enabled: !end.clock.empty && end.visible && end.fade > 0.9 && (!end.coverFold || end.playerOpen)
             && (!end.shortcut || end.shortcut.enabled)
         readonly property bool stacked: !end.shortcut && end.clock.model.choices(end.current).length > 1
         acceptedButtons: Qt.LeftButton | (!end.shortcut && action?.enabled ? Qt.MiddleButton : 0)
@@ -193,7 +201,7 @@ Item {
             Text {
                 visible: end.expanded
                 anchors.verticalCenter: parent.verticalCenter
-                text: end.provider?.activityText ?? ""
+                text: end.readingText
                 textFormat: Text.PlainText
                 font: measure.font
                 width: Math.max(0, end.preferred - end.iconSize - end.textGap)

@@ -23,6 +23,8 @@ QtObject {
     readonly property var feedbackEase: [0.23, 1, 0.32, 1, 1, 1]
     readonly property int confirmationMs: 140
 
+    readonly property int islandFadeMs: 90
+
     readonly property int navigationMs: 150
     readonly property int dismissMs: 125
     readonly property int expandMs: 250

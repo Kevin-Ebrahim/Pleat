@@ -2,7 +2,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import ".."
 
-Item {
+IslandReveal {
     id: root
     required property BarClock clock
     readonly property int duration: clock.dynamic?.completion_ms ?? 3000
@@ -10,7 +10,6 @@ Item {
     readonly property var current: queue[0] ?? null
     property string message: ""
     property color accent: Style.accent
-    property bool animate: true
 
     // A provider can have at most one pending completion. Starting it again
     // invalidates that message, including while it waits behind another one.
@@ -48,7 +47,7 @@ Item {
 
     // Extend the surface below an open page without changing its viewport.
     readonly property real maximum: clock.restingWidth + 2 * (clock.padding + clock.room)
-    readonly property bool showing: !!current && maximum >= 144
+    showing: !!current && maximum >= 144
         && (!clock.host.visible || clock.host.joined)
     // Long labels must not push a stack button out of the way.
     readonly property real extension: {
@@ -57,18 +56,9 @@ Item {
         const desired = Math.min(maximum, limit, caption.implicitWidth + mark.size + row.spacing + 28)
         return Math.max(0, Math.ceil((desired - clock.restingWidth) / 2 - clock.padding))
     }
-    property real progress: showing ? 1 : 0
-    Behavior on progress {
-        enabled: root.animate && !Style.reduced
-        NumberAnimation {
-            duration: root.showing ? 220 : 180
-            easing.type: Easing.BezierSpline
-            easing.bezierCurve: Style.feedbackEase
-        }
-    }
     height: 32 * progress
     visible: progress > 0
-    opacity: Math.max(0, 2 * progress - 1)
+    opacity: fade
     Row {
         id: row
         anchors.horizontalCenter: parent.horizontalCenter

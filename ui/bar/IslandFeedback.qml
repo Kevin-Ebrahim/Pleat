@@ -2,7 +2,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import ".."
 
-Item {
+IslandReveal {
     id: root
     required property var clock
     readonly property var dynamic: clock.dynamic
@@ -16,19 +16,11 @@ Item {
     required property string family
     required property color ink
     property WidgetState provider: null
+    animate: !!provider?.tones.motionEnabled
     property int level: 0
     property bool muted: false
-    readonly property bool showing: expiry.running && !!provider?.available
+    showing: expiry.running && !!provider?.available
         && !!dynamic?.feedback?.includes(provider.spec.id) && dynamic.room >= extension
-    property real progress: showing ? 1 : 0
-    Behavior on progress {
-        enabled: !Style.reduced && !!root.provider?.tones.motionEnabled
-        NumberAnimation {
-            duration: root.showing ? Style.navigationMs : Style.dismissMs
-            easing.type: Easing.BezierSpline
-            easing.bezierCurve: Style.feedbackEase
-        }
-    }
 
     function show(widget, percent, silent) {
         if (!dynamic?.feedback?.includes(widget.spec.id)) return
@@ -50,7 +42,7 @@ Item {
     Item {
         id: reading
         anchors.fill: parent
-        opacity: Math.max(0, Math.min(1, root.progress * 2 - 1, (width - root.clockWidth - 144) / 24))
+        opacity: Math.max(0, Math.min(root.fade, (width - root.clockWidth - 144) / 24))
         visible: opacity > 0
         Row {
             x: 16
