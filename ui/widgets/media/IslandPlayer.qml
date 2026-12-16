@@ -12,6 +12,14 @@ Column {
     readonly property bool selectable: media.players.length > 1 || !!media.pinned
     property bool choosing: false
     onSelectableChanged: if (!selectable) choosing = false
+    Keys.onEscapePressed: event => {
+        if (!choosing) {
+            event.accepted = false
+            return
+        }
+        choosing = false
+        selector.forceActiveFocus()
+    }
 
     component Caption: Text {
         id: caption
@@ -203,8 +211,12 @@ Column {
         Accessible.role: Accessible.Button
         Accessible.name: "Choose player, " + root.media.playerName
         Accessible.onPressAction: toggle()
-        function toggle() { if (enabled) root.choosing = !root.choosing }
-        onClicked: toggle()
+        function toggle(pointer = false) {
+            if (!enabled) return
+            root.choosing = !root.choosing
+            if (root.choosing && !pointer) choices.focusCurrent()
+        }
+        onClicked: toggle(true)
         Keys.onReturnPressed: toggle()
         Keys.onEnterPressed: toggle()
         Keys.onSpacePressed: toggle()
@@ -236,6 +248,7 @@ Column {
     }
 
     ChoiceList {
+        id: choices
         width: parent.width
         visible: root.choosing
         topPadding: 14

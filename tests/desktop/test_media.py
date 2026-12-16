@@ -144,6 +144,21 @@ class MediaTest(SwayTest):
                     keys.mouseClick(row)
                     return ""
                 }
+                if (action === "playerKey") {
+                    find(page, i => i.toggle).forceActiveFocus()
+                    keys.keyClick(Qt.Key_Return)
+                    return ""
+                }
+                if (action === "focusedPlayer") {
+                    const row = find(page, i => i.activeFocus && (i.choose || i.toggle))
+                    return row?.label ?? (row?.toggle ? "selector" : "none")
+                }
+                if (action === "hoverAndMove") {
+                    keys.mouseMove(find(page, i => i.choose && i.label === "Automatic"), 5, 5)
+                    keys.keyClick(Qt.Key_Down)
+                    const old = find(page, i => i.choose && i.label === "Automatic")
+                    return String(old.color.a)
+                }
                 if (popup.joined && action === "players") {
                     find(page, i => i.toggle).toggle()
                     return ""
@@ -572,6 +587,30 @@ widgets: {media: {popup: {duration: DURATION}}}
         self.assertAlmostEqual(small, 0.5)
         self.assertAlmostEqual(large, small)
         self.wait_for(lambda: self.drive("seekSettled") == "true")
+
+    def test_keyboard_player_chooser_keeps_navigation_local_to_the_fold(self):
+        self.dynamic_layout()
+        self.player("Radio", "Paused")
+        self.expect(player="Radio")
+        self.player("Music", "Playing")
+        self.expect(player="Music", players=2)
+        self.drive("clock")
+        self.drive("playerKey")
+        self.assertEqual(self.drive("focusedPlayer"), "Automatic")
+        self.assertEqual(self.drive("hoverAndMove"), "0")
+        focused = self.drive("focusedPlayer")
+        self.assertIn(" · ", focused)
+        self.player("Podcast", "Paused")
+        self.expect(players=3)
+        self.assertEqual(self.drive("focusedPlayer"), focused)
+        self.drive("confirm")
+        self.expect(player=focused.split(" · ")[0])
+        self.assertEqual(self.drive("focusedPlayer"), "selector")
+        self.drive("confirm")
+        self.assertEqual(self.drive("focusedPlayer"), focused)
+        self.assertEqual(self.drive("escape"), "1")
+        self.assertEqual(self.drive("focusedPlayer"), "selector")
+        self.assertEqual(self.drive("escape"), "0")
 
     def test_clock_player_seeks_and_shares_selection_with_side_panel(self):
         self.dynamic_layout()

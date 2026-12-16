@@ -18,9 +18,11 @@ Column {
     signal chosen(var value)
     spacing: 3
 
-    function focusCurrent() {
-        const index = options.findIndex(option => option.value === current)
+    function focusCurrent(value = current) {
+        if (!visible || !enabled) return
+        const index = options.findIndex(option => option.value === value)
         if (index >= 0) rows.itemAt(index)?.forceActiveFocus()
+        else if (value !== current) focusCurrent()
     }
 
     Item {
@@ -45,17 +47,25 @@ Column {
             color: root.tones.muted
         }
     }
+    ListHover { id: hover }
     Repeater {
         id: rows
         model: root.options
-        delegate: Rectangle {
+        // Discovery can rebuild the rows while the user is navigating them.
+        onItemRemoved: (index, item) => {
+            if (item.activeFocus) Qt.callLater(root.focusCurrent, (item as ChoiceRow).modelData.value)
+        }
+        delegate: ChoiceRow {}
+        component ChoiceRow: Rectangle {
             id: row
             required property var modelData
             required property int index
             readonly property string label: root.labelFor(modelData)
             readonly property bool selected: root.current === modelData.value
             width: root.width; height: 34; radius: 9
-            color: pointer.containsMouse || activeFocus ? root.tones.line : "transparent"
+            readonly property bool pointed: pointer.containsMouse && hover.hoverEnabled
+            onActiveFocusChanged: if (activeFocus) hover.keyboardNavigation = true
+            color: pointed || (activeFocus && hover.keyboardNavigation) ? root.tones.line : "transparent"
             border.width: enabled && activeFocus ? root.tones.focusWidth : 0
             border.color: root.accent
             activeFocusOnTab: enabled
@@ -83,7 +93,7 @@ Column {
                 color: root.accent
                 opacity: row.selected ? 0.14 : 0
                 Behavior on opacity {
-                    enabled: root.byPointer && root.tones.motionEnabled
+                    enabled: !Style.reduced && root.byPointer && root.tones.motionEnabled
                     NumberAnimation { duration: 145; easing.type: Easing.OutCubic }
                 }
             }
@@ -91,7 +101,7 @@ Column {
                 anchors.fill: parent
                 opacity: visible && enabled && !root.busy && pointer.pressed && pointer.containsMouse ? 0.75 : 1
                 Behavior on opacity {
-                    enabled: root.tones.motionEnabled !== false && row.visible
+                    enabled: !Style.reduced && root.tones.motionEnabled !== false && row.visible
                     NumberAnimation {
                         duration: Style.feedbackMs
                         easing.type: Easing.BezierSpline
@@ -148,7 +158,7 @@ Column {
                         color: root.accent
                         opacity: row.selected ? 1 : 0
                         Behavior on opacity {
-                            enabled: root.byPointer && root.tones.motionEnabled
+                            enabled: !Style.reduced && root.byPointer && root.tones.motionEnabled
                             NumberAnimation { duration: 145; easing.type: Easing.OutCubic }
                         }
                     }
@@ -157,13 +167,14 @@ Column {
             PanelHint {
                 tones: root.tones
                 label: detail.truncated ? row.label + "\n" + detail.text : row.label
-                requested: (name.truncated || detail.truncated) && pointer.containsMouse && !pointer.pressed
+                requested: (name.truncated || detail.truncated) && row.pointed && !pointer.pressed
             }
             MouseArea {
                 id: pointer
                 anchors.fill: parent
                 hoverEnabled: true
                 cursorShape: root.busy ? Qt.BusyCursor : Qt.PointingHandCursor
+                onPressed: hover.keyboardNavigation = false
                 onClicked: row.choose(true)
             }
         }
