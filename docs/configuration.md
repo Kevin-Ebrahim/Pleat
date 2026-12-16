@@ -116,6 +116,11 @@ panel. The clock stays centred as the island grows or shrinks.
 
 Start a second activity and it replaces the shortcut. If you're pointing
 at the shortcut or it has keyboard focus, Pleat waits until you move away.
+
+Bind `pleat focus-island` to a compositor shortcut to focus the first
+visible reading without opening a panel. Use Tab to move between
+controls and Escape to return to your application.
+
 Middle-click either reading or focus it and press Space to run its
 shortcut. Press Enter to open its panel.
 

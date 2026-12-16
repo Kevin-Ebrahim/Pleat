@@ -35,6 +35,7 @@ class MediaTest(SwayTest):
             target: "pleat"
             function drive(action: string): string {
                 const button = bar.findWidget("media")
+                if (action === "keyboard") return String(panel.windowActive && bar.navigating)
                 if (action === "startTimer") { bar.findWidget("timer").provider.start(); return "" }
                 if (action === "watchSide") { button.provider.panel = standalone; return "" }
                 if (action === "sideLoads") return String(panel.standaloneLoads)
@@ -364,6 +365,39 @@ widgets: {media: {popup: {duration: DURATION}}}
             + "reduced_motion: true\ndefaults: {popup: {duration: 0}}\n")
         self.wait_for(lambda: self.expect()["config"]["revision"] == 3)
         return path
+
+    def test_compositor_keyboard_can_reach_the_closed_island(self):
+        # Keep a keyboard attached to the headless seat between keystrokes.
+        self.start("wtype", "-s", "30000")
+        self.activity_layout()
+        self.player("Music", "Playing")
+        self.expect(playing=True)
+
+        def focus():
+            self.ipc("focusIsland").check_returncode()
+            self.wait_for(lambda: self.drive("keyboard") == "true")
+
+        def key(name):
+            subprocess.run(["wtype", "-k", name], env=self.env, check=True, timeout=3)
+
+        focus()
+        key("Escape")
+        self.wait_for(lambda: self.drive("keyboard") == "false")
+        focus()
+        key("space")
+        self.assertEqual(self.expect(playing=False)["activities"]["shortcut"], "Play")
+        key("Return")
+        self.wait_for(lambda: self.expect()["popup"] == "media")
+        key("Escape")
+        self.wait_for(lambda: self.expect()["popup"] is None)
+
+        self.drive("startTimer")
+        self.drive("rightClock")
+        self.drive("Start")
+        self.drive("rightClock")
+        focus()
+        key("Down")
+        self.wait_for(lambda: self.expect()["popup"] == "bar.activities.left")
 
     def test_stopped_player_releases_its_retained_slot(self):
         self.dynamic_layout()

@@ -30,6 +30,8 @@ enum Action {
     Check,
     /// List placed and available widgets
     Widgets,
+    /// Focus the dynamic island for keyboard navigation
+    FocusIsland,
     /// Recheck the running bar's layout
     Reload,
     /// Show the running bar's state
@@ -84,6 +86,7 @@ fn run(args: Args) -> Result<ExitCode> {
         NotificationFeed => return notifications::print_feed(),
         Stop => return Err(installation.stop().into()),
         Status => return Err(installation.call("status").into()),
+        FocusIsland => return Err(installation.call("focusIsland").into()),
         Reload => return Err(installation.call("reload").into()),
         _ => {}
     }

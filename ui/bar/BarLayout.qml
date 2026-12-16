@@ -55,6 +55,13 @@ Item {
         }
     }
 
+    property bool navigating: false
+    function focusIsland() {
+        if (!clock.visible || !clock.keyboardTarget || host.opened) return
+        navigating = true
+        clock.keyboardTarget.forceActiveFocus()
+    }
+    Keys.onEscapePressed: navigating = false
     function describeActivities() {
         if (!plan.dynamic) return undefined
         return activities.describe()
@@ -150,6 +157,8 @@ Item {
         id: clock
         z: 1
         readonly property Region hitRegion: MemberRegion { member: clock }
+        onKeyboardTargetChanged: if (!keyboardTarget) root.navigating = false
+        onVisibleChanged: if (!visible) root.navigating = false
         timeWidget: root.findWidget("bar.clock")
         model: activities
         host: root.host

@@ -16,14 +16,18 @@ ShellRoot {
         anchors { top: true; left: true; right: true }
         WlrLayershell.namespace: "pleat"
         // Exclusive keyboard focus cancels Hyprland's grab and dismisses the popup.
-        // Only request it on compositors without the grab.
+        // Never request it while the popup grab is active.
         readonly property bool useFocusGrab: !!Quickshell.env("HYPRLAND_INSTANCE_SIGNATURE")
         readonly property bool calendarOpen: popup.opened && popup.widget?.spec.source === "calendar"
         readonly property bool windowActive: bar.Window.active
         property bool requestKeyboard: false
         onCalendarOpenChanged: requestKeyboard = calendarOpen && !useFocusGrab && !windowActive
-        onWindowActiveChanged: if (windowActive) requestKeyboard = false
-        WlrLayershell.keyboardFocus: !popup.opened ? WlrKeyboardFocus.None
+        onWindowActiveChanged: {
+            if (windowActive) requestKeyboard = false
+            else bar.navigating = false
+        }
+        // Only a deliberate keyboard invocation may focus the resting bar.
+        WlrLayershell.keyboardFocus: !popup.opened && !bar.navigating ? WlrKeyboardFocus.None
             : requestKeyboard ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.OnDemand
         color: "transparent"
         exclusiveZone: Style.top + Style.diameter + 8
@@ -35,6 +39,7 @@ ShellRoot {
 
         BarLayout {
             id: bar
+            onNavigatingChanged: if (!popup.opened) panel.requestKeyboard = navigating && !panel.windowActive
             z: 1
             host: popup
             monitor: Hyprland.monitorFor(panel.screen)
@@ -49,6 +54,10 @@ ShellRoot {
         }
         PopupHost {
             id: popup
+            onOpenedChanged: if (opened && bar.navigating) {
+                panel.requestKeyboard = false
+                bar.navigating = false
+            }
             // When joined, the island paints the surface behind the controls.
             z: joined ? 2 : 0
             clockSpace: bar.clockSpace
@@ -71,6 +80,7 @@ ShellRoot {
                 const spec = LiveConfig.config.widgets.find(w => w.source === "audio")
                 if (spec) togglePopup(spec.id)
             }
+            function focusIsland(): void { bar.focusIsland() }
             function reload(): void { LiveConfig.reload() }
             function status(): string {
                 const widgets = []

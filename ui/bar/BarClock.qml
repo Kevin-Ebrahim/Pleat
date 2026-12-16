@@ -8,6 +8,8 @@ Item {
     required property ActivityModel model
     required property PopupHost host
     readonly property bool panelActive: host.trigger === root
+    readonly property Item keyboardTarget: leftEnd.keyTarget.enabled ? leftEnd.keyTarget
+        : rightEnd.keyTarget.enabled ? rightEnd.keyTarget : null
     signal popupRequested(StatusWidget target, bool immediate)
     signal stackRequested(bool leading, bool immediate)
     readonly property bool stackOpen: host.owner instanceof ActivityStack

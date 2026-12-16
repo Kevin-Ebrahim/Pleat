@@ -15,6 +15,7 @@ Item {
     readonly property real coverFold: media && clock.panelActive && clock.host.switchingPages && !Style.reduced
         ? clock.reveal * current.page.blend : playerOpen ? clock.reveal : 0
     readonly property bool animate: !Style.reduced && (provider?.tones.motionEnabled ?? true)
+    readonly property alias keyTarget: hit
     readonly property bool interacting: hit.enabled && (hit.containsMouse || hit.pressed || hit.activeFocus)
     readonly property int iconSize: shortcut ? 24 : provider?.activityIndicator ? 18 : 12
     readonly property int textGap: 6
