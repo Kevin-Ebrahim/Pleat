@@ -141,10 +141,11 @@ fi
                           state: UPowerDeviceState.Discharging}
         Qt.callLater(() => {
             console.log("RESULT", JSON.stringify(labels(panel)))
-            panel.item.toggle(false)
+            const disclosure = panel.item.children.find(c => c.Accessible.name === "Battery details")
+            disclosure.activated()
             Qt.callLater(() => {
                 console.log("RESULT", JSON.stringify(labels(panel)))
-                panel.item.toggle(false)
+                disclosure.activated()
                 console.log("RESULT", JSON.stringify(labels(panel)))
                 Qt.quit()
             })

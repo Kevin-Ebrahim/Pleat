@@ -13,27 +13,11 @@ Item {
         const state = light.active ? "On" : "Off"
         return !prefs.daily ? state : state + " until " + light.format(light.active ? prefs.end : prefs.start)
     }
-    property bool expanded: false
-    property real reveal: 0
-    implicitHeight: disclosure.y + disclosure.height + (editor.height + 9) * (Style.reduced ? Number(expanded) : reveal)
+    implicitHeight: disclosure.y + disclosure.height + (editor.height + 9) * disclosure.heightFraction
 
-    function toggle(pointer) {
-        unfold.stop()
-        expanded = !expanded
-        if (pointer) forceActiveFocus()
-        if (pointer && tones.motionEnabled) unfold.start()
-        else reveal = Number(expanded)
-    }
-    NumberAnimation {
-        id: unfold
-        target: root; property: "reveal"; to: Number(root.expanded)
-        duration: Style.reduced ? Style.feedbackMs : root.expanded ? 200 : Style.navigationMs
-        easing.type: Easing.BezierSpline
-        easing.bezierCurve: [0.32, 0.72, 0, 1, 1, 1]
-    }
     Keys.onEscapePressed: event => {
-        if (expanded) {
-            toggle(false)
+        if (disclosure.expanded) {
+            disclosure.toggle()
             disclosure.forceActiveFocus()
         } else event.accepted = false
     }
@@ -104,17 +88,13 @@ Item {
         color: root.tones.accent
         text: root.light.error
     }
-    PanelButton {
+    DisclosureButton {
         id: disclosure
         y: divider.y + 11 + (error.visible ? error.height : 0)
-        width: parent.width; height: 34
         tones: root.tones
         label: "Schedule"
-        labelOpacity: 0
-        Accessible.expandable: true
-        Accessible.expanded: root.expanded
         Accessible.description: summary.text
-        onActivated: root.toggle(pointerActivation)
+        onTransition: if (pointerActivation) root.forceActiveFocus()
         Glyph {
             x: 3; anchors.verticalCenter: parent.verticalCenter
             family: root.tones.family
@@ -135,7 +115,7 @@ Item {
             horizontalAlignment: Text.AlignRight
             fontSizeMode: Text.HorizontalFit
             minimumPixelSize: 10
-            opacity: 1 - root.reveal
+            opacity: 1 - disclosure.reveal
             text: root.prefs.daily ? root.light.format(root.prefs.start)
                 + (width < 100 ? "–" : " – ") + root.light.format(root.prefs.end) : "Off"
         }
@@ -144,7 +124,7 @@ Item {
             family: root.tones.family
             icon: "󰅀"; fallback: "v"
             tint: root.tones.muted
-            rotation: 180 * (Style.reduced ? Number(root.expanded) : root.reveal)
+            rotation: disclosure.chevronRotation
         }
     }
 
@@ -192,9 +172,9 @@ Item {
         id: editor
         y: disclosure.y + disclosure.height + 9
         width: parent.width; height: 110
-        opacity: root.reveal
+        opacity: disclosure.reveal
         visible: opacity > 0
-        enabled: root.expanded && root.light.expected === null && !root.light.intent
+        enabled: disclosure.expanded && root.light.expected === null && !root.light.intent
         SegmentedControl {
             width: parent.width
             tones: root.tones

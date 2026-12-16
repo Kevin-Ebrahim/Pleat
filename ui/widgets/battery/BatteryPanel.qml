@@ -18,43 +18,7 @@ Item {
                                    ? Style.config.theme.palette.red : Style.config.theme.palette.yellow
     readonly property string status: low ? (info.percent <= 5 ? "Critical" : "Low battery")
                                     : info.discharging ? "On battery" : info.status
-    property bool expanded: false
-    property real reveal: 0
-    property real graphOpacity: 0
-    property real metricsOpacity: 0
-    implicitHeight: disclosure.y + disclosure.height + details.height * (Style.reduced ? Number(details.active) : reveal)
-
-    function toggle(pointer) {
-        unfold.stop()
-        expanded = !expanded
-        if (pointer && tones.motionEnabled) unfold.start()
-        else reveal = graphOpacity = metricsOpacity = Number(expanded)
-    }
-
-    ParallelAnimation {
-        id: unfold
-        NumberAnimation {
-            target: root; property: "reveal"; to: Number(root.expanded)
-            duration: Style.reduced ? 0 : root.expanded ? 200 : Style.navigationMs
-            easing.type: Easing.BezierSpline
-            easing.bezierCurve: [0.32, 0.72, 0, 1, 1, 1]
-        }
-        NumberAnimation {
-            target: root; property: "graphOpacity"; to: Number(root.expanded)
-            duration: !Style.reduced && root.expanded ? Style.navigationMs : Style.feedbackMs
-            easing.type: Easing.BezierSpline
-            easing.bezierCurve: Style.feedbackEase
-        }
-        SequentialAnimation {
-            PauseAnimation { duration: root.expanded && !Style.reduced ? 30 : 0 }
-            NumberAnimation {
-                target: root; property: "metricsOpacity"; to: Number(root.expanded)
-                duration: !Style.reduced && root.expanded ? Style.navigationMs : Style.feedbackMs
-                easing.type: Easing.BezierSpline
-                easing.bezierCurve: Style.feedbackEase
-            }
-        }
-    }
+    implicitHeight: disclosure.y + disclosure.height + details.height * disclosure.heightFraction
 
     function estimate(seconds) {
         if (!seconds) return "Estimating…"
@@ -150,21 +114,41 @@ Item {
         tones: root.tones
         power: root.power
     }
-    PanelButton {
+    DisclosureButton {
         id: disclosure
         y: profiles.y + profiles.height + 3
-        width: parent.width; height: 34
         radius: 9
         tones: root.tones
         label: "Battery details"
-        labelOpacity: 0
-        Accessible.expandable: true
-        Accessible.expanded: root.expanded
-        onActivated: root.toggle(pointerActivation)
+        property real graphOpacity: 0
+        property real metricsOpacity: 0
+        onTransition: animated => {
+            fades.stop()
+            if (animated) fades.start()
+            else graphOpacity = metricsOpacity = Number(expanded)
+        }
+        ParallelAnimation {
+            id: fades
+            NumberAnimation {
+                target: disclosure; property: "graphOpacity"; to: Number(disclosure.expanded)
+                duration: !Style.reduced && disclosure.expanded ? Style.navigationMs : Style.feedbackMs
+                easing.type: Easing.BezierSpline
+                easing.bezierCurve: Style.feedbackEase
+            }
+            SequentialAnimation {
+                PauseAnimation { duration: disclosure.expanded && !Style.reduced ? 30 : 0 }
+                NumberAnimation {
+                    target: disclosure; property: "metricsOpacity"; to: Number(disclosure.expanded)
+                    duration: !Style.reduced && disclosure.expanded ? Style.navigationMs : Style.feedbackMs
+                    easing.type: Easing.BezierSpline
+                    easing.bezierCurve: Style.feedbackEase
+                }
+            }
+        }
         Row {
             anchors.centerIn: parent
             spacing: 5
-            Label { text: root.expanded ? "Hide details" : "Show details" }
+            Label { text: disclosure.expanded ? "Hide details" : "Show details" }
             Glyph {
                 anchors.verticalCenter: parent.verticalCenter
                 family: root.tones.family
@@ -172,7 +156,7 @@ Item {
                 fallback: "v"
                 size: 15
                 tint: root.tones.muted
-                rotation: 180 * (Style.reduced ? Number(root.expanded) : root.reveal)
+                rotation: disclosure.chevronRotation
             }
         }
     }
@@ -180,11 +164,11 @@ Item {
         id: details
         y: disclosure.y + disclosure.height
         width: parent.width
-        active: root.expanded || root.reveal > 0 || root.graphOpacity > 0
-        enabled: root.expanded
+        active: disclosure.showing
+        enabled: disclosure.expanded
         sourceComponent: BatteryDetails {
-            graphOpacity: root.graphOpacity
-            metricsOpacity: root.metricsOpacity
+            graphOpacity: disclosure.graphOpacity
+            metricsOpacity: disclosure.metricsOpacity
             device: root.device
             info: root.info
             tones: root.tones
