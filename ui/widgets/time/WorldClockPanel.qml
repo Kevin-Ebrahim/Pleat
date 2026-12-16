@@ -34,7 +34,7 @@ Item {
         globe = open
         if (pointer && animate) {
             morph.to = open ? 1 : 0
-            morph.duration = open ? 250 : 200
+            morph.duration = open ? Style.expandMs : Style.collapseMs
             morph.start()
         } else {
             reveal = open ? 1 : 0

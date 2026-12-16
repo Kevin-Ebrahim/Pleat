@@ -33,7 +33,7 @@ Item {
     Behavior on presence {
         enabled: !Style.reduced
         NumberAnimation {
-            duration: chip.leaving ? 125 : 165
+            duration: chip.leaving ? Style.dismissMs : 165
             easing.type: Easing.BezierSpline
             easing.bezierCurve: Style.feedbackEase
         }

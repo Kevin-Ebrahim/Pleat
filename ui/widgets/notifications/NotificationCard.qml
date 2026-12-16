@@ -60,7 +60,7 @@ Rectangle {
         NumberAnimation {
             duration: card.expanded ? 190 : 145
             easing.type: Easing.BezierSpline
-            easing.bezierCurve: [0.23, 1, 0.32, 1, 1, 1]
+            easing.bezierCurve: Style.feedbackEase
         }
     }
 

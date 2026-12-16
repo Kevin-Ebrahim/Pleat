@@ -87,9 +87,9 @@ Column {
         NumberAnimation {
             target: fade; property: "value"
             to: batchMotion.restoring ? 1 : 0
-            duration: batchMotion.restoring ? 180 : 125
+            duration: batchMotion.restoring ? 180 : Style.dismissMs
             easing.type: Easing.BezierSpline
-            easing.bezierCurve: [0.23, 1, 0.32, 1, 1, 1]
+            easing.bezierCurve: Style.feedbackEase
         }
     }
     ParallelAnimation {
@@ -108,7 +108,7 @@ Column {
             to: batchMotion.restoring ? list.height : empty.height
             duration: Style.reduced ? 0 : batchMotion.restoring ? 245 : 180
             easing.type: Easing.BezierSpline
-            easing.bezierCurve: batchMotion.restoring ? [0.23, 1, 0.32, 1, 1, 1] : [0.77, 0, 0.175, 1, 1, 1]
+            easing.bezierCurve: batchMotion.restoring ? Style.feedbackEase : Style.layoutEase
         }
         onFinished: rows.refresh()
 

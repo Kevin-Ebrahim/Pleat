@@ -12,14 +12,23 @@ QtObject {
     readonly property real focusWidth: 1.5
     readonly property bool reduced: config.reduced
     readonly property bool motionEnabled: true
-    readonly property var feedbackEase: [0.23, 1, 0.32, 1, 1, 1]
     property double lastHintClosed: 0
+
+    readonly property int hoverMs: 150
+    readonly property var hoverEase: [0.4, 0, 0.2, 1, 1, 1]
     readonly property int buttonMs: 150
     readonly property var buttonEase: [0, 0, 0.2, 1, 1, 1]
     readonly property int pressMs: 125
     readonly property int feedbackMs: 100
-    readonly property int navigationMs: 150
+    readonly property var feedbackEase: [0.23, 1, 0.32, 1, 1, 1]
     readonly property int confirmationMs: 140
+
+    readonly property int navigationMs: 150
+    readonly property int dismissMs: 125
+    readonly property int expandMs: 250
+    readonly property int collapseMs: 200
+    readonly property var layoutEase: [0.77, 0, 0.175, 1, 1, 1]
+
     readonly property var bar: config.bar ?? ({})
     readonly property int diameter: bar.height ?? 36
     readonly property int edge: bar.edge ?? 14

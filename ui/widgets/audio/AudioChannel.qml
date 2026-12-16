@@ -124,7 +124,7 @@ Item {
                 scale: index === track.hot && root.tones.motionEnabled && !Style.reduced ? 1.22 : 1
                 Behavior on scale {
                     enabled: root.tones.motionEnabled && !Style.reduced
-                    NumberAnimation { duration: 100; easing.type: Easing.OutCubic }
+                    NumberAnimation { duration: Style.feedbackMs; easing.type: Easing.OutCubic }
                 }
             }
         }

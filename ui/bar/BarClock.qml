@@ -46,7 +46,7 @@ Item {
     Behavior on compact {
         enabled: !(root.stackOpen && root.host.instant) && leftEnd.animate && (!rightEnd.current || rightEnd.animate)
         NumberAnimation {
-            duration: root.closedTarget ? 250 : 200
+            duration: root.closedTarget ? Style.expandMs : Style.collapseMs
             easing.type: Easing.BezierSpline
             easing.bezierCurve: Style.feedbackEase
         }

@@ -47,8 +47,9 @@ Column {
     }
     ParallelAnimation {
         id: spin
-        NumberAnimation { id: tilt; target: root; property: "latitude"; duration: 260; easing.type: Easing.OutCubic }
-        NumberAnimation { id: rotate; target: root; property: "longitude"; duration: 260; easing.type: Easing.OutCubic }
+        readonly property int turnMs: 260
+        NumberAnimation { id: tilt; target: root; property: "latitude"; duration: spin.turnMs; easing.type: Easing.OutCubic }
+        NumberAnimation { id: rotate; target: root; property: "longitude"; duration: spin.turnMs; easing.type: Easing.OutCubic }
     }
     Keys.onLeftPressed: turn(latitude, longitude - 10, false)
     Keys.onRightPressed: turn(latitude, longitude + 10, false)

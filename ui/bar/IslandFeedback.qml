@@ -24,7 +24,7 @@ Item {
     Behavior on progress {
         enabled: !Style.reduced && !!root.provider?.tones.motionEnabled
         NumberAnimation {
-            duration: root.showing ? Style.navigationMs : 125
+            duration: root.showing ? Style.navigationMs : Style.dismissMs
             easing.type: Easing.BezierSpline
             easing.bezierCurve: Style.feedbackEase
         }

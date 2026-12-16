@@ -174,13 +174,13 @@ ComboBox {
             id: closing
             NumberAnimation {
                 property: "opacity"; to: 0
-                duration: Style.reduced ? Style.feedbackMs : 125
+                duration: Style.reduced ? Style.feedbackMs : Style.dismissMs
                 easing.type: Easing.BezierSpline
                 easing.bezierCurve: Style.feedbackEase
             }
             NumberAnimation {
                 property: "scale"; to: Style.reduced ? 1 : 0.98
-                duration: Style.reduced ? 0 : 125
+                duration: Style.reduced ? 0 : Style.dismissMs
                 easing.type: Easing.BezierSpline
                 easing.bezierCurve: Style.feedbackEase
             }

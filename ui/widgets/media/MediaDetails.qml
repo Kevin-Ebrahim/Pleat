@@ -101,7 +101,7 @@ Item {
                 fillMode: Image.PreserveAspectCrop
                 clip: true
                 opacity: status === Image.Ready ? 1 : 0
-                Behavior on opacity { enabled: root.animate; NumberAnimation { duration: 150 } }
+                Behavior on opacity { enabled: root.animate; NumberAnimation { duration: Style.navigationMs } }
             }
         }
 

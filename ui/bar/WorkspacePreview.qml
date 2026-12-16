@@ -28,7 +28,7 @@ Item {
     }
     Behavior on opacity {
         NumberAnimation {
-            duration: root.open && !Style.reduced ? 150 : Style.feedbackMs
+            duration: root.open && !Style.reduced ? Style.navigationMs : Style.feedbackMs
             easing.type: Easing.BezierSpline
             easing.bezierCurve: Style.feedbackEase
         }

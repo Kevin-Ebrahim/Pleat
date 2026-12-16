@@ -47,7 +47,9 @@ Surface {
     readonly property alias viewport: content
     readonly property WidgetState widget: owner?.provider ?? null
     readonly property var options: owner?.spec.popup ?? ({})
-    readonly property real speed: (options.duration ?? 285) / 285
+    readonly property int foldMs: 285
+    readonly property var foldEase: [0.34, 0.1, 0.28, 1, 1, 1]
+    readonly property real speed: (options.duration ?? foldMs) / foldMs
     // Snapshot the remaining travel once, before retargeting a pointer fold.
     property real travel: 1
     property real fold: Style.reduced ? 1 : 0
@@ -73,7 +75,7 @@ Surface {
         target: root; property: "transfer"; to: 1
         duration: 200
         easing.type: Easing.BezierSpline
-        easing.bezierCurve: [0.77, 0, 0.175, 1, 1, 1]
+        easing.bezierCurve: Style.layoutEase
     }
 
     // Drop an island page before changing its anchor or owner. Otherwise
@@ -162,7 +164,7 @@ Surface {
     opacity: Style.reduced && !opened ? 0 : 1
     Behavior on opacity {
         enabled: !root.instant
-        NumberAnimation { duration: (root.opened ? Style.navigationMs : 125) * root.speed }
+        NumberAnimation { duration: (root.opened ? Style.navigationMs : Style.dismissMs) * root.speed }
     }
 
     states: State {
@@ -175,9 +177,9 @@ Surface {
             to: "open"
             enabled: !root.instant
             NumberAnimation {
-                property: "fold"; duration: Math.round(285 * root.speed * Math.sqrt(root.travel))
+                property: "fold"; duration: Math.round(root.foldMs * root.speed * Math.sqrt(root.travel))
                 easing.type: Easing.BezierSpline
-                easing.bezierCurve: root.widget instanceof BatteryState ? Style.feedbackEase : [0.34, 0.1, 0.28, 1, 1, 1]
+                easing.bezierCurve: root.widget instanceof BatteryState ? Style.feedbackEase : root.foldEase
             }
             NumberAnimation {
                 property: "dock"; duration: root.joined ? 0 : Math.round(215 * root.speed)
@@ -191,7 +193,7 @@ Surface {
             NumberAnimation {
                 property: "fold"; duration: Math.round(245 * root.speed * Math.sqrt(root.travel))
                 easing.type: Easing.BezierSpline
-                easing.bezierCurve: [0.34, 0.1, 0.28, 1, 1, 1]
+                easing.bezierCurve: root.foldEase
             }
             NumberAnimation {
                 property: "dock"; duration: root.joined ? 0 : Math.round(260 * root.speed)

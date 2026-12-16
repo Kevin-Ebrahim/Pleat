@@ -62,6 +62,11 @@ Column {
             required property int index
             readonly property string label: root.labelFor(modelData)
             readonly property bool selected: root.current === modelData.value
+            property real selection: selected ? 1 : 0
+            Behavior on selection {
+                enabled: !Style.reduced && root.byPointer && root.tones.motionEnabled
+                NumberAnimation { duration: 145; easing.type: Easing.OutCubic }
+            }
             width: root.width; height: 34; radius: 9
             readonly property bool pointed: pointer.containsMouse && hover.hoverEnabled
             onActiveFocusChanged: if (activeFocus) hover.keyboardNavigation = true
@@ -92,11 +97,7 @@ Column {
                 anchors.fill: parent
                 radius: parent.radius
                 color: root.accent
-                opacity: row.selected ? 0.14 : 0
-                Behavior on opacity {
-                    enabled: !Style.reduced && root.byPointer && root.tones.motionEnabled
-                    NumberAnimation { duration: 145; easing.type: Easing.OutCubic }
-                }
+                opacity: 0.14 * row.selection
             }
             Glyph {
                 id: glyph
@@ -146,11 +147,7 @@ Column {
                     anchors.centerIn: parent
                     width: 7; height: width; radius: width / 2
                     color: root.accent
-                    opacity: row.selected ? 1 : 0
-                    Behavior on opacity {
-                        enabled: !Style.reduced && root.byPointer && root.tones.motionEnabled
-                        NumberAnimation { duration: 145; easing.type: Easing.OutCubic }
-                    }
+                    opacity: row.selection
                 }
             }
             PanelHint {
