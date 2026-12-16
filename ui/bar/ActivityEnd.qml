@@ -20,8 +20,12 @@ Item {
     readonly property int textGap: 6
     readonly property int textWidth: Math.min(88, Math.ceil(measure.advanceWidth))
     readonly property int full: measure.text ? textWidth + (shortcut ? 16 : iconSize + textGap) : iconSize
-    readonly property real preferred: !current ? 0 : full <= clock.available ? full : iconSize
-    readonly property bool expanded: preferred === full && !!measure.text
+    // Fit an hour digit in a narrow fold before falling back to the icon.
+    readonly property bool fitTime: !shortcut && !!current?.counter
+        && clock.available >= iconSize + textGap + Math.ceil(textWidth * 10 / 13)
+    readonly property real preferred: !current ? 0 : full <= clock.available ? full
+        : fitTime ? Math.floor(clock.available) : iconSize
+    readonly property bool expanded: preferred > iconSize && !!measure.text
     // A surviving wave can use the space as it opens. A new reading needs
     // its full width before it can be shown without clipping either end.
     readonly property real room: Math.max(0, clock.extension + clock.overlap - clock.outer)
@@ -49,7 +53,11 @@ Item {
         font.family: end.provider?.spec.font ?? Style.family
         font.pixelSize: end.shortcut ? 12 : 13
         font.bold: true
-        text: String(end.shortcut ? end.shortcut.text : end.provider?.activityText ?? "").replace(/[0-9]/g, "8")
+        text: {
+            const label = String(end.shortcut ? end.shortcut.text : end.provider?.activityText ?? "")
+            if (!end.shortcut && /^\d{1,3}%$/.test(label)) return "888%"
+            return label.replace(/[0-9]/g, "8")
+        }
     }
 
     MouseArea {
@@ -186,7 +194,11 @@ Item {
                 text: end.provider?.activityText ?? ""
                 textFormat: Text.PlainText
                 font: measure.font
-                width: end.textWidth
+                width: Math.max(0, end.preferred - end.iconSize - end.textGap)
+                height: 18
+                verticalAlignment: Text.AlignVCenter
+                fontSizeMode: end.fitTime ? Text.HorizontalFit : Text.FixedSize
+                minimumPixelSize: 10
                 elide: Text.ElideRight
                 color: end.provider?.data.running ? Style.ink : Style.muted
             }

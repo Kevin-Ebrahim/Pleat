@@ -35,12 +35,11 @@ Column {
             id: details
             readonly property bool compact: width < 150
             readonly property bool albumLine: compact && !!root.media.data.artist && !!root.media.data.album
-            readonly property bool simple: !root.selectable
-            readonly property int titleY: simple && !albumLine ? 7 : 0
+            readonly property int titleY: albumLine ? 0 : 7
             x: 72 + root.foldInset
             // Keep the final text layout throughout the fold.
             width: parent.width - 72
-            height: simple ? (albumLine ? 64 : 58) : albumLine ? 94 : 76
+            height: compact ? 64 : 58
             Caption {
                 width: parent.width
                 y: details.titleY
@@ -60,42 +59,6 @@ Column {
                 visible: details.albumLine
                 y: 43; width: parent.width
                 text: root.media.data.album
-            }
-            MouseArea {
-                id: selector
-                visible: !details.simple
-                anchors.bottom: parent.bottom
-                width: parent.width; height: 30
-                enabled: root.selectable
-                hoverEnabled: true
-                activeFocusOnTab: enabled
-                cursorShape: Qt.PointingHandCursor
-                Accessible.role: Accessible.Button
-                Accessible.name: "Choose player, " + root.media.playerName
-                Accessible.onPressAction: toggle()
-                function toggle() { if (enabled) root.choosing = !root.choosing }
-                onClicked: toggle()
-                Keys.onReturnPressed: toggle()
-                Keys.onEnterPressed: toggle()
-                Keys.onSpacePressed: toggle()
-                Caption {
-                    id: sourceName
-                    anchors.verticalCenter: parent.verticalCenter
-                    width: Math.min(implicitWidth, parent.width - (root.selectable ? 20 : 0))
-                    font.pixelSize: 12
-                    color: selector.activeFocus || selector.containsMouse ? root.tones.ink : root.tones.accent
-                    text: root.media.playerName
-                }
-                Glyph {
-                    x: sourceName.width + 4
-                    buttonIcon: true
-                    anchors.verticalCenter: parent.verticalCenter
-                    visible: root.selectable
-                    family: root.tones.family
-                    icon: "󰅀"; fallback: "v"; size: 15
-                    tint: sourceName.color
-                    rotation: root.choosing ? 180 : 0
-                }
             }
         }
     }
@@ -179,11 +142,11 @@ Column {
         width: Math.max(0, parent.width - 2 * x)
         // Even hour-long timestamps must fit at the minimum popup width.
         readonly property bool stacked: parent.width < 258
-        // The fold temporarily hides the entire timeline, even on timed tracks.
-        height: controls.height + (root.media.timed ? (stacked ? 18 : 0) : 36)
+        // A live stream replaces the track with a divider at the same height.
+        height: controls.height + (stacked ? 18 : 0) + (root.media.timed ? 0 : timeline.height)
         Rectangle {
             visible: !timeline.visible
-            y: 17; width: parent.width; height: 1
+            y: (height + parent.height - controls.height) / 2; width: parent.width; height: 1
             color: root.tones.line
         }
         Caption {
@@ -225,6 +188,50 @@ Column {
             font.pixelSize: 12
             width: transport.stacked ? parent.width / 2 : controls.x - 2
             text: root.time(root.media.duration)
+        }
+    }
+
+    // Discovering another player must never displace the playback controls.
+    MouseArea {
+        id: selector
+        visible: root.selectable
+        width: parent.width; height: 36
+        enabled: root.selectable
+        hoverEnabled: true
+        activeFocusOnTab: enabled
+        cursorShape: Qt.PointingHandCursor
+        Accessible.role: Accessible.Button
+        Accessible.name: "Choose player, " + root.media.playerName
+        Accessible.onPressAction: toggle()
+        function toggle() { if (enabled) root.choosing = !root.choosing }
+        onClicked: toggle()
+        Keys.onReturnPressed: toggle()
+        Keys.onEnterPressed: toggle()
+        Keys.onSpacePressed: toggle()
+        FocusRing { tones: root.tones }
+        Caption {
+            id: prompt
+            anchors.verticalCenter: parent.verticalCenter
+            text: "Player"
+        }
+        Caption {
+            id: sourceName
+            anchors.right: parent.right
+            anchors.rightMargin: 20
+            anchors.verticalCenter: parent.verticalCenter
+            width: Math.min(implicitWidth, parent.width - prompt.width - 28)
+            font.pixelSize: 12
+            color: selector.activeFocus || selector.containsMouse ? root.tones.ink : root.tones.accent
+            text: root.media.playerName
+        }
+        Glyph {
+            anchors.right: parent.right
+            buttonIcon: true
+            anchors.verticalCenter: parent.verticalCenter
+            family: root.tones.family
+            icon: "󰅀"; fallback: "v"; size: 15
+            tint: sourceName.color
+            rotation: root.choosing ? 180 : 0
         }
     }
 

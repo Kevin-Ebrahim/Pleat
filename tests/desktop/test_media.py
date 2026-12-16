@@ -130,6 +130,10 @@ class MediaTest(SwayTest):
                 }
                 if (action === "previousChoice") { keys.keyClick(Qt.Key_Up); return "" }
                 const page = popup.owner?.page.item
+                if (action === "transportY") {
+                    const control = find(page, i => i.description === "Pause" || i.description === "Play")
+                    return String(control.mapToItem(bar, 0, control.height / 2).y)
+                }
                 if (action.startsWith("pick ")) {
                     const row = find(page, i => i.choose && i.label === action.slice(5))
                     if (!row) return "missing"
@@ -487,6 +491,22 @@ widgets: {media: {popup: {duration: DURATION}}}
         music.terminate()
         self.wait_for(lambda: not status()["activities"]["left"]["current"])
         self.assertIsNone(status()["popup"])
+
+    def test_player_discovery_and_live_stream_keep_playback_controls_still(self):
+        path = self.dynamic_layout()
+        path.write_text(path.read_text().replace("duration: 0", "duration: 0, width: 240"))
+        self.wait_for(lambda: self.expect()["config"]["revision"] == 3)
+        self.player("Music", "Playing")
+        self.expect(playing=True)
+        self.drive("wave")
+        point = float(self.drive("transportY"))
+        self.player("Radio", "Paused")
+        self.expect(players=2)
+        self.assertEqual(float(self.drive("transportY")), point)
+        self.drive("players")
+        self.drive("choose Radio")
+        self.expect(player="Radio")
+        self.assertEqual(float(self.drive("transportY")), point)
 
     def test_revealing_playback_controls_preserves_fold_height(self):
         self.dynamic_layout()
