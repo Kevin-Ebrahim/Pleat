@@ -98,11 +98,13 @@ ShellRoot {
             }
             function focusIsland(): void { bar.focusIsland() }
             function showOsd(kind: string, percent: int, deadline: string): string {
+                const microphone = kind === "microphone" || kind === "microphone-muted"
                 if (!(Date.now() < Number(deadline)) || percent < 0 || percent > 100
-                        || !["audio", "muted", "brightness"].includes(kind)) return "fallback"
-                const widget = bar.adjustmentTarget(kind === "muted" ? "audio" : kind)
+                        || (!microphone && !["audio", "muted", "brightness"].includes(kind))) return "fallback"
+                const widget = bar.adjustmentTarget(kind === "brightness" ? "brightness" : "audio")
                 const available = panel.visible && (kind !== "brightness" || widget?.data?.percent != null)
-                return bar.islandFeedback.show(available ? widget : null, percent, kind === "muted") ? "shown" : "fallback"
+                const muted = kind === "muted" || kind === "microphone-muted"
+                return bar.islandFeedback.show(available ? widget : null, percent, muted, microphone) ? "shown" : "fallback"
             }
             function volumeUp(): void { bar.adjustmentTarget("audio")?.adjust(1) }
             function volumeDown(): void { bar.adjustmentTarget("audio")?.adjust(-1) }

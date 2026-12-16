@@ -19,6 +19,7 @@ IslandReveal {
     animate: !!provider?.tones.motionEnabled
     property int level: 0
     property bool muted: false
+    property bool microphone: false
     showing: expiry.running && accepts(provider)
 
     function accepts(widget) {
@@ -26,7 +27,7 @@ IslandReveal {
             && clock.meterRoom >= extension
     }
 
-    function show(widget, percent, silent) {
+    function show(widget, percent, silent, mic = false) {
         if (!accepts(widget)) {
             // A newer adjustment supersedes the old reading even when Omarchy shows it.
             expiry.stop()
@@ -35,6 +36,7 @@ IslandReveal {
         provider = widget
         level = percent
         muted = silent
+        microphone = mic
         expiry.restart()
         return true
     }
@@ -53,26 +55,36 @@ IslandReveal {
         anchors.fill: parent
         opacity: Math.max(0, Math.min(root.fade, (width - root.clockWidth - 144) / 24))
         visible: opacity > 0
+        component Label: Text {
+            anchors.verticalCenter: parent.verticalCenter
+            font.family: root.family
+            font.pixelSize: 12
+            color: root.ink
+        }
         Row {
             x: 16
             anchors.verticalCenter: parent.verticalCenter
             spacing: 7
             Glyph {
                 anchors.verticalCenter: parent.verticalCenter
-                choices: root.provider?.iconChoices ?? []
+                readonly property AudioState audio: root.provider as AudioState
+                choices: root.microphone ? [audio?.capture.microphoneIcon(root.muted)] : root.provider?.iconChoices ?? []
+                visible: !root.microphone || !!selected
                 fallback: root.provider?.fallback ?? ""
                 family: root.provider?.spec.font ?? root.family
                 size: 16
                 tint: root.provider?.spec.active_color ?? Style.accent
             }
-            Text {
-                text: root.muted ? "Muted" : root.level + "%"
-                font.family: root.family
-                font.pixelSize: 12
-                color: root.ink
-            }
+            Label { text: root.microphone ? "Mic" : root.muted ? "Muted" : root.level + "%" }
+        }
+        Label {
+            visible: root.microphone
+            anchors.right: parent.right
+            anchors.rightMargin: 16
+            text: root.muted ? "Muted" : "On"
         }
         Rectangle {
+            visible: !root.microphone
             anchors.verticalCenter: parent.verticalCenter
             anchors.right: parent.right
             anchors.rightMargin: 16

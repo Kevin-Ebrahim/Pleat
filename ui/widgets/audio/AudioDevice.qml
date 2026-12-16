@@ -17,8 +17,9 @@ QtObject {
     readonly property int level: Math.round((audio?.volume ?? 0) * 100)
     readonly property var devices: Pipewire.nodes.values.filter(n =>
         !n.isStream && n.isSink === output && n.audio)
+    function microphoneIcon(silent) { return silent ? "󰍭" : "󰍬" }
     readonly property string icon: {
-        if (!output) return muted || !audio ? "󰍭" : "󰍬"
+        if (!output) return microphoneIcon(muted || !audio)
         if (!audio || muted || !level) return ""
         if (headphones(node)) return "󰋋"
         return level >= 67 ? "" : level >= 34 ? "" : ""

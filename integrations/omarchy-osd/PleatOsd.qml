@@ -23,10 +23,17 @@ Stock.Osd {
         const meter = ["volume-high", "volume-muted", "brightness"].includes(p.icon)
             && !p.message && String(p.max ?? 100) === "100"
             && /^(100|[0-9]{1,2})$/.test(String(p.value))
-        if (!meter) {
+        const microphone = ["microphone", "microphone-muted"].includes(p.icon)
+            && p.message && !String(p.value ?? "")
+        if (!meter && !microphone) {
             close()
             stock(p)
-        } else if (relay.running) {
+            return
+        }
+        // Omarchy uses the muted icon for zero volume too.
+        p.kind = microphone || p.icon === "brightness" ? p.icon
+            : p.icon === "volume-muted" && Number(p.value) > 0 ? "muted" : "audio"
+        if (relay.running) {
             // Keep only the latest repeat while the IPC client is busy.
             pending = p
         } else {
@@ -61,14 +68,11 @@ Stock.Osd {
             return
         }
         sending = p
-        // Omarchy uses the muted icon for zero volume too.
-        const kind = p.icon === "brightness" ? "brightness"
-            : p.icon === "volume-muted" && Number(p.value) > 0 ? "muted" : "audio"
         // A stalled bar can still receive the request after the IPC client times out.
         const timeoutMs = 250
         relay.exec(["timeout", "-k", "0.1", String(timeoutMs / 1000),
                     "qs", "ipc", "--id", instance, "call", "pleat", "showOsd",
-                    kind, String(p.value), String(Date.now() + timeoutMs)])
+                    p.kind, String(p.value || 0), String(Date.now() + timeoutMs)])
     }
 
     Process {

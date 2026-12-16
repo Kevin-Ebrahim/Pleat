@@ -209,9 +209,12 @@ With audio feedback enabled, run `omarchy-osd -i volume-high -p 47` to
 check that the island shows 47% without changing the volume.
 
 Omarchy still handles each keypress, including repeat and fine adjustments.
-Pleat shows the speaker volume, mute state and display brightness. At zero
-volume, Omarchy sends the same icon for silence and mute, so Pleat shows
-`0%`. Microphone, keyboard backlight and media messages stay in Omarchy.
+With audio feedback enabled, the microphone key shows “Mic” beside the
+clock and “Muted” or “On” on the other side. Omarchy still controls the
+microphone LED and shows a warning if no microphone is available.
+
+At zero speaker volume, Omarchy sends the same icon for silence and mute,
+so Pleat shows `0%`. Keyboard backlight and media messages stay in Omarchy.
 
 If you stop that bar or the island can't show the meter, Omarchy shows
 its usual overlay. Run `pleat integration disable omarchy-osd` from any

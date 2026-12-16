@@ -145,6 +145,12 @@ islands:
             target: "pleat"
             function meter(): string {
                 const m = bar.islandFeedback
+                if (m.microphone) {
+                    const state = m.meter.children.find(i => i instanceof Text && i.visible)
+                    const row = m.meter.children.find(i => i instanceof Row)
+                    const label = row.children.find(i => i instanceof Text)
+                    return JSON.stringify([m.showing, label.text, state?.text])
+                }
                 return JSON.stringify([m.showing, m.level, m.muted])
             }
 """))
@@ -156,17 +162,25 @@ islands:
             return result.stdout.strip() if result.returncode == 0 else None
 
         def send(expected, *events):
-            payload = json.dumps({"events": [dict(icon=icon, value=str(level)) for icon, level in events]})
+            payload = json.dumps({"events": [e if isinstance(e, dict) else dict(icon=e[0], value=str(e[1]))
+                                             for e in events]})
             self.assertEqual(call(osd, "probe", "send", payload), "")
             self.wait_for(lambda: call(osd, "probe", "state") == expected)
 
         self.wait_for(lambda: call(osd, "probe", "state") == "closed")
         self.assertEqual(call(osd, "pleat.osd", "ping"), "ok")
+        muted = dict(icon="microphone-muted", message="Microphone muted", value="")
+        live = dict(icon="microphone", message="Microphone on", value="")
+        send("microphone-muted:0", muted)
         send("volume-high:19", ("volume-high", 19))
         bar = self.start("qs", "-n", "-p", self.ui)
         self.wait_for(lambda: call(bar, "pleat", "meter"))
         send("closed", ("volume-high", 22), ("volume-high", 23), ("volume-muted", 24))
         self.assertEqual(json.loads(call(bar, "pleat", "meter")), [True, 24, True])
+        for event, label in ((muted, "Muted"), (live, "On")):
+            send("closed", event)
+            self.wait_for(lambda: json.loads(call(bar, "pleat", "meter")) == [True, "Mic", label])
+        send("microphone-off:0", dict(icon="microphone-off", message="No microphone", value=""))
         send("closed", ("volume-muted", 0))
         self.assertEqual(json.loads(call(bar, "pleat", "meter")), [True, 0, False])
         send("brightness:67", ("brightness", 67))

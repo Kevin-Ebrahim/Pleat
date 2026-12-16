@@ -93,6 +93,16 @@ fn switch(enable: bool) -> Result<()> {
 }
 
 fn legacy_panel(installed: &str, stock_url: &str) -> bool {
+    if !installed.contains(stock_url) {
+        return false;
+    }
+    // The display-routed plugin before microphone feedback had just the stock URL.
+    let template = installed.replacen(stock_url, r#""@OMARCHY_OSD@""#, 1);
+    if crate::release::checksum(template.as_bytes())
+        == "sha256:5d5cd57754dc9960fae79bc78fd4dc5e1d8f569617c48c8276172673ee1acaa4"
+    {
+        return true;
+    }
     // Restore the two placeholders before checking the original template (a4aeda9).
     let Some((_, args)) = installed.split_once(r#""qs", "ipc", "-p", "#) else {
         return false;
@@ -103,15 +113,10 @@ fn legacy_panel(installed: &str, stock_url: &str) -> bool {
     let Ok(ui) = serde_json::from_str::<String>(encoded) else {
         return false;
     };
-    if !installed.contains(stock_url)
-        || !Path::new(&ui).is_absolute()
-        || !Path::new(&ui).ends_with("ui")
-    {
+    if !Path::new(&ui).is_absolute() || !Path::new(&ui).ends_with("ui") {
         return false;
     }
-    let template = installed
-        .replacen(stock_url, r#""@OMARCHY_OSD@""#, 1)
-        .replacen(encoded, r#""@PLEAT_SHELL@""#, 1);
+    let template = template.replacen(encoded, r#""@PLEAT_SHELL@""#, 1);
     crate::release::checksum(template.as_bytes())
         == "sha256:150c7c9bfdf47d10e9e2b797858a7b1be1087f0f1714942a602cd52a12dcc23d"
 }
