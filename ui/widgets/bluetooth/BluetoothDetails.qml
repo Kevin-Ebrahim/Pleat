@@ -19,7 +19,7 @@ Column {
     signal confirmRequested()
     onDeviceChanged: actions.confirming = false
     onConnectedChanged: actions.confirming = false
-    function cancelForget() { return actions.cancelForget() }
+    function cancelForget(byPointer) { return actions.cancelForget(byPointer) }
     spacing: 12
 
     component Label: Text {

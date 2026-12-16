@@ -22,10 +22,11 @@ Item {
         confirming = true
         if (!byPointer) keep.forceActiveFocus()
     }
-    function cancelForget() {
+    function cancelForget(byPointer = false) {
         if (!confirming) return false
         confirming = false
-        keep.forceActiveFocus()
+        if (byPointer) root.forceActiveFocus()
+        else keep.forceActiveFocus()
         return true
     }
     NumberAnimation {
@@ -52,7 +53,7 @@ Item {
         onVisibleChanged: if (!visible) root.confirming = false
         onEnabledChanged: if (!enabled) root.confirming = false
         onActivated: {
-            if (!visible || !enabled || root.cancelForget()) return
+            if (!visible || !enabled || root.cancelForget(pointerActivation)) return
             root.confirmRequested()
             root.requestForget(pointerActivation)
             if (pointerActivation && fade.duration) fade.start()

@@ -10,7 +10,7 @@ Rectangle {
     required property bool checked
     required property bool busy
     property int trailingSpace: 0
-    signal toggled()
+    signal toggled(bool byPointer)
 
     height: 32
     radius: 9
@@ -28,7 +28,7 @@ Rectangle {
     function activate(mouse = false) {
         if (!enabled || busy) return
         mark.animate = mouse
-        toggled()
+        toggled(mouse)
     }
     Accessible.onPressAction: activate()
     Keys.onSpacePressed: activate()

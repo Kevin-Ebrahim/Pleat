@@ -59,12 +59,12 @@ NavigablePanel {
         navigate(byPointer, false)
         details = false
         profile = null
-        if (fromSaved) picker.focusResults()
+        if (fromSaved && !byPointer) picker.focusResults()
         else if (connection && !byPointer) card.forceActiveFocus()
         else root.forceActiveFocus()
     }
     function backFromDetails(byPointer = false) {
-        if (!detailView.cancelForget()) closeDetails(byPointer)
+        if (!detailView.cancelForget(byPointer)) closeDetails(byPointer)
     }
     onConnectionChanged: {
         if (details && !profile) closeDetails()
@@ -91,6 +91,7 @@ NavigablePanel {
         needsPassword = retry || (!network.known && stateSource.personal(network))
         password.input.clear()
         if (needsPassword) password.input.forceActiveFocus()
+        else if (byPointer) root.forceActiveFocus()
         else if (join.enabled) join.forceActiveFocus()
         else back.forceActiveFocus()
     }
@@ -103,7 +104,8 @@ NavigablePanel {
         navigate(byPointer, false)
         stateSource.error = ""
         clearSelection()
-        picker.focusResults()
+        if (byPointer) root.forceActiveFocus()
+        else picker.focusResults()
     }
     onNearbyChanged: {
         if (selected && !nearby.includes(selected)) {
@@ -220,7 +222,10 @@ NavigablePanel {
             label: "Wi-Fi"
             icon: checked ? "󰤨" : "󰤮"
             fallback: "W"
-            onToggled: root.stateSource.toggleWifi()
+            onToggled: byPointer => {
+                if (byPointer) root.forceActiveFocus()
+                root.stateSource.toggleWifi()
+            }
         }
         Note {
             visible: !!root.wifi && !root.stateSource.canBrowse

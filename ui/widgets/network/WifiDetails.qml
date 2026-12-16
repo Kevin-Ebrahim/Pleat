@@ -20,7 +20,7 @@ Column {
     onConnectedChanged: actions.confirming = false
     onUuidChanged: actions.confirming = false
     function requestForget(byPointer) { actions.requestForget(byPointer) }
-    function cancelForget() { return actions.cancelForget() }
+    function cancelForget(byPointer) { return actions.cancelForget(byPointer) }
     spacing: 12
 
     component Label: Text {

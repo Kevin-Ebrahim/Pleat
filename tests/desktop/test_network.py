@@ -258,6 +258,21 @@ esac
 """)
         self.assertEqual(results, [[True, 1, True, True, True, True], [False, True, True], [False, False, False]])
 
+    def test_pointer_keep_and_back_leave_keyboard_focus_off_controls(self):
+        results = self.run_panel("""
+            press("Saved (2)")
+""", after="""
+            keys.mouseClick(find(item => item.label === "Forget Library: guest"))
+            keys.mouseClick(find(item => item.label === "Keep"))
+            report(find(item => item.label === "Forget…").activeFocus)
+            page.item.backFromDetails(true)
+            report(!!find(item => item instanceof DeviceRow && item.activeFocus))
+            find(item => item.label === "Search Wi-Fi").forceActiveFocus()
+            keys.mouseClick(find(item => item.label === "Wi-Fi"))
+            report(provider.operation, page.item.activeFocus)
+""")
+        self.assertEqual(results, [[False], [False], ["disable", True]])
+
     def test_saved_trash_opens_confirmation_for_the_chosen_profile(self):
         results = self.run_panel("""
             report(!!find(item => item.icon === "󰆴"))
