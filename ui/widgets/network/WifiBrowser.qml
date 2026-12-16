@@ -113,7 +113,8 @@ Column {
             icon: entry.uuid ? "󰃀" : root.stateSource.wifiIcon(entry.signalStrength)
             status: entry.uuid ? (root.info.isActive(entry.uuid) ? "Connected" : "")
                                : root.stateSource.securityLabel(entry)
-            locked: !entry.uuid && !entry.known && entry.security !== WifiSecurityType.Open
+            statusIcon: entry.uuid || entry.known ? ""
+                : entry.security === WifiSecurityType.Open ? "󰿆" : "󰌾"
             highlighted: !!entry.known || root.info.isActive(entry.uuid)
         }
     }

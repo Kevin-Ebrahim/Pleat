@@ -12,7 +12,7 @@ Rectangle {
     required property bool highlighted
     property int actionWidth: 0
     property int trailingSpace: 0
-    property bool locked: false
+    property string statusIcon: ""
     property bool connected: false
     property real contentOffset: 0
     required property var searchList
@@ -70,18 +70,18 @@ Rectangle {
             anchors.right: parent.right
             anchors.rightMargin: 9 + root.actionWidth
             anchors.verticalCenter: parent.verticalCenter
-            text: root.locked ? "" : root.status
-            width: root.locked ? 14 : implicitWidth
+            text: symbol.selected ? "" : root.status
+            width: symbol.selected ? symbol.size : implicitWidth
             textFormat: Text.PlainText
             color: root.highlighted ? root.tones.accent : root.tones.muted
             font.family: root.tones.family
             font.pixelSize: 12
         }
         Glyph {
+            id: symbol
             anchors.centerIn: tag
-            visible: root.locked
-            icon: "󰌾"
-            fallback: "*"
+            visible: !!selected
+            icon: root.statusIcon
             size: 14
             tint: root.tones.muted
             family: root.tones.family
