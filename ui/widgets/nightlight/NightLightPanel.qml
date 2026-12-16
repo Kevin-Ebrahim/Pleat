@@ -71,6 +71,7 @@ Item {
             fallback: "Ⅱ"
             size: 16
             tint: pause.hovered ? root.tones.ink : root.tones.muted
+            HoverFade on tint { enabled: root.tones.motionEnabled && !pause.visualFocus }
         }
         onActivated: index => root.light.pause(model[index].minutes)
     }

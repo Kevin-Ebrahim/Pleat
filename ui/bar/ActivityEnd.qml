@@ -141,6 +141,7 @@ Item {
         Rectangle {
             radius: height / 2
             color: Qt.alpha(end.provider?.tones.accent ?? Style.accent, hit.containsMouse ? 0.22 : 0.12)
+            HoverFade on color { enabled: indicator.motionEnabled && !hit.activeFocus }
             SwapGlyph {
                 anchors.centerIn: parent
                 buttonIcon: true
@@ -188,6 +189,7 @@ Item {
                 size: 16
                 family: measure.font.family
                 tint: hit.containsMouse ? Style.ink : end.provider?.tint ?? Style.accent
+                HoverFade on tint { enabled: indicator.motionEnabled && !hit.activeFocus }
             }
             Text {
                 visible: end.expanded

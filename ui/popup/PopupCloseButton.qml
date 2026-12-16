@@ -35,6 +35,7 @@ MouseArea {
             fallback: "×"
             family: button.tones.family
             tint: button.containsMouse ? button.tones.accent : button.tones.muted
+            HoverFade on tint { enabled: button.tones.motionEnabled && !button.activeFocus }
         }
     }
 }

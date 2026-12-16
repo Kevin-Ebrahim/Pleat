@@ -106,8 +106,9 @@ PopupTarget {
             width: parent.width - 2 * root.pillInset
             height: parent.height - 2 * root.pillInset
             skin: root.paint
-            baseColor: "transparent"
-            duration: face.motionEnabled ? Style.buttonMs : 0
+            baseColor: Qt.alpha(Style.line, 0)
+            HoverFade on color { enabled: face.motionEnabled }
+            HoverFade on bottomColor { enabled: face.motionEnabled }
         }
         SwapGlyph {
             id: glyph
@@ -122,6 +123,7 @@ PopupTarget {
             size: root.spec.size ?? 18
             family: root.spec.font ?? Style.family
             tint: root.paint.color ?? Style.ink
+            HoverFade on tint { enabled: face.motionEnabled && !root.popupOpen }
             opacity: root.failed && root.spec.states?.failed?.opacity === undefined ? 0.4 : 1
         }
         TextMetrics {
@@ -147,6 +149,7 @@ PopupTarget {
             font.letterSpacing: root.spec.letter_spacing ?? 0
             text: !root.clock && root.spec.show_label === false ? "" : root.provider?.suffix ?? ""
             color: (root.counter && root.active) || root.clock ? root.paint.color ?? Style.ink : root.paint.labelColor ?? Style.ink
+            HoverFade on color { enabled: face.motionEnabled && !root.popupOpen }
         }
     }
     MouseArea {

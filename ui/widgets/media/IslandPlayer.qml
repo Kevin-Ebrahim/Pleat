@@ -235,6 +235,7 @@ Column {
             width: Math.min(implicitWidth, parent.width - prompt.width - 28)
             font.pixelSize: 12
             color: selector.activeFocus || selector.containsMouse ? root.tones.ink : root.tones.accent
+            HoverFade on color { enabled: root.tones.motionEnabled && !selector.activeFocus }
             text: root.media.playerName
         }
         Glyph {

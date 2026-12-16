@@ -7,13 +7,14 @@ Item {
     required property string label
     property bool primary: false
     property bool secondary: false
-    property color backgroundColor: "transparent"
+    property color backgroundColor: Qt.alpha(tones.line, 0)
     property color labelColor: primary ? tones.paper : tones.ink
     property int fontSize: 12
     property real labelOpacity: 1
     property real hitMargin: 0
     property bool pointerActivation: false
-    readonly property bool hovered: enabled && hover.hovered
+    property bool hoverEnabled: true
+    readonly property bool hovered: enabled && hoverEnabled && hover.hovered
     readonly property bool pressed: mouse.pressed && mouse.containsMouse
     default property alias content: face.data
     property alias radius: face.radius
@@ -41,14 +42,7 @@ Item {
         motionEnabled: root.tones.motionEnabled
         radius: 8
         color: root.color
-        Behavior on color {
-            enabled: root.tones.motionEnabled && !root.activeFocus
-            ColorAnimation {
-                duration: Style.buttonMs
-                easing.type: Easing.BezierSpline
-                easing.bezierCurve: Style.buttonEase
-            }
-        }
+        HoverFade on color { enabled: root.tones.motionEnabled && root.hoverEnabled && !root.activeFocus }
         Text {
             id: title
             anchors.centerIn: parent

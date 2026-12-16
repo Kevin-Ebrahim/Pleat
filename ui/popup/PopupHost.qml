@@ -6,7 +6,14 @@ Surface {
     id: root
     skin: options
     painted: !Style.reduced && !joined
-    duration: transfer < 1 ? exchange.duration : 0
+    Behavior on color {
+        enabled: root.transfer < 1 && !Style.reduced
+        ColorAnimation { duration: exchange.duration; easing.type: Easing.OutCubic }
+    }
+    Behavior on bottomColor {
+        enabled: root.transfer < 1 && !Style.reduced
+        ColorAnimation { duration: exchange.duration; easing.type: Easing.OutCubic }
+    }
     readonly property var tones: widget?.tones ?? Style
     required property real barScale
     readonly property real triggerSize: Style.diameter * barScale

@@ -177,9 +177,8 @@ Column {
                                 : cell.containsMouse && !grid.keyboardNavigation ? root.tones.line : "transparent"
                             border.width: grid.activeFocus && grid.keyboardNavigation && cell.selected ? root.tones.focusWidth : 0
                             border.color: root.tones.ink
-                            Behavior on color {
-                                enabled: root.tones.motionEnabled && !Style.reduced && !grid.activeFocus && !transition.running
-                                ColorAnimation { duration: 110 }
+                            HoverFade on color {
+                                enabled: root.tones.motionEnabled && !grid.keyboardNavigation && !transition.running
                             }
                         }
                         Text {

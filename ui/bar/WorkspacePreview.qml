@@ -123,6 +123,7 @@ Item {
                     ? DesktopEntries.heuristicLookup(app) : null
                 width: list.width; height: 36
                 tones: Style
+                hoverEnabled: !motion.scrolling
                 label: modelData?.title || desktop?.name || app || "Window"
                 labelOpacity: 0
                 onActivated: {
@@ -150,7 +151,8 @@ Item {
                     textFormat: Text.PlainText
                     maximumLineCount: 1
                     elide: Text.ElideRight
-                    color: row.modelData?.activated ? Style.accent : Style.ink
+                    color: row.modelData?.activated ? Style.accent : row.hovered ? Style.ink : Style.muted
+                    HoverFade on color { enabled: row.hoverEnabled && !row.activeFocus }
                     font.family: Style.family
                     font.pixelSize: 13
                 }

@@ -9,6 +9,8 @@ Item {
     readonly property bool wide: width > 32
     property real phase: 0
     HoverHandler { id: hover }
+    property color ink: hover.hovered ? Style.ink : media?.active ? media.tones.accent : Style.muted
+    HoverFade on ink { enabled: wave.media?.tones.motionEnabled ?? false }
     NumberAnimation on phase {
         running: wave.moving
         from: 0; to: 2 * Math.PI
@@ -28,7 +30,7 @@ Item {
             width: 2
             height: modelData
             radius: 1
-            color: hover.hovered ? Style.ink : wave.media?.active ? wave.media.tones.accent : Style.muted
+            color: wave.ink
             transform: Scale {
                 origin.y: stem.height / 2
                 yScale: wave.moving ? 1 + 0.2 * Math.sin(wave.phase + stem.index * 4 * Math.PI / 5)

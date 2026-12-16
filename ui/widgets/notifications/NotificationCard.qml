@@ -50,7 +50,7 @@ Rectangle {
     Accessible.description: !expandable ? "" : expanded ? "Collapse message" : "Expand message"
     Accessible.onPressAction: if (expandable) toggle(false)
 
-    Behavior on color { enabled: card.tones.motionEnabled; ColorAnimation { duration: Style.feedbackMs } }
+    HoverFade on color { enabled: card.tones.motionEnabled && !card.scrolling }
     Behavior on scale {
         enabled: card.tones.motionEnabled && !Style.reduced
         NumberAnimation { duration: pointer.pressed ? Style.pressMs : Style.feedbackMs; easing.type: Easing.OutCubic }

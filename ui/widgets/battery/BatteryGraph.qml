@@ -91,10 +91,7 @@ Rectangle {
                     width: parent.width; height: 23; radius: 6
                     color: range.containsMouse && range.modelData !== root.hours
                          ? Qt.alpha(root.tones.ink, 0.06) : "transparent"
-                    Behavior on color {
-                        enabled: root.tones.motionEnabled && !range.activeFocus
-                        ColorAnimation { duration: Style.feedbackMs }
-                    }
+                    HoverFade on color { enabled: root.tones.motionEnabled && !range.activeFocus }
                 }
                 Label {
                     anchors.centerIn: parent

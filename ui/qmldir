@@ -21,6 +21,7 @@ ChoiceList 1.0 components/ChoiceList.qml
 DeviceRow 1.0 components/DeviceRow.qml
 FocusRing 1.0 components/FocusRing.qml
 Glyph 1.0 components/Glyph.qml
+HoverFade 1.0 components/HoverFade.qml
 PressFace 1.0 components/PressFace.qml
 SwapGlyph 1.0 components/SwapGlyph.qml
 PanelButton 1.0 components/PanelButton.qml

@@ -36,14 +36,7 @@ Rectangle {
         readonly property bool down: mouse.pressed && mouse.containsMouse
         color: down ? Qt.tint(root.tones.line, Qt.alpha(root.tones.ink, 0.06)) : root.tones.line
         opacity: down || root.hovered ? 1 : 0
-        Behavior on opacity {
-            enabled: root.tones.motionEnabled && root.hoverEnabled && !root.activeFocus
-            NumberAnimation {
-                duration: Style.feedbackMs
-                easing.type: Easing.BezierSpline
-                easing.bezierCurve: Style.feedbackEase
-            }
-        }
+        HoverFade on opacity { enabled: root.tones.motionEnabled && root.hoverEnabled && !root.activeFocus }
     }
     Item {
         anchors.fill: parent
@@ -101,6 +94,8 @@ Rectangle {
     MouseArea {
         id: mouse
         anchors.fill: parent
+        anchors.topMargin: -(root.ListView.view?.spacing ?? 0) / 2
+        anchors.bottomMargin: anchors.topMargin
         hoverEnabled: true
         cursorShape: Qt.PointingHandCursor
         onPressed: root.pressed()

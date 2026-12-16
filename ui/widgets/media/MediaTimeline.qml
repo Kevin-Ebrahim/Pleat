@@ -143,6 +143,7 @@ Item {
             font.family: root.tones.family
             font.pixelSize: 12
             color: speed.hovered || speed.down ? root.tones.accent : root.tones.muted
+            HoverFade on color { enabled: root.tones.motionEnabled && !speed.visualFocus }
             text: speed.displayText
         }
         onActivated: index => { if (enabled && root.rates[index]) root.player.rate = root.rates[index] }

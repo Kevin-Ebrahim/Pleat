@@ -16,6 +16,7 @@ PanelButton {
         icon: root.icon
         fallback: root.fallback
         tint: root.hovered || root.activeFocus ? root.tones.ink : root.tones.muted
+        HoverFade on tint { enabled: root.tones.motionEnabled && !root.activeFocus }
         size: root.size
         opacity: 1 - spinner.opacity
     }

@@ -56,6 +56,14 @@ class WorkspaceTest(SwayTest):
                 if (op === "current") fake.current = Number(arg)
                 if (op === "occupied") fake.occupied = JSON.parse(arg)
                 if (op === "hover") pointer.mouseMove(chip, 12, 12)
+                if (op === "gap") {
+                    const hits = []
+                    for (let x = 0; x < strip.gap; x++) {
+                        pointer.mouseMove(chip, chip.extent + x, 12)
+                        hits.push(strip.hoveredChip?.number)
+                    }
+                    return JSON.stringify(hits)
+                }
                 if (op === "wheel") pointer.mouseWheel(strip, 15, 15, 0, Number(arg), Qt.NoButton)
                 if (op === "touch") strip.scroll(0, Number(arg), Qt.ScrollUpdate)
                 if (op === "click") pointer.mouseClick(chip, 12, 12)
@@ -178,6 +186,11 @@ echo "Invalid dispatcher"
         self.drive("occupied:[1,3]")
         time.sleep(.25)
         self.assertEqual(self.drive()["labels"], ["1", "2", "3"])
+
+    def test_workspace_hover_covers_the_gap_between_numbers(self):
+        self.assertEqual(self.drive("gap:2"), [2, 2, 3])
+        self.configure("gap: 6, indicator: custom, labels: {2: Code, 3: Web}")
+        self.assertEqual(self.drive("gap:2"), [2, 2, 2, 3, 3, 3])
 
     def test_hover_and_window_focus(self):
         self.assertFalse(self.drive("hover:1")["preview"])

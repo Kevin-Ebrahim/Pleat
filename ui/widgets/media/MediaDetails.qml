@@ -167,7 +167,8 @@ Item {
         onActivated: if (root.media.player?.canRaise) root.media.player.raise()
         Glyph {
             anchors.centerIn: parent
-            visible: raisePlayer.hovered || raisePlayer.activeFocus
+            opacity: raisePlayer.hovered || raisePlayer.activeFocus ? 1 : 0
+            HoverFade on opacity { enabled: root.tones.motionEnabled && !raisePlayer.activeFocus }
             family: root.tones.family
             icon: "󰏌"; fallback: "↗"
             size: 22

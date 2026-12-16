@@ -65,7 +65,8 @@ Column {
             width: root.width; height: 34; radius: 9
             readonly property bool pointed: pointer.containsMouse && hover.hoverEnabled
             onActiveFocusChanged: if (activeFocus) hover.keyboardNavigation = true
-            color: pointed || (activeFocus && hover.keyboardNavigation) ? root.tones.line : "transparent"
+            color: pointed || (activeFocus && hover.keyboardNavigation) ? root.tones.line : Qt.alpha(root.tones.line, 0)
+            HoverFade on color { enabled: root.tones.motionEnabled && hover.hoverEnabled && !row.activeFocus }
             border.width: enabled && activeFocus ? root.tones.focusWidth : 0
             border.color: root.accent
             activeFocusOnTab: enabled
@@ -160,6 +161,8 @@ Column {
             MouseArea {
                 id: pointer
                 anchors.fill: parent
+                anchors.topMargin: row.index === 0 ? 0 : -root.spacing / 2
+                anchors.bottomMargin: row.index === rows.count - 1 ? 0 : -root.spacing / 2
                 hoverEnabled: true
                 cursorShape: root.busy ? Qt.BusyCursor : Qt.PointingHandCursor
                 onPressed: hover.keyboardNavigation = false
