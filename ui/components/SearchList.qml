@@ -13,7 +13,7 @@ Column {
     required property Component delegate
     required property string hint
     required property string emptyMessage
-    property var labelFor: entry => entry.name
+    property var searchText: entry => entry.name.toLowerCase()
     property var keyFor: entry => entry
     property var canChoose: entry => true
     signal chosen(var item, bool pointer)
@@ -22,7 +22,7 @@ Column {
     property int rowSpacing: 0
     property PanelField searchField: search
     readonly property string query: searchField.input.text.trim().toLowerCase()
-    readonly property var results: query ? entries.filter(e => labelFor(e).toLowerCase().includes(query)) : entries
+    readonly property var results: query ? entries.filter((entry, i) => searchText(entry, i).includes(query)) : entries
     // Replacing an array model resets ListView's scroll and keyboard selection.
     // Keep the existing delegates when another batch of results arrives.
     ListModel { id: rows; dynamicRoles: true }

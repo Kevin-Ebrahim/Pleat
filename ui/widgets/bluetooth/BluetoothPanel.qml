@@ -266,7 +266,7 @@ NavigablePanel {
             showSearch: root.finding || root.searching
             rowHeight: 44
             rowSpacing: 6
-            labelFor: root.deviceName
+            searchText: device => root.deviceName(device).toLowerCase()
             hint: "Search devices"
             emptyMessage: !root.finding ? "No paired devices" : root.scanning || root.stateSource.discovering
                 ? "Looking for devices…" : "Put your device in pairing mode and scan again."

@@ -101,6 +101,11 @@ defaults: {popup: {duration: 0}}
                 if (op === "text") return find(page, item => item.text === action.slice(5)) ? "yes" : "no"
                 if (op === "world") {
                     const clock = find(page, item => item.world && item.order)
+                    if (id === "pins") {
+                        const globe = find(page, item => item.project && item.points)
+                        globe.turn(0, Number(arg), false)
+                        return globe.points.map(p => p.id).join(",")
+                    }
                     if (id === "centered") {
                         const globe = find(page, item => item.project && item.points)
                         const point = globe.points.find(p => p.id === globe.selected)
@@ -190,9 +195,11 @@ defaults: {popup: {duration: 0}}
                     return JSON.stringify([list.currentIndex, outer.contentY,
                                            row.activeFocus && y >= 0 && y + row.height <= list.height])
                 }
-                if (op === "search") {
-                    const input = find(page, item => item.hint?.startsWith("Search cities") && item.input).input
-                    input.text = action.slice(7)
+                if (op === "search" || op === "filter") {
+                    const picker = find(page, item => item instanceof TimeZonePicker)
+                    const input = picker.searchField.input
+                    if (action.includes(":")) input.text = action.slice(7)
+                    if (op === "filter") return picker.results.join(",")
                     input.accepted()
                     return "ok"
                 }
@@ -839,6 +846,35 @@ islands:
             (self.home / "ready").touch()
         self.wait_for(lambda: self.drive("text:Tokyo") == "yes")
         self.assertEqual(self.drive("height"), height)
+
+    def test_city_search_follows_daylight_saving_with_the_same_query(self):
+        self.mock_zones()
+        self.catalog.write_text(self.rules)
+        self.drive("click:world-clock")
+        self.wait_for(lambda: self.drive("world:order") == "UTC,Asia/Tokyo")
+        self.drive("+ Add city")
+        self.assertEqual(self.drive("filter:new york"), "America/New_York")
+        self.assertEqual(self.drive("filter:UTC-05:00"), "America/New_York")
+        self.drive(f"tick:{self.jump}")
+        self.assertEqual(self.drive("filter"), "")
+        self.assertEqual(self.drive("filter:utc-4:00"), "America/New_York")
+
+    def test_globe_projects_only_visible_locations_after_catalog_replacement(self):
+        self.mock_zones()
+        data = json.loads(self.rules)
+        data["cities"]["Asia/Tokyo"]["point"] = [0, 89]
+        data["cities"]["America/New_York"]["point"] = [0, -91]
+        self.catalog.write_text(json.dumps(data))
+        self.drive("click:world-clock")
+        self.wait_for(lambda: self.drive("world:order") == "UTC,Asia/Tokyo")
+        self.drive("Globe")
+        self.assertEqual(self.drive("world:pins:0"), "Asia/Tokyo")
+        self.assertEqual(self.drive("world:pins:180"), "America/New_York")
+        del data["cities"]["Asia/Tokyo"]["point"]
+        data["cities"]["America/New_York"]["point"] = [0, 0]
+        self.catalog.write_text(json.dumps(data))
+        self.drive(f"tick:{self.jump + 120}")
+        self.wait_for(lambda: self.drive("world:pins:0") == "America/New_York")
 
     def test_world_clock_city_search_and_removal(self):
         self.drive("click:world-clock")

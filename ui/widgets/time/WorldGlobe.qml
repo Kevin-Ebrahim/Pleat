@@ -12,6 +12,7 @@ Column {
     property string hovered: ""
     readonly property var city: panel.cities[selected]
     readonly property var terrain: Globe.terrain()
+    readonly property var locations: Globe.locations(panel.cities)
     property real latitude: 20
     property real longitude: 0
     Component.onCompleted: {
@@ -22,7 +23,7 @@ Column {
     }
     readonly property var project: Globe.camera(latitude, longitude)
     readonly property real radius: disk.width / 2 - 10
-    readonly property var points: Globe.pins(panel.cities, project, radius)
+    readonly property var points: Globe.pins(locations, project, radius)
     spacing: 10
 
     function turn(lat, lon, smooth) {

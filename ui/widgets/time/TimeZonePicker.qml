@@ -39,13 +39,17 @@ SearchList {
         if (TimeZones.zones.includes(selection)) first.splice(1, 0, selection)
         return [...first, ...TimeZones.zones.filter(zone => zone !== selection)]
     }
-    labelFor: zone => {
-        if (!zone) return "Automatic"
+    // Only starting or clearing a query changes this binding while typing.
+    readonly property bool filtering: query.length > 0
+    readonly property var labels: filtering ? entries.map(zone => {
+        if (!zone) return "automatic"
         const name = zone + " " + zone.replace(/_/g, " ")
-        if (!cities) return name
-        const minutes = Time.offset(cities[zone], instant)
-        return [name, cities[zone].country, Time.utc(minutes), Time.utc(minutes, false)].join(" ")
-    }
+        const city = cities?.[zone]
+        if (!city) return name.toLowerCase()
+        const minutes = Time.offset(city, instant)
+        return [name, city.country, Time.utc(minutes), Time.utc(minutes, false)].join(" ").toLowerCase()
+    }) : []
+    searchText: (zone, index) => labels[index] ?? ""
     emptyMessage: TimeZones.failed ? "Install tzdata to add cities." : "No more cities"
     delegate: DeviceRow {
         searchList: root
