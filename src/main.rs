@@ -1,20 +1,40 @@
+mod install;
 mod launcher;
+mod layout;
 mod notifications;
+mod release;
 mod world_zones;
 
 use anyhow::{Result, bail};
 use clap::{CommandFactory, Parser, ValueEnum, error::ErrorKind};
-use pleat::{Definition, Outcome, entries, snapshot, xdg};
+use pleat::{Definition, Outcome, entries, snapshot};
 use std::{path::PathBuf, process::ExitCode};
 
 #[derive(Clone, Copy, ValueEnum)]
 enum Action {
+    /// Run in the foreground
     Run,
+    /// Start the bar in the background
     Start,
+    /// Install this copy for the current user
+    Install,
+    /// Update the installed copy from GitHub Releases
+    Update,
+    /// Remove the installed copy and keep your layout
+    Uninstall,
+    /// Create a personal layout if needed and print its path
+    Init,
+    /// Open your layout in VISUAL or EDITOR
+    Edit,
+    /// Validate the layout
     Check,
+    /// List placed and available widgets
     Widgets,
+    /// Recheck the running bar's layout
     Reload,
+    /// Show the running bar's state
     Status,
+    /// Stop this copy of the bar
     Stop,
     #[value(hide = true)]
     NotificationFeed,
@@ -24,6 +44,7 @@ enum Action {
 
 /// Run Pleat independently of any other Quickshell configuration.
 #[derive(Parser)]
+#[command(version)]
 struct Args {
     #[arg(value_enum, default_value = "run")]
     command: Action,
@@ -44,6 +65,19 @@ fn run(args: Args) -> Result<ExitCode> {
             )
             .exit()
     }
+    if matches!(args.command, Install | Update | Uninstall) {
+        if args.config.is_some() {
+            bail!("--config cannot be used to manage an installation");
+        }
+        let local = install::Local::locate()?;
+        match args.command {
+            Install => local.install(&launcher::Installation::locate()?)?,
+            Update => local.update()?,
+            Uninstall => local.uninstall()?,
+            _ => unreachable!(),
+        }
+        return Ok(ExitCode::SUCCESS);
+    }
     let installation = launcher::Installation::locate()?;
     match args.command {
         WorldZones => return world_zones::print_catalog(),
@@ -54,14 +88,24 @@ fn run(args: Args) -> Result<ExitCode> {
         _ => {}
     }
     let defaults = &installation.defaults;
-    let path = std::path::absolute(args.config.unwrap_or_else(|| {
-        let user = xdg("XDG_CONFIG_HOME", ".config").join("pleat/pleat.yaml");
-        if user.is_file() {
-            user
-        } else {
-            defaults.join("pleat.yaml")
+    let personal = layout::personal();
+    if matches!(args.command, Init | Edit) {
+        let path = args.config.as_deref().unwrap_or(&personal);
+        if layout::create(path, defaults)? && path == personal {
+            installation.refresh_layout();
         }
-    }))?;
+        if matches!(args.command, Edit) {
+            return layout::edit(path);
+        }
+        println!("{}", path.display());
+        return Ok(ExitCode::SUCCESS);
+    }
+    let fallback = args.config.is_none() && !personal.is_file();
+    let path = std::path::absolute(if fallback {
+        defaults.join("pleat.yaml")
+    } else {
+        args.config.unwrap_or(personal)
+    })?;
     if matches!(args.command, Widgets) {
         let entries = entries(&path, defaults)?;
         if args.json {
@@ -106,7 +150,7 @@ fn run(args: Args) -> Result<ExitCode> {
         println!("{}: {}", path.display(), ids.join(", "));
         return Ok(ExitCode::SUCCESS);
     }
-    installation.launch(&result, matches!(args.command, Start))?;
+    installation.launch(&result, matches!(args.command, Start), fallback)?;
     Ok(ExitCode::SUCCESS)
 }
 

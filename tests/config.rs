@@ -91,7 +91,8 @@ fn watched(result: &Value, path: &Path) {
 
 #[test]
 fn shipped_layout_works_without_omarchy() {
-    let f = Fixture::new();
+    let mut f = Fixture::new();
+    f.isolated_path = true;
     let result = f.run("check");
     let config = &result["config"];
     assert_eq!(config["theme"]["font"], "monospace");
@@ -114,6 +115,7 @@ fn shipped_layout_works_without_omarchy() {
     );
     let night = &widgets[5];
     assert_eq!(night["source"], "night-light");
+    assert_eq!(night["missing_omarchy"], true);
     assert_eq!(
         night["interactions"],
         json!({"left":"popup","right":"action","scroll":"adjust"})

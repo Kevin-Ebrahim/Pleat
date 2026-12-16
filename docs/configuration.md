@@ -8,18 +8,15 @@ Pleat uses the first match at startup.
 2. `$XDG_CONFIG_HOME/pleat/pleat.yaml`, usually `~/.config/pleat/pleat.yaml`.
 3. The [bundled layout](../config/pleat.yaml).
 
-To start a personal layout, copy the bundled file once. The `-n` option
-leaves an existing file alone.
+Run `./pleat edit` to open your personal layout in `$VISUAL`, `$EDITOR`
+or `vi`, in that order. Pleat copies the bundled layout on the first edit.
+Use `./pleat init` to create the file without opening an editor and print
+its path. Both commands preserve an existing file.
 
-```sh
-dir="${XDG_CONFIG_HOME:-$HOME/.config}/pleat"
-mkdir -p "$dir"
-cp -n config/pleat.yaml "$dir/pleat.yaml"
-./pleat check --config "$dir/pleat.yaml"
-```
-
-Restart Pleat to switch files. A running instance watches its selected file,
-the widget definitions it uses, local assets and the current Omarchy palette.
+A bar using the bundled layout picks up your first edit automatically.
+A bar started with `--config` keeps using that file until you restart it.
+Pleat watches the selected file, placed widgets and activity definitions, local assets
+and the current Omarchy palette.
 `./pleat reload` asks it to check that same layout again. Use
 `./pleat check --config config/examples/split.yaml` to check another file without
 applying it. Add `--json` to inspect resolved settings and watched paths.

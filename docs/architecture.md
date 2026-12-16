@@ -68,8 +68,19 @@ The script extracts the archive in a temporary directory and runs the
 headless desktop tests against that copy. A successful run leaves the
 archive and SHA-256 checksum in `target/dist/`. The GitHub workflow runs
 on pull requests, pushes to main and version tags starting with `v`.
-The workflow runs the same checks without publishing a release. If a check fails, download the
-verification log from the workflow run.
+
+## Publish a release
+
+Set the version in `Cargo.toml` and update `Cargo.lock` before tagging.
+A stable tag such as `v0.1.0` must match the output of `./pleat --version`.
+When you push the tag, GitHub Actions verifies the build and publishes the
+tested archive and checksum to GitHub Releases. Only the release job has
+write access. If verification fails, download the log from the workflow run.
+
+After publication, a separate job installs the previous stable release and
+runs `pleat update`. It checks that the new version loads a custom layout
+and that uninstalling Pleat preserves the file. If this check fails, the
+release is already public.
 
 ## Why Quickshell
 
