@@ -102,6 +102,7 @@ Item {
                 required property int index
                 x: track.inset + (index + 0.5) * track.pitch - width / 2
                 anchors.verticalCenter: parent.verticalCenter
+                anchors.alignWhenCentered: false
                 width: Math.min(4, track.pitch - 2); height: 7 + index * 0.35
                 radius: width / 2
                 color: index < track.filled
