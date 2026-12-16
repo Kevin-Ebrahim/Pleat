@@ -14,7 +14,7 @@ Rectangle {
         NumberAnimation {
             duration: face.down ? Style.buttonMs : Style.feedbackMs
             easing.type: Easing.BezierSpline
-            easing.bezierCurve: Style.feedbackEase
+            easing.bezierCurve: Style.buttonEase
         }
     }
 }
