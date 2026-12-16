@@ -6,7 +6,7 @@ WidgetState {
     id: root
     readonly property var slider: spec.slider
     readonly property var selection: spec.selection
-    readonly property var options: selection ? Object.keys(selection.options).map(key =>
+    readonly property var options: selection ? (selection.order ?? Object.keys(selection.options)).map(key =>
         ({value: key, label: selection.options[key]})) : []
     readonly property var selected: selection && options.some(option => option.value === data[selection.field])
                                     ? data[selection.field] : null

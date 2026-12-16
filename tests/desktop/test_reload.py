@@ -596,6 +596,43 @@ widgets: {reading: {active_icon: "./reading.svg"}}
             (current / "icons.revision").write_text(color)
             self.expect_icon_color(color)
 
+    def test_integer_like_choices_keep_yaml_order_and_string_identity_on_reload(self):
+        directory = self.home / "widgets"
+        directory.mkdir()
+        mode = directory / "mode.yaml"
+        mode.write_text("""
+icon: M
+status: [echo, '{"mode":"2"}']
+popup: {qml: Mode.qml}
+selection:
+  field: mode
+  options: {"10": Ten, auto: Auto, "2": Two, "1": One}
+  set: [echo, "{value}"]
+""")
+        (directory / "Mode.qml").write_text("""
+import QtQuick
+Item {
+    required property var widget
+    implicitHeight: 50
+    readonly property string order: widget.options.map(o => o.value + "=" + o.label).join(",")
+    onOrderChanged: console.log("ORDER", order)
+}
+""")
+        self.layout.write_text("islands: [{widgets: [mode]}]")
+        self.expect(2, ["mode"], False)
+        self.wait_for(lambda: self.status()["widgets"][0].get("selection") == "2")
+        self.ipc("togglePopup", "mode").check_returncode()
+        log = self.home / "test.log"
+        self.wait_for(lambda: "ORDER 10=Ten,auto=Auto,2=Two,1=One" in log.read_text())
+        mode.write_text(mode.read_text().replace('"10": Ten, auto: Auto, "2": Two, "1": One',
+                                                 '"1": One, "2": Two, "10": Ten, auto: Auto'))
+        self.expect(3, ["mode"], False)
+        self.wait_for(lambda: "ORDER 1=One,2=Two,10=Ten,auto=Auto" in log.read_text())
+        mode.write_text(mode.read_text().replace('{"mode":"2"}', '{"mode":2}'))
+        self.expect(4, ["mode"], False)
+        self.wait_for(lambda: self.status()["widgets"][0]["failed"])
+        self.assertIsNone(self.status()["widgets"][0]["selection"])
+
     def test_custom_selection_only_writes_a_valid_change_and_confirms_it(self):
         directory = self.home / "widgets"
         directory.mkdir()

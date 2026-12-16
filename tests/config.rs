@@ -831,6 +831,12 @@ selection:
         json!(["mode", "set", "{value}"])
     );
     assert_eq!(widget["selection"]["options"]["quiet"], "Quiet");
+    let mixed = f.load(&layout(
+        r#"{options: {"10": Ten, auto: Auto, "2": Two, "1": One}}"#,
+    ));
+    let selection = &mixed["widgets"][0]["selection"];
+    assert_eq!(selection["options"]["10"], "Ten");
+    assert_eq!(selection["order"], json!(["10", "auto", "2", "1"]));
     for invalid in [
         "{options: {}}",
         "{options: {q: 8}}",

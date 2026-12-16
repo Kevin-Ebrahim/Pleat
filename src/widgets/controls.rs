@@ -336,6 +336,8 @@ pub(super) fn resolve(name: &str, w: &mut Object) -> Result<Source> {
                 .is_none_or(|slider| slider["field"] != s["field"]),
             "{key}.field needs a distinct status field"
         );
+        // JavaScript enumerates integer-like keys numerically, regardless of YAML order.
+        w["selection"]["order"] = json!(options.keys().collect::<Vec<_>>());
     }
     // Match world-zones' local row before the full city catalog arrives.
     if source == Source::WorldClock {
