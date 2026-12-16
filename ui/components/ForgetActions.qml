@@ -17,6 +17,11 @@ Item {
     width: parent.width
     height: 36
     onConfirmingChanged: if (!confirming) fade.complete()
+    function requestForget(byPointer) {
+        if (!keep.visible || !keep.enabled) return
+        confirming = true
+        if (!byPointer) keep.forceActiveFocus()
+    }
     function cancelForget() {
         if (!confirming) return false
         confirming = false
@@ -49,9 +54,8 @@ Item {
         onActivated: {
             if (!visible || !enabled || root.cancelForget()) return
             root.confirmRequested()
-            root.confirming = true
+            root.requestForget(pointerActivation)
             if (pointerActivation && fade.duration) fade.start()
-            if (!pointerActivation) forceActiveFocus()
         }
     }
     PanelButton {

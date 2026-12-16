@@ -10,6 +10,7 @@ Rectangle {
     required property string label
     required property string status
     required property bool highlighted
+    property int actionWidth: 0
     property int trailingSpace: 0
     property bool locked: false
     property bool connected: false
@@ -67,7 +68,7 @@ Rectangle {
             id: tag
             visible: !root.trailingSpace
             anchors.right: parent.right
-            anchors.rightMargin: 9
+            anchors.rightMargin: 9 + root.actionWidth
             anchors.verticalCenter: parent.verticalCenter
             text: root.locked ? "" : root.status
             width: root.locked ? 14 : implicitWidth
@@ -94,6 +95,7 @@ Rectangle {
     MouseArea {
         id: mouse
         anchors.fill: parent
+        anchors.rightMargin: root.actionWidth
         anchors.topMargin: -(root.ListView.view?.spacing ?? 0) / 2
         anchors.bottomMargin: anchors.topMargin
         hoverEnabled: true

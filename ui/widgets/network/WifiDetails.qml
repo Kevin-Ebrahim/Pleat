@@ -13,12 +13,13 @@ Column {
     readonly property string uuid: profile?.uuid ?? info.uuid
     readonly property bool connected: !profile || info.isActive(uuid)
     readonly property bool inUse: info.inUse(uuid)
-    readonly property bool canForget: !!uuid && info.identityKnown && !!info.activeUuids
+    readonly property bool canForget: info.canForget(uuid)
     readonly property bool confirming: actions.confirming
     signal confirmRequested()
     onInUseChanged: actions.confirming = false
     onConnectedChanged: actions.confirming = false
     onUuidChanged: actions.confirming = false
+    function requestForget(byPointer) { actions.requestForget(byPointer) }
     function cancelForget() { return actions.cancelForget() }
     spacing: 12
 

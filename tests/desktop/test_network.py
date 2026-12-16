@@ -258,6 +258,24 @@ esac
 """)
         self.assertEqual(results, [[True, 1, True, True, True, True], [False, True, True], [False, False, False]])
 
+    def test_saved_trash_opens_confirmation_for_the_chosen_profile(self):
+        results = self.run_panel("""
+            report(!!find(item => item.icon === "󰆴"))
+            press("Saved (2)")
+""", after="""
+            const trash = find(item => item.label === "Forget Studio 5G")
+            keys.mouseClick(trash)
+            report(page.item.profile?.name, !!find(item => item.text === "Forget this network and disconnect?"))
+            keys.keyClick(Qt.Key_Escape)
+            keys.keyClick(Qt.Key_Escape)
+            keys.keyClick(Qt.Key_Down)
+            keys.keyClick(Qt.Key_Delete)
+            report(page.item.profile?.name, !!find(item => item.label === "Keep" && item.activeFocus))
+            report(provider.busy, mock.home.connected)
+""")
+        self.assertEqual(results, [[False], ["Studio 5G", True], ["Library: guest", True], [False, True]])
+        self.assertFalse(self.deleted)
+
     def test_saved_profiles_filter_and_forget_only_after_confirmation(self):
         results = self.run_panel("""
             press("Saved (2)")

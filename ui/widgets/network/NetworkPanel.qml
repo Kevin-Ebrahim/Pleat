@@ -43,7 +43,7 @@ NavigablePanel {
         Component.onDestruction: when = false
     }
     Timer { id: joined; interval: 1200 }
-    function showDetails(saved = null, byPointer = false) {
+    function showDetails(saved = null, byPointer = false, forget = false) {
         if (stateSource.busy || (!saved && !connection)) return
         wholePage = true
         navigate(byPointer)
@@ -52,6 +52,7 @@ NavigablePanel {
         profile = saved
         details = true
         detailView.forceActiveFocus()
+        if (forget) detailView.requestForget(byPointer)
     }
     function closeDetails(byPointer = false) {
         const fromSaved = !!profile
@@ -311,6 +312,7 @@ NavigablePanel {
             nearby: root.nearby
             stateSource: root.stateSource
             info: root.wifiInfo
+            onForgetRequested: (profile, pointer) => root.showDetails(profile, pointer, true)
             onChosen: (entry, pointer) => {
                 if (entry.uuid) root.showDetails(entry, pointer)
                 else root.select(entry, false, pointer)
