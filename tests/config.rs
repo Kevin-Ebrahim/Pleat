@@ -201,6 +201,72 @@ fn dynamic_islands_validate_activity_and_feedback_sources() {
 }
 
 #[test]
+fn custom_activities_share_widgets_and_watch_the_declaring_qml_file() {
+    let f = Fixture::new();
+    let layout = "islands:
+  - position: center
+    widgets: [bar.clock]
+    dynamic: {activities: [build, tally]}
+  - widgets: [build]
+widgets:
+  build: {activity: {unit: '%'}}";
+    f.write(
+        "widgets/build.yaml",
+        "icon: B\nstatus: [build]\nactivity: {field: done}",
+    );
+    f.write("widgets/tally.yaml", "icon: T\nactivity: {qml: Tally.qml}");
+    f.invalid(layout, "missing activity");
+    let file = f.write("widgets/Tally.qml", "QtObject {}");
+    let result = f.snapshot(layout);
+    watched(&result, &file);
+    let config = &result["config"];
+    let button = &config["widgets"][0];
+    assert_eq!(button["activity"], json!({"field":"done","unit":"%"}));
+    assert_eq!(button["interactions"]["left"], "popup");
+    let extra = config["auxiliary"].as_array().unwrap();
+    assert_eq!(extra.len(), 2);
+    assert!(
+        extra[1]["activity"]["qml"]
+            .as_str()
+            .unwrap()
+            .contains("/widgets/Tally.qml?v=")
+    );
+
+    let replacement = f.write("Other.qml", "QtObject {}");
+    let result = f.snapshot(&format!(
+        "{layout}\n  tally: {{activity: {{qml: Other.qml}}}}"
+    ));
+    watched(&result, &replacement);
+    assert!(
+        result["config"]["auxiliary"][1]["activity"]["qml"]
+            .as_str()
+            .unwrap()
+            .contains("/Other.qml?v=")
+    );
+}
+
+#[test]
+fn custom_activity_options_require_a_compatible_provider() {
+    let f = Fixture::new();
+    for (definition, error) in [
+        ("activity: {}", "needs a status"),
+        (
+            "status: [read]\nactivity: {shortcut: Stop}",
+            "needs an action",
+        ),
+        ("status: [read]\nactivity: {unit: '%'}", "needs a field"),
+        ("status: [read]\nactivity: {field: 3}", "activity.field"),
+        ("status: [read]\nactivity: {typo: true}", "unknown option"),
+        ("activity: {qml: bad.txt}", "must name a QML file"),
+        ("status: [read]\nactivity: {qml: A.qml}", "supplies its own"),
+        ("source: timer\nactivity: {}", "needs a command widget"),
+    ] {
+        f.write("widgets/custom.yaml", &format!("icon: C\n{definition}"));
+        f.invalid("islands: [{widgets: [custom]}]", error);
+    }
+}
+
+#[test]
 fn activities_share_providers_with_buttons_and_popup_shortcuts() {
     let f = Fixture::new();
     f.write("widgets/focus.yaml", "source: timer");

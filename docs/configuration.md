@@ -83,8 +83,8 @@ scale. Moving a widget keeps its open panel and current reading.
 
 Try the [dynamic island example](../config/examples/dynamic-island.yaml).
 Each activity uses a widget ID. You can leave its regular button off the
-bar or keep both. The button and the activity share the same player,
-timer or stopwatch.
+bar or keep both. The button and the activity share one widget. You can
+also [add your own activity](widgets.md#add-an-island-activity) in YAML or QML.
 
 ```yaml
 bar:

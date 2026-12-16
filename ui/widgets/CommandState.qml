@@ -115,7 +115,7 @@ WidgetState {
                 if (code !== 0) throw Error("exit code " + code)
                 const state = JSON.parse(output.text)
                 if (!state || typeof state !== "object" || Array.isArray(state)) throw Error("expected status object")
-                const selectionOnly = root.selection && !root.spec.action && !root.slider
+                const selectionOnly = root.selection && !root.spec.activity && !root.spec.action && !root.slider
                 if (typeof state.enabled !== "boolean" && (!selectionOnly || state.enabled !== undefined))
                     throw Error("expected boolean enabled")
                 if (root.selection) {

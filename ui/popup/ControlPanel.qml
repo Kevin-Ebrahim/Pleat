@@ -8,6 +8,7 @@ Item {
     readonly property CommandState command: widget as CommandState
     readonly property var slider: command?.slider
     readonly property var selection: command?.selection
+    readonly property bool readOnlyActivity: !!widget?.spec.activity && !widget.spec.action
     readonly property bool showToggle: !selection || !!widget?.spec.action
     readonly property var tones: widget?.tones ?? Style
     readonly property color accent: tones.accent
@@ -52,8 +53,24 @@ Item {
             font.family: root.tones.family
             font.pixelSize: 14
             color: root.tones.ink
-            text: root.widget?.failed ? "Unavailable" : root.widget?.suffix ||
+            width: Math.max(0, (mark.visible ? mark.x - 8 : value.visible ? value.x - 8 : parent.width) - x)
+            elide: Text.ElideRight
+            textFormat: Text.PlainText
+            text: root.readOnlyActivity ? root.widget.title : root.widget?.failed ? "Unavailable" : root.widget?.suffix ||
                   (root.widget?.active ? "On" : "Off")
+        }
+        Text {
+            id: value
+            visible: root.readOnlyActivity
+            anchors.right: parent.right
+            anchors.verticalCenter: parent.verticalCenter
+            width: Math.min(implicitWidth, parent.width * 0.55)
+            elide: Text.ElideRight
+            textFormat: Text.PlainText
+            font.family: root.tones.family
+            font.pixelSize: 14
+            color: root.tones.muted
+            text: root.widget?.failed ? "Unavailable" : root.widget?.activityText || (root.widget?.active ? "On" : "Off")
         }
         SwitchMark {
             id: mark

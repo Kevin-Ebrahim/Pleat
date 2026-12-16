@@ -71,6 +71,7 @@ QtObject {
             left: side(primary),
             right: side(secondary),
             shortcut: shortcut?.label ?? null,
+            failed: members.filter(item => item?.failed || (item?.spec.activity && !item.provider?.available)).map(item => item.spec.id),
             waiting: active.filter(item => !selected.includes(item)).map(item => item.spec.id)
         }
     }

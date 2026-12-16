@@ -18,13 +18,14 @@ Item {
     readonly property bool interacting: hit.enabled && (hit.containsMouse || hit.pressed || hit.activeFocus)
     readonly property int iconSize: shortcut ? 24 : provider?.activityIndicator ? 18 : 12
     readonly property int textGap: 6
-    readonly property int full: measure.text ? Math.ceil(measure.advanceWidth) + (shortcut ? 16 : iconSize + textGap) : iconSize
+    readonly property int textWidth: Math.min(88, Math.ceil(measure.advanceWidth))
+    readonly property int full: measure.text ? textWidth + (shortcut ? 16 : iconSize + textGap) : iconSize
     readonly property real preferred: !current ? 0 : full <= clock.available ? full : iconSize
     readonly property bool expanded: preferred === full && !!measure.text
     // A surviving wave can use the space as it opens. A new reading needs
     // its full width before it can be shown without clipping either end.
     readonly property real room: Math.max(0, clock.extension + clock.overlap - clock.outer)
-    readonly property bool stretch: !shortcut && !!provider?.activityIndicator && !!clock.model.secondary
+    readonly property bool stretch: !!media && !!clock.model.secondary
     readonly property real contentWidth: stretch ? Math.max(preferred, Math.min(room, clock.contentWidth)) : preferred
     readonly property real slotWidth: stretch ? contentWidth : clock.contentWidth
     readonly property real inset: (slotWidth - contentWidth) / 2
@@ -80,7 +81,7 @@ Item {
         Accessible.description: stacked ? "Right-click or press Down to switch activities" : ""
         function activate(immediate, quick = false) {
             if (!enabled) return
-            if (!end.shortcut && !quick) end.clock.popupRequested(end.current, immediate)
+            if ((!end.shortcut && !quick) || action?.opensPanel) end.clock.popupRequested(end.current, immediate)
             else if (action?.enabled) action.activated()
         }
         onPressed: {
@@ -126,7 +127,7 @@ Item {
         scale: hit.contentScale
         opacity: end.fade * Math.max(0, 1 - end.coverFold * 3) * (end.shortcut && !end.shortcut.enabled ? 0.45 : 1)
         visible: opacity > 0
-        sourceComponent: end.shortcut ? actionButton : end.provider?.activityIndicator ?? reading
+        sourceComponent: end.shortcut ? actionButton : end.media ? end.media.activityIndicator : reading
     }
 
     Component {
@@ -147,6 +148,8 @@ Item {
             Text {
                 anchors.centerIn: parent
                 visible: end.expanded
+                width: end.textWidth
+                elide: Text.ElideRight
                 text: end.shortcut?.text ?? ""
                 textFormat: Text.PlainText
                 font: measure.font
@@ -159,7 +162,16 @@ Item {
         id: reading
         Row {
             spacing: end.textGap
+            Loader {
+                visible: !!sourceComponent
+                enabled: false
+                clip: true
+                width: end.iconSize
+                height: width
+                sourceComponent: end.media ? null : end.provider?.activityIndicator ?? null
+            }
             Glyph {
+                visible: !end.provider?.activityIndicator
                 anchors.verticalCenter: parent.verticalCenter
                 choices: end.provider?.iconChoices ?? []
                 fallback: end.provider?.fallback ?? ""
@@ -174,7 +186,8 @@ Item {
                 text: end.provider?.activityText ?? ""
                 textFormat: Text.PlainText
                 font: measure.font
-                width: Math.ceil(measure.advanceWidth)
+                width: end.textWidth
+                elide: Text.ElideRight
                 color: end.provider?.data.running ? Style.ink : Style.muted
             }
         }

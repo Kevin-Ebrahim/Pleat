@@ -59,7 +59,7 @@ PopupTarget {
             case "night-light": return nightLight
             case "notifications": return notifications
             case "battery": return battery
-            default: return command
+            default: return root.spec.activity ? customActivity : command
             }
         }
     }
@@ -81,6 +81,7 @@ PopupTarget {
     Component { id: notifications; NotificationsState { spec: root.spec } }
     Component { id: battery; BatteryState { spec: root.spec } }
     Component { id: nightLight; NightLightState { spec: root.spec } }
+    Component { id: customActivity; CustomActivity { spec: root.spec } }
     Component { id: command; CommandState { spec: root.spec } }
 
     function click(gesture) {

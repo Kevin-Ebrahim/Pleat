@@ -22,7 +22,10 @@ Surface {
     property bool changingSurface: false
     required property real clockSpace
     required property real clockWidth
-    readonly property bool joined: !!trigger && !!widget?.compactPanel && !options.qml && clockSpace >= 240
+    function canJoin(target) {
+        return !!target?.provider?.compactPanel && (!target.spec.popup?.qml || !!target.spec.activity)
+    }
+    readonly property bool joined: !!trigger && canJoin(owner) && clockSpace >= 240
     readonly property real reveal: joined ? (Style.reduced ? 1 : fold * (switchingPages ? 1 : transfer)) : 0
     property StatusWidget anchor: null
     onAnchorChanged: if (!anchor) dismiss(true)
@@ -74,7 +77,7 @@ Surface {
     // Retarget from what is on screen, including a partially completed switch.
     function select(target, island) {
         exchange.stop()
-        switchingPages = joined && island === trigger && !!target.provider.compactPanel && !target.spec.popup.qml
+        switchingPages = joined && island === trigger && canJoin(target)
         const switchLayout = (joined || !!island) && !switchingPages
         if (owner && !instant && target.spec.popup.duration !== 0) {
             startWidth = fullWidth

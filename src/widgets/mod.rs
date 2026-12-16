@@ -94,17 +94,21 @@ impl<'a> Catalog<'a> {
                     )
                 }
             })?;
-        if let Some(panel) = widget.settings.get_mut("popup")
-            && let Some(qml) = panel["qml"].as_str()
-        {
-            let origin = if overrides.get("popup").and_then(|p| p.get("qml")).is_some() {
+        for key in ["popup", "activity"] {
+            let Some(section) = widget.settings.get_mut(key) else {
+                continue;
+            };
+            let Some(qml) = section["qml"].as_str() else {
+                continue;
+            };
+            let origin = if overrides.get(key).and_then(|p| p.get("qml")).is_some() {
                 self.path
             } else {
                 &path
             };
             let component = origin.with_file_name(qml).components().collect::<PathBuf>();
-            panel["qml"] = assets::versioned_url(&component, files)
-                .with_context(|| format!("{name}: missing popup {}", component.display()))?
+            section["qml"] = assets::versioned_url(&component, files)
+                .with_context(|| format!("{name}: missing {key} {}", component.display()))?
                 .into();
         }
         Ok((path, widget))
@@ -135,6 +139,7 @@ impl<'a> Catalog<'a> {
                             | "interactions"
                             | "slider"
                             | "selection"
+                            | "activity"
                             | "display_device"
                             | "keyboard_device"
                             | "trackpad_speed"
@@ -155,7 +160,7 @@ impl<'a> Catalog<'a> {
         let mut w = def.clone();
         w.extend(overrides.clone());
         w.extend(appearance);
-        for key in ["popup", "slider", "selection", "interactions"] {
+        for key in ["popup", "activity", "slider", "selection", "interactions"] {
             if let Some(value) = overrides.get(key) {
                 let at = format!("{name}.{key}");
                 let mut merged = section(def, key, &at)?.clone();
@@ -272,8 +277,8 @@ impl<'a> Catalog<'a> {
                     matches!(
                         widget.source,
                         Source::Media | Source::Timer | Source::Stopwatch
-                    ),
-                    "dynamic activity '{id}' needs a media, timer or stopwatch widget"
+                    ) || widget.settings.contains_key("activity"),
+                    "dynamic activity '{id}' needs media, timer, stopwatch or a custom activity definition"
                 );
             }
             if targets.contains(id) {

@@ -118,6 +118,60 @@ fn slider(v: &Value, key: &str) -> Result<()> {
     Ok(())
 }
 
+fn qml_file(settings: &Object, key: &str) -> Result<()> {
+    if let Some(qml) = settings.get("qml") {
+        ensure!(
+            qml.as_str()
+                .is_some_and(|s| !s.contains('\0') && s.ends_with(".qml")),
+            "{key}.qml must name a QML file"
+        );
+    }
+    Ok(())
+}
+
+fn activity(w: &Object, key: &str) -> Result<()> {
+    let settings = section(w, "activity", key)?;
+    fields(
+        settings,
+        key,
+        &["field", "unit", "shortcut", "completion", "qml"],
+    )?;
+    for (name, value) in settings {
+        ensure!(
+            value
+                .as_str()
+                .is_some_and(|s| !s.trim().is_empty() && !s.contains(['\n', '\r'])),
+            "{key}.{name} needs nonempty single-line text"
+        );
+    }
+    if settings.contains_key("qml") {
+        qml_file(settings, key)?;
+        ensure!(
+            !["status", "action", "interval"]
+                .iter()
+                .any(|k| w.contains_key(*k))
+                && !["field", "unit", "completion"]
+                    .iter()
+                    .any(|k| settings.contains_key(*k)),
+            "{key}.qml supplies its own state, actions and completions"
+        );
+    } else {
+        ensure!(
+            w.contains_key("status"),
+            "{key} needs a status command or qml"
+        );
+        ensure!(
+            !settings.contains_key("unit") || settings.contains_key("field"),
+            "{key}.unit needs a field"
+        );
+        ensure!(
+            !settings.contains_key("shortcut") || w.contains_key("action"),
+            "{key}.shortcut needs an action"
+        );
+    }
+    Ok(())
+}
+
 fn has_helper(name: &str) -> bool {
     env::split_paths(&env::var_os("PATH").unwrap_or_default()).any(|dir| {
         let helper = dir.join(name);
@@ -196,6 +250,14 @@ pub(super) fn resolve(name: &str, w: &mut Object) -> Result<Source> {
     }
     if let Some(speed) = w.get("trackpad_speed") {
         crate::config::trackpad_speed(speed).with_context(|| name.to_owned())?;
+    }
+    if w.contains_key("activity") {
+        ensure!(
+            source == Source::Command,
+            "{name}.activity needs a command widget"
+        );
+        activity(w, &format!("{name}.activity"))?;
+        w.entry("popup").or_insert(json!({}));
     }
     let builtin_action = matches!(
         source,
@@ -315,13 +377,7 @@ pub(super) fn resolve(name: &str, w: &mut Object) -> Result<Source> {
             "{name}.popup: unknown option '{key}'"
         );
     }
-    if let Some(qml) = popup.get("qml") {
-        ensure!(
-            qml.as_str()
-                .is_some_and(|s| !s.contains('\0') && s.ends_with(".qml")),
-            "{name}.popup.qml must name a QML file"
-        );
-    }
+    qml_file(popup, &format!("{name}.popup"))?;
     let action = builtin_action || w.contains_key("action");
     let popup = w.contains_key("popup");
     let adjust = matches!(source, Source::Audio | Source::Brightness) || w.contains_key("slider");

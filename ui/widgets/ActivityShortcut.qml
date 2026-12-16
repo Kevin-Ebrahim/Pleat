@@ -5,6 +5,7 @@ QtObject {
     required property string icon
     required property string fallback
     property string text: ""
+    property bool opensPanel: false
     property bool enabled: true
     signal activated()
 }

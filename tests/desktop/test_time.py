@@ -48,6 +48,15 @@ defaults: {popup: {duration: 0}}
                     timer.tick()
                     return "ok"
                 }
+                if (op === "refresh") { widget.provider.refresh(); return "ok" }
+                if (op === "island") return find(bar, item => item.text === id) ? "yes" : "no"
+                if (op === "probe") {
+                    const provider = widget?.provider
+                    if (!provider) return "loading"
+                    if (provider.failed) return "failed"
+                    if (provider.active) return provider.activityText
+                    return provider.data.enabled === false ? "off" : "loading"
+                }
                 if (op === "completion") return find(bar, item => item.text === id + " finished") ? "yes" : "no"
                 if (op === "activity") {
                     const clock = bar.findWidget("bar.clock")
@@ -613,6 +622,84 @@ islands:
         self.restart()
         self.assertEqual(self.drive("bar:timer"), "")
         self.assertEqual(notices.read_text().count("Timer finished"), 1)
+
+    def test_command_activity_confirms_completion_and_recovers_from_invalid_status(self):
+        widgets = self.home / "widgets"
+        widgets.mkdir()
+        state = self.home / "job.json"
+        state.write_text('{"enabled":false}')
+        done = self.home / "done.json"
+        done.write_text('{"enabled":false}')
+        (widgets / "job.yaml").write_text(f"""
+label: Job
+icon: J
+status: [cat, {state}]
+action: [cp, {done}, {state}]
+activity: {{field: progress, unit: "%", shortcut: Finish, completion: Job finished}}
+""")
+        self.layout.write_text("""
+reduced_motion: true
+defaults: {popup: {duration: 0}}
+islands:
+  - position: center
+    widgets: [bar.clock]
+    dynamic: {activities: [job]}
+  - widgets: [job]
+""")
+        self.wait_for(lambda: self.drive("probe:job") == "off")
+        self.assertEqual(self.drive("completion:Job"), "no")
+
+        def update(value, expected):
+            state.write_text(value)
+            self.drive("refresh:job")
+            self.wait_for(lambda: self.drive("probe:job") == expected)
+
+        update('{"enabled":true,"progress":0}', "0%")
+        self.wait_for(lambda: self.drive("island:0%") == "yes")
+        update("invalid", "failed")
+        self.assertEqual(self.drive("island:0%"), "no")
+        self.assertEqual(json.loads(self.ipc("status").stdout)["activities"]["failed"], ["job"])
+        update('{"enabled":false}', "off")
+        self.assertEqual(self.drive("completion:Job"), "no")
+        update('{"enabled":true,"progress":72}', "72%")
+        self.wait_for(lambda: self.drive("island:72%") == "yes")
+        self.drive("activity:right")
+        self.wait_for(lambda: self.drive("completion:Job") == "yes")
+        self.assertEqual(self.drive("probe:job"), "off")
+        self.assertEqual(self.drive("popup"), "")
+
+    def test_qml_activity_keeps_state_through_visual_edits_and_reloads_its_source(self):
+        widgets = shutil.copytree(ROOT / "config/examples/widgets", self.home / "widgets")
+        layout = """
+reduced_motion: true
+defaults: {popup: {duration: 0}}
+islands:
+  - position: center
+    widgets: [bar.clock]
+    dynamic: {activities: [tally]}
+"""
+        self.layout.write_text(layout)
+        self.wait_for(lambda: self.drive("island:+1") == "yes")
+        self.drive("activity:right:enter")
+        self.assertEqual(self.drive("probe:tally"), "1")
+        self.layout.write_text(layout + "widgets: {tally: {label: Counter}}")
+        self.wait_for(lambda: json.loads(self.ipc("status").stdout)["config"]["revision"] == 3)
+        self.drive("activity:left")
+        self.wait_for(lambda: self.drive("text:1 mark") == "yes")
+        self.assertEqual(self.drive("popup"), "tally@bar.clock")
+        self.drive("Add")
+        self.assertEqual(self.drive("probe:tally"), "2")
+        self.drive("Reset")
+        self.assertEqual(self.drive("probe:tally"), "0")
+        self.drive("activity:left")
+        component = widgets / "Tally.qml"
+        original = component.read_text()
+        component.write_text(original.replace("bool active", "bool typo"))
+        self.wait_for(lambda: json.loads(self.ipc("status").stdout)["activities"]["failed"] == ["tally"])
+        component.write_text(original.replace("count: 0", "count: 7"))
+        self.wait_for(lambda: self.drive("probe:tally") == "7")
+        self.drive("activity:right")
+        self.assertEqual(self.drive("probe:tally"), "8")
 
     def test_island_completions_wait_their_turn_and_clear_on_restart_or_removal(self):
         (self.home / "widgets").mkdir()

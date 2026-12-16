@@ -123,6 +123,8 @@ Column {
                 Text {
                     id: detail
                     text: root.detailFor(row.modelData)
+                    width: Math.min(implicitWidth, parent.width * 0.45)
+                    elide: Text.ElideRight
                     textFormat: Text.PlainText
                     font.family: root.tones.family
                     font.pixelSize: 12
