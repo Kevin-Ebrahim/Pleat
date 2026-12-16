@@ -39,7 +39,7 @@ ShellRoot {
             "busctl": """
 echo "$*" >> "$HOME/history-calls"
 case "$*" in
-    *battery_BAT1*GetHistory*) echo '{"data":[[]]}' ;;
+    *battery_BAT1*GetHistory*) sleep 0.3; echo '{"data":[[]]}' ;;
     *GetHistory*)
         now=$(date +%s)
         printf '{"data":[[[%s,80,4],[%s,79.6,1],[%s,74.2,1],[%s,68,2],[%s,59,2],[%s,0,0],[%s,101,1]]]}\\n' \
@@ -215,14 +215,20 @@ fi
             id: details
             width: parent.width
             device: "BAT1"
-            info: device.data
+            info: ({percent: 70, capacity: 50, energy: 35, health: null})
             tones: Style
             accent: Style.accent
         }
         Timer {
+            property real initialY: -1
             interval: 25; running: true; repeat: true
             onTriggered: {
-                if (!details.historyAvailable) return
+                const energy = details.children.find(item => item.label === "Energy")
+                if (!details.historyAvailable) {
+                    if (initialY < 0) initialY = energy.y
+                    return
+                }
+                console.log("RESULT", JSON.stringify([initialY, energy.y]))
                 const graph = details.children.find(item => item instanceof BatteryGraph)
                 const report = () => console.log("RESULT", JSON.stringify([graph.visible, graph.hours, graph.points.length]))
                 report()
@@ -236,7 +242,10 @@ fi
         }
     }
 """)
-        self.assertEqual(readings, [[True, 24, 0], [True, 168, 2], [True, 24, 0]])
+        before, after = readings[0]
+        self.assertGreater(before, 0)
+        self.assertEqual(before, after)
+        self.assertEqual(readings[1:], [[True, 24, 0], [True, 168, 2], [True, 24, 0]])
 
     def test_level_history_scrubs_charging_samples_and_keeps_sparse_ranges_visible(self):
         readings, _ = self.run_provider("""

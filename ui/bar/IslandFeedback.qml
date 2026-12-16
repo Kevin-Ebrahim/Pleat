@@ -23,7 +23,7 @@ IslandReveal {
 
     function accepts(widget) {
         return !!widget?.available && !!dynamic?.feedback?.includes(widget.spec.id)
-            && dynamic.room >= extension
+            && clock.meterRoom >= extension
     }
 
     function show(widget, percent, silent) {

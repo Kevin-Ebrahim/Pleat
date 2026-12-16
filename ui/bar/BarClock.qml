@@ -25,7 +25,12 @@ Item {
     readonly property real needed: Math.max(40, (label?.width ?? 0) / 2 + 48 - restingWidth / 2)
     readonly property real reveal: panelActive ? host.reveal : 0
     readonly property real padding: dynamic?.surface.style.padding ?? 9
-    readonly property real openExtension: ((host.switchingPages ? host.fullWidth : host.targetWidth) - restingWidth) / 2 - padding
+    readonly property real targetExtension: (host.targetWidth - restingWidth) / 2 - padding
+    readonly property real openExtension: host.switchingPages
+        ? (host.fullWidth - restingWidth) / 2 - padding : targetExtension
+    // During page switches the meter must fit both the current and destination widths.
+    readonly property real meterRoom: panelActive && host.joined && host.opened
+        ? Math.min(room, openExtension, targetExtension) : room
     readonly property alias feedback: meter
     readonly property bool usingShortcut: !!rightEnd.shortcut && rightEnd.interacting
     readonly property real room: dynamic?.room ?? 0

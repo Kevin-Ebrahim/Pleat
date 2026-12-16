@@ -8,9 +8,12 @@ Rectangle {
     property bool motionEnabled: true
     color: "transparent"
     readonly property real pressedScale: width <= height ? 0.96 : 0.985
-    scale: down && motionEnabled && !Style.reduced ? pressedScale : 1
+    property real baseOpacity: 1
+    readonly property bool canScale: motionEnabled && !Style.reduced
+    opacity: baseOpacity * (down && !canScale ? 0.7 : 1)
+    scale: down && canScale ? pressedScale : 1
     Behavior on scale {
-        enabled: face.motionEnabled && !Style.reduced
+        enabled: face.canScale
         NumberAnimation {
             duration: face.down ? Style.buttonMs : Style.feedbackMs
             easing.type: Easing.BezierSpline

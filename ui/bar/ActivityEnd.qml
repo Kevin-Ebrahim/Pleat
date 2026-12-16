@@ -141,7 +141,7 @@ Item {
         x: end.contentX
         width: end.contentWidth
         height: end.iconSize
-        opacity: end.fade * Math.max(0, 1 - end.coverFold * 3) * (end.face.disabled ? 0.45 : 1)
+        baseOpacity: end.fade * Math.max(0, 1 - end.coverFold * 3) * (end.face.disabled ? 0.45 : 1)
         visible: opacity > 0
         Loader {
             anchors.fill: parent

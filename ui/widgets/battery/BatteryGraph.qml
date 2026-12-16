@@ -6,6 +6,7 @@ Rectangle {
     id: root
     required property var tones
     required property color accent
+    property bool loading: false
     required property int percent
     required property var samples
     required property real now
@@ -103,10 +104,16 @@ Rectangle {
                 Keys.onSpacePressed: root.selectRange(modelData)
                 Rectangle {
                     anchors.centerIn: parent
-                    width: parent.width; height: 23; radius: 6
+                    width: parent.width; height: indicator.height; radius: indicator.radius
                     color: range.containsMouse && range.modelData !== root.hours
                          ? Qt.alpha(root.tones.ink, 0.06) : "transparent"
                     HoverFade on color { enabled: root.tones.motionEnabled && !range.activeFocus }
+                    Rectangle {
+                        anchors.fill: parent
+                        radius: parent.radius
+                        visible: range.pressed && range.containsMouse
+                        color: Qt.alpha(root.tones.ink, 0.14)
+                    }
                 }
                 Label {
                     anchors.centerIn: parent
@@ -228,7 +235,7 @@ Rectangle {
             anchors.centerIn: parent
             visible: root.points.length < 2
             opacity: root.trace.opacity
-            text: root.points.length ? "Only one reading" : "No readings in this range"
+            text: root.loading ? "Loading history…" : root.points.length ? "Only one reading" : "No readings in this range"
         }
     }
     MouseArea {

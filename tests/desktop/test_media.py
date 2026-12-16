@@ -4,6 +4,7 @@ import json
 import shutil
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 from .pleat_cli import ROOT, snapshot
@@ -179,6 +180,7 @@ class MediaTest(SwayTest):
                     if (action === "transportReturn") keys.mouseMove(control, 0, y)
                     if (action === "transportRelease") keys.mouseRelease(control, 0, y)
                     const face = find(control, i => i instanceof PressFace)
+                    if (action === "transportFace") return JSON.stringify([face.scale, face.opacity])
                     return JSON.stringify([control.scale, control.opacity, face.scale])
                 }
                 if (action.startsWith("pick ")) {
@@ -865,6 +867,45 @@ widgets: {media: {popup: {duration: DURATION}}}
         self.assertEqual(self.expect()["popup"], "media")
         self.drive("close")
         self.assertIsNone(self.expect()["popup"])
+
+    def test_narrow_player_declines_meter_that_fits_only_when_closed(self):
+        path = self.dynamic_layout("[audio]")
+        path.write_text(path.read_text().replace("duration: 0", "duration: 0, width: 240")
+                        .replace("clock: {", 'clock: {format: "hh:mm:ss AP", font_size: 17, '))
+        self.wait_for(lambda: self.expect()["config"]["revision"] == 3)
+        self.player("Music", "Playing")
+        self.expect(playing=True)
+        self.drive("clock")
+        self.assertEqual(self.expect()["popup"], "media")
+
+        def request():
+            deadline = str(int(time.time() * 1000) + 5000)
+            return self.ipc("showOsd", "muted", "50", deadline).stdout.strip()
+
+        self.assertEqual(request(), "fallback")
+        self.drive("close")
+        self.assertEqual(request(), "shown")
+        self.wait_for(lambda: self.drive("meter") == "Muted")
+
+    def test_press_without_scaling_clears_when_pointer_leaves(self):
+        path = self.dynamic_layout()
+        self.player("Music", "Paused")
+        self.expect(player="Music")
+        for reduced in (False, True):
+            if reduced:
+                path.write_text("reduced_motion: true\n" + path.read_text().replace("duration: 0", "duration: 125"))
+                self.wait_for(lambda: self.expect()["config"]["revision"] == 3)
+            self.drive("clock")
+            self.wait_for(lambda: self.drive("unfolded") == "true")
+            self.drive("transportPress")
+            scale, opacity = json.loads(self.drive("transportFace"))
+            self.assertEqual(scale, 1)
+            self.assertLess(opacity, 1)
+            self.drive("transportLeave")
+            self.assertEqual(json.loads(self.drive("transportFace")), [1, 1])
+            self.drive("transportRelease")
+            self.drive("clock")
+            self.wait_for(lambda: self.drive("settled") == "true")
 
     def test_feedback_leaves_player_in_place(self):
         self.dynamic_layout("[audio]")

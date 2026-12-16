@@ -19,10 +19,12 @@ Column {
     property int cycles: -1
     property var samples: []
     property bool historyAvailable: false
+    property bool historyPending: false
     property real now: Date.now() / 1000
     onPathChanged: {
         samples = []
         historyAvailable = false
+        historyPending = !!path
         cycles = -1
         if (path) Qt.callLater(load)
     }
@@ -45,8 +47,10 @@ Column {
         stdout: StdioCollector { id: levels }
         onExited: code => {
             const points = code === 0 ? root.readData(levels.text)?.[0] : null
-            if (!Array.isArray(points)) return
-            root.historyAvailable = true
+            const valid = Array.isArray(points)
+            if (valid) root.historyAvailable = true
+            root.historyPending = false
+            if (!valid) return
             root.now = Date.now() / 1000
             // An unknown state with a zero value can mark a gap in the history.
             root.samples = points.filter(p =>
@@ -72,7 +76,8 @@ Column {
         onTriggered: history.running = true
     }
     BatteryGraph {
-        visible: root.historyAvailable
+        visible: root.historyAvailable || root.historyPending
+        loading: root.historyPending
         width: parent.width
         opacity: root.graphOpacity
         samples: root.samples
