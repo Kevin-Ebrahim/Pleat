@@ -37,6 +37,8 @@ Loader {
     scale: Style.reduced ? 1 : 0.95 + 0.05 * blend
 
     property var panel: null
+    readonly property var surfaceSkin: panel?.panelBackground
+        ? Object.assign({}, options, {background: panel.panelBackground}) : options
     property real bodyLimit: Infinity
     sourceComponent: Item {
         id: layout
@@ -62,7 +64,7 @@ Loader {
         Surface {
             id: surface
             visible: Style.reduced && !page.joined
-            skin: page.options
+            skin: page.surfaceSkin
             x: -Style.popupInset; width: parent.width + 2 * Style.popupInset; height: parent.height
             baseRadius: Style.popupRadius
             PopupCloseButton {

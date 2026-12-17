@@ -12,6 +12,15 @@ Column {
     readonly property int summaryHeight: 40
     readonly property bool headerSummary: space < rowHeight + summaryHeight
     readonly property bool narrow: width < 240
+    required property color topPaper
+    readonly property color paper: tones.paper
+    readonly property bool customGradient: Array.isArray(media.spec.popup?.background)
+    readonly property color artworkPaper: Qt.tint(paper, artwork.tint)
+    // Match the thumbnail corner masks and scroll fades to the surface behind them.
+    function paperAt(y) {
+        if (!page || !page.height || topPaper === paper) return paper
+        return Qt.tint(topPaper, Qt.alpha(paper, Math.min(1, Math.max(0, (page.bodyY + y) / page.height))))
+    }
     readonly property var upcoming: queue.rows
     readonly property PopupPage page: {
         for (let item = parent; item; item = item.parent)
@@ -59,16 +68,19 @@ Column {
         required property string title
         required property string artist
         required property string art
-        property int size: Math.min(34, root.rowHeight - 12)
+        property color backdrop: root.paperAt(height / 2)
+        property int size: Math.min(35, root.rowHeight - 12)
+        readonly property alias image: tile.image
         MediaTile {
+            id: tile
             width: song.size
             anchors.verticalCenter: parent.verticalCenter
             media: root.media
             artwork: song.art
-            paper: root.tones.paper
+            paper: root.customGradient ? root.media.spec.popup.background : song.backdrop
         }
         Column {
-            x: song.size + 9
+            x: song.size + 10
             width: Math.max(0, parent.width - x)
             spacing: 2
             anchors.verticalCenter: parent.verticalCenter
@@ -99,12 +111,49 @@ Column {
         width: parent.width
         height: 56
         visible: root.space >= height + 9 + root.summaryHeight + root.rowHeight
+        // Match the tile’s URL and decode size so Qt can reuse the cached cover.
+        Canvas {
+            id: artwork
+            width: 12; height: 12
+            opacity: 0
+            property color tint: "transparent"
+            property string loaded: ""
+            readonly property string cover: !root.customGradient && root.paper.a === 1
+                && current.image.status === Image.Ready ? current.image.source.toString() : ""
+            onCoverChanged: {
+                if (loaded) unloadImage(loaded)
+                loaded = cover
+                tint = "transparent"
+                if (cover) loadImage(cover, current.image.sourceSize)
+            }
+            onImageLoaded: requestPaint()
+            onPaint: {
+                if (!cover || !isImageLoaded(cover)) return
+                const ctx = getContext("2d")
+                ctx.clearRect(0, 0, width, height)
+                ctx.drawImage(cover, 0, 0, width, height)
+                const pixels = ctx.getImageData(0, 0, width, height).data
+                let r = 0, g = 0, b = 0, alpha = 0
+                for (let i = 0; i < pixels.length; i += 4) {
+                    r += pixels[i]
+                    g += pixels[i + 1]
+                    b += pixels[i + 2]
+                    alpha += pixels[i + 3]
+                }
+                if (!alpha) return
+                // Limit brightness without amplifying noise on nearly black covers.
+                const gain = 0.8 / Math.max(64 * width * height, r, g, b)
+                const strength = root.paper.hslLightness > 0.5 ? 0.15 : 0.3
+                tint = Qt.rgba(r * gain, g * gain, b * gain, strength)
+            }
+        }
         Song {
+            id: current
             width: transport.x - 6; height: parent.height
             title: root.queue.clean(root.media.track) || "Untitled"
             artist: root.queue.clean(root.media.data.artist)
             art: root.media.artUrl
-            size: root.narrow ? 32 : 44
+            size: root.narrow ? 32 : 46
         }
         MediaTransport {
             id: transport
@@ -178,7 +227,9 @@ Column {
 
     Item {
         id: viewport
-        width: parent.width
+        readonly property int inset: Math.min(Style.rowInset, Style.hoverGlowBlur)
+        x: -inset
+        width: parent.width + 2 * inset
         // The outer page should never scroll the transport off screen.
         height: Math.max(root.rowHeight, Math.min(6 * root.rowHeight, list.count * root.rowHeight,
             root.space - y))
@@ -246,16 +297,21 @@ Column {
                     HoverFade on color { enabled: root.tones.motionEnabled && !row.focused }
                     border.width: row.focused ? root.tones.focusWidth : 0
                     border.color: root.tones.accent
-                    Glyph {
-                        visible: root.queue.editable && list.count > 1
-                        x: 1
+                    Column {
+                        visible: drag.enabled
+                        anchors.right: parent.right
+                        anchors.rightMargin: viewport.inset
                         anchors.verticalCenter: parent.verticalCenter
-                        icon: "󰇝"; fallback: "⋮"; size: 15
-                        tint: root.tones.muted
+                        spacing: 3
+                        Repeater {
+                            model: 3
+                            Rectangle { width: 13; height: 1; color: root.tones.muted; opacity: 0.7 }
+                        }
                     }
                     Song {
-                        x: 18; height: parent.height
-                        width: parent.width - x - Math.max(44, duration.implicitWidth + 12)
+                        x: viewport.inset; height: parent.height
+                        width: Math.max(0, parent.width - x - duration.anchors.rightMargin - Math.max(32, duration.implicitWidth) - 6)
+                        backdrop: root.paperAt(viewport.y + row.y - list.contentY + height / 2)
                         title: row.modelData.title
                         artist: row.modelData.artist
                         art: row.modelData.art
@@ -263,7 +319,7 @@ Column {
                     Label {
                         id: duration
                         anchors.right: parent.right
-                        anchors.rightMargin: 7
+                        anchors.rightMargin: drag.enabled ? drag.width + 6 : viewport.inset
                         anchors.verticalCenter: parent.verticalCenter
                         visible: !remove.visible
                         text: row.modelData.duration ? root.media.formatTime(row.modelData.duration) : ""
@@ -273,7 +329,7 @@ Column {
                         visible: root.queue.editable && (row.pointed || row.focused)
                         activeFocusOnTab: false
                         anchors.right: parent.right
-                        anchors.rightMargin: 3
+                        anchors.rightMargin: duration.anchors.rightMargin
                         anchors.verticalCenter: parent.verticalCenter
                         tones: root.tones
                         label: "Remove " + row.modelData.title
@@ -283,10 +339,28 @@ Column {
                 }
             }
         }
+        component EdgeFade: Rectangle {
+            id: fade
+            required property bool atBottom
+            width: parent.width
+            height: Math.min(20, parent.height / 3)
+            y: atBottom ? parent.height - height : 0
+            rotation: atBottom ? 180 : 0
+            visible: !root.customGradient && root.paper.a === 1 && !list.activeFocus && drag.from < 0
+                && (atBottom ? !list.atYEnd : !list.atYBeginning)
+            readonly property color shade: root.paperAt(viewport.y + (atBottom ? viewport.height : 0))
+            gradient: Gradient {
+                GradientStop { position: 0; color: Qt.alpha(fade.shade, 0.9) }
+                GradientStop { position: 1; color: Qt.alpha(fade.shade, 0) }
+            }
+        }
+        EdgeFade { atBottom: false }
+        EdgeFade { atBottom: true }
         // Keep the grab outside the delegate so it survives auto-scrolling.
         MouseArea {
             id: drag
-            width: parent.width - 40; height: parent.height
+            anchors.right: parent.right
+            width: 2 * viewport.inset + 13; height: parent.height
             enabled: root.queue.editable && list.count > 1
             preventStealing: true
             cursorShape: pressed ? Qt.ClosedHandCursor : Qt.OpenHandCursor
@@ -308,7 +382,7 @@ Column {
             onReleased: mouse => {
                 const origin = from
                 from = -1
-                if (origin >= 0 && mouse.x >= 0 && mouse.x < viewport.width && mouse.y >= 0 && mouse.y < height)
+                if (origin >= 0 && x + mouse.x >= 0 && x + mouse.x < viewport.width && mouse.y >= 0 && mouse.y < height)
                     root.queue.move(origin, to)
             }
             onCanceled: from = -1
@@ -326,7 +400,8 @@ Column {
             radius: 9
             Song {
                 readonly property var entry: root.upcoming[drag.from]
-                x: 18; width: parent.width - 28; height: parent.height
+                x: viewport.inset; width: parent.width - 2 * x; height: parent.height
+                backdrop: parent.color
                 title: entry?.title ?? ""
                 artist: entry?.artist ?? ""
                 art: entry?.art ?? ""

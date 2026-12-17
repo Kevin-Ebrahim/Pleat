@@ -4,7 +4,7 @@ import ".."
 
 Surface {
     id: root
-    skin: options
+    skin: owner?.page.surfaceSkin ?? options
     painted: !Style.reduced && !joined
     Behavior on color {
         enabled: root.transfer < 1 && !Style.reduced

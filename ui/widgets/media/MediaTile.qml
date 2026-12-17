@@ -7,6 +7,7 @@ Item {
     required property MediaState media
     required property var paper
     property string artwork: media?.artUrl ?? ""
+    readonly property alias image: cover
     height: width
 
     Loader {

@@ -13,6 +13,13 @@ NavigablePanel {
     property bool showingQueue: false
     property Item queueButton
     readonly property MediaQueue queueView: upcoming.item as MediaQueue
+    property color queuePaper: queueView?.artworkPaper ?? tones.paper
+    Behavior on queuePaper {
+        enabled: root.tones.motionEnabled && !Style.reduced
+        ColorAnimation { duration: Style.navigationMs; easing.type: Easing.OutCubic }
+    }
+    readonly property color paper: tones.paper
+    readonly property var panelBackground: queuePaper === paper ? null : [queuePaper, paper]
     contentHeight: showingQueue ? upcoming.implicitHeight : controls.implicitHeight
 
     function showQueue(show, byPointer = false) {
@@ -170,6 +177,6 @@ NavigablePanel {
         x: root.slide
         opacity: root.progress
         active: root.showingQueue
-        sourceComponent: MediaQueue { media: root.media }
+        sourceComponent: MediaQueue { media: root.media; topPaper: root.queuePaper }
     }
 }

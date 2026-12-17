@@ -172,6 +172,8 @@ class MediaTest(SwayTest):
                 }
                 if (action === "previousChoice") { keys.keyClick(Qt.Key_Up); return "" }
                 const page = popup.owner?.page.item
+                if (action === "popup red tint") return String(popup.color.r > popup.bottomColor.r
+                    && popup.color.g < popup.bottomColor.g)
                 if (action.startsWith("queue ")) {
                     const trigger = find(page, i => i.label === "Up next")
                     if (action === "queue visible") return String(!!trigger?.visible)
@@ -193,7 +195,7 @@ class MediaTest(SwayTest):
                         })
                         return JSON.stringify(labels)
                     }
-                    if (action === "queue drag") keys.mouseDrag(list, 10, 25, 0, 100)
+                    if (action === "queue drag") keys.mouseDrag(list, list.width - 12, 25, -40, 100)
                     if (action === "queue up") {
                         list.forceActiveFocus()
                         keys.keyClick(Qt.Key_Down)
@@ -201,7 +203,7 @@ class MediaTest(SwayTest):
                     }
                     if (action === "queue remove") {
                         keys.mouseMove(list, 15, 25)
-                        keys.mouseClick(list, list.width - 18, 25)
+                        keys.mouseClick(find(list.itemAtIndex(0), i => i.label?.startsWith("Remove ")))
                     }
                     if (action === "queue undo") keys.mouseClick(find(page, i => i.label === "Undo"))
                     if (action === "queue pause") keys.mouseClick(find(view, i => i.label === "Pause"))
@@ -1140,6 +1142,13 @@ else:
         self.drive("open")
         self.wait_for(lambda: self.drive("queue visible") == "true")
         self.drive("queue open")
+
+    def test_queue_tint_follows_current_cover(self):
+        (self.home / "cover.ppm").write_bytes(b"P6\n2 2\n255\n" + b"\xff\x00\x00" * 4)
+        self.open_queue()
+        self.wait_for(lambda: self.drive("popup red tint") == "true")
+        self.drive("escape")
+        self.wait_for(lambda: self.drive("popup red tint") == "false")
 
     def test_queue_text_totals_and_history_limit(self):
         self.open_queue()
