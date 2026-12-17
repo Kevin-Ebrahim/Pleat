@@ -716,7 +716,7 @@ widgets: {media: {popup: {duration: DURATION}}}
         self.drive("stackLeft")
         self.drive("pick Stopwatch")
         state = self.expect()["activities"]
-        self.assertEqual(state["shortcut"], "Record lap")
+        self.assertEqual(state["shortcut"], "Pause stopwatch")
         self.assertEqual(state["waiting"], ["timer"])
         self.player("Music", "Playing")
         self.assertEqual(self.expect(playing=True)["activities"]["right"]["current"], "stopwatch")
@@ -745,7 +745,7 @@ widgets: {media: {popup: {duration: DURATION}}}
 
         def expanded():
             groups = self.expect()["layout"]["islands"]
-            return groups if groups[1]["width"] == idle["width"] + 68 else None
+            return groups if groups[1]["width"] == idle["width"] + 80 else None
 
         before = self.wait_for(expanded)
         self.assertEqual([before[0], before[2]], [left, right])
@@ -1231,7 +1231,7 @@ widgets: {media: {popup: {duration: DURATION}}}
             self.assertLess(left["x"] + left["width"], clock["x"])
             self.assertLess(clock["x"] + clock["width"], right["x"])
             self.assertAlmostEqual(clock["x"] + clock["width"] / 2, width / 2, delta=0.5)
-            self.assertAlmostEqual(clock["width"] / self.expect()["layout"]["scale"], 86 if width == 400 else 154, delta=0.5)
+            self.assertAlmostEqual(clock["width"] / self.expect()["layout"]["scale"], 86 if width == 400 else 166, delta=0.5)
             self.drive("clock")
             self.assertEqual(self.expect()["popup"], "media")
             self.assertEqual(float(self.drive("panelTop")) == 0, width == 1280)

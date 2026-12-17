@@ -614,7 +614,7 @@ islands:
         self.wait_for(lambda: slots()["left"]["current"] is None)
         self.assertIsNone(slots()["shortcut"])
 
-    def test_stopwatch_shortcut_records_a_lap_or_resumes_without_opening_the_panel(self):
+    def test_stopwatch_shortcut_pauses_or_resumes_without_opening_the_panel(self):
         self.layout.write_text("""
 reduced_motion: true
 defaults: {popup: {duration: 0}}
@@ -631,14 +631,13 @@ islands:
         self.drive("activity:right")
         self.assertEqual(self.drive("popup"), "")
         self.drive("activity:left")
-        self.assertEqual(self.drive("text:Lap 1"), "yes")
-        self.drive("Pause")
+        self.assertEqual(self.drive("text:Resume"), "yes")
         self.drive("activity:left")
         self.drive("activity:right:enter")
         self.assertEqual(self.drive("popup"), "")
         self.drive("activity:left")
         self.assertEqual(self.drive("text:Pause"), "yes")
-        self.assertEqual(self.drive("text:Lap 2"), "no")
+        self.assertEqual(self.drive("text:Lap 1"), "no")
         self.assertNotIn("Cannot set activeFocusOnTab", (self.home / "test.log").read_text())
 
     def test_restored_activities_use_list_order_and_can_move_to_opposite_sides(self):

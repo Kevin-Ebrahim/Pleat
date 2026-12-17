@@ -37,7 +37,7 @@ Item {
     // The shorter side sets the limit. Both edges follow a single animation
     // so the time and the centre of the surface agree even mid-transition.
     readonly property real outer: Math.max(8, 14 - padding)
-    readonly property real overlap: Math.min(4, Math.floor((restingWidth - (label?.width ?? 0)) / 2) - 16)
+    readonly property real overlap: Math.min(4, Math.floor((restingWidth - (label?.width ?? 0)) / 2) - 22)
     // The switcher sizes itself around the resting ends, so it cannot constrain them.
     readonly property real available: Math.max(0, (panelActive && !stackOpen && host.joined
         ? Math.min(room, openExtension) : room) - outer + overlap)

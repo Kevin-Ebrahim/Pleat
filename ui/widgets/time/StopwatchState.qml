@@ -17,12 +17,11 @@ WidgetState {
     suffix: active ? Duration.clock(seconds, true) : ""
     activityText: active ? Duration.clock(seconds) : ""
     activityShortcut: ActivityShortcut {
-        label: root.running ? "Record lap" : "Resume stopwatch"
-        text: root.running ? "Lap" : "Run"
-        icon: root.running ? "󰈿" : "󰐊"
-        fallback: root.running ? "L" : "▶"
+        label: root.running ? "Pause stopwatch" : "Resume stopwatch"
+        icon: root.running ? "󰏤" : "󰐊"
+        fallback: root.running ? "Ⅱ" : "▶"
         enabled: root.activityActive
-        onActivated: root.running ? root.lap() : root.toggle()
+        onActivated: root.toggle()
     }
     data: ({running, laps: laps.length})
     compactPanel: panel

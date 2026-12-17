@@ -112,7 +112,7 @@ panel. The clock stays centred as the island grows or shrinks.
 | --- | --- | --- |
 | Media | Waveform | Pause or play |
 | Timer | Countdown | Add one minute |
-| Stopwatch | Elapsed time | Record a lap, or resume when paused |
+| Stopwatch | Elapsed time | Pause or resume |
 
 Start a second activity and it replaces the shortcut. If you're pointing
 at the shortcut or it has keyboard focus, Pleat waits until you move away.

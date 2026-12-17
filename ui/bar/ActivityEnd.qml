@@ -33,14 +33,8 @@ Item {
     readonly property real contentWidth: stretch ? Math.max(preferred, Math.min(room, clock.contentWidth)) : preferred
     readonly property real slotWidth: stretch ? contentWidth : clock.contentWidth
     readonly property real inset: (slotWidth - contentWidth) / 2
-    // Keep the shortcut under the pointer when a timer crosses an hour.
-    property real shortcutInset: 0
-    Binding on shortcutInset {
-        when: !end.shortcut || !end.interacting
-        value: end.inset
-        restoreMode: Binding.RestoreNone
-    }
-    readonly property real contentX: (leading ? clock.outer : 0) + (shortcut ? Math.min(inset, shortcutInset) : inset)
+    // Bound the inset so a longer reading cannot push the shortcut away from the clock.
+    readonly property real contentX: (leading ? clock.outer : 0) + (shortcut ? Math.min(inset, textGap) : inset)
     readonly property real fade: Math.max(0, Math.min(clock.presence, (room - (shortcut ? preferred : slotWidth) + 12) / 12,
         1 - clock.feedback.progress * 2, shortcut ? 1 - clock.reveal * 3 : 1))
     x: leading ? clock.extension - width + clock.overlap : clock.extension + clock.restingWidth - clock.overlap
@@ -158,7 +152,7 @@ Item {
             ColorFade {
                 id: colorFade
                 motionEnabled: indicator.motionEnabled && !hit.activeFocus
-                target: Qt.alpha(end.provider?.tones.accent ?? Style.accent, hit.containsMouse ? 0.22 : 0.12)
+                target: Qt.alpha(end.provider?.tones.accent ?? Style.accent, hit.containsMouse ? 0.16 : 0)
             }
             SwapGlyph {
                 anchors.centerIn: parent
@@ -168,7 +162,7 @@ Item {
                 animate: (end.provider as MediaState)?.animatePlayback ?? false
                 choices: [end.face.icon ?? ""]
                 fallback: end.face.fallback ?? ""
-                size: 15
+                size: 18
                 family: measure.font.family
                 tint: end.provider?.tones.accent ?? Style.accent
             }
