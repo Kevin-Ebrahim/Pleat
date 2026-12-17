@@ -43,14 +43,19 @@ Column {
     Component.onCompleted: Qt.callLater(queue.refresh)
     Timer {
         // MPRIS has no signal for edits made in Sonora's queue.
-        running: root.visible && root.enabled && !drag.pressed && !root.queue.writing
+        running: root.visible && root.enabled && !drag.pressed && !root.swiping && !root.queue.writing
         interval: 6000
         repeat: true
         onTriggered: root.queue.refresh()
     }
 
+    property SwipeDismiss swiping: null
     function focusList() { list.forceActiveFocus() }
     function cancelDrag() {
+        if (swiping) {
+            swiping.cancel()
+            return true
+        }
         if (!drag.pressed) return false
         drag.start = -1
         drag.from = -1
@@ -106,7 +111,7 @@ Column {
         PanelHint {
             tones: root.tones
             topBoundary: viewport
-            requested: hover.hovered && !drag.pressed && !motion.scrolling
+            requested: hover.hovered && !root.swiping && !drag.pressed && !motion.scrolling
                 && (song.prominent || !list.keyboardTarget) && (title.truncated || artist.truncated)
             label: [song.title, song.artist].filter(Boolean).join("\n")
         }
@@ -248,12 +253,11 @@ Column {
             id: face
             required property var entry
             required property color backdrop
-            property bool removing: false
             readonly property int actionInset: drag.reserved ? drag.width + 6 : viewport.inset
             width: parent.width; height: root.rowHeight
             radius: 9
             Column {
-                visible: drag.enabled
+                visible: drag.reserved && root.queue.editable
                 anchors.right: parent.right
                 anchors.rightMargin: viewport.inset
                 anchors.verticalCenter: parent.verticalCenter
@@ -276,7 +280,6 @@ Column {
                 anchors.right: parent.right
                 anchors.rightMargin: face.actionInset
                 anchors.verticalCenter: parent.verticalCenter
-                visible: !face.removing
                 text: face.entry?.duration ? root.media.formatTime(face.entry.duration) : ""
             }
         }
@@ -321,7 +324,7 @@ Column {
             }
             Keys.onPressed: event => {
                 const direction = event.key === Qt.Key_Up ? -1 : event.key === Qt.Key_Down ? 1 : 0
-                if (!direction || !count) return
+                if (!direction || !count || root.swiping || drag.pressed) return
                 motion.stop()
                 const reorder = !!(event.modifiers & Qt.ControlModifier)
                 const revealOnly = reorder && !keyboardTarget
@@ -339,7 +342,7 @@ Column {
                 positionViewAtIndex(target, ListView.Contain)
             }
             Keys.onDeletePressed: {
-                if (keyboardTarget) root.queue.remove(currentIndex)
+                if (keyboardTarget && !root.swiping && !drag.pressed) root.queue.remove(currentIndex)
             }
             delegate: Item {
                 id: row
@@ -349,13 +352,57 @@ Column {
                 readonly property bool focused: list.keyboardTarget && ListView.isCurrentItem
                 readonly property bool pointed: pointer.hovered && hover.hoverEnabled && drag.from < 0
                 HoverHandler { id: pointer; acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad }
+                Accessible.role: Accessible.ListItem
+                Accessible.name: [modelData.title, modelData.artist].filter(Boolean).join(", ")
+                Accessible.description: root.queue.editable ? "Swipe or press Delete to remove" : ""
+                Glyph {
+                    anchors.verticalCenter: parent.verticalCenter
+                    x: shift.x < 0 ? parent.width - width - Style.rowInset : Style.rowInset
+                    visible: shift.x !== 0
+                    opacity: Math.max(0, Math.min(1, (Math.abs(shift.x) - width) / width))
+                    tint: swipe.armed ? Style.config.theme.palette.red : root.tones.muted
+                    icon: "󰆴"; fallback: "−"; size: 16
+                }
+                Item {
+                    width: parent.width - (drag.reserved ? drag.width : 0)
+                    height: parent.height
+                    SwipeDismiss {
+                        id: swipe
+                        enabled: root.queue.editable && !drag.pressed && !exit.running
+                            && (!root.swiping || root.swiping === swipe)
+                        distance: row.width
+                        offset: shift
+                        animate: root.tones.motionEnabled && !Style.reduced
+                        onActiveChanged: {
+                            if (active) {
+                                motion.stop()
+                                hover.keyboardNavigation = false
+                                root.swiping = swipe
+                            } else if (root.swiping === swipe) root.swiping = null
+                        }
+                        onDismissed: {
+                            if (animate) exit.start()
+                            else row.removeTrack()
+                        }
+                    }
+                }
+                function removeTrack() {
+                    shift.x = 0
+                    if (root.upcoming[index]?.uid === modelData.uid) root.queue.remove(index)
+                }
+                NumberAnimation {
+                    id: exit
+                    target: shift; property: "x"; to: Math.sign(shift.x) * row.width
+                    duration: Style.navigationMs; easing.type: Easing.OutCubic
+                    onFinished: row.removeTrack()
+                }
                 TrackFace {
                     id: slot
                     entry: row.modelData
                     backdrop: Qt.tint(root.paperAt(viewport.y + row.y - list.contentY + height / 2), color)
-                    removing: remove.visible
                     visible: drag.from !== row.index
                     transform: Translate {
+                        id: shift
                         y: drag.from < 0 ? 0 : row.index > drag.from && row.index <= drag.to ? -root.rowHeight
                             : row.index < drag.from && row.index >= drag.to ? root.rowHeight : 0
                         Behavior on y {
@@ -371,17 +418,16 @@ Column {
                     HoverFade on color { enabled: root.tones.motionEnabled && hover.hoverEnabled && !row.focused }
                     border.width: row.focused ? root.tones.focusWidth : 0
                     border.color: root.tones.accent
-                    PanelIconButton {
-                        id: remove
-                        visible: root.queue.editable && drag.from < 0 && (row.pointed || row.focused)
-                        activeFocusOnTab: false
+                    Item {
+                        width: 32; height: parent.height
                         anchors.right: parent.right
                         anchors.rightMargin: slot.actionInset
-                        anchors.verticalCenter: parent.verticalCenter
-                        tones: root.tones
-                        label: "Remove " + row.modelData.title
-                        icon: "󰅖"; fallback: "×"
-                        onActivated: root.queue.remove(row.index)
+                        HoverHandler { id: timeHover; acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad }
+                        PanelHint {
+                            tones: root.tones
+                            label: "Swipe to remove"
+                            requested: timeHover.hovered && row.pointed && root.queue.editable && !root.swiping && !shift.x
+                        }
                     }
                 }
             }
@@ -409,7 +455,7 @@ Column {
             anchors.right: parent.right
             width: 2 * viewport.inset + 13; height: parent.height
             readonly property bool reserved: root.queue.hasIds && list.count > 1
-            enabled: reserved && root.queue.editable
+            enabled: reserved && root.queue.editable && !root.swiping
             preventStealing: true
             cursorShape: pressed ? Qt.ClosedHandCursor : Qt.OpenHandCursor
             property int from: -1

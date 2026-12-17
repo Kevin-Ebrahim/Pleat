@@ -30,6 +30,7 @@ Glyph 1.0 components/Glyph.qml
 HoverFade 1.0 components/HoverFade.qml
 HoverGlow 1.0 components/HoverGlow.qml
 PressFace 1.0 components/PressFace.qml
+SwipeDismiss 1.0 components/SwipeDismiss.qml
 SwapGlyph 1.0 components/SwapGlyph.qml
 PanelBackButton 1.0 components/PanelBackButton.qml
 PanelButton 1.0 components/PanelButton.qml

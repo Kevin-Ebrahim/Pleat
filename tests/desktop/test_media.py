@@ -213,9 +213,9 @@ class MediaTest(SwayTest):
                         keys.keyClick(Qt.Key_Down)
                         keys.keyClick(Qt.Key_Up, Qt.ControlModifier)
                     }
-                    if (action === "queue remove") {
-                        keys.mouseMove(list, 15, 25)
-                        keys.mouseClick(find(list.itemAtIndex(0), i => i.label?.startsWith("Remove ")))
+                    if (action.startsWith("queue swipe ")) {
+                        const dx = Number(action.split(" ")[2])
+                        keys.mouseDrag(list, list.width / 2, 20, dx, 0, Qt.LeftButton, Qt.NoModifier, 40)
                     }
                     if (action === "queue undo") keys.mouseClick(find(page, i => i.label === "Undo"))
                     if (action === "queue pause") keys.mouseClick(find(view, i => i.label === "Pause"))
@@ -1195,7 +1195,7 @@ else:
         self.wait_for(lambda: self.expect()["config"]["revision"] == 2)
         self.open_queue()
         self.assertEqual(self.drive("queue first visible"), "true")
-        self.drive("queue remove")
+        self.drive("queue swipe -100")
         self.wait_for(lambda: self.drive("queue state") == '[11,"Track 1",false,""]')
         self.drive("queue undo")
         self.assertEqual(self.drive("queue state"), '[12,"Track 0",true,""]')
@@ -1204,12 +1204,20 @@ else:
         self.wait_for(lambda: (self.home / "edit").exists())
         self.assertTrue((self.home / "edit").read_text().startswith("move "))
 
+    def test_queue_swipe_only_removes_on_commit(self):
+        self.open_queue()
+        self.assertEqual(self.drive("queue swipe 15"), '[12,"Track 0",true,""]')
+        self.drive("queue swipe 100")
+        self.wait_for(lambda: self.drive("queue state") == '[11,"Track 1",false,""]')
+        self.drive("queue undo")
+        self.assertEqual(self.drive("queue state"), '[12,"Track 0",true,""]')
+
     def test_queue_moves_occurrences_and_undoes_removal(self):
         self.open_queue()
         self.drive("queue drag")
         self.wait_for(lambda: self.drive("queue state") == '[12,"Track 1",true,""]')
         self.assertEqual((self.home / "edit").read_text(), "move id-0 3")
-        self.drive("queue remove")
+        self.drive("queue swipe -100")
         self.wait_for(lambda: self.drive("queue state") == '[11,"Track 2",false,""]')
         self.drive("queue undo")
         self.assertEqual(self.drive("queue state"), '[12,"Track 1",true,""]')
@@ -1256,13 +1264,13 @@ else:
         self.drive("queue open")
         self.wait_for(lambda: self.drive("queue state") == '[12,"Track 0",true,""]')
         (self.home / "reject").unlink()
-        self.drive("queue remove")
+        self.drive("queue swipe -100")
         self.wait_for(lambda: self.drive("queue state") == '[11,"Track 1",true,""]')
         self.assertEqual((self.home / "edit").read_text(), "remove id-0")
 
     def test_switching_players_cancels_an_uncommitted_removal(self):
         self.open_queue()
-        self.drive("queue remove")
+        self.drive("queue swipe -100")
         self.assertEqual(self.drive("queue state"), '[11,"Track 1",false,""]')
         self.drive("queue pause")
         self.expect(playing=False)
@@ -1278,6 +1286,7 @@ else:
 
     def test_remote_queue_and_player_switch(self):
         self.open_queue(remote=True)
+        self.assertEqual(self.drive("queue swipe -100"), '[12,"Track 0",false,""]')
         self.assertEqual(self.drive("queue drag"), '[12,"Track 0",false,""]')
         self.assertFalse((self.home / "edit").exists())
         self.drive("queue pause")
