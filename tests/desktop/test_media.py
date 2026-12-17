@@ -6,6 +6,7 @@ import shutil
 import subprocess
 import sys
 import time
+import unittest
 from pathlib import Path
 
 from .pleat_cli import ROOT, snapshot
@@ -130,10 +131,14 @@ class MediaTest(SwayTest):
                         if (result) return result
                     }
                 }
-                if (action === "art" || action === "scrollArt") {
+                if (action === "art" || action === "scrollArt" || action === "artBounds") {
                     const tile = find(button.page.item, i => i instanceof MediaTile && i.visible)
                     const title = find(button.page.item, i => i instanceof RevealText && i.visible && i.text === "Night Drive")
                     if (!tile || !title) return "waiting"
+                    if (action === "artBounds") {
+                        const point = tile.mapToItem(panel.contentItem, 0, 0)
+                        return JSON.stringify([Math.round(point.x), Math.round(point.y), tile.width])
+                    }
                     const scroll = find(button.page.item, i => i.panelScroll)
                     if (action === "scrollArt") scroll.contentY = 12
                     const pos = tile.mapToItem(title.parent, tile.width, tile.height / 2)
@@ -816,6 +821,39 @@ widgets: {media: {popup: {duration: DURATION}}}
             self.assertEqual(json.loads(self.drive("scrollArt")), [14, 0, True, 12])
             self.drive("clock")
             self.wait_for(lambda: self.drive("settled") == "true")
+
+    @unittest.skipUnless(shutil.which("grim"), "requires grim to check thumbnail corners")
+    def test_island_artwork_clips_to_gradient_after_leaving_queue(self):
+        path = self.dynamic_layout(duration=150)
+        path.write_text(path.read_text().replace(
+            "padding: 0", 'padding: 0\n    background: ["#162638", "#594332"]'))
+        self.wait_for(lambda: self.expect()["config"]["revision"] == 3)
+        red = b"\xff\x00\x00"
+        (self.home / "cover.ppm").write_bytes(b"P6\n2 2\n255\n" + red * 4)
+        self.open_queue(island=True)
+        self.wait_for(lambda: self.drive("queue first visible") == "true")
+        self.drive("escape")
+        x, y, size = json.loads(self.drive("artBounds"))
+
+        def painted():
+            area = f"{x - 6},{y} {size + 6}x{size}"
+            pixels = subprocess.check_output(
+                ["grim", "-t", "ppm", "-g", area, "-"], env=self.env, timeout=3
+            ).split(b"\n", 3)[3]
+
+            def pixel(dx, dy):
+                offset = (dy * (size + 6) + dx + 6) * 3
+                return pixels[offset:offset + 3]
+
+            # The corner and the pixel just outside the cover must match the gradient.
+            middle = size // 2
+            if pixel(0, middle) != red:
+                return False
+            self.assertEqual(pixel(0, 0), pixel(-6, 0))
+            self.assertEqual(pixel(-1, middle), pixel(-6, middle))
+            return True
+
+        self.wait_for(painted)
 
     def test_joined_width_survives_mid_switch_reversal(self):
         path = self.dynamic_layout(duration=125)

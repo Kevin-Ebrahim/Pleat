@@ -91,7 +91,6 @@ MediaPages {
                 x: root.foldInset
                 width: parent.width
                 island: true
-                paper: root.surface
                 // The moving cover owns the artwork until the fold lands.
                 showArtwork: root.page?.host.reveal === 1
                 animate: showArtwork && root.tones.motionEnabled && !Style.reduced

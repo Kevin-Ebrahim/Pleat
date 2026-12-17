@@ -20,7 +20,7 @@ Column {
     readonly property bool customGradient: Array.isArray(surface)
     readonly property color artworkPaper: !media.artUrl || current.image.status === Image.Error
         || customGradient || paper.a < 1 ? paper : Qt.tint(paper, artwork.tint)
-    // Match the thumbnail corner masks and scroll fades to the surface behind them.
+    // Match the scroll fades and lifted row to the surface behind them.
     function paperAt(y) {
         if (!page || !page.height || topPaper === paper) return paper
         return Qt.tint(topPaper, Qt.alpha(paper, Math.min(1, Math.max(0, (page.bodyY + y) / page.height))))
@@ -139,7 +139,6 @@ Column {
         required property string art
         property string cachedArt: ""
         property bool prominent: false
-        property color backdrop: root.paperAt(height / 2)
         property int size: Math.min(35, root.rowHeight - 12)
         readonly property alias image: tile.image
         MediaTile {
@@ -154,7 +153,6 @@ Column {
                     failedCache = song.cachedArt
             }
             animate: false
-            paper: root.customGradient ? root.surface : song.backdrop
         }
         Column {
             x: song.size + 10
@@ -317,7 +315,6 @@ Column {
         component TrackFace: Rectangle {
             id: face
             required property var entry
-            required property color backdrop
             readonly property int actionInset: drag.reserved ? drag.width + 6 : viewport.inset
             width: parent.width; height: root.rowHeight
             radius: 9
@@ -336,7 +333,6 @@ Column {
             Song {
                 x: viewport.inset; height: parent.height
                 width: Math.max(0, parent.width - x - duration.anchors.rightMargin - Math.max(32, duration.implicitWidth) - 6)
-                backdrop: face.backdrop
                 title: face.entry?.title ?? ""
                 artist: face.entry?.artist ?? ""
                 art: face.entry?.art ?? ""
@@ -534,7 +530,6 @@ Column {
                     id: slot
                     x: row.index === 0 ? root.peek : 0
                     entry: row.modelData
-                    backdrop: Qt.tint(root.paperAt(viewport.y + row.y - list.contentY + height / 2), color)
                     visible: drag.from !== row.index
                     transform: Translate {
                         id: shift
@@ -629,7 +624,6 @@ Column {
             visible: drag.from >= 0
             entry: root.upcoming[drag.from]
             y: drag.dragY
-            backdrop: color
             color: Qt.tint(root.paperAt(viewport.y + y + height / 2), drag.tint)
         }
     }

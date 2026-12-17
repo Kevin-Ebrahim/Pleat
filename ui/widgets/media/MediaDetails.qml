@@ -1,6 +1,5 @@
 pragma ComponentBehavior: Bound
 import QtQuick
-import Quickshell.Widgets
 import "../.."
 
 Item {
@@ -10,7 +9,6 @@ Item {
     readonly property var tones: media.tones
     property bool island: false
     property bool showArtwork: true
-    property var paper: tones.paper
     readonly property bool compact: !island && width < 265
     readonly property int gap: island ? 14 : compact ? 10 : 15
     readonly property int size: island ? 58 : compact ? 62 : 80
@@ -41,63 +39,31 @@ Item {
         next.track = snapshot
     }
 
-    component Sleeve: Item {
-        id: sleeveArt
-        required property string art
-        ClippingRectangle {
-            id: sleeve
-            anchors.verticalCenter: parent.verticalCenter
-            width: root.size; height: width; radius: 12
-            color: Qt.alpha(root.tones.accent, 0.12)
-            visible: GraphicsInfo.api !== GraphicsInfo.Software
-        }
-        Item {
-            // Software rendering has no shader support for rounded clipping.
-            parent: sleeve.visible ? sleeve.contentItem : sleeveArt
-            width: root.size; height: width
-            anchors.verticalCenter: parent.verticalCenter
-            Rectangle {
-                anchors.fill: parent
-                radius: 12
-                visible: !sleeve.visible
-                color: Qt.alpha(root.tones.accent, 0.12)
+    component Sleeve: Rectangle {
+        color: Qt.alpha(root.tones.accent, 0.12)
+        Rectangle {
+            anchors.centerIn: parent
+            width: root.size * 0.76; height: width; radius: width / 2
+            color: root.tones.paper
+            Repeater {
+                model: 3
+                Rectangle {
+                    required property int index
+                    anchors.centerIn: parent
+                    width: parent.width * (0.84 - index * 0.14); height: width; radius: width / 2
+                    color: "transparent"
+                    border.color: Qt.alpha(root.tones.accent, 0.22)
+                }
             }
             Rectangle {
                 anchors.centerIn: parent
-                visible: cover.status !== Image.Ready
-                width: root.size * 0.76; height: width; radius: width / 2
-                color: root.tones.paper
-                Repeater {
-                    model: 3
-                    Rectangle {
-                        required property int index
-                        anchors.centerIn: parent
-                        width: parent.width * (0.84 - index * 0.14); height: width; radius: width / 2
-                        color: "transparent"
-                        border.color: Qt.alpha(root.tones.accent, 0.22)
-                    }
-                }
+                width: 19; height: width; radius: width / 2
+                color: root.tones.accent
                 Rectangle {
                     anchors.centerIn: parent
-                    width: 19; height: width; radius: width / 2
-                    color: root.tones.accent
-                    Rectangle {
-                        anchors.centerIn: parent
-                        width: 5; height: 5; radius: 3
-                        color: root.tones.paper
-                    }
+                    width: 5; height: 5; radius: 3
+                    color: root.tones.paper
                 }
-            }
-            Image {
-                id: cover
-                anchors.fill: parent
-                source: sleeveArt.art ?? ""
-                asynchronous: true
-                sourceSize: Qt.size(192, 192)
-                fillMode: Image.PreserveAspectCrop
-                clip: true
-                opacity: status === Image.Ready ? 1 : 0
-                Behavior on opacity { enabled: root.animate; NumberAnimation { duration: Style.navigationMs } }
             }
         }
     }
@@ -105,6 +71,7 @@ Item {
     component Details: Item {
         id: details
         property var track: null
+        readonly property alias coverRadius: tile.radius
         anchors.fill: parent
         visible: opacity > 0
         Behavior on opacity {
@@ -117,23 +84,19 @@ Item {
         }
 
         Loader {
-            width: root.size; height: width
-            anchors.verticalCenter: parent.verticalCenter
-            sourceComponent: root.island ? tile : sleeve
+            anchors.fill: tile
+            active: !root.island && tile.image.status !== Image.Ready
+            sourceComponent: Sleeve { radius: tile.radius }
         }
-        Component {
-            id: sleeve
-            Sleeve { art: details.track?.art ?? "" }
-        }
-        Component {
+        MediaTile {
             id: tile
-            MediaTile {
-                visible: root.showArtwork
-                media: root.media
-                artwork: details.track?.art ?? ""
-                paper: root.paper
-                animate: false
-            }
+            visible: root.showArtwork
+            width: root.size
+            anchors.verticalCenter: parent.verticalCenter
+            media: root.media
+            artwork: details.track?.art ?? ""
+            showIcon: root.island
+            animate: root.animate && !root.island
         }
 
         Column {
@@ -172,7 +135,7 @@ Item {
         id: raisePlayer
         visible: !!root.media.player?.canRaise
         anchors.verticalCenter: parent.verticalCenter
-        width: root.size; height: width; radius: 12
+        width: root.size; height: width; radius: a.coverRadius
         tones: root.tones
         label: "Open " + root.media.playerName
         labelOpacity: 0

@@ -240,7 +240,6 @@ Item {
         opacity: Math.min(1, end.coverFold * 3, end.current?.page.opacity ?? 1)
         sourceComponent: MediaFold {
             player: cover.player
-            paper: end.clock.dynamic?.surface.style.background ?? Style.paper
             fold: end.coverFold
             iconSize: end.iconSize
             originX: end.x + end.contentX + end.contentWidth / 2
