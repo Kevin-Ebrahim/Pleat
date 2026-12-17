@@ -320,10 +320,13 @@ esac
         hold.touch()
         self.write("live.json", [dict(key="late", ts=time.time(), summary="Late")])
         self.wait_for(lambda: len(reads.read_text().splitlines()) == 3)
-        self.drive("left")
-        hold.unlink()
-        self.drive("unread")
-        self.assertNotIn("Late", self.ipc("status").stdout)
+        try:
+            self.drive("left")
+            # The closed panel must recover via metadata while the full read is blocked.
+            self.drive("unread")
+            self.assertNotIn("Late", self.ipc("status").stdout)
+        finally:
+            hold.unlink()
 
     def test_open_history_expires_without_a_file_change(self):
         self.write("history.json", [dict(key="old", ts=time.time() - 86400,
