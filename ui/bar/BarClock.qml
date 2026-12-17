@@ -34,8 +34,6 @@ Item {
     readonly property alias feedback: meter
     readonly property bool usingShortcut: !!rightEnd.shortcut && rightEnd.interacting
     readonly property real room: dynamic?.room ?? 0
-    // The shorter side sets the limit. Both edges follow a single animation
-    // so the time and the centre of the surface agree even mid-transition.
     readonly property real outer: Math.max(8, 14 - padding)
     readonly property real overlap: Math.min(4, Math.floor((restingWidth - (label?.width ?? 0)) / 2) - 22)
     // The switcher sizes itself around the resting ends, so it cannot constrain them.
@@ -68,15 +66,21 @@ Item {
     // straight for the idle clock if its activity has already stopped.
     readonly property bool keepEnds: empty ? Style.reduced && presence > 0 : host.opened || model.active.length > 0
     readonly property real closedTarget: Math.max(keepEnds ? target : 0, meter.completion.extension)
+    // Keep the clock fixed. A shortcut needs only its own width on the right.
+    readonly property bool resizeEnds: !Style.reduced && animateActivities() && !(stackOpen && host.instant)
     property real compact: closedTarget
-    IslandResize on compact {
-        enabled: !Style.reduced && root.animateActivities() && !(root.stackOpen && root.host.instant)
-    }
-    readonly property real extension: {
-        const closed = compact + (meter.displayExtension - compact) * meter.progress
+    property real rightCompact: keepEnds && target && rightEnd.shortcut
+        ? Math.max(outer + rightEnd.preferred - overlap, meter.completion.extension) : closedTarget
+    IslandResize on compact { enabled: root.resizeEnds }
+    IslandResize on rightCompact { enabled: root.resizeEnds }
+
+    function extensionFor(rest) {
+        const closed = rest + (meter.displayExtension - rest) * meter.progress
         return Math.min(room, Math.max(0, closed + (openExtension - closed) * reveal))
     }
-    width: restingWidth + 2 * extension
+    readonly property real extension: extensionFor(compact)
+    readonly property real rightExtension: extensionFor(rightCompact)
+    width: restingWidth + extension + rightExtension
     height: Style.diameter
 
     ActivityEnd {

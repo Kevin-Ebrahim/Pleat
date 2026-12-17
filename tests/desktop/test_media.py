@@ -485,7 +485,8 @@ widgets: {media: {popup: {duration: DURATION}}}
         self.drive("Start")
         self.drive("middleClock")
         timer = self.expect()["layout"]["islands"][1]
-        self.assertEqual(timer["x"] + timer["width"] / 2, 640)
+        self.assertEqual(float(self.drive("clockCenter")), 640)
+        self.assertLess(timer["x"] + timer["width"] - 640, 640 - timer["x"])
         self.assertGreater(timer["width"], idle["width"] + 50)
         self.player("Music", "Playing")
         playing = self.expect(playing=True)["layout"]

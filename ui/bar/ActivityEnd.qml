@@ -28,14 +28,13 @@ Item {
     readonly property bool expanded: preferred > iconSize && !!measure.text
     // A surviving wave can use the space as it opens. A new reading needs
     // its full width before it can be shown without clipping either end.
-    readonly property real room: Math.max(0, clock.extension + clock.overlap - clock.outer)
+    readonly property real room: Math.max(0, (leading ? clock.extension : clock.rightExtension) + clock.overlap - clock.outer)
     readonly property bool stretch: !!media && !!clock.model.secondary
     readonly property real contentWidth: stretch ? Math.max(preferred, Math.min(room, clock.contentWidth)) : preferred
-    readonly property real slotWidth: stretch ? contentWidth : clock.contentWidth
+    readonly property real slotWidth: stretch || shortcut ? contentWidth : clock.contentWidth
     readonly property real inset: (slotWidth - contentWidth) / 2
-    // Bound the inset so a longer reading cannot push the shortcut away from the clock.
-    readonly property real contentX: (leading ? clock.outer : 0) + (shortcut ? Math.min(inset, textGap) : inset)
-    readonly property real fade: Math.max(0, Math.min(clock.presence, (room - (shortcut ? preferred : slotWidth) + 12) / 12,
+    readonly property real contentX: (leading ? clock.outer : 0) + inset
+    readonly property real fade: Math.max(0, Math.min(clock.presence, (room - slotWidth + 12) / 12,
         1 - clock.feedback.progress * 2, shortcut ? 1 - clock.reveal * 3 : 1))
     x: leading ? clock.extension - width + clock.overlap : clock.extension + clock.restingWidth - clock.overlap
     width: clock.outer + slotWidth

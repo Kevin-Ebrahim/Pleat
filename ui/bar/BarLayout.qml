@@ -137,6 +137,7 @@ Item {
             group: root.plan.surfaces[index] ?? {}
             readonly property bool dynamic: group.id === root.plan.dynamic?.surface.id
             extension: dynamic ? clock.extension : 0
+            rightExtension: dynamic ? clock.rightExtension : 0
             drop: dynamic && root.host.joined ? root.host.height : 0
             passiveDrop: dynamic ? clock.feedback.completion.height : 0
             region.regions: {

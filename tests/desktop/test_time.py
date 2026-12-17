@@ -628,7 +628,14 @@ islands:
         self.drive("click:bar.clock:right")
         self.drive("Start")
         self.drive("click:bar.clock:right")
+
+        def island():
+            return json.loads(self.ipc("status").stdout)["layout"]["islands"][0]
+
+        running = island()
+        self.assertLess(running["x"] + running["width"] - 640, 640 - running["x"])
         self.drive("activity:right")
+        self.assertEqual(island(), running)
         self.assertEqual(self.drive("popup"), "")
         self.drive("activity:left")
         self.assertEqual(self.drive("text:Resume"), "yes")

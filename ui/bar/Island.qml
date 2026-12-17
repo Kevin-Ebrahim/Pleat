@@ -10,13 +10,14 @@ Surface {
     required property Item bar
     required property real shoulder
     property real extension: 0
+    property real rightExtension: extension
     property real drop: 0
     property real passiveDrop: 0
     readonly property bool notch: group.shape === "notch"
     readonly property bool transparent: color.a === 0 && bottomColor.a === 0
     x: (group.x ?? 0) - extension
     y: notch ? 0 : Style.top
-    width: (group.width ?? 0) + 2 * extension
+    width: (group.width ?? 0) + extension + rightExtension
     height: Style.top + Style.diameter - y + drop + passiveDrop
     baseRadius: drop + passiveDrop > 0 ? Math.min(Style.popupRadius, height / 2) : height / 2
     skin: group.style ?? ({})
