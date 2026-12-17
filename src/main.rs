@@ -5,6 +5,7 @@ mod layout;
 mod notifications;
 mod release;
 mod sonora;
+mod state;
 mod world_zones;
 
 use anyhow::{Result, bail};

@@ -915,6 +915,39 @@ class LauncherMigrationTest(SwayTest):
 
 
 class FirstLaunchTest(SwayTest):
+    def test_installed_bar_and_checkout_share_migrated_sessions(self):
+        legacy = self.home / ".local/state/quickshell/by-shell/old"
+        legacy.mkdir(parents=True)
+        timer = dict(preset=30, total=30000, remaining=30000, deadline=1)
+        watch = dict(elapsed=9000, started=0, laps=[4000])
+        for name, session in [("timer", timer), ("stopwatch", watch)]:
+            encoded = json.dumps(json.dumps(session, separators=(",", ":")))
+            (legacy / f"time-{name}-{name}.ini").write_text(f"[General]\nsession={encoded}\n")
+        layout = self.home / "layout.yaml"
+        layout.write_text("islands: [{widgets: [timer, stopwatch]}]")
+        notify = self.home / "notify-send"
+        notify.write_text('#!/bin/sh\necho finished >> "$HOME/notices"\n')
+        notify.chmod(0o755)
+        self.env["PATH"] = f"{self.home}:{self.env['PATH']}"
+        subprocess.run([ROOT / "pleat", "install"], env=self.env, check=True, capture_output=True)
+
+        def active():
+            result = subprocess.run(["qs", "ipc", "--pid", str(host.pid), "call", "pleat", "status"],
+                                    env=self.env, capture_output=True, timeout=3)
+            if result.returncode == 0:
+                return [w["id"] for w in json.loads(result.stdout)["widgets"] if w["active"]]
+
+        notices = self.home / "notices"
+        for binary in [self.home / ".local/bin/pleat", ROOT / "pleat"]:
+            host = self.start(binary, "--config", layout)
+            self.wait_for(lambda: active() == ["stopwatch"])
+            self.wait_for(notices.exists)
+            host.terminate()
+            host.wait(timeout=5)
+            self.assertEqual(notices.read_text(), "finished\n")
+        saved = (self.home / ".local/state/pleat/timer/timer.ini").read_text()
+        self.assertEqual(json.loads(json.loads(saved.split("session=")[1]))["deadline"], 0)
+
     def test_first_edit_switches_from_bundled_layout_without_restarting(self):
         def run(*args):
             return subprocess.check_output([ROOT / "pleat", *args], cwd=self.home,

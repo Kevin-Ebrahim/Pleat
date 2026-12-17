@@ -1,0 +1,267 @@
+// Import the INI files written before Pleat set its own Quickshell StateDir.
+use anyhow::{Context, Result};
+use serde_json::Value;
+use std::{
+    collections::BTreeMap,
+    env, fs,
+    io::{self, Write},
+    path::{Path, PathBuf},
+    time::SystemTime,
+};
+
+pub fn migrate() -> Result<()> {
+    // Match Quickshell's $BASE even if XDG_STATE_HOME is relative.
+    let base = env::var_os("XDG_STATE_HOME")
+        .map(PathBuf::from)
+        .filter(|p| p.is_absolute())
+        .or_else(|| env::home_dir().map(|home| home.join(".local/state")))
+        .context("missing state directory")?;
+    import(&base)
+        .with_context(|| format!("could not migrate widget state under {}", base.display()))
+}
+
+struct Candidate {
+    path: PathBuf,
+    modified: SystemTime,
+    contents: String,
+}
+
+fn import(base: &Path) -> Result<()> {
+    let root = base.join("pleat");
+    let marker = root.join(".migrated-by-shell");
+    if marker.try_exists()? {
+        return Ok(());
+    }
+
+    let legacy = base.join("quickshell/by-shell");
+    let mut copies: BTreeMap<PathBuf, Vec<Candidate>> = BTreeMap::new();
+    if legacy.try_exists()? {
+        for shell in fs::read_dir(legacy)? {
+            let shell = shell?;
+            if shell.file_type()?.is_dir() {
+                scan(&shell.path(), &mut copies)?;
+            }
+        }
+    }
+    for (relative, candidates) in copies {
+        let dest = root.join(relative);
+        let chosen = candidates
+            .iter()
+            .min_by_key(|c| (std::cmp::Reverse(c.modified), &c.path))
+            .unwrap();
+        if create(&dest, &chosen.contents)?
+            && candidates.iter().any(|c| c.contents != chosen.contents)
+        {
+            eprintln!(
+                "pleat: conflicting copies of {}, imported {} (newest, then first shell ID)",
+                dest.display(),
+                chosen.path.display()
+            );
+        }
+    }
+    // Deleting a preference later must not revive an old copy.
+    create(&marker, "")?;
+    Ok(())
+}
+
+fn scan(shell: &Path, copies: &mut BTreeMap<PathBuf, Vec<Candidate>>) -> Result<()> {
+    // Other Quickshell configurations also live here. Ignore inaccessible
+    // shells and files rather than preventing the bar from starting.
+    let entries = match fs::read_dir(shell) {
+        Ok(entries) => entries,
+        Err(e) if e.kind() == io::ErrorKind::PermissionDenied => {
+            eprintln!("pleat: skipping {} ({e})", shell.display());
+            return Ok(());
+        }
+        Err(e) => return Err(e.into()),
+    };
+    for entry in entries {
+        let entry = entry?;
+        let path = entry.path();
+        let Some(name) = path
+            .file_name()
+            .and_then(|s| s.to_str())
+            .and_then(|s| s.strip_suffix(".ini"))
+        else {
+            continue;
+        };
+        if !pleat::valid_widget_id(name) && name != "time-clock-bar.clock" {
+            continue;
+        }
+        let metadata = entry.metadata()?;
+        if !metadata.is_file() || metadata.len() > 8_000_000 {
+            continue;
+        }
+        let input = match fs::read_to_string(&path) {
+            Ok(text) => text,
+            Err(e)
+                if matches!(
+                    e.kind(),
+                    io::ErrorKind::InvalidData
+                        | io::ErrorKind::NotFound
+                        | io::ErrorKind::PermissionDenied
+                ) =>
+            {
+                continue;
+            }
+            Err(e) => return Err(e.into()),
+        };
+        if let Some((dest, contents)) = extract(name, &input) {
+            copies.entry(dest).or_default().push(Candidate {
+                path,
+                modified: metadata.modified()?,
+                contents,
+            });
+        }
+    }
+    Ok(())
+}
+
+fn create(path: &Path, contents: &str) -> Result<bool> {
+    if path.try_exists()? {
+        return Ok(false);
+    }
+    let parent = path.parent().context("missing state directory")?;
+    fs::create_dir_all(parent)?;
+    let mut file = tempfile::NamedTempFile::new_in(parent)?;
+    file.write_all(contents.as_bytes())?;
+    match file.persist_noclobber(path) {
+        Ok(_) => Ok(true),
+        Err(e) if e.error.kind() == io::ErrorKind::AlreadyExists => Ok(false),
+        Err(e) => Err(e.into()),
+    }
+}
+
+fn extract(name: &str, input: &str) -> Option<(PathBuf, String)> {
+    let mut lines = input.lines();
+    if lines.next()? != "[General]" {
+        return None;
+    }
+    let mut fields = BTreeMap::new();
+    for line in lines
+        .take_while(|line| !line.starts_with('['))
+        .filter(|line| !line.is_empty())
+    {
+        let (key, value) = line.split_once('=')?;
+        if fields.insert(key, value).is_some() {
+            return None;
+        }
+    }
+    let boolean = |key| matches!(fields.get(key), Some(&"true" | &"false"));
+    let integer = |key| fields.get(key).and_then(|s| s.parse::<i32>().ok());
+    let timestamp = |key| {
+        fields
+            .get(key)
+            .is_some_and(|s| s.parse::<f64>().is_ok_and(|n| n.is_finite() && n >= 0.0))
+    };
+    // Preserve Qt's escaping. In particular, never import the old serialized
+    // widget spec alongside a time session.
+    let settings = |source: &str, id: &str, keys: &[&str]| {
+        if !pleat::valid_widget_id(id) && !(source == "clock" && id == "bar.clock") {
+            return None;
+        }
+        let mut contents = String::from("[General]\n");
+        for key in keys {
+            contents.push_str(&format!("{key}={}\n", fields.get(key)?));
+        }
+        Some((Path::new(source).join(format!("{id}.ini")), contents))
+    };
+
+    if name == "media-queue" && boolean("swipeSeen") {
+        return settings("", name, &["swipeSeen"]);
+    }
+    if let Some(id) = name.strip_suffix("-brightness")
+        && boolean("remember")
+        && integer("idleMinutes")? >= 0
+        && ["ac", "battery", "restore"]
+            .iter()
+            .all(|k| integer(k).is_some_and(|n| n >= -1))
+    {
+        return settings(
+            "brightness",
+            id,
+            &[
+                "remember",
+                "idleMinutes",
+                "device",
+                "ac",
+                "battery",
+                "restore",
+            ],
+        );
+    }
+    // Night Light used just the widget ID as its filename.
+    if boolean("daily")
+        && boolean("manualOn")
+        && timestamp("pauseUntil")
+        && timestamp("overrideUntil")
+        && (0..1440).contains(&integer("start")?)
+        && (0..1440).contains(&integer("end")?)
+        && integer("temperature")? >= 0
+    {
+        return settings(
+            "night-light",
+            name,
+            &[
+                "daily",
+                "start",
+                "end",
+                "temperature",
+                "pauseUntil",
+                "overrideUntil",
+                "manualOn",
+            ],
+        );
+    }
+    if let Some(id) = name.strip_prefix("notifications-") {
+        let seen = json_setting(fields.get("seen")?)?;
+        if seen["time"].is_number()
+            && seen["keys"]
+                .as_array()
+                .is_some_and(|keys| keys.iter().all(Value::is_string))
+        {
+            return settings("notifications", id, &["seen"]);
+        }
+    }
+    let time = name.strip_prefix("time-")?;
+    let session = json_setting(fields.get("session")?)?;
+    for source in ["clock", "timer", "stopwatch", "world-clock"] {
+        if let Some(id) = time.strip_prefix(source).and_then(|s| s.strip_prefix('-'))
+            && valid_session(source, &session)
+        {
+            return settings(source, id, &["session"]);
+        }
+    }
+    None
+}
+
+// QSettings quotes the JSON string because it contains commas.
+fn json_setting(raw: &str) -> Option<Value> {
+    let text: String = serde_json::from_str(raw).ok()?;
+    serde_json::from_str(&text).ok()
+}
+
+fn valid_session(source: &str, session: &Value) -> bool {
+    let number = |key: &str| session[key].as_f64().is_some_and(|n| n >= 0.0);
+    match source {
+        "clock" => session["zone"].is_string() && session["swappedFor"].is_string(),
+        "timer" => ["preset", "total", "deadline", "remaining"]
+            .into_iter()
+            .all(number),
+        "stopwatch" => {
+            number("started")
+                && number("elapsed")
+                && session["laps"]
+                    .as_array()
+                    .is_some_and(|laps| laps.iter().all(Value::is_number))
+        }
+        "world-clock" => {
+            session["defaults"].is_string()
+                && session["home"].is_string()
+                && session["cities"]
+                    .as_array()
+                    .is_some_and(|cities| cities.iter().all(Value::is_string))
+        }
+        _ => false,
+    }
+}
