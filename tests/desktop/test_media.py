@@ -193,10 +193,18 @@ class MediaTest(SwayTest):
                         const top = list.indexAt(1, list.contentY + 1)
                         return JSON.stringify([list.model[top]?.uid, list.model[list.currentIndex]?.uid])
                     }
-                    if (action === "queue offset") {
+                    if (action === "queue offset" || action === "queue grab hint") {
+                        if (action === "queue grab hint") {
+                            keys.mousePress(list, list.width / 2, 20)
+                            keys.mouseMove(list, list.width / 2 - 15, 20)
+                            keys.mouseMove(list, list.width / 2 - 30, 20)
+                            keys.wait(100)
+                        }
                         const title = index => find(list.itemAtIndex(index), i => i instanceof Text
                             && i.text === list.model[index].title).mapToItem(list, 0, 0).x
-                        return String(title(0) - title(1))
+                        const offset = title(0) - title(1)
+                        if (action === "queue grab hint") keys.mouseRelease(list, list.width / 2 - 30, 20)
+                        return String(offset)
                     }
                     if (action === "queue first visible") {
                         const row = list.itemAtIndex(0)
@@ -1226,12 +1234,21 @@ else:
         self.wait_for(lambda: (self.home / "edit").exists())
         self.assertTrue((self.home / "edit").read_text().startswith("move "))
 
-    def test_queue_previews_removal_once_without_editing(self):
+    def open_animated_queue(self):
         path = self.home / "pleat.yaml"
         path.write_text(path.read_text().replace("duration: 0", "duration: 150"))
         self.wait_for(lambda: self.expect()["config"]["revision"] == 2)
         self.open_queue()
         self.wait_for(lambda: float(self.drive("queue offset")) < -30)
+
+    def test_grabbing_queue_hint_preserves_position_without_arming_removal(self):
+        self.open_animated_queue()
+        self.assertLess(float(self.drive("queue grab hint")), -50)
+        self.wait_for(lambda: float(self.drive("queue offset")) == 0)
+        self.assertEqual(self.drive("queue state"), '[12,"Track 0",true,""]')
+
+    def test_queue_previews_removal_once_without_editing(self):
+        self.open_animated_queue()
         self.wait_for(lambda: float(self.drive("queue offset")) == 0)
         self.assertEqual(self.drive("queue state"), '[12,"Track 0",true,""]')
         self.drive("escape")

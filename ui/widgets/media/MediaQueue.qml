@@ -70,14 +70,23 @@ Column {
     readonly property bool canPeek: visible && enabled && removeDirection !== 0 && queue.editable
         && tones.motionEnabled && !Style.reduced && list.count > 0 && list.atYBeginning
         && !list.activeFocus && !motion.scrolling && !swiping && !drag.pressed
+    onSwipingChanged: if (!swiping) settlePeek()
+    function settlePeek() {
+        if (touch.pressed || swiping || !peek || settle.running) return
+        if (tones.motionEnabled && !Style.reduced) settle.start()
+        else peek = 0
+    }
     onCanPeekChanged: if (!canPeek) {
         preview.stop()
-        peek = 0
+        settlePeek()
     }
     Timer {
         interval: 500
         running: root.canPeek && !hints.swipeSeen
-        onTriggered: preview.start()
+        onTriggered: {
+            hints.swipeSeen = true
+            preview.start()
+        }
     }
     SequentialAnimation {
         id: preview
@@ -85,16 +94,19 @@ Column {
             target: root; property: "peek"
             // Leave the start of the title inside the viewport.
             to: root.removeDirection * Math.min(root.rowHeight - 2, list.width / 4)
-            duration: 240
-            easing.type: Easing.OutCubic
+            duration: 250
+            easing.type: Easing.BezierSpline
+            easing.bezierCurve: Style.feedbackEase
         }
-        ScriptAction { script: hints.swipeSeen = true }
         PauseAnimation { duration: 320 }
-        NumberAnimation {
-            target: root; property: "peek"; to: 0
-            duration: 240
-            easing.type: Easing.InOutCubic
-        }
+        onFinished: root.settlePeek()
+    }
+    NumberAnimation {
+        id: settle
+        target: root; property: "peek"; to: 0
+        duration: 200
+        easing.type: Easing.BezierSpline
+        easing.bezierCurve: Style.feedbackEase
     }
     function focusList() { list.forceActiveFocus() }
     function cancelDrag() {
@@ -330,6 +342,21 @@ Column {
             anchors.fill: parent
             activeFocusOnTab: count > 0
             boundsBehavior: Flickable.StopAtBounds
+            TapHandler {
+                id: touch
+                enabled: (root.canPeek && !hints.swipeSeen) || root.peek !== 0
+                gesturePolicy: TapHandler.DragThreshold
+                onPressedChanged: {
+                    if (pressed) {
+                        hints.swipeSeen = true
+                        preview.stop()
+                        settle.stop()
+                    } else {
+                        // Let the swipe handler take over before starting the return.
+                        Qt.callLater(root.settlePeek)
+                    }
+                }
+            }
             PanelScroll on contentY { id: motion; widget: root.media }
             ListHover { id: hover; parent: list; scrollBehavior: motion }
             readonly property bool keyboardTarget: activeFocus && hover.keyboardNavigation && !!currentItem
@@ -411,8 +438,12 @@ Column {
                 Accessible.description: root.queue.canRemove ? [hint, "Delete to remove"].filter(Boolean).join(". ") : ""
                 readonly property color actionColor: action === "remove" ? Style.config.theme.palette.red : root.tones.accent
                 Rectangle {
-                    x: row.reveal < 0 ? parent.width - width : 0
-                    width: Math.min(parent.width, Math.abs(row.reveal))
+                    // The viewport clips the strip to the exposed side of the row.
+                    width: parent.width
+                    visible: row.reveal !== 0
+                    transform: Translate {
+                        x: Math.sign(row.reveal) * Math.min(0, Math.abs(row.reveal) - row.width)
+                    }
                     height: parent.height
                     radius: slot.radius
                     color: row.actionColor
@@ -425,8 +456,9 @@ Column {
                     x: (row.reveal < 0 ? parent.width - inset : inset) - width / 2
                     opacity: Math.max(0, Math.min(1, (Math.abs(row.reveal) - width) / width))
                     tint: row.actionColor
-                    scale: swipe.armed && swipe.animate ? 1.16 : 1
-                    Behavior on scale {
+                    property real emphasis: swipe.armed && swipe.animate ? 1.16 : 1
+                    scale: swipe.animate ? (0.95 + 0.05 * opacity) * emphasis : 1
+                    Behavior on emphasis {
                         enabled: swipe.animate
                         NumberAnimation { duration: Style.navigationMs; easing.type: Easing.OutBack }
                     }
@@ -455,7 +487,7 @@ Column {
                             } else if (root.swiping === swipe) root.swiping = null
                         }
                         onDismissed: {
-                            const action = row.action
+                            const action = shift.x < 0 ? root.swipeLeft : root.swipeRight
                             if (!row.available(action)) {
                                 swipe.cancel()
                             } else if (action === "remove") {
@@ -486,6 +518,7 @@ Column {
                     visible: drag.from !== row.index
                     transform: Translate {
                         id: shift
+                        onXChanged: if (row.index === 0 && x * root.peek < 0 && !settle.running) settle.start()
                         y: drag.from < 0 ? 0 : row.index > drag.from && row.index <= drag.to ? -root.rowHeight
                             : row.index < drag.from && row.index >= drag.to ? root.rowHeight : 0
                         Behavior on y {
