@@ -25,6 +25,10 @@ Column {
         return Qt.tint(topPaper, Qt.alpha(paper, Math.min(1, Math.max(0, (page.bodyY + y) / page.height))))
     }
     readonly property var upcoming: queue.rows
+    // Keep fast writes visually quiet. The queue still locks edits immediately.
+    Timer { id: saveDelay; interval: 350; running: root.queue.writing }
+    readonly property bool saving: queue.writing && !saveDelay.running
+    readonly property bool showEditable: queue.editable || (queue.writing && !saving)
     readonly property PopupPage page: {
         for (let item = parent; item; item = item.parent)
             if (item instanceof PopupPage) return item as PopupPage
@@ -261,8 +265,8 @@ Column {
                 anchors.right: parent.right
                 anchors.verticalCenter: parent.verticalCenter
                 text: root.queue.removing ? "" : root.queue.stale ? "Unavailable"
-                    : root.queue.writing ? "Saving…" : !root.upcoming.length ? ""
-                    : !root.queue.editable ? "Read only" : root.total
+                    : root.saving ? "Saving…" : !root.upcoming.length ? ""
+                    : !root.showEditable ? "Read only" : root.total
             }
             Label {
                 visible: strip.failed
@@ -311,7 +315,7 @@ Column {
             radius: 9
             Column {
                 visible: drag.reserved
-                opacity: root.queue.editable ? 1 : 0.45
+                opacity: root.showEditable ? 1 : 0.45
                 anchors.right: parent.right
                 anchors.rightMargin: viewport.inset
                 anchors.verticalCenter: parent.verticalCenter
@@ -541,7 +545,8 @@ Column {
                     ColorFade {
                         id: colorFade
                         motionEnabled: root.tones.motionEnabled && hover.hoverEnabled && !row.focused
-                        target: row.pointed ? root.tones.line : Qt.alpha(root.tones.line, 0)
+                        target: drag.droppedUid && drag.droppedUid === row.modelData.uid ? drag.tint
+                            : row.pointed ? root.tones.line : Qt.alpha(root.tones.line, 0)
                     }
                     border.width: row.focused ? root.tones.focusWidth : 0
                     border.color: root.tones.accent
@@ -571,10 +576,13 @@ Column {
             anchors.right: parent.right
             width: 2 * viewport.inset + 13; height: parent.height
             readonly property bool reserved: root.queue.hasIds && list.count > 1
-            enabled: reserved && root.queue.editable && !root.swiping
+            enabled: reserved && root.showEditable && !root.swiping
+            acceptedButtons: root.queue.editable ? Qt.LeftButton : Qt.NoButton
             preventStealing: true
             cursorShape: pressed ? Qt.ClosedHandCursor : Qt.OpenHandCursor
             property int from: -1
+            readonly property color tint: Qt.alpha(root.tones.accent, 0.12)
+            property string droppedUid: ""
             property int start
             property real offset
             readonly property real dragY: Math.max(0, Math.min(height - root.rowHeight, mouseY - offset))
@@ -593,8 +601,12 @@ Column {
             onReleased: mouse => {
                 const origin = from
                 from = -1
-                if (origin >= 0 && x + mouse.x >= 0 && x + mouse.x < viewport.width && mouse.y >= 0 && mouse.y < height)
+                if (origin >= 0 && x + mouse.x >= 0 && x + mouse.x < viewport.width && mouse.y >= 0 && mouse.y < height) {
+                    // Start the replacement delegate at the lifted colour until hover takes over.
+                    droppedUid = root.upcoming[origin].uid
                     root.queue.move(origin, to)
+                    Qt.callLater(() => drag.droppedUid = "")
+                }
             }
             onCanceled: from = -1
             Timer {
@@ -609,7 +621,7 @@ Column {
             entry: root.upcoming[drag.from]
             y: drag.dragY
             backdrop: color
-            color: Qt.tint(root.paperAt(viewport.y + y + height / 2), Qt.alpha(root.tones.accent, 0.12))
+            color: Qt.tint(root.paperAt(viewport.y + y + height / 2), drag.tint)
         }
     }
 }
