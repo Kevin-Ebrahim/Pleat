@@ -7,7 +7,6 @@ import "../.."
 Item {
     id: root
     required property IslandPlayer player
-    required property var paper
     required property real fold
     required property real iconSize
     required property real originX
@@ -32,7 +31,6 @@ Item {
         MediaTile {
             id: tile
             media: root.player?.media ?? null
-            paper: root.paper
             x: (root.player?.artworkGap ?? 0) / 2
             y: (root.height - root.iconSize) / 2 * (1 - root.drop) + root.bodyY * root.drop
             // Render the image and its rounded mask once at the open size.

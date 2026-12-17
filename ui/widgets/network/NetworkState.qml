@@ -33,7 +33,7 @@ WidgetState {
     }
 
     function wifiIcon(signal) {
-        return signal >= 0.60 ? "󰤨" : signal >= 0.50 ? "󰤥" : signal >= 0.40 ? "󰤢" : "󰤟"
+        return signal >= 0.75 ? "󰤨" : signal >= 0.50 ? "󰤥" : signal >= 0.25 ? "󰤢" : "󰤟"
     }
 
     function personal(network) {

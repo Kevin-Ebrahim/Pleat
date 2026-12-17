@@ -13,13 +13,14 @@ Column {
     readonly property string uuid: profile?.uuid ?? info.uuid
     readonly property bool connected: !profile || info.isActive(uuid)
     readonly property bool inUse: info.inUse(uuid)
-    readonly property bool canForget: !!uuid && info.identityKnown && !!info.activeUuids
+    readonly property bool canForget: info.canForget(uuid)
     readonly property bool confirming: actions.confirming
     signal confirmRequested()
     onInUseChanged: actions.confirming = false
     onConnectedChanged: actions.confirming = false
     onUuidChanged: actions.confirming = false
-    function cancelForget() { return actions.cancelForget() }
+    function requestForget(byPointer) { actions.requestForget(byPointer) }
+    function cancelForget(byPointer) { return actions.cancelForget(byPointer) }
     spacing: 12
 
     component Label: Text {
@@ -30,12 +31,13 @@ Column {
         verticalAlignment: Text.AlignVCenter
     }
     Item {
-        width: parent.width; height: 22
+        width: parent.width; height: root.connected ? 22 : 28
         Label {
             visible: root.confirming
             opacity: actions.confirmationOpacity
             width: parent.width; height: parent.height
-            color: root.tones.accent
+            color: root.tones.ink
+            font.pixelSize: root.width < 255 ? 12 : 14
             fontSizeMode: Text.HorizontalFit
             minimumPixelSize: 10
             text: !root.inUse ? "Forget this saved network?"
@@ -122,7 +124,7 @@ Column {
         color: root.tones.accent
         text: root.confirming ? "" : root.message
     }
-    Rectangle { width: parent.width; height: 1; color: root.tones.line }
+    Rectangle { visible: root.connected; width: parent.width; height: 1; color: root.tones.line }
     ForgetActions {
         id: actions
         tones: root.tones

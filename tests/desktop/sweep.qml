@@ -68,10 +68,15 @@ ShellRoot {
                 MediaDetails {
                     width: parent.width
                     animate: false
-                    media: ({ tones: Style, playbackLabel: "Playing", track: root.empty ? "" : root.worst
-                        ? "How To Be A Great Engineer — Part 2 (extended edition)" : "Haldern",
-                        data: {artist: root.empty ? "" : root.worst ? root.names[0] : "Black Country, New Road",
-                               album: root.worst ? root.names[3] : ""} })
+                    media: MediaState {
+                        spec: ({id: "sample", source: "media"})
+                        function titleOf(item) {
+                            return root.empty ? "" : root.worst
+                                ? "How To Be A Great Engineer — Part 2 (extended edition)" : "Haldern"
+                        }
+                        data: ({artist: root.empty ? "" : root.worst ? root.names[0] : "Black Country, New Road",
+                                album: root.worst ? root.names[3] : ""})
+                    }
                 }
                 SearchList {
                     id: devices
@@ -102,7 +107,7 @@ ShellRoot {
                         app: root.names[index % root.names.length]
                         summary: root.worst ? root.names[3] : "New message"
                         body: index === 1 ? "" : root.worst ? "👋  <b>Update</b>\nPlease review the attached file." : "See you tomorrow"
-                        urgent: root.worst && !index; live: !index
+                        urgent: root.worst && !index; unread: !index
                         time: 0; age: root.worst ? "31 Dec" : "Now"
                         expanded: false; animate: false; scrolling: false
                         onToggle: expanded = !expanded

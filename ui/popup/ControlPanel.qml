@@ -15,54 +15,43 @@ Item {
     implicitHeight: selection ? choices.y + choices.implicitHeight
                               : slider ? control.y + control.implicitHeight : toggle.height + 4
 
-    MouseArea {
+    Item {
         id: toggle
         visible: root.showToggle
         readonly property bool stacked: root.readOnlyActivity && name.x + name.implicitWidth + 12 + value.implicitWidth > width
         width: parent.width
         height: stacked ? Math.max(36, name.height + 5 + value.height) : 36
         enabled: !!root.widget?.spec.action
-        activeFocusOnTab: true
-        function activate(pointer = false) {
-            mark.animate = pointer
-            root.widget.trigger()
-        }
-        Keys.onSpacePressed: activate()
-        Keys.onReturnPressed: activate()
-        Keys.onEnterPressed: activate()
-        hoverEnabled: enabled
-        cursorShape: Qt.PointingHandCursor
-        onClicked: activate(true)
-        Accessible.name: root.widget?.title ?? ""
-        Accessible.role: root.readOnlyActivity ? Accessible.StaticText : Accessible.CheckBox
+        Accessible.role: root.readOnlyActivity ? Accessible.StaticText : Accessible.NoRole
+        Accessible.name: root.readOnlyActivity ? root.widget.title : ""
         Accessible.description: root.readOnlyActivity ? value.text : ""
-        Accessible.checked: !!root.widget?.active
-        Accessible.onPressAction: activate()
-        FocusRing { tones: root.tones }
         Glyph {
             id: glyph
             y: name.y + (name.height / Math.max(1, name.lineCount) - height) / 2
-            x: 4
+            x: Style.rowInset
             choices: root.widget?.iconChoices ?? []
             size: root.widget?.spec.size ?? 18
             fallback: root.widget?.fallback ?? ""
             family: root.tones.family
-            tint: root.widget?.active ? root.accent
+            tint: mark.displayedChecked ? root.accent
                   : root.widget?.spec.popup?.color ?? root.widget?.spec.color ?? root.tones.ink
         }
         Text {
             id: name
             y: toggle.stacked ? 0 : (parent.height - height) / 2
-            x: Math.max(33, glyph.x + glyph.width + 8)
+            x: Math.max(Style.rowLabelX, glyph.x + glyph.width + 8)
             font.family: root.tones.family
             font.pixelSize: 14
             color: root.tones.ink
-            width: Math.max(0, (mark.visible ? mark.x - 8 : value.visible && !toggle.stacked ? value.x - 8 : parent.width) - x)
+            width: Math.max(0, (mark.visible ? mark.x : value.visible && !toggle.stacked ? value.x - 8 : parent.width) - x)
             wrapMode: toggle.stacked ? Text.Wrap : Text.NoWrap
             elide: toggle.stacked ? Text.ElideNone : Text.ElideRight
             textFormat: Text.PlainText
-            text: root.readOnlyActivity ? root.widget.title : root.widget?.failed ? "Unavailable" : root.widget?.suffix ||
-                  (root.widget?.active ? "On" : "Off")
+            text: {
+                if (root.readOnlyActivity) return root.widget.title
+                if (mark.preview === null && root.widget?.failed) return "Unavailable"
+                return root.widget?.suffix || (mark.displayedChecked ? "On" : "Off")
+            }
         }
         Text {
             id: value
@@ -81,11 +70,13 @@ Item {
             id: mark
             visible: toggle.enabled
             anchors.right: parent.right
-            anchors.rightMargin: 4
             anchors.verticalCenter: parent.verticalCenter
             tones: root.tones
             checked: !!root.widget?.active
-            pressed: toggle.pressed
+            preview: root.command?.requestedEnabled ?? null
+            busy: preview !== null || !!root.command?.writing || !!root.command?.requested
+            label: root.widget?.title ?? ""
+            onToggled: root.widget.trigger()
         }
     }
     Rectangle {

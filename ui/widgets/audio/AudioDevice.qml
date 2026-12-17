@@ -17,8 +17,9 @@ QtObject {
     readonly property int level: Math.round((audio?.volume ?? 0) * 100)
     readonly property var devices: Pipewire.nodes.values.filter(n =>
         !n.isStream && n.isSink === output && n.audio)
+    function microphoneIcon(silent) { return silent ? "󰍭" : "󰍬" }
     readonly property string icon: {
-        if (!output) return muted || !audio ? "󰍭" : "󰍬"
+        if (!output) return microphoneIcon(muted || !audio)
         if (!audio || muted || !level) return ""
         if (headphones(node)) return "󰋋"
         return level >= 67 ? "" : level >= 34 ? "" : ""
@@ -34,7 +35,19 @@ QtObject {
         return /head(phone|set)|earbuds/i.test(title(device))
     }
 
+    // PipeWire treats the preferred device as a hint and may keep the old route.
+    property var requestedDevice: null
+    readonly property Timer routeTimeout: Timer {
+        interval: 3000
+        running: !!root.requestedDevice
+        onTriggered: root.requestedDevice = null
+    }
+    onNodeChanged: requestedDevice = null
+    onDevicesChanged: if (requestedDevice && !devices.includes(requestedDevice)) requestedDevice = null
+
     function select(device) {
+        if (requestedDevice || !device || device === node || !devices.includes(device)) return
+        requestedDevice = device
         if (output) Pipewire.preferredDefaultAudioSink = device
         else Pipewire.preferredDefaultAudioSource = device
     }

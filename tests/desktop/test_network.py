@@ -258,6 +258,72 @@ esac
 """)
         self.assertEqual(results, [[True, 1, True, True, True, True], [False, True, True], [False, False, False]])
 
+    def test_connect_hover_strengthens_the_resting_tint(self):
+        results = self.run_panel("""
+            page.item.showDetails(provider.info.profiles.find(entry => entry.name === "Library: guest"))
+            const button = find(item => item.label === "Connect")
+            const rest = Qt.alpha(button.color, 1)
+            const opacity = button.color.a
+            button.colorChanged.connect(() => {
+                const fill = button.color
+                report(Qt.colorEqual(Qt.alpha(fill, 1), rest), fill.a / opacity)
+            })
+            find(item => item instanceof WifiDetails).forceLayout()
+            keys.mouseMove(button, 20, 15)
+""", delay=350)
+        self.assertTrue(results)
+        for same_tint, strength in results:
+            self.assertTrue(same_tint)
+            self.assertTrue(1 <= strength <= 2.01)
+        self.assertAlmostEqual(max(strength for _, strength in results), 2, places=2)
+
+    def test_pointer_keep_and_back_leave_keyboard_focus_off_controls(self):
+        results = self.run_panel("""
+            press("Saved (2)")
+""", after="""
+            keys.mouseClick(find(item => item.label === "Forget Library: guest"))
+            keys.mouseClick(find(item => item.label === "Keep"))
+            report(find(item => item.label === "Forget…").activeFocus)
+            page.item.backFromDetails(true)
+            report(!!find(item => item instanceof DeviceRow && item.activeFocus))
+            find(item => item.label === "Search Wi-Fi").forceActiveFocus()
+            keys.mouseClick(find(item => item instanceof SwitchMark))
+            report(provider.operation, page.item.activeFocus)
+""")
+        self.assertEqual(results, [[False], [False], ["disable", True]])
+
+    def test_wifi_switch_ignores_row_clicks_and_accepts_keyboard_input(self):
+        results = self.run_panel("""
+            const row = find(item => item instanceof RadioToggle)
+            keys.mouseClick(row, 50, 18)
+            report(provider.busy)
+            keys.mouseClick(row)
+            report(provider.busy)
+            const control = row.nextItemInFocusChain(true)
+            control.forceActiveFocus()
+            keys.keyClick(Qt.Key_Space)
+            report(provider.operation, control.activeFocus)
+""")
+        self.assertEqual(results, [[False], [False], ["disable", True]])
+
+    def test_saved_trash_opens_confirmation_for_the_chosen_profile(self):
+        results = self.run_panel("""
+            report(!!find(item => item.icon === "󰆴"))
+            press("Saved (2)")
+""", after="""
+            const trash = find(item => item.label === "Forget Studio 5G")
+            keys.mouseClick(trash)
+            report(page.item.profile?.name, !!find(item => item.text === "Forget this network and disconnect?"))
+            keys.keyClick(Qt.Key_Escape)
+            keys.keyClick(Qt.Key_Escape)
+            keys.keyClick(Qt.Key_Down)
+            keys.keyClick(Qt.Key_Delete)
+            report(page.item.profile?.name, !!find(item => item.label === "Keep" && item.activeFocus))
+            report(provider.busy, mock.home.connected)
+""")
+        self.assertEqual(results, [[False], ["Studio 5G", True], ["Library: guest", True], [False, True]])
+        self.assertFalse(self.deleted)
+
     def test_saved_profiles_filter_and_forget_only_after_confirmation(self):
         results = self.run_panel("""
             press("Saved (2)")

@@ -111,7 +111,13 @@ CommandState {
     }
 
     // The command toggles, so even a failed write needs a fresh read before retrying.
+    property var lastEnabled: null
     onObserved: {
+        // The first successful probe establishes the baseline, including after a reload.
+        if (lastEnabled !== null && lastEnabled !== active)
+            statusFeedback("Night Light", active ? "On" : "Off")
+        lastEnabled = active
+
         if (expected !== null) {
             confirmToggle()
             return

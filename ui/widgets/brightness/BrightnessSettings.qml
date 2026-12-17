@@ -19,7 +19,6 @@ Column {
         wrapMode: Text.Wrap
     }
     RadioToggle {
-        width: parent.width
         tones: root.tones
         icon: "󰚥"; fallback: "AC"
         label: width < 235 ? "Remember levels" : "Remember brightness"

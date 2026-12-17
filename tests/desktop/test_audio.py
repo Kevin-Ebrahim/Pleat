@@ -58,6 +58,32 @@ ShellRoot {
         readings = [json.loads(line.split("RESULT ")[1]) for line in output.splitlines() if "RESULT " in line]
         return readings, output
 
+    def test_bar_highlight_stays_between_hover_and_open(self):
+        readings, output = self.run_channel("""
+                bar.spec = Object.assign({}, bar.spec, {states: {
+                    hover: {background: "#242424"}, open: {background: "#38aaaaaa"}
+                }})
+                const face = bar.children.find(i => i instanceof PressFace)
+                const pill = face.children.find(i => i instanceof Surface)
+                keys.mouseMove(bar, 15, 15)
+                keys.wait(220)
+                function sample() {
+                    const fill = Qt.tint("#101010", pill.color)
+                    console.log("RESULT", Math.round(fill.r * 255))
+                }
+                sample()
+                pill.colorChanged.connect(sample)
+                bar.popupOpen = true
+                keys.wait(220)
+                bar.popupOpen = false
+                keys.wait(220)
+                Qt.quit()
+""")
+        self.assertTrue(readings, output)
+        self.assertEqual((readings[0], readings[-1]), (36, 36), readings)
+        self.assertAlmostEqual(max(readings), 50, delta=1, msg=readings)
+        self.assertGreaterEqual(min(readings), 35, readings)
+
     def test_wheel_distance_is_independent_of_event_size(self):
         readings, output = self.run_channel("""
                 const track = row.children.find(i => i instanceof SliderInput)

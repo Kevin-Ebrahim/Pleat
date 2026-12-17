@@ -25,6 +25,7 @@ PopupTarget {
 
     provider: backend.item as WidgetState
     readonly property bool active: provider?.active ?? false
+    readonly property bool unread: (provider as NotificationsState)?.unread ?? false
     readonly property bool failed: provider?.failed ?? false
     readonly property string displayedIcon: glyph.selected || glyph.fallback
     readonly property int pillInset: 3
@@ -33,13 +34,12 @@ PopupTarget {
     readonly property var paint: Style.paint(provider, !dynamicClock && pointer.containsMouse, popupOpen, pointer.pressed && pointer.containsMouse)
     readonly property int cellWidth: spec.padding === undefined ? Style.diameter
         : Math.max(30, glyph.size + 6 + spec.padding * 2)
-    readonly property int labelInset: spec.padding ?? (counter || spec.source === "calendar" ? 7 : 0)
     readonly property real iconCenter: clock || counter ? width / 2 : glyph.x + glyph.width / 2
     readonly property bool interactive: Object.values(spec.interactions).some(value => value !== "none")
     visible: provider?.available ?? false
     height: Style.diameter
     width: clock ? (spec.padding === undefined ? Math.max(86, label.width + 40) : label.width + 2 * spec.padding)
-         : label.text ? label.x + label.width + 3 + (spec.padding ?? 6) : cellWidth
+         : label.text ? label.x + label.width + pillInset + (spec.padding ?? Style.pillLabelPadding) : cellWidth
     opacity: paint.opacity ?? 1
 
     Loader {
@@ -107,8 +107,10 @@ PopupTarget {
             height: parent.height - 2 * root.pillInset
             skin: root.paint
             baseColor: Qt.alpha(Style.line, 0)
-            HoverFade on color { enabled: face.motionEnabled }
-            HoverFade on bottomColor { enabled: face.motionEnabled }
+            ColorFade { id: topFade; target: pill.topFill; motionEnabled: face.motionEnabled }
+            ColorFade { id: bottomFade; target: pill.bottomFill; motionEnabled: face.motionEnabled }
+            color: topFade.value
+            bottomColor: bottomFade.value
         }
         SwapGlyph {
             id: glyph
@@ -116,15 +118,33 @@ PopupTarget {
             animate: face.motionEnabled && ((root.provider as AudioState)?.playback.animateMute
                 ?? ["notifications", "night-light"].includes(root.spec.source))
             visible: !root.clock
-            x: label.text ? root.pillInset + root.labelInset : (root.cellWidth - width) / 2
+            x: label.text ? root.pillInset + (root.spec.padding ?? Style.pillIconPadding) : (root.cellWidth - width) / 2
             anchors.verticalCenter: parent.verticalCenter
             choices: root.provider?.iconChoices ?? []
             fallback: root.provider?.fallback ?? ""
             size: root.spec.size ?? 18
             family: root.spec.font ?? Style.family
-            tint: root.paint.color ?? Style.ink
-            HoverFade on tint { enabled: face.motionEnabled && !root.popupOpen }
+            tint: tintFade.value
+            ColorFade {
+                id: tintFade
+                motionEnabled: face.motionEnabled && !root.popupOpen
+                target: root.paint.color ?? Style.ink
+            }
             opacity: root.failed && root.spec.states?.failed?.opacity === undefined ? 0.4 : 1
+        }
+        Loader {
+            active: root.spec.source === "notifications"
+            x: glyph.x + glyph.width - width * 0.65
+            y: glyph.y - height * 0.25
+            sourceComponent: UnreadDot {
+                outlined: true
+                opacity: root.unread ? 1 : 0
+                scale: Style.reduced ? 1 : 0.55 + opacity * 0.45
+                Behavior on opacity {
+                    enabled: face.motionEnabled && root.unread
+                    NumberAnimation { duration: Style.buttonMs; easing.type: Easing.OutCubic }
+                }
+            }
         }
         TextMetrics {
             id: labelSize
@@ -148,8 +168,12 @@ PopupTarget {
             font.weight: root.spec.font_weight ?? (root.clock ? Font.Bold : Font.Normal)
             font.letterSpacing: root.spec.letter_spacing ?? 0
             text: !root.clock && root.spec.show_label === false ? "" : root.provider?.suffix ?? ""
-            color: (root.counter && root.active) || root.clock ? root.paint.color ?? Style.ink : root.paint.labelColor ?? Style.ink
-            HoverFade on color { enabled: face.motionEnabled && !root.popupOpen }
+            color: colorFade.value
+            ColorFade {
+                id: colorFade
+                motionEnabled: face.motionEnabled && !root.popupOpen
+                target: (root.counter && root.active) || root.clock ? root.paint.color ?? Style.ink : root.paint.labelColor ?? Style.ink
+            }
         }
     }
     MouseArea {
@@ -184,7 +208,7 @@ PopupTarget {
             if (root.spec.interactions.scroll === "adjust") root.provider.scroll(wheel.angleDelta.y, !!(wheel.modifiers & Qt.ShiftModifier))
         }
         Accessible.name: root.clock ? label.text + ", " + (root.provider?.data.date ?? "")
-                                    : root.provider?.title ?? root.spec.id
+                                    : (root.provider?.title ?? root.spec.id) + (root.unread ? ", unread notifications" : "")
         Accessible.role: Accessible.Button
         Accessible.onPressAction: root.click("left")
     }

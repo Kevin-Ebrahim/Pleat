@@ -7,6 +7,7 @@ PanelButton {
     required property string subject
     required property string value
     property bool iconOnly: true
+    property bool revealIcon: false
     width: iconOnly ? 26 : 92
     height: iconOnly ? 30 : 34
     secondary: !iconOnly
@@ -25,13 +26,19 @@ PanelButton {
     Glyph {
         visible: root.iconOnly
         anchors.centerIn: parent
+        anchors.horizontalCenterOffset: root.revealIcon ? (parent.width - width) / 2 - 7 : 0
+        opacity: root.revealIcon && !feedback.running ? root.highlight : 1
         buttonIcon: true
         family: root.tones.family
         size: 14
         icon: feedback.running ? "󰄬" : "󰆏"
         fallback: feedback.running ? "✓" : "⧉"
-        tint: feedback.running ? root.tones.accent
-            : root.hovered || root.activeFocus ? root.tones.ink : root.tones.muted
-        HoverFade on tint { enabled: root.tones.motionEnabled && !root.activeFocus && !feedback.running }
+        tint: tintFade.value
+        ColorFade {
+            id: tintFade
+            motionEnabled: root.tones.motionEnabled && !root.activeFocus && !feedback.running
+            target: feedback.running ? root.tones.accent
+                : root.hovered || root.activeFocus ? root.tones.ink : root.tones.muted
+        }
     }
 }

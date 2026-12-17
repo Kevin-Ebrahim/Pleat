@@ -28,20 +28,13 @@ Item {
     readonly property bool expanded: preferred > iconSize && !!measure.text
     // A surviving wave can use the space as it opens. A new reading needs
     // its full width before it can be shown without clipping either end.
-    readonly property real room: Math.max(0, clock.extension + clock.overlap - clock.outer)
+    readonly property real room: Math.max(0, (leading ? clock.extension : clock.rightExtension) + clock.overlap - clock.outer)
     readonly property bool stretch: !!media && !!clock.model.secondary
     readonly property real contentWidth: stretch ? Math.max(preferred, Math.min(room, clock.contentWidth)) : preferred
-    readonly property real slotWidth: stretch ? contentWidth : clock.contentWidth
+    readonly property real slotWidth: stretch || shortcut ? contentWidth : clock.contentWidth
     readonly property real inset: (slotWidth - contentWidth) / 2
-    // Keep the shortcut under the pointer when a timer crosses an hour.
-    property real shortcutInset: 0
-    Binding on shortcutInset {
-        when: !end.shortcut || !end.interacting
-        value: end.inset
-        restoreMode: Binding.RestoreNone
-    }
-    readonly property real contentX: (leading ? clock.outer : 0) + (shortcut ? Math.min(inset, shortcutInset) : inset)
-    readonly property real fade: Math.max(0, Math.min(clock.presence, (room - (shortcut ? preferred : slotWidth) + 12) / 12,
+    readonly property real contentX: (leading ? clock.outer : 0) + inset
+    readonly property real fade: Math.max(0, Math.min(clock.presence, (room - slotWidth + 12) / 12,
         1 - clock.feedback.progress * 2, shortcut ? 1 - clock.reveal * 3 : 1))
     x: leading ? clock.extension - width + clock.overlap : clock.extension + clock.restingWidth - clock.overlap
     width: clock.outer + slotWidth
@@ -58,7 +51,7 @@ Item {
             text: end.shortcut.text,
             icon: end.shortcut.icon,
             fallback: end.shortcut.fallback,
-            active: end.provider?.active ?? false,
+            active: (end.provider as MediaState)?.displayedPlaying ?? end.provider?.active ?? false,
             disabled: !end.shortcut.enabled
         } : {text: end.provider?.activityText ?? ""}
         restoreMode: Binding.RestoreNone
@@ -154,8 +147,12 @@ Item {
         id: actionButton
         Rectangle {
             radius: height / 2
-            color: Qt.alpha(end.provider?.tones.accent ?? Style.accent, hit.containsMouse ? 0.22 : 0.12)
-            HoverFade on color { enabled: indicator.motionEnabled && !hit.activeFocus }
+            color: colorFade.value
+            ColorFade {
+                id: colorFade
+                motionEnabled: indicator.motionEnabled && !hit.activeFocus
+                target: Qt.alpha(end.provider?.tones.accent ?? Style.accent, hit.containsMouse ? 0.16 : 0)
+            }
             SwapGlyph {
                 anchors.centerIn: parent
                 buttonIcon: true
@@ -164,7 +161,7 @@ Item {
                 animate: (end.provider as MediaState)?.animatePlayback ?? false
                 choices: [end.face.icon ?? ""]
                 fallback: end.face.fallback ?? ""
-                size: 15
+                size: 18
                 family: measure.font.family
                 tint: end.provider?.tones.accent ?? Style.accent
             }
@@ -201,8 +198,12 @@ Item {
                 width: end.iconSize
                 size: 16
                 family: measure.font.family
-                tint: hit.containsMouse ? Style.ink : end.provider?.tint ?? Style.accent
-                HoverFade on tint { enabled: indicator.motionEnabled && !hit.activeFocus }
+                tint: tintFade.value
+                ColorFade {
+                    id: tintFade
+                    motionEnabled: indicator.motionEnabled && !hit.activeFocus
+                    target: hit.containsMouse ? Style.ink : end.provider?.tint ?? Style.accent
+                }
             }
             Text {
                 visible: end.expanded
@@ -225,13 +226,13 @@ Item {
         id: cover
         readonly property IslandPlayer player: end.current?.page.panel as IslandPlayer
         active: !!player && (end.playerOpen || end.coverFold > 0)
+        visible: end.coverFold < 1 && !player?.showingQueue
         x: -end.x
         width: end.clock.width
         height: end.height
         opacity: Math.min(1, end.coverFold * 3, end.current?.page.opacity ?? 1)
         sourceComponent: MediaFold {
             player: cover.player
-            paper: end.clock.dynamic?.surface.style.background ?? Style.paper
             fold: end.coverFold
             iconSize: end.iconSize
             originX: end.x + end.contentX + end.contentWidth / 2

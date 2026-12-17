@@ -17,10 +17,11 @@ WidgetState {
     readonly property real value: preview ?? (hasValue ? reading : 0)
     property real adjustmentValue: value
     signal observed()
-    property var preview: null
-    property var pending: null
+    readonly property var preview: writes.preview
+    readonly property bool pending: writes.pending
     property bool stale: false
     property bool writing: false
+    property var requestedEnabled: null
     active: data.enabled ?? false
 
     onRefresh: {
@@ -33,8 +34,9 @@ WidgetState {
     onTrigger: toggle()
 
     function toggle() {
-        if (spec.action && !writing && !requested) {
-            preview = null
+        if (spec.action && !writing && !requested && requestedEnabled === null) {
+            if (spec.status) requestedEnabled = !active
+            writes.clear()
             run(spec.action)
         }
     }
@@ -64,22 +66,15 @@ WidgetState {
         const rounded = slider.min + Math.round((raw - slider.min) / step) * step
         const target = Math.min(slider.max, Math.max(slider.min, rounded))
         if (target === value) return
-        preview = target
-        pending = slider.set.map(arg => arg === "{value}" ? String(target) : arg)
-        if (!writing) flush.start()
+        writes.submit(target)
     }
 
-    // A drag can produce dozens of events. Keep only the latest value while
-    // the previous write completes and confirm it with a fresh status read.
-    property Timer flush: Timer {
-        interval: 45
-        onTriggered: {
-            if (!root.writing && root.pending) root.run(root.pending)
-        }
+    readonly property SliderWriter writes: SliderWriter {
+        busy: root.writing
+        onWrite: target => root.run(root.slider.set.map(arg => arg === "{value}" ? String(target) : arg))
     }
 
     function run(args) {
-        pending = null
         stale = probe.running
         writing = true
         action.command = ["timeout", "-k", "1", "5"].concat(args)
@@ -89,15 +84,17 @@ WidgetState {
     property Process action: Process {
         onExited: code => {
             root.writing = false
+            root.writes.finish(code === 0)
+            if (root.writes.superseded) return
             root.failed = code !== 0
             if (root.failed) {
-                root.preview = null
+                if (!root.pending) root.writes.clear()
                 root.selectionError = !!root.requested
+                root.requestedEnabled = null
                 root.requested = ""
                 console.warn(root.spec.id, "action failed", code)
             }
-            if (root.pending) root.flush.start()
-            else if (!root.failed) Qt.callLater(root.refresh)
+            if (!root.pending && !root.failed) Qt.callLater(root.refresh)
         }
     }
 
@@ -110,7 +107,7 @@ WidgetState {
                 return
             }
             if (root.writing || root.pending) return
-            root.preview = null
+            root.writes.clear()
             try {
                 if (code !== 0) throw Error("exit code " + code)
                 const state = JSON.parse(output.text)
@@ -138,6 +135,7 @@ WidgetState {
                 root.failed = true
             }
             root.requested = ""
+            root.requestedEnabled = null
         }
     }
 

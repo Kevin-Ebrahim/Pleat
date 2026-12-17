@@ -12,6 +12,7 @@ Item {
     property string uuid: ""
     // Forget deletes a profile across all adapters. Link controls act only on iface.
     property var activeUuids: null
+    function canForget(id) { return !!id && identityKnown && !!activeUuids }
     function inUse(id) { return !!id && !!activeUuids?.includes(id) }
     readonly property bool identityKnown: !connection || !!uuid
     function isActive(id) { return !!connection && !!uuid && uuid === id }

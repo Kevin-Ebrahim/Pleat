@@ -6,7 +6,7 @@ import ".."
 ComboBox {
     id: root
     // The menu lives in the window overlay. Resolve its page from the trigger.
-    readonly property PopupPage popupPage: {
+    property PopupPage popupPage: {
         for (let item = parent; item; item = item.parent) {
             const page = item as PopupPage
             if (page) return page
@@ -20,6 +20,7 @@ ComboBox {
     property var describe: option => option
     property bool alignRight: false
     property bool showIndicator: true
+    property bool inlineReveal: false
     property bool tintSelection: false
     property bool pending: false
     property bool pointerRequest: false
@@ -42,6 +43,7 @@ ComboBox {
     HoverHandler { cursorShape: Qt.PointingHandCursor }
     // A second press on the trigger bypasses the overlay's outside-press handler.
     TapHandler {
+        id: press
         gesturePolicy: TapHandler.DragThreshold
         onPressedChanged: {
             if (pressed && menu.visible) root.pointerDismissal = true
@@ -60,12 +62,26 @@ ComboBox {
             Qt.callLater(menu.open)
         }
     }
-    background: Rectangle {
+    // Keep the trigger and keyboard ring fixed while the whole face moves.
+    Binding { target: root.contentItem; property: "parent"; value: face }
+    background: PressFace {
+        id: face
+        compact: true
+        down: press.pressed
+        motionEnabled: root.tones.motionEnabled
         radius: 8
-        color: root.hovered || root.down ? root.tones.line : Qt.alpha(root.tones.line, 0)
-        HoverFade on color { enabled: root.tones.motionEnabled && !root.visualFocus }
-        border.width: root.visualFocus && !root.down ? root.tones.focusWidth : 0
-        border.color: root.tones.accent
+        color: colorFade.value
+        ColorFade {
+            id: colorFade
+            motionEnabled: root.tones.motionEnabled && !root.visualFocus
+            target: menu.expanded ? Qt.tint(root.tones.line, Qt.alpha(root.tones.ink, 0.06))
+                 : root.hovered ? root.tones.line : Qt.alpha(root.tones.line, 0)
+        }
+    }
+    FocusRing {
+        tones: root.tones
+        radius: 8
+        visible: root.visualFocus && !root.down
     }
     contentItem: Text {
         text: root.displayText
@@ -79,9 +95,10 @@ ComboBox {
         elide: Text.ElideRight
         font.family: root.tones.family
         font.pixelSize: 14
-        color: root.down ? root.tones.accent : root.tones.ink
+        color: root.tones.ink
     }
     indicator: Item {
+        parent: face
         implicitWidth: 15
         implicitHeight: 15
         visible: root.showIndicator && (root.enabled || root.pending || spinner.opacity > 0)
@@ -102,11 +119,12 @@ ComboBox {
             fallback: "v"
             size: 15
             tint: root.tones.muted
-            rotation: root.down ? 180 : 0
+            buttonIcon: true
+            rotation: menu.expanded ? 180 : 0
             Behavior on rotation {
                 enabled: root.tones.motionEnabled && !Style.reduced && !root.visualFocus && !root.pending
                 NumberAnimation {
-                    duration: Style.navigationMs
+                    duration: menu.expanded ? Style.navigationMs : Style.dismissMs
                     easing.type: Easing.BezierSpline
                     easing.bezierCurve: Style.feedbackEase
                 }
@@ -143,7 +161,10 @@ ComboBox {
                                          : (above ? Popup.BottomLeft : Popup.TopLeft)
         // Qt draws the menu in the window overlay, outside the page's scroll clip.
         // Keep it inside Pleat's input region even on a short, scrolled page.
+        property bool expanded: false
+        onAboutToHide: expanded = false
         onAboutToShow: {
+            expanded = true
             clearPress()
             const page = root.popupPage
             if (!page) return
@@ -229,40 +250,45 @@ ComboBox {
         }
         background: Rectangle {
             radius: 8
-            color: option.selected && root.tintSelection
-                 ? Qt.alpha(root.tones.accent, option.pointed ? 0.26 : 0.14)
-                 : Qt.alpha(root.tones.ink, option.pointed || (option.highlighted && root.visualFocus) ? 0.12 : 0)
-            HoverFade on color { enabled: root.tones.motionEnabled && listHover.hoverEnabled && !root.visualFocus }
+            color: optionFade.value
+            ColorFade {
+                id: optionFade
+                motionEnabled: root.tones.motionEnabled && listHover.hoverEnabled && !root.visualFocus
+                target: option.selected && root.tintSelection
+                     ? Qt.alpha(root.tones.accent, option.pointed ? 0.26 : 0.14)
+                     : Qt.alpha(root.tones.ink, option.pointed || (option.highlighted && root.visualFocus) ? Style.rowHoverOpacity : 0)
+            }
             border.width: option.highlighted && root.visualFocus ? root.tones.focusWidth : 0
             border.color: root.tones.accent
         }
-        contentItem: Text {
-            id: caption
-            text: option.text
+        contentItem: Item {
+            Column {
+                x: 24
+                width: Math.max(0, parent.width - x - (option.details.statusIcon ? 40 : 20))
+                anchors.verticalCenter: parent.verticalCenter
+                RevealText {
+                    id: caption
+                    width: parent.width
+                    tones: root.tones
+                    revealEnabled: root.inlineReveal && option.pointed && !option.down
+                    text: option.text
+                    font.pixelSize: 13
+                    color: option.selected ? root.tones.accent : root.tones.ink
+                }
+                RevealText {
+                    id: subtitle
+                    width: parent.width
+                    tones: root.tones
+                    revealEnabled: caption.revealEnabled
+                    visible: !!text
+                    text: option.details.subtitle ?? ""
+                    font.pixelSize: 11
+                }
+            }
             PanelHint {
                 tones: root.tones
                 label: [option.text, subtitle.text].filter(Boolean).join("\n")
-                requested: (caption.truncated || subtitle.truncated) && option.pointed && !option.down
-            }
-            textFormat: Text.PlainText
-            elide: Text.ElideRight
-            verticalAlignment: Text.AlignVCenter
-            leftPadding: 24; rightPadding: option.details.statusIcon ? 40 : 20
-            bottomPadding: subtitle.visible ? 16 : 0
-            font.family: root.tones.family
-            font.pixelSize: 13
-            color: option.selected ? root.tones.accent : root.tones.ink
-            Text {
-                id: subtitle
-                x: parent.leftPadding; y: parent.height / 2 + 1
-                width: Math.max(0, parent.width - x - parent.rightPadding)
-                visible: !!text
-                text: option.details.subtitle ?? ""
-                textFormat: Text.PlainText
-                elide: Text.ElideRight
-                font.family: root.tones.family
-                font.pixelSize: 11
-                color: root.tones.muted
+                requested: !caption.canReveal && (caption.overflow || subtitle.overflow) && option.pointed && !option.down
             }
             Glyph {
                 anchors.right: parent.right; anchors.rightMargin: 20
@@ -279,7 +305,7 @@ ComboBox {
                 family: root.tones.family
                 icon: option.details.icon
                 fallback: option.details.fallback
-                tint: parent.color
+                tint: caption.color
                 size: 16
             }
             Glyph {

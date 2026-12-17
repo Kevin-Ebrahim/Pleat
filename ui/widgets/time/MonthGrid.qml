@@ -13,7 +13,7 @@ Column {
     readonly property int year: selected.getFullYear()
     readonly property int month: selected.getMonth()
     readonly property int offset: (new Date(year, month, 1).getDay() + (sunday ? 0 : 6)) % 7
-    // Keep the footer stationary when the month spans six weeks.
+    // Keep the panel height stable across months.
     readonly property int rows: 6
     readonly property int step: Math.min(37, Math.floor(width / 7))
     readonly property bool away: !sameDay(today, selected)
@@ -53,7 +53,7 @@ Column {
     Item {
         width: parent.width; height: 32
         Text {
-            width: previous.x - 4; height: parent.height
+            width: (resetButton.visible ? resetButton.x : previous.x) - 4; height: parent.height
             verticalAlignment: Text.AlignVCenter
             font.family: root.tones.family
             font.pixelSize: 14
@@ -61,6 +61,16 @@ Column {
             color: root.tones.ink
             text: Qt.formatDate(root.selected, width < 119 ? "MMM yyyy" : "MMMM yyyy")
             elide: Text.ElideRight
+        }
+        PanelButton {
+            id: resetButton
+            anchors.right: previous.left
+            visible: root.away
+            height: parent.height
+            label: "Today"
+            tones: root.tones
+            labelColor: tones.accent
+            onActivated: root.reset(pointerActivation)
         }
         PanelIconButton {
             id: previous
@@ -173,13 +183,15 @@ Column {
                         Rectangle {
                             anchors.centerIn: parent
                             width: root.step - 2; height: width; radius: width / 2
-                            color: cell.selected ? root.tones.accent
-                                : cell.containsMouse && !grid.keyboardNavigation ? root.tones.line : "transparent"
+                            color: colorFade.value
+                            ColorFade {
+                                id: colorFade
+                                motionEnabled: root.tones.motionEnabled && !grid.keyboardNavigation && !transition.running
+                                target: cell.selected ? root.tones.accent
+                                    : cell.containsMouse && !grid.keyboardNavigation ? root.tones.line : "transparent"
+                            }
                             border.width: grid.activeFocus && grid.keyboardNavigation && cell.selected ? root.tones.focusWidth : 0
                             border.color: root.tones.ink
-                            HoverFade on color {
-                                enabled: root.tones.motionEnabled && !grid.keyboardNavigation && !transition.running
-                            }
                         }
                         Text {
                             anchors.centerIn: parent

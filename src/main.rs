@@ -4,6 +4,7 @@ mod launcher;
 mod layout;
 mod notifications;
 mod release;
+mod sonora;
 mod world_zones;
 
 use anyhow::{Result, bail};
@@ -55,9 +56,14 @@ enum Action {
     /// Stop this copy of the bar
     Stop,
     #[command(hide = true)]
-    NotificationFeed,
+    NotificationFeed {
+        #[arg(long)]
+        metadata: bool,
+    },
     #[command(hide = true)]
     WorldZones,
+    #[command(hide = true)]
+    SonoraQueue,
 }
 
 /// Run Pleat independently of any other Quickshell configuration.
@@ -88,7 +94,7 @@ fn run(args: Args) -> Result<ExitCode> {
         if args.config.is_some() {
             bail!("--config cannot be used to manage integrations");
         }
-        integration::manage(operation, target, &launcher::Installation::locate()?.shell)?;
+        integration::manage(operation, target)?;
         return Ok(ExitCode::SUCCESS);
     }
     if matches!(command, Install | Update | Uninstall) {
@@ -107,7 +113,8 @@ fn run(args: Args) -> Result<ExitCode> {
     let installation = launcher::Installation::locate()?;
     match command {
         WorldZones => return world_zones::print_catalog(),
-        NotificationFeed => return notifications::print_feed(),
+        SonoraQueue => return sonora::print_queue(),
+        NotificationFeed { metadata } => return notifications::print_feed(metadata),
         Stop => return Err(installation.stop().into()),
         Status => return Err(installation.call("status").into()),
         FocusIsland => return Err(installation.call("focusIsland").into()),

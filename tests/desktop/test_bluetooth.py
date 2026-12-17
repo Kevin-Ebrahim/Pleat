@@ -242,12 +242,13 @@ exit {int(reject)}
             const selector = find(page.item, child => child instanceof BluetoothProfile)
             report(selector.displayText, selector.options.map(p => p.id))
             selector.activated(1)
-            report(selector.pending)
+            report(selector.pending, selector.displayText, selector.profiles.current)
         """, """
             const selector = find(page.item, child => child instanceof BluetoothProfile)
             report(selector.displayText, selector.pending, selector.rejected)
         """, setup="page.item.select(mock.headphones)")
-        self.assertEqual(results, [["Music", ["a2dp-sink", "headset-head-unit-msbc"]], [True],
+        self.assertEqual(results, [["Music", ["a2dp-sink", "headset-head-unit-msbc"]],
+                                   [True, "Headset + mic", "a2dp-sink"],
                                    ["Headset + mic", False, False]])
         self.assertEqual((self.home / "profile_calls").read_text(),
                          "set-card-profile bluez_card.00_00_00_00_00_01 headset-head-unit-msbc\n")
@@ -402,17 +403,54 @@ exit {int(reject)}
         self.assert_property("/org/bluez/hci3", "Adapter1 Powered", "false")
         self.assertEqual(results, [[True, False, "Power change failed", 4]])
 
+    def test_connected_row_focus_is_immediate_and_fades_back_without_flashing(self):
+        samples = self.run_panel("""
+            const row = find(page.item, item => item instanceof DeviceRow && item.connected)
+            function sample() {
+                const c = Qt.tint(Style.paper, row.color)
+                report(...[c.r, c.g, c.b].map(v => Math.round(255 * v)))
+            }
+            sample()
+            row.forceActiveFocus()
+            report(row.activeFocus, Qt.colorEqual(row.color, Style.line))
+            sample()
+            row.colorChanged.connect(sample)
+            button("Pair new device").forceActiveFocus()
+        """)
+        rest, focused, highlight, *fade = samples
+        self.assertEqual(focused, [True, True])
+        self.assertGreater(len(fade), 1, samples)
+        for start, end, channel in zip(highlight, rest, zip(*fade)):
+            self.assertAlmostEqual(channel[-1], end, delta=1)
+            self.assertGreaterEqual(min(channel), min(start, end) - 1)
+            self.assertLessEqual(max(channel), max(start, end) + 1)
+
+    def test_full_width_controls_share_the_same_edges(self):
+        results = self.run_panel("""
+            const power = find(page.item, item => item instanceof RadioToggle)
+            const device = find(page.item, item => item instanceof DeviceRow && item.connected)
+            const pair = button("Pair new device")
+            for (const row of [power, device, pair])
+                report(row.mapToItem(page, 0, 0).x, row.width === page.width)
+            page.item.select(mock.keyboard)
+            const trust = button("Trusted")
+            report(trust.mapToItem(page, 0, 0).x, trust.width === page.width)
+        """)
+        self.assertEqual(results, [[0, True]] * 4)
+
     def test_trust_waits_for_bluez(self):
         results = self.run_panel("""
             page.item.select(mock.keyboard)
-            button("Trust").activated()
+            const trust = button("Trusted")
+            report(trust.checked)
+            trust.activate(true)
         """, """
             report(provider.busy, mock.keyboard.trusted)
             mock.keyboard.trusted = true
-            report(provider.busy, provider.error, button("Untrust").enabled)
+            report(provider.busy, provider.error, button("Trusted").checked)
         """)
         self.assert_property("/org/bluez/hci3/dev_00_00_00_00_00_02", "Device1 Trusted", "true")
-        self.assertEqual(results, [[True, False], [False, "", True]])
+        self.assertEqual(results, [[False], [True, False], [False, "", True]])
 
     def test_lost_device_releases_controls_for_power_change(self):
         results = self.run_panel("""

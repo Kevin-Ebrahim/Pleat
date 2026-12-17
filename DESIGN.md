@@ -76,10 +76,24 @@ whether that's what you wanted someone to see first.
   tell which switch is on and read the most important value? Restore the
   accent where it saves a glance. A check can keep showing the selection
   while a quieter fill shows which row the pointer would activate.
-- **Look at the empty space inside a highlight.** Brightness looked
-  aligned along the track until hovering Min and Max exposed the uneven
-  padding. Centre the label in its button, then position the whole button.
-  Check the first, middle and last controls with the pointer over each.
+- **Align full-width rows, cards and dividers.** Give them the same
+  left and right edges. Add padding inside the row and keep the panel
+  margins clear. Hover and keyboard focus should trace the same outline
+  without moving the content. In Bluetooth, check that the switch row,
+  connected device and Pair new device line up.
+- **Balance the space inside a highlight.** Measure from the visible
+  edges of the icon, text and switch. Use the same text column for
+  neighbouring labels, such as Type, Address and Trusted.
+- **Set spacing in the shared control.** Use
+  [RadioToggle](ui/components/RadioToggle.qml) for switch rows and
+  [StatusWidget](ui/widgets/StatusWidget.qml) for labelled bar pills.
+  Their defaults live in [Style.qml](ui/Style.qml). A glyph already
+  has space inside its box, so allow less padding before the box than
+  after the label. Respect explicit widget padding. Check the battery
+  at 100% and the switch row in the narrowest popup.
+- **Centre labels within their buttons.** Position the whole button along
+  the track. Hover over Min, a middle preset and Max in Brightness to
+  check the padding at both ends.
 - **Judge alignment by what you see.** The Pause button sat level with
   the clock, but the bars inside its circle sat high and left. Compare
   the space around the visible edges of icons and text. A Play triangle
@@ -148,6 +162,14 @@ its data arrives. If you have to correct your aim, reserve enough space
 for the changing value or keep the previous measurement while refreshing.
 Animating a moving target still makes it a moving target.
 
+**Keep the target on the control.** In a settings row, leave the label
+and gap inert. In [ProfileSelector](ui/components/ProfileSelector.qml),
+only the icon, value and chevron open the menu. Give that group a fill
+only on hover. [SwitchMark](ui/components/SwitchMark.qml) includes a
+little padding for aiming. Use the hand cursor and the switch's own
+motion without a hover background. Keep the keyboard outline on the
+control. A device row opens one detail view, so the whole row is a target.
+
 Follow the input the person is using now.
 
 - Open Calendar and press Right. The date should move on the first press.
@@ -164,6 +186,12 @@ Follow the input the person is using now.
 - Use `PanelScroll on contentY` for vertical scrolling. A wheel tick can
   glide. A precise trackpad gesture should take over mid-glide and stop
   with the fingers. At the end of a nested list, keep scrolling the page.
+
+**Show the requested change while the service responds.** Press Play
+and the button should offer Pause immediately. Keep the waveform and
+`pleat status` tied to the player's actual state. If the service rejects
+or ignores a request, return the control to the last confirmed value.
+Try a slow reply, a second press and a change of device before shipping.
 
 ## Decide whether to animate
 
@@ -186,12 +214,33 @@ order.
    or press Escape mid-transition. Reverse from the visible frame. Never
    make someone wait for the entrance to finish before they can leave.
 
-Use [HoverFade](ui/components/HoverFade.qml) for hover highlights on
-buttons, bar icons and list rows. Each target fades its background or
-icon tint independently over 150 ms in both directions with
+Use [HoverGlow](ui/components/HoverGlow.qml) for switch tracks and
+primary actions such as Play and Start. The fill and glow fade together
+over 180 ms. Keep the glow inside the panel padding and leave the hit
+area unchanged. A selected timer preset shows a choice, so it keeps
+its usual tint on hover.
+
+Use [ColorFade](ui/components/ColorFade.qml) for animated colours. Set
+`target` to the desired colour and bind the fill or icon tint to `value`.
+When a dark button opens a panel, its solid highlight can change to a
+light, translucent tint. Fading RGB and opacity separately makes the
+button flash halfway through. `ColorFade` multiplies RGB by alpha before
+interpolating so the visible colour stays between the two endpoints.
+Give each end of a gradient its own fade.
+
+Use [HoverFade](ui/components/HoverFade.qml) only for numbers such as
+opacity and hover progress. Both components default to 150 ms with
 `cubic-bezier(0.4, 0, 0.2, 1)`. Reduced motion shortens the fade to 100 ms.
 Keep keyboard focus immediate. Switches, sliders and text inputs keep
 their own feedback.
+
+Hover should deepen the colour already on the button. Set the resting
+fill in [PanelButton](ui/components/PanelButton.qml) with `backgroundColor`.
+The button doubles the opacity of a tint while keeping its hue. Connect
+goes from 8% ink to 16%, and Forget goes from 14% red to 28%. Transparent
+buttons fade in the theme's neutral highlight. Solid buttons mix in a
+little ink. Move the pointer on and off Connect quickly. The fill should
+reverse smoothly without flashing or turning grey.
 
 Sweep across the workspace numbers. As one highlight fades out, the
 next fades in. Only the active workspace marker slides. Split the gap
@@ -200,11 +249,17 @@ never loses both highlights. Keep the visible spacing unchanged.
 
 Use [Style.qml](ui/Style.qml) as a starting point. On a pointer press,
 `PressFace` shrinks the button and its contents together. A 1% change is
-hard to see on a small icon, so compact buttons shrink to 96% and wider
-buttons to 98.5%. Use `buttonEase` for both the 150 ms press and the
-quicker 100 ms release. Keep the hit area and focus ring fixed.
-When the player confirms a change, `SwapGlyph`
-crossfades Play and Pause over 300 ms with `feedbackEase`.
+hard to see on a small icon, so compact buttons and dropdown triggers
+shrink to 96%. Other wide buttons shrink to 98.5%. Use `buttonEase` for
+both the 150 ms press and the quicker 100 ms release. Keep the hit area
+and focus ring fixed.
+
+In [PanelSelector](ui/components/PanelSelector.qml), release the press
+when the pointer lifts. Keep the trigger highlighted while the menu is
+open. Rotate the chevron as the menu opens and reverse it as soon as the
+menu starts closing.
+
+`SwapGlyph` crossfades Play and Pause over 300 ms with `feedbackEase`.
 
 Give a larger movement more time only when the eye needs it. The
 [World Clock globe](ui/widgets/time/WorldClockPanel.qml) takes 250 ms to

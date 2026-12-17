@@ -1,7 +1,6 @@
 use anyhow::{Context, Result, ensure};
 use semver::Version;
 use serde::Deserialize;
-use sha2::{Digest, Sha256};
 use std::{env, fs, path::Path, process::Command, time::Duration};
 
 const LATEST: &str = "https://api.github.com/repos/Kevin-Ebrahim/Pleat/releases/latest";
@@ -44,13 +43,8 @@ pub fn download(stage: &Path) -> Result<Option<Version>> {
     release.extract(stage, fetch)
 }
 
-fn checksum(data: &[u8]) -> String {
-    use std::fmt::Write;
-    let mut value = String::from("sha256:");
-    for byte in Sha256::digest(data) {
-        write!(value, "{byte:02x}").unwrap();
-    }
-    value
+pub(crate) fn checksum(data: &[u8]) -> String {
+    format!("sha256:{}", pleat::sha256_hex(data))
 }
 
 impl Release {

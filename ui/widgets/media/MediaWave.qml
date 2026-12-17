@@ -9,8 +9,12 @@ Item {
     readonly property bool wide: width > 32
     property real phase: 0
     HoverHandler { id: hover }
-    property color ink: hover.hovered ? Style.ink : media?.active ? media.tones.accent : Style.muted
-    HoverFade on ink { enabled: wave.media?.tones.motionEnabled ?? false }
+    readonly property color ink: inkFade.value
+    ColorFade {
+        id: inkFade
+        motionEnabled: wave.media?.tones.motionEnabled ?? false
+        target: hover.hovered ? Style.ink : wave.media?.active ? wave.media.tones.accent : Style.muted
+    }
     NumberAnimation on phase {
         running: wave.moving
         from: 0; to: 2 * Math.PI

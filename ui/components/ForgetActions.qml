@@ -10,6 +10,7 @@ Item {
     property bool showForget: true
     property bool primary: false
     property bool confirming: false
+    readonly property real choiceWidth: (width - 8) / 2
     property real confirmationOpacity: 1
     signal confirmRequested()
     signal triggered(bool forget)
@@ -17,10 +18,16 @@ Item {
     width: parent.width
     height: 36
     onConfirmingChanged: if (!confirming) fade.complete()
-    function cancelForget() {
+    function requestForget(byPointer) {
+        if (!keep.visible || !keep.enabled) return
+        confirming = true
+        if (!byPointer) keep.forceActiveFocus()
+    }
+    function cancelForget(byPointer = false) {
         if (!confirming) return false
         confirming = false
-        keep.forceActiveFocus()
+        if (byPointer) root.forceActiveFocus()
+        else keep.forceActiveFocus()
         return true
     }
     NumberAnimation {
@@ -37,7 +44,8 @@ Item {
         id: keep
         anchors.verticalCenter: parent.verticalCenter
         height: 34
-        width: 82
+        width: root.choiceWidth
+        secondary: root.confirming
         visible: root.showForget
         enabled: root.canForget
         tones: root.tones
@@ -47,21 +55,22 @@ Item {
         onVisibleChanged: if (!visible) root.confirming = false
         onEnabledChanged: if (!enabled) root.confirming = false
         onActivated: {
-            if (!visible || !enabled || root.cancelForget()) return
+            if (!visible || !enabled || root.cancelForget(pointerActivation)) return
             root.confirmRequested()
-            root.confirming = true
+            root.requestForget(pointerActivation)
             if (pointerActivation && fade.duration) fade.start()
-            if (!pointerActivation) forceActiveFocus()
         }
     }
     PanelButton {
         anchors.verticalCenter: parent.verticalCenter
         anchors.right: parent.right
         height: 34
-        width: Math.min(122, parent.width - (keep.visible ? keep.width + 4 : 0))
+        width: keep.visible ? root.choiceWidth : Math.min(122, parent.width)
         tones: root.tones
         fontSize: 13
-        backgroundColor: Qt.alpha(tones.ink, 0.08)
+        labelColor: root.confirming ? Qt.tint(tones.ink, Qt.alpha(Style.config.theme.palette.red, 0.45))
+            : primary ? tones.paper : tones.ink
+        backgroundColor: root.confirming ? Qt.alpha(Style.config.theme.palette.red, 0.14) : Qt.alpha(tones.ink, 0.08)
         primary: root.primary && !root.confirming
         enabled: root.confirming ? keep.visible && keep.enabled : root.canAct
         label: root.confirming ? "Forget" : root.actionLabel

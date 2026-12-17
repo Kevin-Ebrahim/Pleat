@@ -22,6 +22,7 @@ class BatteryTest(unittest.TestCase):
         shell = shutil.copytree(ROOT / "ui", home / "ui")
         (shell / "shell.qml").write_text("""
 import QtQuick
+import QtTest
 import Quickshell
 import Quickshell.Services.UPower
 
@@ -464,6 +465,31 @@ fi
         self.assertEqual([r["profile"] for r in readings], ["balanced", "power-saver", "power-saver"])
         self.assertEqual(readings[-1]["profileMessage"], "Change failed")
         self.assertEqual((home / "calls").read_text().splitlines(), ["power-saver", "balanced"])
+
+    def test_only_profile_value_opens_the_menu(self):
+        readings, _ = self.run_provider("""
+    Window {
+        visible: true
+        width: 320; height: 220
+        TestCase { id: keys; when: false }
+        PowerProfileSelector { id: row; width: 280; power: device.power; tones: Style }
+        Timer {
+            interval: 50; running: true; repeat: true
+            onTriggered: {
+                if (!row.enabled) return
+                const trigger = row.nextItemInFocusChain(true)
+                keys.mouseClick(row, 12, 17)
+                const labelOpened = trigger.popup.visible
+                keys.mouseClick(row, 130, 17)
+                const gapOpened = trigger.popup.visible
+                keys.mouseClick(trigger)
+                console.log("RESULT", JSON.stringify([labelOpened, gapOpened, trigger.popup.visible]))
+                Qt.quit()
+            }
+        }
+    }
+""")
+        self.assertEqual(readings, [[False, False, True]])
 
     def test_selector_previews_request_and_returns_to_confirmed_profile_on_failure(self):
         readings, _ = self.run_provider("""

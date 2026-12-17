@@ -109,9 +109,13 @@ Rectangle {
                 Rectangle {
                     anchors.centerIn: parent
                     width: parent.width; height: indicator.height; radius: indicator.radius
-                    color: range.containsMouse && range.modelData !== root.hours
-                         ? Qt.alpha(root.tones.ink, 0.06) : "transparent"
-                    HoverFade on color { enabled: root.tones.motionEnabled && !range.activeFocus }
+                    color: colorFade.value
+                    ColorFade {
+                        id: colorFade
+                        motionEnabled: root.tones.motionEnabled && !range.activeFocus
+                        target: range.containsMouse && range.modelData !== root.hours
+                             ? Qt.alpha(root.tones.ink, 0.06) : "transparent"
+                    }
                     Rectangle {
                         anchors.fill: parent
                         radius: parent.radius

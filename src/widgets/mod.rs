@@ -147,6 +147,7 @@ impl<'a> Catalog<'a> {
                             | "date_format"
                             | "week_start"
                             | "cities"
+                            | "queue"
                     ),
                 "{name}: unknown option '{k}'"
             );
@@ -160,7 +161,14 @@ impl<'a> Catalog<'a> {
         let mut w = def.clone();
         w.extend(overrides.clone());
         w.extend(appearance);
-        for key in ["popup", "activity", "slider", "selection", "interactions"] {
+        for key in [
+            "popup",
+            "activity",
+            "slider",
+            "selection",
+            "interactions",
+            "queue",
+        ] {
             if let Some(value) = overrides.get(key) {
                 let at = format!("{name}.{key}");
                 let mut merged = section(def, key, &at)?.clone();
@@ -300,8 +308,11 @@ impl<'a> Catalog<'a> {
                 for id in ids {
                     ensure!(
                         widgets.iter().any(|w| w.id == *id
-                            && matches!(w.source, Source::Audio | Source::Brightness)),
-                        "island {}: dynamic feedback {id} must reference a placed audio or brightness widget",
+                            && matches!(
+                                w.source,
+                                Source::Audio | Source::Brightness | Source::NightLight
+                            )),
+                        "island {}: dynamic feedback {id} must reference a placed audio, brightness or night-light widget",
                         island["id"]
                     );
                 }

@@ -10,9 +10,11 @@ Rectangle {
     required property string label
     required property string status
     required property bool highlighted
+    property int actionWidth: 0
     property int trailingSpace: 0
-    property bool locked: false
+    property string statusIcon: ""
     property bool connected: false
+    property bool animateConnection: false
     property real contentOffset: 0
     required property var searchList
     readonly property bool hoverEnabled: searchList.hoverEnabled
@@ -22,8 +24,15 @@ Rectangle {
 
     width: ListView.view.width; height: 38
     radius: 9
-    color: activeFocus ? tones.line
-        : connected ? Qt.alpha(tones.accent, 0.12) : "transparent"
+    color: connectionFade.value
+    ColorFade {
+        id: connectionFade
+        motionEnabled: root.animateConnection && root.tones.motionEnabled && !root.activeFocus
+        target: root.activeFocus ? root.tones.line
+            : root.connected ? Qt.alpha(root.tones.accent, 0.12) : "transparent"
+        duration: Style.feedbackMs
+        easingType: Easing.Linear
+    }
     border.width: enabled && activeFocus ? tones.focusWidth : 0
     border.color: tones.accent
     Accessible.name: label
@@ -42,7 +51,7 @@ Rectangle {
         anchors.fill: parent
         transform: Translate { x: root.contentOffset }
         Glyph {
-            x: 9
+            x: Style.rowInset
             anchors.verticalCenter: parent.verticalCenter
             icon: root.icon
             family: root.tones.family
@@ -52,7 +61,7 @@ Rectangle {
         }
         Text {
             id: name
-            x: 36
+            x: Style.rowLabelX
             width: Math.max(0, (root.trailingSpace ? parent.width - root.trailingSpace : tag.x) - x - 8)
             anchors.verticalCenter: parent.verticalCenter
             text: root.label
@@ -67,20 +76,20 @@ Rectangle {
             id: tag
             visible: !root.trailingSpace
             anchors.right: parent.right
-            anchors.rightMargin: 9
+            anchors.rightMargin: Style.rowInset + root.actionWidth
             anchors.verticalCenter: parent.verticalCenter
-            text: root.locked ? "" : root.status
-            width: root.locked ? 14 : implicitWidth
+            text: symbol.selected ? "" : root.status
+            width: symbol.selected ? symbol.size : implicitWidth
             textFormat: Text.PlainText
             color: root.highlighted ? root.tones.accent : root.tones.muted
             font.family: root.tones.family
             font.pixelSize: 12
         }
         Glyph {
+            id: symbol
             anchors.centerIn: tag
-            visible: root.locked
-            icon: "󰌾"
-            fallback: "*"
+            visible: !!selected
+            icon: root.statusIcon
             size: 14
             tint: root.tones.muted
             family: root.tones.family
@@ -94,6 +103,7 @@ Rectangle {
     MouseArea {
         id: mouse
         anchors.fill: parent
+        anchors.rightMargin: root.actionWidth
         anchors.topMargin: -(root.ListView.view?.spacing ?? 0) / 2
         anchors.bottomMargin: anchors.topMargin
         hoverEnabled: true

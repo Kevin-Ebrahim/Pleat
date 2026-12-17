@@ -10,6 +10,21 @@ import "popup"
 import "widgets"
 
 ShellRoot {
+    // An older checkout can hot-reload after a newer bar has taken over.
+    FileView {
+        readonly property string runtime: Quickshell.env("XDG_RUNTIME_DIR") || ""
+        path: runtime ? runtime + "/pleat-osd-" + encodeURIComponent(Quickshell.env("WAYLAND_DISPLAY")) : ""
+        printErrors: false
+        blockLoading: true
+        atomicWrites: true
+        Component.onCompleted: {
+            const started = Quickshell.launchTime.getTime()
+            const previous = Number(text().split(" ")[0]) || 0
+            if (path && started > previous)
+                setText(started + " " + Quickshell.instanceId)
+        }
+    }
+
     // Quickshell creates this window even though its Qt metadata marks it abstract.
     PanelWindow { // qmllint disable uncreatable-type
         id: panel
@@ -83,11 +98,18 @@ ShellRoot {
             }
             function focusIsland(): void { bar.focusIsland() }
             function showOsd(kind: string, percent: int, deadline: string): string {
+                const microphone = kind === "microphone" || kind === "microphone-muted"
                 if (!(Date.now() < Number(deadline)) || percent < 0 || percent > 100
-                        || !["audio", "muted", "brightness"].includes(kind)) return "fallback"
-                const widget = bar.adjustmentTarget(kind === "muted" ? "audio" : kind)
+                        || (!microphone && !["audio", "muted", "brightness"].includes(kind))) return "fallback"
+                const widget = bar.adjustmentTarget(kind === "brightness" ? "brightness" : "audio")
                 const available = panel.visible && (kind !== "brightness" || widget?.data?.percent != null)
-                return bar.islandFeedback.show(available ? widget : null, percent, kind === "muted") ? "shown" : "fallback"
+                const muted = kind === "muted" || kind === "microphone-muted"
+                const target = available ? widget : null
+                const shown = microphone
+                    ? bar.islandFeedback.showStatus(target, "Mic", muted ? "Muted" : "On",
+                        (widget as AudioState)?.capture.microphoneIcon(muted))
+                    : bar.islandFeedback.show(target, percent, muted)
+                return shown ? "shown" : "fallback"
             }
             function volumeUp(): void { bar.adjustmentTarget("audio")?.adjust(1) }
             function volumeDown(): void { bar.adjustmentTarget("audio")?.adjust(-1) }

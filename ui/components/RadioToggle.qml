@@ -1,50 +1,37 @@
 import QtQuick
 import ".."
 
-Rectangle {
+Item {
     id: root
     required property var tones
-    required property string icon
+    property string icon: ""
     required property string label
-    required property string fallback
+    property string accessibleName: label
+    property string fallback: ""
+    property alias preview: mark.preview
     required property bool checked
     required property bool busy
-    property int trailingSpace: 0
-    signal toggled()
+    property Item trailingControl
+    signal toggled(bool byPointer)
 
-    height: 32
-    radius: 9
-    activeFocusOnTab: enabled
-    color: activeFocus || toggle.containsMouse ? tones.line : "transparent"
-    border.width: toggle.enabled && activeFocus ? tones.focusWidth : 0
-    border.color: tones.accent
-    Behavior on color {
-        enabled: root.tones.motionEnabled && !root.activeFocus
-        ColorAnimation { duration: 90 }
-    }
-    Accessible.role: Accessible.CheckBox
-    Accessible.name: label
-    Accessible.checked: checked
-    function activate(mouse = false) {
-        if (!enabled || busy) return
-        mark.animate = mouse
-        toggled()
-    }
-    Accessible.onPressAction: activate()
-    Keys.onSpacePressed: activate()
-    Keys.onReturnPressed: activate()
-    Keys.onEnterPressed: activate()
+    readonly property real switchX: x + mark.x + Style.switchInset
+    width: parent.width
+    height: 36
+    function activate(byPointer = false) { mark.activate(byPointer) }
+
     Glyph {
-        x: 4
+        id: glyph
+        visible: !!root.icon || !!root.fallback
+        x: Style.rowInset
         anchors.verticalCenter: parent.verticalCenter
         family: root.tones.family
         icon: root.icon
         fallback: root.fallback
-        tint: root.checked ? root.tones.accent : root.tones.muted
+        tint: mark.displayedChecked ? root.tones.accent : root.tones.muted
     }
     Text {
-        x: 34
-        width: Math.max(0, mark.x - x - 6 - root.trailingSpace)
+        x: glyph.visible ? Style.rowLabelX : Style.rowInset
+        width: Math.max(0, (root.trailingControl?.visible ? root.trailingControl.x - root.x : mark.x) - x)
         fontSizeMode: Text.HorizontalFit
         minimumPixelSize: 11
         anchors.verticalCenter: parent.verticalCenter
@@ -53,22 +40,16 @@ Rectangle {
         elide: Text.ElideRight
         color: root.tones.ink
         font.family: root.tones.family
-        font.pixelSize: 15
+        font.pixelSize: glyph.visible ? 15 : 13
     }
     SwitchMark {
         id: mark
         anchors.right: parent.right
-        anchors.rightMargin: 4
         anchors.verticalCenter: parent.verticalCenter
         checked: root.checked
         tones: root.tones
-        pressed: toggle.pressed && !root.busy
-    }
-    MouseArea {
-        id: toggle
-        anchors.fill: parent
-        hoverEnabled: true
-        cursorShape: Qt.PointingHandCursor
-        onClicked: root.activate(true)
+        label: root.accessibleName
+        busy: root.busy
+        onToggled: byPointer => root.toggled(byPointer)
     }
 }

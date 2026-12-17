@@ -80,7 +80,7 @@ NavigablePanel {
         forceActiveFocus()
     }
     function goBack(byPointer = false) {
-        if (detail.cancelForget()) return
+        if (detail.cancelForget(byPointer)) return
         stateSource.error = ""
         forceActiveFocus()
         if (editing) {
@@ -203,7 +203,6 @@ NavigablePanel {
         spacing: 9
         RadioToggle {
             visible: root.home
-            width: parent.width
             tones: root.tones
             icon: root.stateSource.symbol
             fallback: "BT"
@@ -214,7 +213,7 @@ NavigablePanel {
                 : root.stateSource.powering ? root.stateSource.progress : root.stateSource.switching ? "Switching…"
                 : !root.adapter && !root.stateSource.canPower ? "Unavailable" : root.stateSource.canRecover ? "Blocked" : !checked ? "Off"
                 : root.stateSource.active ? root.stateSource.connected.length + " connected" : "On"
-            Accessible.name: "Bluetooth"
+            accessibleName: "Bluetooth"
             onToggled: {
                 root.stopScan()
                 root.stateSource.togglePower()
@@ -285,10 +284,7 @@ NavigablePanel {
                 highlighted: connected
                 connected: entry.connected
                 trailingSpace: 34 + actions.width
-                Behavior on color {
-                    enabled: root.tones.motionEnabled && !row.activeFocus
-                    ColorAnimation { duration: Style.feedbackMs }
-                }
+                animateConnection: true
                 Chevron {}
                 Row {
                     id: actions
@@ -335,7 +331,7 @@ NavigablePanel {
             labelOpacity: 0
             tones: root.tones
             Glyph {
-                x: 9; anchors.verticalCenter: parent.verticalCenter
+                x: Style.rowInset; anchors.verticalCenter: parent.verticalCenter
                 family: root.tones.family
                 visible: !pairButton.pairing
                 icon: "󰐕"
@@ -344,12 +340,12 @@ NavigablePanel {
                 size: 17
             }
             Spinner {
-                x: 10; anchors.verticalCenter: parent.verticalCenter
+                x: Style.rowInset + 1; anchors.verticalCenter: parent.verticalCenter
                 tones: root.tones
                 active: pairButton.pairing
             }
             Text {
-                x: 36; anchors.verticalCenter: parent.verticalCenter
+                x: Style.rowLabelX; anchors.verticalCenter: parent.verticalCenter
                 text: pairButton.label
                 color: root.tones.accent
                 font.family: root.tones.family

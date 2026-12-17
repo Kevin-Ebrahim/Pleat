@@ -111,8 +111,8 @@ panel. The clock stays centred as the island grows or shrinks.
 | Activity | Left | Right |
 | --- | --- | --- |
 | Media | Waveform | Pause or play |
-| Timer | Countdown | Add one minute |
-| Stopwatch | Elapsed time | Record a lap, or resume when paused |
+| Timer | Countdown | Pause or resume |
+| Stopwatch | Elapsed time | Pause or resume |
 
 Start a second activity and it replaces the shortcut. If you're pointing
 at the shortcut or it has keyboard focus, Pleat waits until you move away.
@@ -168,8 +168,14 @@ the plain clock.
 
 Click the waveform to open the player. Middle-click it to pause or
 resume playback. With the waveform focused, press Enter to open the
-player or Space to pause or resume. Click the player name or press
-Escape to close it.
+player or Space to pause or resume. Press Escape to close the player.
+
+With several players open, click the app name beside the clock to switch
+players. In a narrow island, click the app icon. When only one player is
+available and the picker is hidden, clicking the name closes the island.
+
+Click the artwork to bring the app forward if it supports that action.
+Click the duration on the right to switch between total and remaining time.
 
 To open the player from the time even when playback is paused, set
 `bar.clock.interactions.left` to `"popup:media"`.
@@ -183,34 +189,48 @@ another reading or use a clock shortcut to switch. A scaled bar, a
 transparent island, a custom QML panel or too little room for a 240 px
 panel opens the controls in a separate popup below the clock.
 
-### Show volume and brightness
+### Show volume, brightness and Night Light
 
-Add `feedback: [audio, brightness]` under `dynamic` to show a meter beside
-the time. Use the IDs of widgets already in the bar. Scroll over a bar
-icon, right-click the speaker or use a Pleat shortcut to show the meter.
-Adjustments inside the Audio and Brightness panels stay in the panel.
+Add `feedback: [audio, brightness, night-light]` under `dynamic` to show
+feedback in the island. Use the IDs of widgets already in the bar.
+“Night Light on” or “Night Light off” briefly replaces the time when the
+state changes, including scheduled changes. Adjusting the warmth while
+it stays on leaves the island alone.
+
+Scroll over a bar icon, right-click the speaker or use a Pleat shortcut
+to show the meter. Adjustments inside the Audio and Brightness panels
+stay in the panel.
 Automatic brightness changes leave the island alone.
 
 Each adjustment restarts the 1.5 second timer. Override it with
 `feedback_ms` (1–60000). The player stays open and its controls stay put.
-Leave out `feedback` to disable the meter.
+Leave out `feedback` to disable these popups.
 
 #### Keep Omarchy’s hardware keys
 
-With Omarchy Shell running and its built-in on-screen display enabled,
-run `pleat integration enable omarchy-osd`. Use `./pleat` instead of
-`pleat` if you run the bar from a checkout. The plugin targets the copy
-that enabled it.
+With Omarchy Shell running, run `pleat integration enable omarchy-osd`
+once. From a checkout, use `./pleat integration enable omarchy-osd`.
+If you enabled the plugin with an older version of Pleat, run the same
+command to upgrade it, then run `omarchy-restart-shell` once. Omarchy
+can keep the old plugin in memory after a rescan.
+
+The plugin follows the last bar you started on that display. You can
+switch worktrees without reinstalling the plugin or restarting Omarchy.
+With audio feedback enabled, run `omarchy-osd -i volume-high -p 47` to
+check that the island shows 47% without changing the volume.
 
 Omarchy still handles each keypress, including repeat and fine adjustments.
-Pleat shows the speaker volume, mute state and display brightness. At zero
-volume, Omarchy sends the same icon for silence and mute, so Pleat shows
-`0%`. Microphone, keyboard backlight and media messages stay in Omarchy.
+With audio feedback enabled, the microphone key briefly replaces the time
+with “Mic muted” or “Mic on”. Omarchy controls the microphone LED and
+shows a warning if no microphone is available.
 
-If Pleat is stopped or the island can’t show the meter, Omarchy shows its
-usual overlay. Run `pleat integration disable omarchy-osd` from the same
-copy before moving or uninstalling it. This restores the built-in overlay
-and removes `~/.config/omarchy/plugins/pleat.osd`.
+At zero speaker volume, Omarchy sends the same icon for silence and mute,
+so Pleat shows `0%`. Keyboard backlight and media messages stay in Omarchy.
+
+If you stop that bar or the island can't show the meter, Omarchy shows
+its usual overlay. Run `pleat integration disable omarchy-osd` from any
+copy to restore the built-in overlay and remove
+`~/.config/omarchy/plugins/pleat.osd`.
 
 #### Bind keys directly to Pleat
 
@@ -323,6 +343,12 @@ The default right-click binding is `action`, which switches between
 12-hour and 24-hour time. If you open Calendar from a clock, Calendar
 uses that clock's time zone. A separate Calendar uses the system zone.
 
+Click the selected date above the month to copy it.
+Hover over the date or focus it with Tab to reveal the copy icon. When you
+open Calendar from a clock, the globe opens the time zone picker.
+After selecting another date, choose **Today** beside the month arrows
+to return to the current date.
+
 To see a running timer or stopwatch in the bar, place its widget in
 an island. This [example](../config/examples/time.yaml) groups all five
 controls. You can split them across islands or leave any of them out.
@@ -394,9 +420,14 @@ Add `notifications` to an island in a personal layout. The bundled layouts
 include it already. The bell appears when Omarchy Shell responds. Right-click
 to toggle Do Not Disturb. The bell changes to a crossed-out bell when it's on.
 
-Left-click for up to 20 recent notifications, newest first. A chevron marks
-messages with more text. Click one to expand or collapse it, or tab into
-the list, use the arrow keys and press Enter.
+A dot on the bell means there are new notifications, even with Do Not
+Disturb on. Left-click to see up to 20 recent notifications, newest first.
+Opening the panel clears the bell dot. Dots beside new titles stay until
+you close the panel. Pleat counts messages that arrive while the panel
+is open as seen once the list loads them.
+
+A chevron marks messages with more text. Click one to expand or collapse
+it, or tab into the list, use the arrow keys and press Enter.
 
 Drag a card about a third of the way left or right, give it a quick flick,
 or press Delete on the focused card to hide it from Recent. This hides the
@@ -405,16 +436,16 @@ and history stay untouched. **Clear all** hides every card in Recent at
 once. Choose **Undo** within five seconds to bring back just that batch,
 even if you closed and reopened the panel.
 
-A dot marks a saved live popup. The bell with an × (**Dismiss popups**) appears when Omarchy
-reports visible popups, including transient ones. Older plugins without
+The bell with an × (**Dismiss popups**) appears when Omarchy reports
+visible popups, including transient ones. Older plugins without
 a popup count use the saved live list. Dismissing popups leaves history intact.
 Omarchy decides which messages to save.
 
-While the panel is open, Pleat reads Omarchy's live and saved messages under
-`~/.local/state/omarchy/notifications/`. It supports both the current lists
-and the older per-message files. Pleat displays plain text, keeps no separate
-archive and leaves message contents out of `pleat status`. Use the original
-popup for app actions.
+Pleat watches `~/.local/state/omarchy/notifications/` for changes to the
+current lists or older per-message files. To remember what you have seen
+across restarts, it saves the latest timestamp and the notification IDs
+that share it. Message text stays out of that record and `pleat status`.
+Use the original popup for app actions.
 
 ### Control playback
 
@@ -442,6 +473,35 @@ With several players open, click the player name to choose one. The choice
 lasts until that player disconnects, you select **Automatic**, or Pleat
 restarts. Automatic favours a playing app and remembers the last one you
 paused when nothing else is playing.
+
+With Sonora selected, click the queue icon in the island or the Media
+popup to see **Up next**. The icon appears when Pleat can read
+`sonora queue --json`. You can pause or resume playback from the queue.
+
+Drag a track to the right to play it next, or to the left to remove it.
+Drag the handle to reorder tracks. The first time you open an editable
+queue, the first track slides aside to reveal the trash icon, then returns.
+With the queue focused, use ↑ and ↓ to select a track, Ctrl+↑ or Ctrl+↓
+to move it, and Delete to remove it. Press Escape to return to the player.
+
+You can remove several tracks in a row. Click **Undo** within 3.5 seconds
+of the last removal to restore them all. Reordering pauses until you undo
+the removals or Sonora saves them. A remote queue may be read-only.
+
+To change either direction, override these defaults in your layout.
+
+```yaml
+widgets:
+  media:
+    queue:
+      swipe_left: remove
+      swipe_right: play_next
+```
+
+Each direction accepts `remove`, `play_next`, `play_last` or `none`.
+Use `none` to disable a direction. Pleat skips moves that would leave
+the track in place. It also disables `play_last` when Sonora returns
+only part of the queue.
 
 ### Adjust brightness
 

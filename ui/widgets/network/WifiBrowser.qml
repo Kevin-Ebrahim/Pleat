@@ -11,6 +11,7 @@ Column {
     readonly property var tones: stateSource.tones
     property bool saved: false
     property bool searching: false
+    signal forgetRequested(var profile, bool pointer)
     signal chosen(var entry, bool pointer)
     spacing: 8
 
@@ -86,14 +87,34 @@ Column {
         keyFor: entry => entry.uuid ?? entry
         onChosen: (entry, pointer) => root.chosen(entry, pointer)
         delegate: DeviceRow {
+            id: row
             searchList: picker
+            actionWidth: forget.visible ? forget.width + 3 : 0
+            Keys.onDeletePressed: if (forget.visible && forget.enabled) forget.activated()
+            PanelIconButton {
+                id: forget
+                anchors.right: parent.right
+                anchors.rightMargin: 3
+                anchors.verticalCenter: parent.verticalCenter
+                visible: !!row.entry.uuid
+                enabled: root.info.canForget(row.entry.uuid)
+                activeFocusOnTab: false
+                hoverEnabled: row.hoverEnabled
+                tones: root.tones
+                label: "Forget " + row.label
+                icon: "󰆴"
+                fallback: "×"
+                size: 15
+                onActivated: root.forgetRequested(row.entry, pointerActivation)
+            }
             tones: root.tones
             label: entry.name
             fallback: "W"
             icon: entry.uuid ? "󰃀" : root.stateSource.wifiIcon(entry.signalStrength)
             status: entry.uuid ? (root.info.isActive(entry.uuid) ? "Connected" : "")
                                : root.stateSource.securityLabel(entry)
-            locked: !entry.uuid && !entry.known && entry.security !== WifiSecurityType.Open
+            statusIcon: entry.uuid || entry.known ? ""
+                : entry.security === WifiSecurityType.Open ? "󰿆" : "󰌾"
             highlighted: !!entry.known || root.info.isActive(entry.uuid)
         }
     }

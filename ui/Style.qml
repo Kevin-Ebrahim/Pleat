@@ -27,6 +27,14 @@ QtObject {
     readonly property int popupMinWidth: 240
     readonly property int popupInset: 21
     readonly property int popupRadius: 21
+    readonly property int rowInset: 9
+    readonly property real rowHoverOpacity: 0.12
+    readonly property int rowLabelX: rowInset + 27
+    readonly property int switchInset: 7
+    readonly property int hoverGlowMs: 180
+    readonly property int hoverGlowBlur: 7
+    readonly property int pillIconPadding: 7
+    readonly property int pillLabelPadding: 9
 
     readonly property int islandFadeMs: 90
     readonly property int islandCloseMs: 220

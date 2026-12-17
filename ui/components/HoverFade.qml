@@ -3,8 +3,10 @@ import ".."
 
 // Each target fades independently, even when the pointer reverses mid-fade.
 Behavior {
-    PropertyAnimation {
-        duration: Style.reduced ? Style.feedbackMs : Style.hoverMs
+    id: root
+    property int duration: Style.hoverMs
+    NumberAnimation {
+        duration: Style.reduced ? Style.feedbackMs : root.duration
         easing.type: Easing.BezierSpline
         easing.bezierCurve: Style.hoverEase
     }

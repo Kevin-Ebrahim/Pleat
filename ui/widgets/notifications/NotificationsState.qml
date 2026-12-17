@@ -10,8 +10,18 @@ WidgetState {
     property bool unavailable: false
     property string error: ""
     property string expected: ""
-    property bool expanded: false
+    readonly property bool expanded: !!feed.reader
     property real historyHeight: 0
+    property NotificationReadState readState: NotificationReadState { widgetId: root.spec.id }
+    property bool pendingUnread: false
+    readonly property bool unread: pendingUnread && !expanded
+    readonly property NotificationFeed feed: NotificationFeed {
+        enabled: root.spec.omarchy_shell
+        onMetadata: items => {
+            root.pendingUnread = items.some(item => !root.dismissedKeys.has(item.key) && root.readState.isNew(item))
+        }
+    }
+
     // Keep only identifiers across panel openings. Omarchy's dismiss-by-title
     // command can close unrelated popups with the same summary.
     readonly property var dismissedKeys: new Set()
@@ -51,6 +61,7 @@ WidgetState {
         error = ""
         probe.stale = probe.running
         action.method = method
+        if (method === "setDnd") expected = args[0]
         action.exec(["timeout", "-k", "1", "3", "omarchy-shell", "notifications", method, ...args])
     }
 
@@ -71,12 +82,14 @@ WidgetState {
             const result = reply.text.trim()
             if (method === "dismissAll") {
                 if (code !== 0 || result !== "ok") root.error = "Could not dismiss popups"
-                else root.popupsDismissed()
+                else {
+                    root.popupsDismissed()
+                    root.feed.afterDismissal()
+                }
             } else if (code !== 0 || !["on", "off"].includes(result)) {
+                root.expected = ""
                 root.error = "Could not change Do Not Disturb"
-            } else {
-                root.expected = method === "toggleDnd" ? result : (root.dnd ? "off" : "on")
-            }
+            } else if (method === "toggleDnd") root.expected = result
             Qt.callLater(root.refresh)
         }
     }

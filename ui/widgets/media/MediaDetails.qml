@@ -1,6 +1,5 @@
 pragma ComponentBehavior: Bound
 import QtQuick
-import Quickshell.Widgets
 import "../.."
 
 Item {
@@ -8,13 +7,16 @@ Item {
     required property var media
     required property bool animate
     readonly property var tones: media.tones
-    readonly property bool compact: width < 265
-    readonly property int size: compact ? 62 : 80
-    height: 84
+    property bool island: false
+    property bool showArtwork: true
+    readonly property bool compact: !island && width < 265
+    readonly property int gap: island ? 14 : compact ? 10 : 15
+    readonly property int size: island ? 58 : compact ? 62 : 80
+    height: island ? size : 84
     readonly property var snapshot: ({
         player: media.player?.dbusName, id: media.player?.uniqueId,
-        title: media.track || "Untitled", artist: media.data.artist,
-        album: media.data.album, art: media.artUrl
+        title: media.track || (island ? media.playerName : "Untitled"), artist: media.data.artist,
+        album: island ? "" : media.data.album, art: media.artUrl
     })
     property bool second: false
     function expectTrack(byPointer) {
@@ -37,122 +39,93 @@ Item {
         next.track = snapshot
     }
 
-    component Details: Item {
-        id: details
-        property var track: null
-        anchors.fill: parent
-        visible: opacity > 0
-        Behavior on opacity { enabled: root.animate; NumberAnimation { duration: 180 } }
-
-        ClippingRectangle {
-            id: sleeve
-            anchors.verticalCenter: parent.verticalCenter
-            width: root.size; height: width; radius: 12
-            color: Qt.alpha(root.tones.accent, 0.12)
-            visible: GraphicsInfo.api !== GraphicsInfo.Software
-        }
-        Item {
-            // Software rendering has no shader support for rounded clipping.
-            parent: sleeve.visible ? sleeve.contentItem : details
-            width: root.size; height: width
-            anchors.verticalCenter: parent.verticalCenter
-            Rectangle {
-                anchors.fill: parent
-                radius: 12
-                visible: !sleeve.visible
-                color: Qt.alpha(root.tones.accent, 0.12)
+    component Sleeve: Rectangle {
+        color: Qt.alpha(root.tones.accent, 0.12)
+        Rectangle {
+            anchors.centerIn: parent
+            width: root.size * 0.76; height: width; radius: width / 2
+            color: root.tones.paper
+            Repeater {
+                model: 3
+                Rectangle {
+                    required property int index
+                    anchors.centerIn: parent
+                    width: parent.width * (0.84 - index * 0.14); height: width; radius: width / 2
+                    color: "transparent"
+                    border.color: Qt.alpha(root.tones.accent, 0.22)
+                }
             }
             Rectangle {
                 anchors.centerIn: parent
-                visible: cover.status !== Image.Ready
-                width: root.size * 0.76; height: width; radius: width / 2
-                color: root.tones.paper
-                Repeater {
-                    model: 3
-                    Rectangle {
-                        required property int index
-                        anchors.centerIn: parent
-                        width: parent.width * (0.84 - index * 0.14); height: width; radius: width / 2
-                        color: "transparent"
-                        border.color: Qt.alpha(root.tones.accent, 0.22)
-                    }
-                }
+                width: 19; height: width; radius: width / 2
+                color: root.tones.accent
                 Rectangle {
                     anchors.centerIn: parent
-                    width: 19; height: width; radius: width / 2
-                    color: root.tones.accent
-                    Rectangle {
-                        anchors.centerIn: parent
-                        width: 5; height: 5; radius: 3
-                        color: root.tones.paper
-                    }
+                    width: 5; height: 5; radius: 3
+                    color: root.tones.paper
                 }
             }
-            Image {
-                id: cover
-                anchors.fill: parent
-                source: details.track?.art ?? ""
-                asynchronous: true
-                sourceSize: Qt.size(192, 192)
-                fillMode: Image.PreserveAspectCrop
-                clip: true
-                opacity: status === Image.Ready ? 1 : 0
-                Behavior on opacity { enabled: root.animate; NumberAnimation { duration: Style.navigationMs } }
+        }
+    }
+
+    component Details: Item {
+        id: details
+        property var track: null
+        readonly property alias coverRadius: tile.radius
+        anchors.fill: parent
+        visible: opacity > 0
+        Behavior on opacity {
+            enabled: root.animate && !keyboardTrack.running
+            NumberAnimation {
+                duration: Style.navigationMs
+                easing.type: Easing.BezierSpline
+                easing.bezierCurve: Style.feedbackEase
             }
         }
 
+        Loader {
+            anchors.fill: tile
+            active: !root.island && tile.image.status !== Image.Ready
+            sourceComponent: Sleeve { radius: tile.radius }
+        }
+        MediaTile {
+            id: tile
+            visible: root.showArtwork
+            width: root.size
+            anchors.verticalCenter: parent.verticalCenter
+            media: root.media
+            artwork: details.track?.art ?? ""
+            showIcon: root.island
+            animate: root.animate && !root.island
+        }
+
         Column {
-            x: root.size + (root.compact ? 10 : 15)
+            x: root.size + root.gap
             width: parent.width - x
             anchors.verticalCenter: parent.verticalCenter
             spacing: 3
-            Text {
-                id: title
+            RevealText {
+                tones: root.tones
                 width: parent.width
-                font.family: root.tones.family
-                font.pixelSize: root.compact ? 14 : 16
+                font.pixelSize: root.island ? 15 : root.compact ? 14 : 16
                 font.bold: true
                 color: root.tones.ink
                 text: details.track?.title ?? ""
-                textFormat: Text.PlainText
-                wrapMode: Text.Wrap
-                maximumLineCount: 2
-                elide: Text.ElideRight
             }
-            Text {
-                id: artist
+            RevealText {
+                tones: root.tones
                 width: parent.width
-                font.family: root.tones.family
                 font.pixelSize: root.compact ? 12 : 13
-                color: root.tones.muted
-                textFormat: Text.PlainText
-                elide: Text.ElideRight
-                maximumLineCount: 1
                 text: details.track?.artist || (details.track?.album ? "" : root.media.playbackLabel)
                 visible: !!text
             }
-            Text {
-                id: album
+            RevealText {
+                tones: root.tones
                 width: parent.width
-                font.family: root.tones.family
-                font.pixelSize: 12
-                color: root.tones.muted
                 opacity: 0.8
-                textFormat: Text.PlainText
-                elide: Text.ElideRight
-                maximumLineCount: 1
                 text: details.track?.album ?? ""
                 visible: !!text
             }
-            HoverHandler {
-                id: hover
-                acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
-            }
-        }
-        PanelHint {
-            tones: root.tones
-            label: [title.text, artist.text, album.text].filter(Boolean).join("\n")
-            requested: hover.hovered && (title.truncated || artist.truncated || album.truncated)
         }
     }
     Details { id: a; opacity: root.second ? 0 : 1 }
@@ -162,16 +135,15 @@ Item {
         id: raisePlayer
         visible: !!root.media.player?.canRaise
         anchors.verticalCenter: parent.verticalCenter
-        width: root.size; height: width; radius: 12
+        width: root.size; height: width; radius: a.coverRadius
         tones: root.tones
         label: "Open " + root.media.playerName
         labelOpacity: 0
-        color: hovered || activeFocus ? Qt.alpha(root.tones.paper, 0.55) : "transparent"
+        color: Qt.alpha(tones.paper, 0.55 * highlight)
         onActivated: if (root.media.player?.canRaise) root.media.player.raise()
         Glyph {
             anchors.centerIn: parent
-            opacity: raisePlayer.hovered || raisePlayer.activeFocus ? 1 : 0
-            HoverFade on opacity { enabled: root.tones.motionEnabled && !raisePlayer.activeFocus }
+            opacity: raisePlayer.highlight
             family: root.tones.family
             icon: "󰏌"; fallback: "↗"
             size: 22

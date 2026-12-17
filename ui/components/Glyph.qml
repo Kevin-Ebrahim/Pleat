@@ -80,7 +80,7 @@ Item {
             switch (selected) {
             case "󰏤": return size === 15 ? Qt.point(0.5, 0.9) : Qt.point(0.3, 0.7)
             case "󰐊": return size === 15 ? Qt.point(1.2, 0.9) : Qt.point(1.1, 0.7)
-            case "󰒮": case "󰒭": if (size === 21) return Qt.point(0.5, 1.5); break
+            case "󰒮": case "󰒭": if (size === 21 || size === 28) return Qt.point(0.5, size === 21 ? 1.5 : 0.5); break
             case "󰅁": case "󰅂": return Qt.point(0, 1)
             case "󰅀": return Qt.point(0, 1.5)
             case "+": return Qt.point(0.5, 0.9)

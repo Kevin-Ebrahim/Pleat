@@ -230,6 +230,101 @@ widgets:
         self.layout.write_text(original)
         self.expect(2, ["night-light"], False)
 
+    def test_failed_slider_write_preserves_the_newest_preview(self):
+        self.check_slider_write()
+
+    def test_slider_retries_failed_target_after_reversal(self):
+        self.check_slider_write(reverse="after")
+
+    def test_slider_reversal_during_successful_write_only_writes_once(self):
+        self.check_slider_write(reverse="during", succeed=True)
+
+    def test_slider_reversal_during_failed_write_retries(self):
+        self.check_slider_write(reverse="during")
+
+    def check_slider_write(self, reverse=None, succeed=False):
+        directory = self.home / "widgets"
+        directory.mkdir()
+        (directory / "reading.yaml").write_text("""
+icon: R
+status: [sh, -c, 'sh "$HOME/read"']
+popup: {qml: Reading.qml}
+slider:
+  field: level
+  min: 0
+  max: 100
+  set: [sh, -c, 'sh "$HOME/set" "$1"', reading, "{value}"]
+""")
+        (self.home / "read").write_text("""
+level=$(cat "$HOME/level")
+if [ "$level" = 10 ]; then touch "$HOME/confirmed"; fi
+printf '{"enabled":true,"level":%d}' "$level"
+""")
+        (directory / "Reading.qml").write_text("""
+import QtQuick
+Item {
+    required property var widget
+    implicitHeight: 50
+    property bool first: true
+    Component.onCompleted: widget.setValue(10)
+    Connections {
+        target: widget
+        function onWritingChanged() {
+            if (!first) return
+            if (widget.writing) {
+                widget.setValue(50)
+                widget.setValue(70)
+                if (REVERSE === "during") widget.setValue(10)
+            } else {
+                first = false
+                if (REVERSE === "after") Qt.callLater(() => widget.setValue(10))
+            }
+        }
+    }
+}
+""".replace("REVERSE", json.dumps(reverse)))
+        (self.home / "set").write_text("""
+echo "$1" >> "$HOME/writes"
+if [ "$(wc -l < "$HOME/writes")" = 1 ]; then
+    sleep 0.2
+    [ -f "$HOME/succeed" ] || exit 1
+else
+    [ ! -f "$HOME/succeed" ] || exit 1
+    while [ -f "$HOME/hold" ]; do sleep 0.02; done
+fi
+echo "$1" > "$HOME/level"
+""")
+        level = self.home / "level"
+        level.write_text("40")
+        hold = self.home / "hold"
+        if succeed:
+            (self.home / "succeed").touch()
+        else:
+            hold.touch()
+        writes = self.home / "writes"
+        self.layout.write_text("islands: [{widgets: [reading]}]")
+        self.expect(2, ["reading"], False)
+        self.wait_for(lambda: self.status()["widgets"][0].get("value") == 40)
+        self.ipc("togglePopup", "reading").check_returncode()
+        if succeed:
+            self.wait_for(lambda: level.read_text().strip() == "10")
+            self.wait_for(lambda: (self.home / "confirmed").exists() or len(writes.read_text().splitlines()) > 1)
+            self.assertEqual(writes.read_text().splitlines(), ["10"])
+            widget = self.status()["widgets"][0]
+            self.assertEqual(widget["value"], 10)
+            self.assertFalse(widget["failed"])
+            return
+        expected = 10 if reverse else 70
+        try:
+            self.wait_for(lambda: writes.exists() and len(writes.read_text().splitlines()) >= 2)
+            self.assertEqual(writes.read_text().splitlines(), ["10", str(expected)])
+            widget = self.status()["widgets"][0]
+            self.assertEqual(widget["value"], expected)
+            self.assertFalse(widget["failed"])
+        finally:
+            hold.unlink()
+        self.wait_for(lambda: level.read_text().strip() == str(expected))
+
     def test_failed_probe_invalidates_slider_until_recovery(self):
         probe = self.home / "probe"
         probe.write_text("""echo '{"enabled":true,"level":40}'""")

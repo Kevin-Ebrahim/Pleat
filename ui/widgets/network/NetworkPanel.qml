@@ -43,7 +43,7 @@ NavigablePanel {
         Component.onDestruction: when = false
     }
     Timer { id: joined; interval: 1200 }
-    function showDetails(saved = null, byPointer = false) {
+    function showDetails(saved = null, byPointer = false, forget = false) {
         if (stateSource.busy || (!saved && !connection)) return
         wholePage = true
         navigate(byPointer)
@@ -52,18 +52,19 @@ NavigablePanel {
         profile = saved
         details = true
         detailView.forceActiveFocus()
+        if (forget) detailView.requestForget(byPointer)
     }
     function closeDetails(byPointer = false) {
         const fromSaved = !!profile
         navigate(byPointer, false)
         details = false
         profile = null
-        if (fromSaved) picker.focusResults()
+        if (fromSaved && !byPointer) picker.focusResults()
         else if (connection && !byPointer) card.forceActiveFocus()
         else root.forceActiveFocus()
     }
     function backFromDetails(byPointer = false) {
-        if (!detailView.cancelForget()) closeDetails(byPointer)
+        if (!detailView.cancelForget(byPointer)) closeDetails(byPointer)
     }
     onConnectionChanged: {
         if (details && !profile) closeDetails()
@@ -90,6 +91,7 @@ NavigablePanel {
         needsPassword = retry || (!network.known && stateSource.personal(network))
         password.input.clear()
         if (needsPassword) password.input.forceActiveFocus()
+        else if (byPointer) root.forceActiveFocus()
         else if (join.enabled) join.forceActiveFocus()
         else back.forceActiveFocus()
     }
@@ -102,7 +104,8 @@ NavigablePanel {
         navigate(byPointer, false)
         stateSource.error = ""
         clearSelection()
-        picker.focusResults()
+        if (byPointer) root.forceActiveFocus()
+        else picker.focusResults()
     }
     onNearbyChanged: {
         if (selected && !nearby.includes(selected)) {
@@ -210,7 +213,6 @@ NavigablePanel {
             text: "Ethernet cable unplugged"
         }
         RadioToggle {
-            width: parent.width
             visible: !!root.wifi
             enabled: root.stateSource.canToggle
             busy: root.stateSource.busy
@@ -219,7 +221,10 @@ NavigablePanel {
             label: "Wi-Fi"
             icon: checked ? "󰤨" : "󰤮"
             fallback: "W"
-            onToggled: root.stateSource.toggleWifi()
+            onToggled: byPointer => {
+                if (byPointer) root.forceActiveFocus()
+                root.stateSource.toggleWifi()
+            }
         }
         Note {
             visible: !!root.wifi && !root.stateSource.canBrowse
@@ -311,6 +316,7 @@ NavigablePanel {
             nearby: root.nearby
             stateSource: root.stateSource
             info: root.wifiInfo
+            onForgetRequested: (profile, pointer) => root.showDetails(profile, pointer, true)
             onChosen: (entry, pointer) => {
                 if (entry.uuid) root.showDetails(entry, pointer)
                 else root.select(entry, false, pointer)

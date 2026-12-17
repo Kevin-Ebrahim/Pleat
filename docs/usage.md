@@ -66,8 +66,7 @@ remove a city. **Undo** stays available for five seconds.
 The gold part of each line shows daylight. Hover over it for estimated
 sunrise and sunset. Drag anywhere on a line to preview that time across
 all cities. Left and Right move by 15 minutes, or by an hour with Shift.
-**Shared** shows when all cities are between 09:00 and 17:00, expressed
-in home time. Choose **Now** or press Escape to return to live time.
+Choose **Now** or press Escape to return to live time.
 
 Open the globe in the header to explore the same instant. Drag to rotate
 it or use the arrow keys. Click a dot or choose **Jump to city** to

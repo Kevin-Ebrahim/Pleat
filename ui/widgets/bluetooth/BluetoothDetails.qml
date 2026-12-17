@@ -19,7 +19,7 @@ Column {
     signal confirmRequested()
     onDeviceChanged: actions.confirming = false
     onConnectedChanged: actions.confirming = false
-    function cancelForget() { return actions.cancelForget() }
+    function cancelForget(byPointer) { return actions.cancelForget(byPointer) }
     spacing: 12
 
     component Label: Text {
@@ -35,7 +35,7 @@ Column {
         radius: 10
         color: Qt.alpha(root.tones.accent, 0.12)
         Glyph {
-            x: 9; anchors.verticalCenter: parent.verticalCenter
+            x: Style.rowInset; anchors.verticalCenter: parent.verticalCenter
             family: root.tones.family
             icon: root.icon
             fallback: "BT"
@@ -44,12 +44,12 @@ Column {
         }
         Spinner {
             id: spinner
-            x: 11; anchors.verticalCenter: parent.verticalCenter
+            x: Style.rowInset + 2; anchors.verticalCenter: parent.verticalCenter
             active: root.pending
             tones: root.tones
         }
         Label {
-            x: 38; height: parent.height
+            x: Style.rowLabelX; height: parent.height
             width: parent.width - x - 12 - (battery.visible ? battery.width + 6 : 0)
             color: root.tones.accent
             opacity: actions.confirmationOpacity
@@ -75,16 +75,16 @@ Column {
     }
     Item {
         width: parent.width; height: 24
-        Label { height: parent.height; text: "Type" }
+        Label { x: Style.rowInset; height: parent.height; text: "Type" }
         Label { anchors.right: parent.right; height: parent.height; text: root.kind; color: root.tones.ink }
     }
     Item {
         width: parent.width; height: 24
         visible: !!root.device?.address
-        Label { id: address; height: parent.height; text: "Address" }
+        Label { id: address; x: Style.rowInset; height: parent.height; text: "Address" }
         Label {
             anchors.right: parent.right; anchors.rightMargin: 26
-            height: parent.height; width: parent.width - address.width - 34
+            height: parent.height; width: parent.width - address.x - address.width - 34
             horizontalAlignment: Text.AlignRight
             fontSizeMode: Text.HorizontalFit
             minimumPixelSize: 10
@@ -113,29 +113,14 @@ Column {
             address: root.device?.address ?? ""
         }
     }
-    PanelButton {
-        width: parent.width; height: 36
+    RadioToggle {
         visible: root.saved
-        enabled: !root.stateSource.busy && !root.confirming && !root.device?.blocked && !root.changingProfile
+        enabled: !busy && !root.confirming && !root.device?.blocked && !root.changingProfile
         tones: root.tones
-        label: root.device?.trusted ? "Untrust" : "Trust"
-        labelOpacity: 0
-        Accessible.role: Accessible.CheckBox
-        Accessible.name: "Trusted"
-        Accessible.checked: !!root.device?.trusted
-        onActivated: {
-            trust.animate = pointerActivation
-            root.stateSource.request(root.device, root.device.trusted ? "untrust" : "trust")
-        }
-        Label { height: parent.height; text: "Trusted" }
-        SwitchMark {
-            id: trust
-            anchors.verticalCenter: parent.verticalCenter
-            anchors.right: parent.right; anchors.rightMargin: 4
-            tones: root.tones
-            checked: !!root.device?.trusted
-            pressed: false
-        }
+        label: "Trusted"
+        checked: !!root.device?.trusted
+        busy: root.stateSource.busy
+        onToggled: root.stateSource.request(root.device, checked ? "untrust" : "trust")
     }
     Rectangle { width: parent.width; height: 1; color: root.tones.line }
     ForgetActions {

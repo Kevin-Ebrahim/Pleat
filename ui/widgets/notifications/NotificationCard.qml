@@ -11,7 +11,7 @@ Rectangle {
     required property string summary
     required property string body
     required property bool urgent
-    required property bool live
+    required property bool unread
     required property double time
     required property string age
     required property bool expanded
@@ -29,7 +29,12 @@ Rectangle {
     radius: 12
     // Fade the highlight over a stable base. Interpolating the translucent
     // ink directly into the hover color flashes bright midway through.
-    color: hovered ? tones.line : Qt.alpha(tones.line, 0)
+    color: colorFade.value
+    ColorFade {
+        id: colorFade
+        motionEnabled: card.tones.motionEnabled && !card.scrolling
+        target: card.hovered ? card.tones.line : Qt.alpha(card.tones.line, 0)
+    }
     Rectangle {
         z: -1
         anchors.fill: parent
@@ -40,17 +45,16 @@ Rectangle {
     border.color: tones.accent
     scale: expandable && pointer.pressed && tones.motionEnabled && !Style.reduced ? 0.98 : 1
     transform: Translate {
-        id: offset
+        id: swipeOffset
         y: Style.reduced ? 0 : (card.presence - 1) * 8
     }
-    opacity: presence * presence * Math.max(0, 1 - Math.pow(offset.x / Math.max(1, width), 2))
+    opacity: presence * presence * Math.max(0, 1 - Math.pow(swipeOffset.x / Math.max(1, width), 2))
     ListView.delayRemove: exit.running
     Accessible.role: expandable ? Accessible.Button : Accessible.StaticText
-    Accessible.name: [app, summary, body].filter(Boolean).join(". ")
+    Accessible.name: [unread ? "New" : "", app, summary, body].filter(Boolean).join(". ")
     Accessible.description: !expandable ? "" : expanded ? "Collapse message" : "Expand message"
     Accessible.onPressAction: if (expandable) toggle(false)
 
-    HoverFade on color { enabled: card.tones.motionEnabled && !card.scrolling }
     Behavior on scale {
         enabled: card.tones.motionEnabled && !Style.reduced
         NumberAnimation { duration: pointer.pressed ? Style.pressMs : Style.feedbackMs; easing.type: Easing.OutCubic }
@@ -79,6 +83,7 @@ Rectangle {
         id: line
         required property string value
         property bool heading: false
+        readonly property real firstLineHeight: preview.implicitHeight
         readonly property bool truncated: preview.truncated
         width: parent.width
         height: preview.implicitHeight + (full.implicitHeight - preview.implicitHeight) * card.reveal
@@ -112,15 +117,8 @@ Rectangle {
         spacing: 5
         Item {
             width: parent.width; height: 16
-            Rectangle {
-                visible: card.live
-                anchors.verticalCenter: parent.verticalCenter
-                width: 6; height: 6; radius: 3
-                color: card.tones.accent
-            }
             Caption {
                 id: appName
-                x: card.live ? 12 : 0
                 width: Math.max(0, stamp.x - x - 8)
                 text: card.app || "Notification"
                 color: card.tones.accent
@@ -141,10 +139,20 @@ Rectangle {
                 rotation: 180 * card.reveal
             }
         }
-        Message {
-            id: title
-            heading: true
-            value: card.summary || card.body
+        Item {
+            width: parent.width
+            height: title.height
+            UnreadDot {
+                visible: card.unread
+                y: (title.firstLineHeight - height) / 2
+            }
+            Message {
+                id: title
+                x: card.unread ? 12 : 0
+                width: parent.width - x
+                heading: true
+                value: card.summary || card.body
+            }
         }
         Message {
             id: detail
@@ -157,51 +165,19 @@ Rectangle {
         label: card.app
         requested: appName.truncated && card.hovered && pointer.mouseY < 32 && !pointer.pressed
     }
-    // Keep the list in charge of vertical flicks. A horizontal grab cancels
-    // the pending click, including when a short pull returns to rest.
-    DragHandler {
-        target: null
-        yAxis.enabled: false
-        cursorShape: Qt.ClosedHandCursor
-        property real start: 0
-        property double lastMove: 0
-        onActiveChanged: if (active) {
-            settle.stop()
-            start = offset.x
+    SwipeDismiss {
+        offset: swipeOffset
+        distance: card.width
+        animate: card.tones.motionEnabled && !Style.reduced
+        onDismissed: {
+            if (animate) exit.start()
+            card.dismissed()
         }
-        onActiveTranslationChanged: if (active) {
-            offset.x = start + activeTranslation.x
-            lastMove = Date.now()
-        }
-        // A pause before release discards the velocity of the last movement.
-        onGrabChanged: (transition, point) => {
-            if (transition === PointerDevice.UngrabExclusive)
-                card.releaseSwipe(Date.now() - lastMove < 90 ? point.velocity.x : 0)
-            else if (transition === PointerDevice.CancelGrabExclusive)
-                card.releaseSwipe(0, true)
-        }
-    }
-    function releaseSwipe(velocity, canceled = false) {
-        const distance = Math.abs(offset.x)
-        const flick = distance >= 20 && Math.sign(offset.x) * velocity > 550
-        if (canceled || (distance < width / 3 && !flick)) {
-            if (Style.reduced || !tones.motionEnabled) offset.x = 0
-            else settle.start()
-            return
-        }
-        if (tones.motionEnabled && !Style.reduced) exit.start()
-        dismissed()
-    }
-    NumberAnimation {
-        id: settle
-        target: offset; property: "x"; to: 0
-        duration: 210
-        easing.type: Easing.OutCubic
     }
     ParallelAnimation {
         id: exit
         NumberAnimation {
-            target: offset; property: "x"; to: Math.sign(offset.x) * card.width
+            target: swipeOffset; property: "x"; to: Math.sign(swipeOffset.x) * card.width
             duration: 155; easing.type: Easing.OutCubic
         }
         // Close the gap once the text has cleared the edge of the list.

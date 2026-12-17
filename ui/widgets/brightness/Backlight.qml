@@ -1,5 +1,6 @@
 import QtQuick
 import Quickshell.Io
+import "../.."
 
 QtObject {
     id: root
@@ -7,17 +8,15 @@ QtObject {
     property string name: ""
     property int maximum: 0
     property int level: 0
-    property int preview: -1
-    property int sent: -1
     property var pending: []
     property bool failed: false
     readonly property bool available: maximum > 0
     readonly property int minimum: keyboard ? 0 : Math.max(1, Math.round(maximum / 100))
-    readonly property int value: preview >= 0 ? preview : level
+    readonly property int value: writes.preview ?? level
     readonly property int percent: available ? Math.round(value * 100 / maximum) : 0
     readonly property int confirmedPercent: available ? Math.round(level * 100 / maximum) : 0
     property int lastLit: 0
-    readonly property bool settled: !writer.running && !flush.running && preview < 0 && !pending.length
+    readonly property bool settled: !writer.running && writes.preview === null && !pending.length
     signal refresh()
     property bool reportAdjustment: false
     signal adjusted()
@@ -29,10 +28,8 @@ QtObject {
 
     function observe(device) {
         if (name !== (device?.name ?? "") || maximum !== (device?.maximum ?? 0)) {
-            flush.stop()
+            writes.clear()
             pending = []
-            preview = -1
-            sent = -1
             failed = false
             name = device?.name ?? ""
             maximum = device?.maximum ?? 0
@@ -40,15 +37,15 @@ QtObject {
             lastLit = level
             return
         }
-        if (writer.running || flush.running) return
+        if (writer.running || writes.pending) return
         if (level !== device?.level) failed = false
         level = device?.level ?? 0
         if (level > 0) lastLit = level
-        if (preview >= 0) {
-            failed = preview !== level
+        if (writes.preview !== null) {
+            failed = writes.preview !== level
             if (!failed && reportAdjustment) adjusted()
         }
-        preview = -1
+        writes.clear()
         if (pending.length) {
             // Clamp each direction separately so a reversal at a limit still moves.
             let target = level
@@ -72,21 +69,20 @@ QtObject {
         reportAdjustment = source === "bar"
         if (target === value) {
             // A slider or preset can match the cached level after a hardware change.
-            if (preview < 0) {
+            if (writes.preview === null) {
                 pending = [{level: target, source}]
                 refresh()
             }
             return
         }
-        preview = target
-        if (!writer.running) flush.start()
+        writes.submit(target)
     }
 
     function nudge(steps, fine = false, source = "panel") {
         if (!available || !steps) return
         manualInput()
-        if (preview >= 0) {
-            setLevel(stepped(preview, steps, fine), source)
+        if (writes.preview !== null) {
+            setLevel(stepped(writes.preview, steps, fine), source)
             return
         }
         // Hardware keys may have changed either light since the last poll.
@@ -107,26 +103,20 @@ QtObject {
         return clamp(next)
     }
 
-    // Serialize writes per device. A drag only needs its latest target.
-    property Timer flush: Timer {
-        interval: 45
-        onTriggered: {
-            root.sent = root.preview
-            root.writer.exec(["timeout", "-k", "1", "3", "brightnessctl",
-                              "-c", root.keyboard ? "leds" : "backlight",
-                              "-d", root.name, "set", String(root.sent)])
-        }
+    readonly property SliderWriter writes: SliderWriter {
+        busy: root.writer.running
+        onWrite: target => root.writer.exec(["timeout", "-k", "1", "3", "brightnessctl",
+            "-c", root.keyboard ? "leds" : "backlight", "-d", root.name, "set", String(target)])
     }
     property Process writer: Process {
         onExited: code => {
-            if (root.preview >= 0 && root.preview !== root.sent) root.flush.start()
-            else {
-                if (code !== 0 && root.preview >= 0) {
-                    root.failed = true
-                    root.preview = -1
-                }
-                root.refresh()
+            root.writes.finish(code === 0)
+            if (root.writes.pending) return
+            if (code !== 0 && root.writes.preview !== null) {
+                root.failed = true
+                root.writes.clear()
             }
+            root.refresh()
         }
     }
 }

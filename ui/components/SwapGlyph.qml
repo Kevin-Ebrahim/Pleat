@@ -19,15 +19,32 @@ Item {
     readonly property Glyph current: second ? b.item as Glyph : a
     property bool second: false
     property bool previous: false
+    property real blend: 0
+
+    // Both layers follow one transition. A new player can keep the same
+    // symbol, so settle even when no icon change triggers sync().
+    onAnimateChanged: if (!animate) {
+        fade.stop()
+        blend = second ? 1 : 0
+    }
+    NumberAnimation {
+        id: fade
+        target: root
+        property: "blend"
+        duration: 300
+        easing.type: Easing.BezierSpline
+        easing.bezierCurve: Style.feedbackEase
+    }
 
     // Snapshot the confirmed state once all its icon bindings have settled.
     // Continuous readings such as volume changes update the visible layer in place.
     function sync() {
-        // Retarget both layers if a keyboard action interrupts a pointer crossfade.
-        if (previous !== alternate && current.choices.length && (animate || b.active) && visible
+        if (previous !== alternate && current.choices.length && animate && visible
                 && (String(current.choices) !== String(choices) || current.fallback !== fallback)) {
             b.active = true
             second = !second
+            fade.to = second ? 1 : 0
+            fade.restart()
         }
         previous = alternate
         current.choices = choices
@@ -47,15 +64,7 @@ Item {
         tint: root.tint
         choices: []
         visible: opacity > 0
-        opacity: root.current === glyph ? 1 : 0
-        Behavior on opacity {
-            enabled: root.animate
-            NumberAnimation {
-                duration: 300
-                easing.type: Easing.BezierSpline
-                easing.bezierCurve: Style.feedbackEase
-            }
-        }
+        opacity: glyph === a ? 1 - root.blend : root.blend
         scale: Style.reduced ? 1 : 0.6 + 0.4 * opacity
         layer.enabled: opacity > 0 && opacity < 1 && !Style.reduced && GraphicsInfo.api !== GraphicsInfo.Software
         layer.effect: MultiEffect {

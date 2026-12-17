@@ -107,8 +107,8 @@ awk -F, -v OFS=, -v name="$4" -v kind="$2" -v level="$6" '
                 case "wheel": for (let i = 0; i < 6; ++i) control("Keyboard").scroll(20); break
                 case "midpoint": control("Display").seek(0.5); break
                 case "presets": return JSON.stringify(control("50%").parent.children
-                    .filter(item => item.label).map(item => [item.label, item.primary]))
-                case "selected": return String(control("25%").primary)
+                    .filter(item => item.label).map(item => [item.label, item.Accessible.selected]))
+                case "selected": return String(control("25%").Accessible.selected)
                 case "refresh": light.refresh(); break
                 case "up": light.scroll(60); light.scroll(60); break
                 case "down": light.scroll(-120); break

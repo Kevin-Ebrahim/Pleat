@@ -55,9 +55,13 @@ QtObject {
         confirm()
     }
 
-    function pause(minutes) {
+    function pauseEnd(minutes) {
         const until = time + minutes * 60000
-        prefs.pauseUntil = prefs.daily && inside ? Math.min(until, boundary) : until
+        return prefs.daily && inside ? Math.min(until, boundary) : until
+    }
+
+    function pause(minutes) {
+        prefs.pauseUntil = pauseEnd(minutes)
         confirm()
     }
 }

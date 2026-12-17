@@ -15,6 +15,7 @@ Loader {
     // Keep the outgoing layout until the loader releases it. Switching back
     // at zero opacity would build the standalone panel on the final frame.
     readonly property bool joined: host.joined
+    readonly property IslandHeader islandHeader: joined ? (host.trigger as BarClock)?.header ?? null : null
     property real bodyY: 0
     readonly property real transfer: selected || startBlend > 0 ? host.transfer : 1
     property real startX: 0
@@ -37,9 +38,19 @@ Loader {
     scale: Style.reduced ? 1 : 0.95 + 0.05 * blend
 
     property var panel: null
+    onPanelChanged: if (panel && "islandPage" in panel) panel.islandPage = page
+    readonly property var surfaceSkin: panel?.panelBackground
+        ? Object.assign({}, options, {background: panel.panelBackground}) : options
+    property real bodyLimit: Infinity
     sourceComponent: Item {
+        id: layout
         readonly property real headerHeight: page.joined && header.item ? 40 : 0
-        implicitHeight: body.implicitHeight + (page.joined ? 22 + headerHeight : 80)
+        readonly property real chromeHeight: page.joined ? 22 + headerHeight : 80
+        implicitHeight: body.implicitHeight + chromeHeight
+        Binding {
+            target: page; property: "bodyLimit"
+            value: Math.min(page.options.height ?? page.host.maxHeight, page.host.maxHeight) - layout.chromeHeight
+        }
         // Keep both shadows behind all pages, including their overlap.
         PopupShadow {
             options: page.options
@@ -55,7 +66,7 @@ Loader {
         Surface {
             id: surface
             visible: Style.reduced && !page.joined
-            skin: page.options
+            skin: page.surfaceSkin
             x: -Style.popupInset; width: parent.width + 2 * Style.popupInset; height: parent.height
             baseRadius: Style.popupRadius
             PopupCloseButton {
@@ -69,7 +80,7 @@ Loader {
             id: header
             y: page.joined ? 5 : 14; height: 32
             width: parent.width - (page.joined ? 0 : 36)
-            sourceComponent: page.joined && page.widget?.spec.source === "clock" && !page.panel?.searching ? null : page.panel?.panelHeader ?? null
+            sourceComponent: page.panel?.panelHeader ?? null
         }
         PanelTitle {
             tones: page.tones
@@ -84,7 +95,9 @@ Loader {
             PanelScroll on contentY { id: motion; widget: page.widget }
             readonly property alias panelScroll: motion
             y: page.joined ? 8 + parent.headerHeight : 59
-            width: parent.width
+            // Let shadows reach into the side padding without widening the controls.
+            x: -Style.hoverGlowBlur
+            width: parent.width + 2 * Style.hoverGlowBlur
             height: parent.height - y - (page.joined ? 6 : 13)
             contentWidth: width
             contentHeight: body.implicitHeight + 8
@@ -117,13 +130,8 @@ Loader {
             Loader {
                 id: body
                 Binding { target: page; property: "panel"; value: body.item }
-                width: parent.width
-                Binding {
-                    target: body.item as IslandPlayer
-                    when: !!target
-                    property: "frameWidth"
-                    value: page.host.width
-                }
+                x: Style.hoverGlowBlur
+                width: page.width
                 sourceComponent: {
                     if (!page.widget) return null
                     if (page.joined && page.widget.compactPanel) return page.widget.compactPanel

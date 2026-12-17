@@ -45,7 +45,6 @@ defaults: {popup: {duration: 0}}
                     const timer = widget.provider
                     timer.start()
                     timer.deadline = Date.now() - 1
-                    timer.tick()
                     return "ok"
                 }
                 if (op === "refresh") { widget.provider.refresh(); return "ok" }
@@ -93,6 +92,29 @@ defaults: {popup: {duration: 0}}
                     }
                 }
                 const page = popup.owner?.page.item
+                if (op === "timerProgress") {
+                    const track = find(page, item => item instanceof ProgressTrack)
+                    return track ? String(track.fraction) : "missing"
+                }
+                if (op === "dateAction") {
+                    const copy = find(page, i => i instanceof CopyButton && i.subject === "date")
+                    const zone = find(bar, i => i.label === "Time zone" && i.activated)
+                    if (id === "escape") { keys.keyClick(Qt.Key_Escape); return "ok" }
+                    if (id === "zone") { keys.mouseClick(zone); return "ok" }
+                    if (id === "focused") return String(!!zone?.activeFocus)
+                    if (!copy) return "missing"
+                    if (id === "hover") keys.mouseMove(copy, 14, copy.height / 2)
+                    if (id === "click") keys.mouseClick(copy, 14, copy.height / 2)
+                    if (id === "key") { copy.forceActiveFocus(); keys.keyClick(Qt.Key_Return) }
+                    const icon = find(copy, i => i instanceof Glyph)
+                    return JSON.stringify([copy.label, icon.opacity, copy.width])
+                }
+                if (op === "switch") {
+                    const toggle = find(page, item => item instanceof SwitchMark)
+                    if (!toggle) return "loading"
+                    if (id === "click") keys.mouseClick(toggle)
+                    return JSON.stringify([toggle.displayedChecked, toggle.checked, toggle.busy])
+                }
                 if (op === "right") {
                     const item = widget ?? find(page, control => control.acceptedButtons === Qt.RightButton)
                     keys.mouseClick(item, item.width / 2, item.height / 2, Qt.RightButton)
@@ -118,7 +140,7 @@ defaults: {popup: {duration: 0}}
                     }
                     if (id === "order") return clock.order.join(",")
                     if (id === "preview") return String(clock.preview)
-                    if (id === "shared") return clock.shared
+                    if (id === "homeDetail") return find(page, item => item.index === 0 && item.focusTime).detail
                     if (id === "view") {
                         if (popup.fold < 1) return "opening"
                         if (arg) {
@@ -457,6 +479,30 @@ exec /usr/bin/date "$@"
         self.drive("right:bar.clock")
         self.assertRegex(self.drive("bar:bar.clock"), r"^\w+ at \d{1,2}:\d\d [ap]m$")
 
+    def test_island_date_reveals_copy_and_opens_time_zones_from_header(self):
+        self.layout.write_text(self.layout.read_text().replace(
+            "widgets: [bar.clock, timer, stopwatch, world-clock]",
+            "widgets: [bar.clock]\n    dynamic: {activities: [timer]}"))
+        self.wait_for(lambda: json.loads(self.ipc("status").stdout)["config"]["revision"] == 2)
+        self.drive("click:bar.clock")
+        day = self.drive("day")
+        label, opacity, width = json.loads(self.drive("dateAction"))
+        self.assertEqual((label, opacity), ("Copy date", 0))
+        self.drive("dateAction:hover")
+        self.wait_for(lambda: json.loads(self.drive("dateAction")) == ["Copy date", 1, width])
+        self.assertEqual(json.loads(self.drive("dateAction:click")), ["Copied", 1, width])
+        self.assertEqual(self.drive("clipboard"), day.split(",")[0])
+        selected = self.drive("day:next")
+        self.assertNotEqual(selected, day)
+        self.assertEqual(json.loads(self.drive("dateAction:key"))[0], "Copied")
+        self.assertEqual(self.drive("clipboard"), selected.split(",")[0])
+        self.drive("Today")
+        self.assertEqual(self.drive("day"), day)
+        self.drive("dateAction:zone")
+        self.assertEqual(self.drive("text:Time zone"), "yes")
+        self.drive("dateAction:escape")
+        self.assertEqual(self.drive("dateAction:focused"), "true")
+
     def test_standalone_calendar_follows_the_selection(self):
         self.layout.write_text("islands: [{widgets: [calendar]}]\ndefaults: {popup: {duration: 0}}")
         self.wait_for(lambda: json.loads(self.ipc("status").stdout)["config"]["revision"] == 2)
@@ -470,7 +516,11 @@ exec /usr/bin/date "$@"
         heading = selected.strftime("%A, %-d %B")
         self.assertEqual(self.drive("text:" + heading), "yes")
         self.assertEqual(self.drive("text:Today"), "yes")
-        self.drive("Copy date")
+        label, opacity, width = json.loads(self.drive("dateAction"))
+        self.assertEqual((label, opacity), ("Copy date", 0))
+        self.drive("dateAction:hover")
+        self.wait_for(lambda: json.loads(self.drive("dateAction")) == ["Copy date", 1, width])
+        self.assertEqual(json.loads(self.drive("dateAction:click")), ["Copied", 1, width])
         self.assertEqual(self.drive("clipboard"), heading + " " + str(selected.year))
         self.assertEqual(self.drive("text:Copied"), "yes")
         self.drive("Today")
@@ -555,19 +605,25 @@ islands:
         self.assertEqual(slots()["left"], {"current": "stopwatch", "active": []})
         self.drive("activity:left")
         self.wait_for(lambda: slots()["left"]["current"] == "timer")
-        self.assertEqual(slots()["shortcut"], "Add one minute")
-        remaining = self.drive("bar:timer")
+        self.assertEqual(slots()["shortcut"], "Resume timer")
         self.drive("activity:right")
         self.assertEqual(self.drive("popup"), "")
-        self.assertEqual(self.drive("bar:timer"), f"{int(remaining[:2]) + 1:02}{remaining[2:]}")
+        self.assertEqual(slots()["shortcut"], "Pause timer")
+        self.drive("activity:right:enter")
+        self.assertEqual(slots()["shortcut"], "Resume timer")
+        self.assertEqual(self.drive("popup"), "")
+        remaining = self.drive("bar:timer")
         self.drive("activity:left")
         self.assertEqual(self.drive("popup"), "timer@bar.clock")
+        self.assertEqual(self.drive("bar:timer"), remaining)
+        self.drive("+1 min")
+        self.assertEqual(self.drive("bar:timer"), f"{int(remaining[:2]) + 1:02}{remaining[2:]}")
         self.drive("Cancel")
         self.drive("activity:left")
         self.wait_for(lambda: slots()["left"]["current"] is None)
         self.assertIsNone(slots()["shortcut"])
 
-    def test_stopwatch_shortcut_records_a_lap_or_resumes_without_opening_the_panel(self):
+    def test_stopwatch_shortcut_pauses_or_resumes_without_opening_the_panel(self):
         self.layout.write_text("""
 reduced_motion: true
 defaults: {popup: {duration: 0}}
@@ -581,17 +637,23 @@ islands:
         self.drive("click:bar.clock:right")
         self.drive("Start")
         self.drive("click:bar.clock:right")
+
+        def island():
+            return json.loads(self.ipc("status").stdout)["layout"]["islands"][0]
+
+        running = island()
+        self.assertLess(running["x"] + running["width"] - 640, 640 - running["x"])
         self.drive("activity:right")
+        self.assertEqual(island(), running)
         self.assertEqual(self.drive("popup"), "")
         self.drive("activity:left")
-        self.assertEqual(self.drive("text:Lap 1"), "yes")
-        self.drive("Pause")
+        self.assertEqual(self.drive("text:Resume"), "yes")
         self.drive("activity:left")
         self.drive("activity:right:enter")
         self.assertEqual(self.drive("popup"), "")
         self.drive("activity:left")
         self.assertEqual(self.drive("text:Pause"), "yes")
-        self.assertEqual(self.drive("text:Lap 2"), "no")
+        self.assertEqual(self.drive("text:Lap 1"), "no")
         self.assertNotIn("Cannot set activeFocusOnTab", (self.home / "test.log").read_text())
 
     def test_restored_activities_use_list_order_and_can_move_to_opposite_sides(self):
@@ -634,6 +696,39 @@ islands:
         self.drive("Copy date")
         self.assertEqual(self.drive("clipboard"), selected.split(",")[0])
 
+    def test_timer_progress_moves_between_seconds_and_stops_on_pause(self):
+        self.layout.write_text(self.layout.read_text().replace("duration: 0", "duration: 180"))
+        self.wait_for(lambda: json.loads(self.ipc("status").stdout)["config"]["revision"] == 2)
+        self.drive("click:timer")
+        self.wait_for(lambda: self.drive("text:Start") == "yes")
+        self.drive("field:min:0")
+        self.drive("field:sec:5")
+        self.drive("Start")
+
+        def progress():
+            return float(self.drive("timerProgress"))
+
+        self.wait_for(lambda: progress() < 0.95)
+        samples = set()
+        for _ in range(8):
+            value = progress()
+            if len(samples) == 4 or value <= 0.8:
+                break
+            samples.add(value)
+            time.sleep(0.02)
+        self.assertEqual(len(samples), 4)
+        self.drive("Pause")
+        paused = progress()
+        time.sleep(0.1)
+        self.assertEqual(progress(), paused)
+        self.drive("Resume")
+        self.wait_for(lambda: progress() < paused)
+        self.drive("+1 min")
+        extended = progress()
+        self.assertGreater(extended, paused)
+        self.wait_for(lambda: progress() < extended)
+        self.drive("Cancel")
+
     def test_timer_finishes_once_after_restart(self):
         self.drive("click:timer")
         self.drive("field:min:0")
@@ -671,6 +766,30 @@ islands:
         self.wait_for(lambda: self.drive("text:Personal archive Encrypted drive Nightly") == "yes")
         self.assertEqual(self.drive("text:1,284,319 of 2,309,915 files"), "yes")
         self.assertGreater(float(self.drive("height")), 90)
+
+    def test_command_switch_previews_through_the_status_read(self):
+        widgets = self.home / "widgets"
+        widgets.mkdir()
+        (widgets / "lamp.yaml").write_text("""
+icon: L
+popup: {duration: 0}
+status: [sh, -c, 'while test -f "$HOME/hold"; do sleep 0.02; done; cat "$HOME/state.json"']
+action: [sh, -c, 'touch "$HOME/applied"']
+""")
+        (self.home / "state.json").write_text('{"enabled":false}')
+        self.layout.write_text("islands: [{widgets: [lamp]}]")
+        self.wait_for(lambda: self.drive("probe:lamp") == "off")
+        self.ipc("togglePopup", "lamp").check_returncode()
+        self.wait_for(lambda: self.drive("switch") != "loading")
+        hold = self.home / "hold"
+        hold.touch()
+        self.assertEqual(json.loads(self.drive("switch:click")), [True, False, True])
+        self.wait_for((self.home / "applied").exists)
+        self.assertEqual(self.drive("text:On"), "yes")
+        self.assertEqual(json.loads(self.drive("switch")), [True, False, True])
+        hold.unlink()
+        self.wait_for(lambda: self.drive("switch") == "[false,false,false]")
+        self.assertEqual(self.drive("text:Off"), "yes")
 
     def test_command_activity_confirms_completion_and_recovers_from_invalid_status(self):
         widgets = self.home / "widgets"
@@ -954,7 +1073,7 @@ islands:
         self.drive("world:scrub:Tokyo")
         instant = int(self.drive("world:preview"))
         self.assertEqual(instant % 1440, 21 * 60)
-        self.assertEqual(self.drive("world:shared"), "No shared hours")
+        self.assertRegex(self.drive("world:homeDetail"), r"^Home · \w+, \d{1,2} \w+$")
         self.drive("world:right:shift")
         self.assertEqual(int(self.drive("world:preview")), instant + 60)
         self.drive("world:escape")
@@ -1037,7 +1156,7 @@ islands:
         self.assertEqual(self.drive("world:order"), order)
         self.drive("Remove Tokyo")
         self.drive("world:right")
-        self.assertEqual(self.drive("world:shared"), "Shared 09:00–11:15")
+        self.assertRegex(self.drive("world:homeDetail"), r"^Home · \w+, \d{1,2} \w+$")
         self.drive("Remove Kathmandu")
         self.drive("+ Add city")
         self.drive("search:UTC+05:45")

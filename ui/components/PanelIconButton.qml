@@ -15,8 +15,12 @@ PanelButton {
         family: root.tones.family
         icon: root.icon
         fallback: root.fallback
-        tint: root.hovered || root.activeFocus ? root.tones.ink : root.tones.muted
-        HoverFade on tint { enabled: root.tones.motionEnabled && !root.activeFocus }
+        tint: tintFade.value
+        ColorFade {
+            id: tintFade
+            motionEnabled: root.tones.motionEnabled && !root.activeFocus
+            target: root.hovered || root.activeFocus ? root.tones.ink : root.tones.muted
+        }
         size: root.size
         opacity: 1 - spinner.opacity
     }

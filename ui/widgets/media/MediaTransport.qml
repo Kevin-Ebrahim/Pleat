@@ -1,5 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import QtQuick.Shapes
 import Quickshell.Services.Mpris
 import "../.."
 
@@ -7,6 +8,7 @@ Row {
     id: root
     required property var media
     property bool compact: false
+    property bool showTrackButtons: true
     signal trackRequested(bool byPointer)
     readonly property MprisPlayer player: media.player
     readonly property bool navigation: !!player?.canGoPrevious || !!player?.canGoNext
@@ -20,9 +22,6 @@ Row {
     spacing: compact ? 10 : Math.max(2, Math.min(12, (parent.width - height) / 4 - sideSize))
 
     component TransportButton: PanelButton {
-        id: button
-        required property string symbol
-        required property string fallback
         tones: root.media.tones
         labelOpacity: 0
         opacity: enabled ? 1 : primary || root.compact ? 0.45 : 0
@@ -30,24 +29,32 @@ Row {
         height: width
         radius: width / 2
         anchors.verticalCenter: parent.verticalCenter
+    }
+
+    component GlyphButton: TransportButton {
+        id: button
+        required property int iconSize
+        required property string symbol
+        required property string fallback
         SwapGlyph {
             anchors.centerIn: parent
             visible: !!button.symbol
             buttonIcon: true
-            alternate: button.primary && root.media.active
+            alternate: button.primary && root.media.displayedPlaying
             animate: button.primary && root.media.animatePlayback
             family: button.tones.family
             choices: [button.symbol]
             fallback: button.fallback
             tint: button.labelColor
-            size: button.primary ? 24 : root.compact ? 21 : 20
+            size: button.iconSize
         }
     }
 
-    component TrackButton: TransportButton {
+    component TrackButton: GlyphButton {
         id: track
         required property bool forward
-        visible: root.compact || root.jumps || root.navigation
+        iconSize: root.compact ? 21 : 28
+        visible: root.showTrackButtons && (root.compact || root.jumps || root.navigation)
         enabled: root.jumps || (forward ? !!root.player?.canGoNext : !!root.player?.canGoPrevious)
         label: root.jumps ? (forward ? "Forward 10 seconds" : "Back 10 seconds")
                          : (forward ? "Next track" : "Previous track")
@@ -100,20 +107,48 @@ Row {
         }
     }
 
+    // Both mode icons use the same 24-unit grid, independent of the theme font.
+    component ModeIcon: Shape {
+        id: icon
+        required property string path
+        required property real weight
+        required property color tint
+        anchors.centerIn: parent
+        width: 24; height: 24
+        scale: 22 / 24
+        preferredRendererType: Shape.CurveRenderer
+        ShapePath {
+            fillColor: "transparent"
+            strokeColor: icon.tint
+            strokeWidth: icon.weight
+            capStyle: ShapePath.RoundCap
+            joinStyle: ShapePath.RoundJoin
+            PathSvg { path: icon.path }
+        }
+    }
+
     component ModeButton: TransportButton {
         id: modeButton
         required property bool selected
+        readonly property bool animate: tones.motionEnabled && pointerActivation
         labelColor: selected ? tones.accent : tones.ink
-        function requestTint() {
-            if (pointerActivation) tintRequest.restart()
-            else tintRequest.stop()
-        }
-        Timer { id: tintRequest; interval: root.media.requestTimeoutMs }
-        Behavior on labelColor {
-            enabled: modeButton.tones.motionEnabled && !Style.reduced && tintRequest.running
-            ColorAnimation {
-                duration: 120
-                onRunningChanged: if (running) tintRequest.stop()
+        Accessible.checkable: true
+        Accessible.checked: selected
+        Rectangle {
+            anchors.horizontalCenter: parent.horizontalCenter
+            anchors.bottom: parent.bottom
+            anchors.bottomMargin: 3
+            width: 4; height: width; radius: 2
+            color: modeButton.tones.accent
+            opacity: modeButton.selected ? 1 : 0
+            scale: Style.reduced ? 1 : 0.9 + 0.1 * opacity
+            Behavior on opacity {
+                enabled: modeButton.animate
+                NumberAnimation {
+                    duration: 120
+                    easing.type: Easing.BezierSpline
+                    easing.bezierCurve: Style.feedbackEase
+                }
             }
         }
     }
@@ -126,43 +161,55 @@ Row {
 
     ModeSlot {
         sourceComponent: ModeButton {
+            id: shuffleButton
             enabled: root.shuffle
             label: "Shuffle"
-            selected: !!root.player?.shuffle
-            Accessible.checkable: true
-            Accessible.checked: selected
-            symbol: "󰒟"; fallback: "⇄"
-            onActivated: {
-                if (!enabled) return
-                requestTint()
-                root.player.shuffle = !selected
+            selected: !!root.media.shuffleMode.value
+            ModeIcon {
+                tint: shuffleButton.labelColor
+                weight: 2.6
+                path: "M2 6h2.4c5.8 0 7 12 13 12H22m-3.5-3.5L22 18l-3.5 3.5"
+                    + "M2 18h2.4c2.2 0 3.8-1.8 5.2-4.1m4.8-4C15.8 7.5 17 6 19 6h3m-3.5-3.5L22 6l-3.5 3.5"
             }
+            onActivated: if (enabled) root.media.shuffleMode.request(selected ? 0 : 1)
         }
     }
     TrackButton { forward: false }
-    TransportButton {
+    GlyphButton {
         primary: true
-        label: root.media.active ? "Pause" : "Play"
-        symbol: root.media.active ? "󰏤" : "󰐊"
-        fallback: root.media.active ? "Ⅱ" : "▶"
+        iconSize: root.compact ? 24 : 30
+        label: root.media.activityShortcut.label
+        symbol: root.media.activityShortcut.icon
+        fallback: root.media.activityShortcut.fallback
         enabled: !!root.player?.canTogglePlaying
         onActivated: root.media.togglePlayback(pointerActivation)
     }
     TrackButton { forward: true }
     ModeSlot {
         sourceComponent: ModeButton {
+            id: repeatButton
             enabled: root.loop
-            readonly property int mode: root.player?.loopState ?? MprisLoopState.None
+            readonly property int mode: root.media.repeatMode.value
             selected: mode !== MprisLoopState.None
             label: mode === MprisLoopState.Track ? "Repeat one" : selected ? "Repeat all" : "Repeat off"
-            symbol: mode === MprisLoopState.Track ? "󰑘" : "󰑖"
-            fallback: mode === MprisLoopState.Track ? "↻1" : "↻"
-            onActivated: {
-                if (!enabled) return
-                requestTint()
-                root.player.loopState = mode === MprisLoopState.None ? MprisLoopState.Playlist
-                    : mode === MprisLoopState.Playlist ? MprisLoopState.Track : MprisLoopState.None
+            ModeIcon {
+                tint: repeatButton.labelColor
+                weight: 2.3
+                path: "M3 11V8a3 3 0 0 1 3-3h14m-3-3 3 3-3 3M21 13v3a3 3 0 0 1-3 3H4m3-3-3 3 3 3"
             }
+            ModeIcon {
+                tint: repeatButton.labelColor
+                weight: 1.85
+                path: "M10 10l2-1.4v6.8m-2 0h4"
+                opacity: repeatButton.mode === MprisLoopState.Track ? 1 : 0
+                HoverFade on opacity {
+                    enabled: repeatButton.animate
+                    duration: Style.feedbackMs
+                }
+            }
+            onActivated: if (enabled) root.media.repeatMode.request(
+                mode === MprisLoopState.None ? MprisLoopState.Playlist
+                : mode === MprisLoopState.Playlist ? MprisLoopState.Track : MprisLoopState.None)
         }
     }
 }

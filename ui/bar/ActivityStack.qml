@@ -18,7 +18,7 @@ PopupTarget {
     // Only the visible button follows the animation. Size the popup once
     // for its destination, independent of the intermediate button positions.
     readonly property real base: clock.restingWidth / 2 + clock.padding + 5
-    readonly property real offset: visible ? base + clock.compact : 0
+    readonly property real offset: visible ? base + (leading ? clock.compact : clock.rightCompact) : 0
     readonly property real center: (clock.timeWidget?.x ?? 0) + clock.restingWidth / 2
     readonly property real panelWidth: available ? Math.max(Style.popupWidth, 2 * (base + clock.closedTarget + width + 5)) : Style.popupWidth
     readonly property var duration: current?.spec.popup?.duration

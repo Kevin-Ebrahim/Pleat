@@ -150,15 +150,22 @@ fn dynamic_islands_validate_activity_and_feedback_sources() {
     );
     f.invalid(
         &feedback.replace("[audio]", "[music]"),
-        "placed audio or brightness",
+        "placed audio, brightness or night-light",
     );
     f.invalid(
         &feedback.replace("[audio]", "[brightness]"),
-        "placed audio or brightness",
+        "placed audio, brightness or night-light",
     );
     f.invalid(
         &feedback.replace("[audio]", "[audio, audio]"),
         "duplicate feedback",
+    );
+    let night = feedback
+        .replace("[music, audio]", "[music, audio, night-light]")
+        .replace("[audio]", "[audio, night-light]");
+    assert_eq!(
+        f.load(&night)["islands"][1]["dynamic"]["feedback"],
+        json!(["audio", "night-light"])
     );
     f.invalid(&feedback.replace("800", "0"), "feedback_ms");
     let completion = feedback.replace("feedback_ms: 800", "feedback_ms: 800, completion_ms: 0");
@@ -661,6 +668,26 @@ fn malformed_icon_references_are_configuration_errors() {
             "audio.active_icon",
         );
     }
+}
+
+#[test]
+fn media_queue_swipes_merge_and_validate_per_direction() {
+    let f = Fixture::new();
+    f.write(
+        "widgets/music.yaml",
+        "source: media\nqueue: {swipe_left: play_last}",
+    );
+    let layout = "islands: [{widgets: [music]}]\nwidgets: {music: {queue: {swipe_right: none}}}";
+    assert_eq!(
+        f.load(layout)["widgets"][0]["queue"],
+        json!({"swipe_left":"play_last","swipe_right":"none"})
+    );
+    f.invalid(&layout.replace("none", "skip"), "queue.swipe_right");
+    f.invalid(
+        &layout.replace("swipe_right", "swipe_up"),
+        "unknown option 'swipe_up'",
+    );
+    f.invalid(&layout.replace("music", "battery"), "needs a media widget");
 }
 
 #[test]

@@ -27,7 +27,6 @@ FocusScope {
         }
         if (index === 0) {
             const date = new Date(day * 60000).toISOString()
-            if (panel.shared) return Qt.formatDateTime(date, "ddd d") + " · " + panel.shared
             return "Home · " + Qt.formatDateTime(date, "ddd, d MMM")
         }
         return Time.difference(reading, panel.homeTime)

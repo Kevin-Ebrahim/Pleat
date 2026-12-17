@@ -109,6 +109,7 @@ Column {
                 label: modelData + "m"
                 tones: root.tones
                 primary: root.timer.preset === modelData * 60
+                glowEnabled: false
                 secondary: !primary
                 onActivated: {
                     root.forceActiveFocus()
@@ -153,14 +154,22 @@ Column {
                 root.timer.remaining >= 86400000 ? "ddd HH:mm" : "HH:mm") : "Paused"
         }
     }
-    Rectangle {
+    ProgressTrack {
+        id: progress
         visible: root.timer.total > 0
-        width: parent.width; height: 7; radius: 4
+        width: parent.width
+        height: 7
         color: root.tones.line
-        Rectangle {
-            width: root.timer.total ? parent.width * Math.min(1, root.timer.remaining / root.timer.total) : 0
-            height: parent.height; radius: 4
-            color: root.tones.accent
+        fillColor: root.tones.accent
+        property double now: Date.now()
+        readonly property double remaining: frames.running ? root.timer.remainingAt(now) : root.timer.remaining
+        value: root.timer.total ? remaining / root.timer.total : 0
+
+        FrameAnimation {
+            id: frames
+            running: progress.visible && root.timer.running && root.tones.motionEnabled && !Style.reduced
+            onRunningChanged: if (running) progress.now = Date.now()
+            onTriggered: progress.now = Date.now()
         }
     }
     Row {
@@ -171,7 +180,7 @@ Column {
             tones: root.tones
             label: root.timer.running ? "Pause" : "Resume"
             primary: true
-            onActivated: root.timer.running ? root.timer.pause() : root.timer.start()
+            onActivated: root.timer.toggle()
         }
         PanelButton {
             width: (root.width - 8) / 2; height: 36

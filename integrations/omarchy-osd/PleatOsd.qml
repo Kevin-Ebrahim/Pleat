@@ -1,4 +1,5 @@
 import QtQuick
+import Quickshell
 import Quickshell.Io
 import "@OMARCHY_OSD@" as Stock
 
@@ -22,10 +23,17 @@ Stock.Osd {
         const meter = ["volume-high", "volume-muted", "brightness"].includes(p.icon)
             && !p.message && String(p.max ?? 100) === "100"
             && /^(100|[0-9]{1,2})$/.test(String(p.value))
-        if (!meter) {
+        const microphone = ["microphone", "microphone-muted"].includes(p.icon)
+            && p.message && !String(p.value ?? "")
+        if (!meter && !microphone) {
             close()
             stock(p)
-        } else if (relay.running) {
+            return
+        }
+        // Omarchy uses the muted icon for zero volume too.
+        p.kind = microphone || p.icon === "brightness" ? p.icon
+            : p.icon === "volume-muted" && Number(p.value) > 0 ? "muted" : "audio"
+        if (relay.running) {
             // Keep only the latest repeat while the IPC client is busy.
             pending = p
         } else {
@@ -44,16 +52,27 @@ Stock.Osd {
              p.progressText || "", String(p.duration ?? 1200))
     }
 
+    FileView {
+        id: route
+        readonly property string runtime: Quickshell.env("XDG_RUNTIME_DIR") || ""
+        path: runtime ? runtime + "/pleat-osd-" + encodeURIComponent(Quickshell.env("WAYLAND_DISPLAY")) : ""
+        printErrors: false
+        blockAllReads: true
+    }
+
     function send(p) {
+        route.reload()
+        const instance = route.text().split(" ")[1]
+        if (!instance) {
+            stock(p)
+            return
+        }
         sending = p
-        // Omarchy uses the muted icon for zero volume too.
-        const kind = p.icon === "brightness" ? "brightness"
-            : p.icon === "volume-muted" && Number(p.value) > 0 ? "muted" : "audio"
         // A stalled bar can still receive the request after the IPC client times out.
         const timeoutMs = 250
         relay.exec(["timeout", "-k", "0.1", String(timeoutMs / 1000),
-                    "qs", "ipc", "-p", "@PLEAT_SHELL@", "call", "pleat", "showOsd",
-                    kind, String(p.value), String(Date.now() + timeoutMs)])
+                    "qs", "ipc", "--id", instance, "call", "pleat", "showOsd",
+                    p.kind, String(p.value || 0), String(Date.now() + timeoutMs)])
     }
 
     Process {

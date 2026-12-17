@@ -19,9 +19,13 @@ class NotificationsTest(SwayTest):
 cd "$HOME" || exit 1
 [ "$1" = notifications ] && [ ! -f offline ] || exit 1
 case "$2" in
-    isDnd) cat dnd ;;
+    isDnd)
+        if [ -f hold-read ]; then touch verifying; fi
+        while [ -f hold-read ]; do sleep 0.02; done
+        cat dnd ;;
     count) cat popup-count ;;
     setDnd|toggleDnd)
+        while [ -f hold-write ]; do sleep 0.02; done
         if [ "$2" = setDnd ]; then new=$3
         elif [ "$(cat dnd)" = on ]; then new=off
         else new=on; fi
@@ -51,6 +55,8 @@ esac
             target: "pleat"
             function drive(action: string): string {
                 const button = bar.findWidget("notifications")
+                if (action === "unread") return button.unread ? "ok" : ""
+                if (action === "seen") return !button.unread && !button.provider.expanded ? "ok" : ""
                 if (action === "refresh") { button.provider.refresh(); return "ok" }
                 if (action === "left" || action === "right") { button.click(action); return "ok" }
                 function shown(text) {
@@ -58,6 +64,14 @@ esac
                 }
                 function find(item, action) {
                     if (!item || !item.visible) return ""
+                    if (item instanceof SwitchMark) {
+                        if (action === "click switch") {
+                            pointer.mouseClick(item)
+                            return "ok"
+                        }
+                        if (action === "switch on" && item.displayedChecked) return "ok"
+                        if (action === "switch off" && !item.displayedChecked) return "ok"
+                    }
                     if (item.currentItem && action === "hide newer") {
                         item.hideKeys(Array.from({length: 101}, (_, i) => String(i)))
                         return "ok"
@@ -103,6 +117,8 @@ esac
                     }
                     if (item.currentItem && action === "restored" && !item.currentItem.reveal &&
                         item.atYBeginning) return "ok"
+                    if (item instanceof NotificationCard && action === (item.unread ? "new " : "old ") + item.summary)
+                        return "ok"
                     if (action === "static " + item.summary && item.expandable === false) return "ok"
                     if (item.activeFocus && item.currentItem?.expanded &&
                         action === "reading " + item.currentItem.summary) return "ok"
@@ -161,6 +177,25 @@ esac
         pending.write_text(json.dumps(data))
         pending.replace(self.store / name)
 
+    def test_switch_moves_before_write_and_reverts_if_verification_fails(self):
+        self.drive("left")
+        self.drive("No recent notifications")
+        (self.home / "reject").touch()
+        write = self.home / "hold-write"
+        read = self.home / "hold-read"
+        write.touch()
+        read.touch()
+        self.drive("click switch")
+        self.drive("switch on")
+        self.expect(False)
+        write.unlink()
+        self.wait_for((self.home / "verifying").exists)
+        self.drive("switch on")
+        read.unlink()
+        self.drive("Do Not Disturb unchanged")
+        self.drive("switch off")
+        self.expect(False)
+
     def test_controls_verify_state_and_recover_from_service_loss(self):
         self.drive("right")
         self.expect(True)
@@ -179,6 +214,63 @@ esac
         (self.home / "offline").unlink()
         self.drive("refresh")
         self.expect(False)
+
+    def test_unread_survives_dnd_and_tracks_cards_across_openings(self):
+        self.drive("right")
+        self.expect(True)
+        first = {"key": "first", "ts": time.time(), "summary": "Private title"}
+        self.write("live.json", [first])
+        self.drive("unread")
+        self.assertNotIn("Private title", self.ipc("status").stdout)
+        self.drive("left")
+        self.drive("new Private title")
+        self.assertEqual(self.ipc("drive", "unread").stdout.strip(), "")
+        self.write("history.json", [dict(first, closed_ts=time.time())])
+        self.write("live.json", [])
+        self.drive("left")
+        self.drive("seen")
+        self.drive("left")
+        self.drive("old Private title")
+        self.drive("left")
+        self.drive("seen")
+        # Two senders can use the same timestamp.
+        self.write("live.json", [dict(first, key="second", summary="Another")])
+        self.drive("unread")
+        self.drive("left")
+        self.drive("new Another")
+        self.drive("old Private title")
+        self.write("live.json", [dict(first, key="third", ts=time.time(), summary="Latest")])
+        self.drive("new Latest")
+        self.drive("left")
+        self.drive("seen")
+
+    def test_seen_notifications_stay_seen_after_restart(self):
+        row = {"key": "persist", "ts": time.time(), "summary": "Sensitive"}
+        self.write("history.json", [dict(row, closed_ts=time.time())])
+        self.drive("unread")
+        self.drive("left")
+        self.drive("new Sensitive")
+        self.drive("left")
+        self.drive("seen")
+        self.host.terminate()
+        self.host.wait(5)
+        self.host = self.start("qs", "-n", "-p", self.home / "ui")
+        self.expect(False)
+        self.drive("left")
+        self.drive("old Sensitive")
+
+    def test_failed_read_does_not_acknowledge_an_unseen_notification(self):
+        row = {"key": "retry", "ts": time.time(), "summary": "Try again"}
+        self.write("live.json", [row])
+        self.drive("unread")
+        self.write("history.json", {})
+        self.drive("left")
+        self.drive("History unavailable")
+        self.drive("left")
+        self.drive("unread")
+        self.write("history.json", [])
+        self.drive("left")
+        self.drive("new Try again")
 
     def test_panel_follows_store_without_exposing_messages_in_status(self):
         self.drive("left")
@@ -199,6 +291,49 @@ esac
         self.write("live.json", [dict(row, key="two", ts=time.time(), summary="Newer")])
         self.drive("Newer")
         self.drive("reading Archived")
+
+    def test_feed_coalesces_changes_during_reads_and_rechecks_metadata_on_close(self):
+        # Hold the completed snapshot so new file events arrive during the read.
+        wrapper = self.home / "timeout"
+        wrapper.write_text("""#!/bin/sh
+case "$*" in
+    *notification-feed)
+        /usr/bin/timeout "$@" || exit 1
+        echo read >> "$HOME/reads"
+        while [ -f "$HOME/hold" ]; do sleep 0.02; done ;;
+    *) exec /usr/bin/timeout "$@" ;;
+esac
+""")
+        wrapper.chmod(0o755)
+        reads = self.home / "reads"
+        hold = self.home / "hold"
+        hold.touch()
+        self.drive("left")
+        self.wait_for(reads.exists)
+        for i in range(3):
+            self.write("live.json", [dict(key=str(i), ts=time.time(), summary=f"Arrival {i}")])
+        time.sleep(0.25)
+        hold.unlink()
+        self.drive("Arrival 2")
+        time.sleep(2.1)
+        self.assertEqual(reads.read_text().splitlines(), ["read", "read"])
+        hold.touch()
+        self.write("live.json", [dict(key="late", ts=time.time(), summary="Late")])
+        self.wait_for(lambda: len(reads.read_text().splitlines()) == 3)
+        try:
+            self.drive("left")
+            # The closed panel must recover via metadata while the full read is blocked.
+            self.drive("unread")
+            self.assertNotIn("Late", self.ipc("status").stdout)
+        finally:
+            hold.unlink()
+
+    def test_open_history_expires_without_a_file_change(self):
+        self.write("history.json", [dict(key="old", ts=time.time() - 86400,
+                                         closed_ts=time.time() - 86398, summary="Expiring")])
+        self.drive("left")
+        self.drive("Expiring")
+        self.drive("No recent notifications")
 
     def test_transient_popup_uses_service_count_even_without_live_files(self):
         self.write("live.json", [])

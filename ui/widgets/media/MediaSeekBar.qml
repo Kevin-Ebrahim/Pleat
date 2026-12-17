@@ -45,12 +45,4 @@ SliderTrack {
     onCanceled: preview = -1
     onNudge: steps => media.seek(elapsed + steps * 5)
     onScroll: delta => media.seek(elapsed + delta / 120 * 5)
-
-    function formatTime(seconds) {
-        const whole = Math.floor(seconds)
-        const hours = Math.floor(whole / 3600)
-        const minutes = Math.floor(whole / 60) % 60
-        const prefix = hours ? hours + ":" + String(minutes).padStart(2, "0") : minutes
-        return prefix + ":" + String(whole % 60).padStart(2, "0")
-    }
 }
