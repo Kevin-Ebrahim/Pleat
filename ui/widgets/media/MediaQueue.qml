@@ -49,6 +49,13 @@ Column {
         onTriggered: root.queue.refresh()
     }
 
+    readonly property string swipeLeft: media.spec.queue?.swipe_left ?? "remove"
+    readonly property string swipeRight: media.spec.queue?.swipe_right ?? "play_next"
+    function swipeLabel(action) {
+        if (action === "play_next") return "Play next"
+        if (action === "play_last") return "Play last"
+        return "Remove"
+    }
     property SwipeDismiss swiping: null
     function focusList() { list.forceActiveFocus() }
     function cancelDrag() {
@@ -356,21 +363,37 @@ Column {
                 HoverHandler { id: pointer; acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad }
                 Accessible.role: Accessible.ListItem
                 Accessible.name: [modelData.title, modelData.artist].filter(Boolean).join(", ")
-                Accessible.description: root.queue.canRemove ? "Swipe or press Delete to remove" : ""
+                function available(action) {
+                    if (action === "remove") return root.queue.canRemove
+                    if (!root.queue.editable) return false
+                    if (action === "play_next") return index > 0
+                    return action === "play_last" && !root.queue.truncated && index < list.count - 1
+                }
+                readonly property string action: shift.x < 0 ? root.swipeLeft : root.swipeRight
+                readonly property string hint: [
+                    swipe.allowLeft ? "← " + root.swipeLabel(root.swipeLeft) : "",
+                    swipe.allowRight ? "→ " + root.swipeLabel(root.swipeRight) : ""
+                ].filter(Boolean).join("   ")
+                Accessible.description: root.queue.canRemove ? [hint, "Delete to remove"].filter(Boolean).join(". ") : ""
                 Glyph {
                     anchors.verticalCenter: parent.verticalCenter
                     x: shift.x < 0 ? parent.width - width - Style.rowInset : Style.rowInset
                     visible: shift.x !== 0
                     opacity: Math.max(0, Math.min(1, (Math.abs(shift.x) - width) / width))
-                    tint: swipe.armed ? Style.config.theme.palette.red : root.tones.muted
-                    icon: "󰆴"; fallback: "−"; size: 16
+                    tint: !swipe.armed ? root.tones.muted : row.action === "remove"
+                        ? Style.config.theme.palette.red : root.tones.accent
+                    icon: row.action === "remove" ? "󰆴" : row.action === "play_next" ? "󰒭" : "󰁆"
+                    fallback: row.action === "remove" ? "−" : row.action === "play_next" ? "↑" : "↓"
+                    size: 16
                 }
                 Item {
                     width: parent.width - (drag.reserved ? drag.width : 0)
                     height: parent.height
                     SwipeDismiss {
                         id: swipe
-                        enabled: root.queue.canRemove && !drag.pressed && !exit.running
+                        allowLeft: row.available(root.swipeLeft)
+                        allowRight: row.available(root.swipeRight)
+                        enabled: (allowLeft || allowRight) && !drag.pressed && !exit.running
                             && (!root.swiping || root.swiping === swipe)
                         distance: row.width
                         offset: shift
@@ -383,8 +406,16 @@ Column {
                             } else if (root.swiping === swipe) root.swiping = null
                         }
                         onDismissed: {
-                            if (animate) exit.start()
-                            else row.removeTrack()
+                            const action = row.action
+                            if (!row.available(action)) {
+                                swipe.cancel()
+                            } else if (action === "remove") {
+                                if (animate) exit.start()
+                                else row.removeTrack()
+                            } else {
+                                shift.x = 0
+                                root.queue.move(row.index, action === "play_next" ? 0 : list.count - 1)
+                            }
                         }
                     }
                 }
@@ -427,7 +458,7 @@ Column {
                         HoverHandler { id: timeHover; acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad }
                         PanelHint {
                             tones: root.tones
-                            label: "Swipe to remove"
+                            label: row.hint
                             requested: timeHover.hovered && row.pointed && root.queue.canRemove && !root.swiping && !shift.x
                         }
                     }

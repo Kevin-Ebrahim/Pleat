@@ -214,8 +214,9 @@ class MediaTest(SwayTest):
                         keys.keyClick(Qt.Key_Up, Qt.ControlModifier)
                     }
                     if (action.startsWith("queue swipe ")) {
-                        const dx = Number(action.split(" ")[2])
-                        keys.mouseDrag(list, list.width / 2, 20, dx, 0, Qt.LeftButton, Qt.NoModifier, 40)
+                        const [dx, row = 0] = action.slice(12).split(" ").map(Number)
+                        keys.mouseDrag(list, list.width / 2, row * view.rowHeight + 20, dx, 0,
+                                       Qt.LeftButton, Qt.NoModifier, 40)
                     }
                     if (action === "queue undo") keys.mouseClick(find(page, i => i.label === "Undo"))
                     if (action === "queue pause") keys.mouseClick(find(view, i => i.label === "Pause"))
@@ -1207,15 +1208,45 @@ else:
     def test_queue_swipe_only_removes_on_commit(self):
         self.open_queue()
         self.assertEqual(self.drive("queue swipe 15"), '[12,"Track 0",true,""]')
-        self.drive("queue swipe 100")
+        self.drive("queue swipe -100")
         self.wait_for(lambda: self.drive("queue state") == '[11,"Track 1",false,""]')
         self.drive("queue undo")
         self.assertEqual(self.drive("queue state"), '[12,"Track 0",true,""]')
 
+    def configure_swipes(self, settings):
+        path = self.home / "pleat.yaml"
+        path.write_text(path.read_text().replace("show_label: true", "queue: {" + settings + "}"))
+        self.wait_for(lambda: self.expect()["config"]["revision"] == 2)
+
+    def test_queue_right_swipe_plays_next_unless_already_first(self):
+        self.open_queue()
+        self.drive("queue swipe 100")
+        self.assertFalse((self.home / "edit").exists())
+        self.drive("queue swipe 100 2")
+        self.wait_for(lambda: self.drive("queue state") == '[12,"Track 2",true,""]')
+        self.assertEqual((self.home / "edit").read_text(), "move id-2 0")
+
+    def test_queue_swipes_can_be_reversed(self):
+        self.configure_swipes("swipe_left: play_next, swipe_right: remove")
+        self.open_queue()
+        self.drive("queue swipe -100 1")
+        self.wait_for(lambda: self.drive("queue state") == '[12,"Track 1",true,""]')
+        self.drive("queue swipe 100")
+        self.assertEqual(self.drive("queue state"), '[11,"Track 0",false,""]')
+        self.drive("queue undo")
+
+    def test_queue_play_last_and_disabled_direction(self):
+        self.configure_swipes("swipe_left: none, swipe_right: play_last")
+        self.open_queue()
+        self.assertEqual(self.drive("queue swipe -100"), '[12,"Track 0",true,""]')
+        self.drive("queue swipe 100")
+        self.wait_for(lambda: self.drive("queue state") == '[12,"Track 1",true,""]')
+        self.assertEqual((self.home / "edit").read_text(), "move id-0 12")
+
     def test_queue_repeated_swipes_share_one_undo(self):
         self.open_queue()
-        for dx in (-100, 100, -100):
-            self.drive(f"queue swipe {dx}")
+        for _ in range(3):
+            self.drive("queue swipe -100")
         self.assertIn("3 tracks removed", json.loads(self.drive("queue labels")))
         self.assertEqual(self.drive("queue state"), '[9,"Track 3",false,""]')
         self.drive("queue undo")

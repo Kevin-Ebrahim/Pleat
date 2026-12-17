@@ -466,11 +466,30 @@ When Sonora is selected, click the queue icon beside its name in the
 Media popup to see **Up next**. The icon appears when Pleat can read
 `sonora queue --json`. The compact island keeps its playback controls.
 
-Drag a track to move it. Hover over a row and click × to remove it.
-**Undo** cancels the removal for 3.5 seconds. With the queue focused,
-use ↑ and ↓ to select a track, Ctrl+↑ or Ctrl+↓ to move it, and Delete
-to remove it. Press Escape to return to the player. When Sonora plays
-on another device, the queue can be read only.
+Drag a track to the right to play it next, or to the left to remove it.
+Drag the handle to reorder tracks. Hover over a duration to see which
+swipes are available. With the queue focused, use ↑ and ↓ to select a
+track, Ctrl+↑ or Ctrl+↓ to move it, and Delete to remove it. Press
+Escape to return to the player.
+
+You can remove several tracks in a row. Click **Undo** within 3.5 seconds
+of the last removal to restore them all. Reordering pauses until you undo
+the removals or Sonora saves them. A remote queue may be read-only.
+
+To change either direction, override these defaults in your layout.
+
+```yaml
+widgets:
+  media:
+    queue:
+      swipe_left: remove
+      swipe_right: play_next
+```
+
+Each direction accepts `remove`, `play_next`, `play_last` or `none`.
+Use `none` to disable a direction. Pleat skips moves that would leave
+the track in place. It also disables `play_last` when Sonora returns
+only part of the queue.
 
 ### Adjust brightness
 

@@ -671,6 +671,26 @@ fn malformed_icon_references_are_configuration_errors() {
 }
 
 #[test]
+fn media_queue_swipes_merge_and_validate_per_direction() {
+    let f = Fixture::new();
+    f.write(
+        "widgets/music.yaml",
+        "source: media\nqueue: {swipe_left: play_last}",
+    );
+    let layout = "islands: [{widgets: [music]}]\nwidgets: {music: {queue: {swipe_right: none}}}";
+    assert_eq!(
+        f.load(layout)["widgets"][0]["queue"],
+        json!({"swipe_left":"play_last","swipe_right":"none"})
+    );
+    f.invalid(&layout.replace("none", "skip"), "queue.swipe_right");
+    f.invalid(
+        &layout.replace("swipe_right", "swipe_up"),
+        "unknown option 'swipe_up'",
+    );
+    f.invalid(&layout.replace("music", "battery"), "needs a media widget");
+}
+
+#[test]
 fn media_exposes_playback_and_popup_bindings_to_custom_widgets() {
     let f = Fixture::new();
     f.write(

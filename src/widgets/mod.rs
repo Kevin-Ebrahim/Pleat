@@ -147,6 +147,7 @@ impl<'a> Catalog<'a> {
                             | "date_format"
                             | "week_start"
                             | "cities"
+                            | "queue"
                     ),
                 "{name}: unknown option '{k}'"
             );
@@ -160,7 +161,14 @@ impl<'a> Catalog<'a> {
         let mut w = def.clone();
         w.extend(overrides.clone());
         w.extend(appearance);
-        for key in ["popup", "activity", "slider", "selection", "interactions"] {
+        for key in [
+            "popup",
+            "activity",
+            "slider",
+            "selection",
+            "interactions",
+            "queue",
+        ] {
             if let Some(value) = overrides.get(key) {
                 let at = format!("{name}.{key}");
                 let mut merged = section(def, key, &at)?.clone();

@@ -216,6 +216,21 @@ pub(super) fn resolve(name: &str, w: &mut Object) -> Result<Source> {
             "{name}.week_start needs monday or sunday on a calendar"
         );
     }
+    if let Some(queue) = w.get("queue") {
+        let path = format!("{name}.queue");
+        ensure!(source == Source::Media, "{path} needs a media widget");
+        let settings = mapping(queue, &path)?;
+        fields(settings, &path, &["swipe_left", "swipe_right"])?;
+        for (key, value) in settings {
+            ensure!(
+                matches!(
+                    value.as_str(),
+                    Some("remove" | "play_next" | "play_last" | "none")
+                ),
+                "{path}.{key} needs remove, play_next, play_last or none"
+            );
+        }
+    }
     if let Some(cities) = w.get("cities") {
         let list = cities
             .as_array()

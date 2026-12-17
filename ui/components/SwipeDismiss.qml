@@ -6,6 +6,8 @@ DragHandler {
     required property Translate offset
     required property real distance
     required property bool animate
+    property bool allowLeft: true
+    property bool allowRight: true
     signal dismissed()
 
     target: null
@@ -21,7 +23,8 @@ DragHandler {
         start = offset.x
     }
     onActiveTranslationChanged: if (active && !aborted) {
-        offset.x = start + activeTranslation.x
+        const x = start + activeTranslation.x
+        offset.x = (x < 0 ? allowLeft : allowRight) ? x : 0
         lastMove = Date.now()
     }
     function cancel() {
