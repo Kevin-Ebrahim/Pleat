@@ -217,6 +217,11 @@ class MediaTest(SwayTest):
                     }
                     if (action === "queue delete") keys.keyClick(Qt.Key_Delete)
                     if (action === "queue down") keys.keyClick(Qt.Key_Down)
+                    if (action === "queue permissions") {
+                        const q = view.queue
+                        return JSON.stringify([q.canEdit("remove", 0), q.canEdit("play_next", 1),
+                            q.canEdit("play_last", 0), q.canEdit("move", 0, 1)])
+                    }
                     if (action === "queue refresh") view.queue.refresh()
                     if (action === "queue position") {
                         const top = list.indexAt(1, list.contentY + 1)
@@ -1356,6 +1361,7 @@ else:
         self.assertNotIn("0 min", unknown)
         long = load([dict(track, duration=4290)] * 100)
         self.assertIn("Up next · 100+", long)
+        self.assertEqual(self.drive("queue permissions"), "[true,true,false,true]")
         self.assertNotIn("119h 10m", long)
         complete = load([dict(track, duration=4290)] * 99, truncated=False)
         self.assertIn("Up next · 99", complete)
@@ -1375,6 +1381,11 @@ else:
         self.wait_for(lambda: self.expect()["config"]["revision"] == 3)
         self.open_queue(island=True)
         self.check_compact_queue()
+
+        (self.home / "queue.json").write_text("invalid")
+        self.drive("queue refresh")
+        self.wait_for(lambda: "Unavailable" in json.loads(self.drive("queue labels")))
+        self.assertEqual(self.drive("queue drag"), '[12,"Track 0",false,""]')
 
     def test_minimum_popup_keeps_a_queue_row_and_undo_visible(self):
         path = self.home / "pleat.yaml"
@@ -1463,6 +1474,7 @@ else:
         self.open_queue()
         for _ in range(3):
             self.drive("queue swipe -100")
+        self.assertEqual(self.drive("queue permissions"), "[true,false,false,false]")
         self.assertIn("3 tracks removed", json.loads(self.drive("queue labels")))
         self.assertEqual(self.drive("queue state"), '[9,"Track 3",false,""]')
         self.drive("queue undo")

@@ -258,7 +258,7 @@ Column {
             }
             readonly property real start: shortcut.visible ? shortcut.width + 8 : 0
             Label {
-                visible: !strip.failed && width > 0
+                visible: !strip.failed && width > 0 && !(!!status.notice && !status.visible)
                 anchors.verticalCenter: parent.verticalCenter
                 x: strip.start
                 width: Math.max(0, parent.width - x - (undo.visible ? undo.width : status.visible ? status.width : 0) - 4)
@@ -276,21 +276,21 @@ Column {
             }
             Label {
                 id: status
+                readonly property string notice: root.queue.removing ? "" : root.queue.stale ? "Unavailable"
+                    : root.saving ? "Saving…" : root.upcoming.length && !root.showEditable ? "Read only" : ""
                 visible: !strip.failed && strip.width - strip.start >= implicitWidth + 60
                 anchors.right: parent.right
                 anchors.verticalCenter: parent.verticalCenter
-                text: root.queue.removing ? "" : root.queue.stale ? "Unavailable"
-                    : root.saving ? "Saving…" : !root.upcoming.length ? ""
-                    : !root.showEditable ? "Read only" : root.total
+                text: root.queue.removing ? "" : notice || root.total
             }
             Label {
-                visible: strip.failed
+                visible: strip.failed || (!!status.notice && !status.visible)
                 x: strip.start
                 width: parent.width - x
                 anchors.verticalCenter: parent.verticalCenter
                 fontSizeMode: Text.HorizontalFit
                 minimumPixelSize: 10
-                text: root.queue.error
+                text: strip.failed ? root.queue.error : status.text
                 color: root.tones.accent
             }
             PanelButton {
@@ -399,11 +399,10 @@ Column {
                 hover.keyboardNavigation = activeFocus
                 if (activeFocus && currentIndex >= 0) positionViewAtIndex(currentIndex, ListView.Contain)
             }
-            function moveBySwipe(index, playNext) {
+            function moveBySwipe(index, uid, action) {
                 // An insertion above the viewport should only close the swiped row's gap.
                 const top = contentY - originY
-                root.queue.move(index, playNext ? 0 : count - 1)
-                if (playNext && top >= root.rowHeight)
+                if (root.queue.edit(action, index, uid) && action === "play_next" && top >= root.rowHeight)
                     contentY = Math.min(motion.bottomY, originY + top + root.rowHeight)
             }
             function refreshRows() {
@@ -418,10 +417,10 @@ Column {
                 }
                 const selected = retainedIndex(currentIndex)
                 // A vanished selection must not transfer Delete to the next track.
-                if (keyboardTarget && !root.queue.preview && model?.[currentIndex]?.uid
+                if (keyboardTarget && root.queue.showingConfirmed && model?.[currentIndex]?.uid
                         && model[currentIndex].uid !== root.upcoming[selected]?.uid)
                     hover.keyboardNavigation = false
-                const shift = first > 0 && !root.queue.preview ? retainedIndex(first) - first : 0
+                const shift = first > 0 && root.queue.showingConfirmed ? retainedIndex(first) - first : 0
                 model = root.upcoming
                 forceLayout()
                 currentIndex = Math.min(count - 1, Math.max(0, selected))
@@ -446,13 +445,13 @@ Column {
                 }
                 const target = currentIndex + direction
                 event.accepted = true
-                if (target < 0 || target >= count || (reorder && !root.queue.editable)) return
-                if (reorder) root.queue.move(currentIndex, target)
+                if (target < 0 || target >= count) return
+                if (reorder && !root.queue.edit("move", currentIndex, model[currentIndex]?.uid, target)) return
                 currentIndex = target
                 positionViewAtIndex(target, ListView.Contain)
             }
             Keys.onDeletePressed: {
-                if (keyboardTarget && !root.swiping && !drag.pressed) root.queue.remove(currentIndex)
+                if (keyboardTarget && !root.swiping && !drag.pressed) root.queue.edit("remove", currentIndex, model[currentIndex]?.uid)
             }
             delegate: Item {
                 id: row
@@ -464,12 +463,6 @@ Column {
                 HoverHandler { id: pointer; acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad }
                 Accessible.role: Accessible.ListItem
                 Accessible.name: [modelData.title, modelData.artist].filter(Boolean).join(", ")
-                function available(action) {
-                    if (action === "remove") return root.queue.canRemove
-                    if (!root.queue.editable) return false
-                    if (action === "play_next") return index > 0
-                    return action === "play_last" && !root.queue.truncated && index < list.count - 1
-                }
                 readonly property real reveal: slot.x + shift.x
                 readonly property string action: reveal < 0 ? root.swipeLeft : root.swipeRight
                 readonly property string hint: [
@@ -512,8 +505,8 @@ Column {
                     height: parent.height
                     SwipeDismiss {
                         id: swipe
-                        allowLeft: row.available(root.swipeLeft)
-                        allowRight: row.available(root.swipeRight)
+                        allowLeft: root.queue.canEdit(root.swipeLeft, row.index)
+                        allowRight: root.queue.canEdit(root.swipeRight, row.index)
                         enabled: (allowLeft || allowRight) && !drag.pressed && !exit.running
                             && (!root.swiping || root.swiping === swipe)
                         distance: row.width
@@ -529,21 +522,21 @@ Column {
                         }
                         onDismissed: {
                             const action = shift.x < 0 ? root.swipeLeft : root.swipeRight
-                            if (!row.available(action)) {
+                            if (!root.queue.canEdit(action, row.index)) {
                                 swipe.cancel()
                             } else if (action === "remove") {
                                 if (animate) exit.start()
                                 else row.removeTrack()
                             } else {
                                 shift.x = 0
-                                list.moveBySwipe(row.index, action === "play_next")
+                                list.moveBySwipe(row.index, row.modelData.uid, action)
                             }
                         }
                     }
                 }
                 function removeTrack() {
                     shift.x = 0
-                    if (root.upcoming[index]?.uid === modelData.uid) root.queue.remove(index)
+                    root.queue.edit("remove", index, modelData.uid)
                 }
                 NumberAnimation {
                     id: exit
@@ -633,7 +626,7 @@ Column {
                 if (origin >= 0 && x + mouse.x >= 0 && x + mouse.x < viewport.width && mouse.y >= 0 && mouse.y < height) {
                     // Start the replacement delegate at the lifted colour until hover takes over.
                     droppedUid = root.upcoming[origin].uid
-                    root.queue.move(origin, to)
+                    root.queue.edit("move", origin, droppedUid, to)
                     Qt.callLater(() => drag.droppedUid = "")
                 }
             }

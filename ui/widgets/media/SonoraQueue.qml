@@ -10,6 +10,7 @@ QtObject {
     property var confirmed: []
     property var preview: null
     readonly property var rows: preview ?? confirmed
+    readonly property bool showingConfirmed: preview === null
     property bool available: false
     property bool truncated: false
     property string error: ""
@@ -41,24 +42,38 @@ QtObject {
         read.running = true
     }
 
-    function move(from, to) {
-        if (!editable || !rows[from] || !rows[to] || from === to) return
-        const next = rows.slice()
-        const entry = next.splice(from, 1)[0]
-        next.splice(to, 0, entry)
-        preview = next
-        // Sonora numbers gaps before the moving occurrence is taken out.
-        submit(["move", entry.uid, String(to > from ? to + 1 : to)])
+    // The view supplies the occurrence it interacted with, even if a refresh
+    // replaced that index while a swipe was animating.
+    function destination(action, target) {
+        if (action === "play_next") return 0
+        if (action === "play_last" && !truncated) return rows.length - 1
+        return action === "move" ? target : -1
+    }
+    function canEdit(action, index, target) {
+        if (!rows[index] || !canRemove) return false
+        if (action === "remove") return true
+        const to = destination(action, target)
+        return editable && !!rows[to] && to !== index
+    }
+    function edit(action, index, uid, target) {
+        if (!canEdit(action, index, target) || rows[index].uid !== uid) return false
+        if (action === "remove") {
+            pendingRemovals = pendingRemovals.concat(uid)
+            preview = rows.filter(row => row.uid !== uid)
+            error = ""
+            grace.restart()
+        } else {
+            const to = destination(action, target)
+            const next = rows.slice()
+            const entry = next.splice(index, 1)[0]
+            next.splice(to, 0, entry)
+            preview = next
+            // Sonora numbers gaps before the moving occurrence is taken out.
+            submit(["move", uid, String(to > index ? to + 1 : to)])
+        }
+        return true
     }
 
-    function remove(index) {
-        if (!canRemove || !rows[index]) return
-        const uid = rows[index].uid
-        pendingRemovals = pendingRemovals.concat(uid)
-        preview = rows.filter(row => row.uid !== uid)
-        error = ""
-        grace.restart()
-    }
     function undo() {
         grace.stop()
         preview = null
