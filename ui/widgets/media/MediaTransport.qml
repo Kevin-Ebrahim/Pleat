@@ -8,7 +8,6 @@ Row {
     id: root
     required property var media
     property bool compact: false
-    property bool showPrevious: true
     signal trackRequested(bool byPointer)
     readonly property MprisPlayer player: media.player
     readonly property bool navigation: !!player?.canGoPrevious || !!player?.canGoNext
@@ -54,7 +53,7 @@ Row {
         id: track
         required property bool forward
         iconSize: root.compact ? 21 : 28
-        visible: (forward || root.showPrevious) && (root.compact || root.jumps || root.navigation)
+        visible: root.compact || root.jumps || root.navigation
         enabled: root.jumps || (forward ? !!root.player?.canGoNext : !!root.player?.canGoPrevious)
         label: root.jumps ? (forward ? "Forward 10 seconds" : "Back 10 seconds")
                          : (forward ? "Next track" : "Previous track")

@@ -241,6 +241,8 @@ class MediaTest(SwayTest):
                     }
                     if (action === "queue undo") keys.mouseClick(find(page, i => i.label === "Undo"))
                     if (action === "queue pause") keys.mouseClick(find(view, i => i.label === "Pause"))
+                    if (action === "queue previous") keys.mouseClick(find(view, i => i.label === "Previous track"))
+                    if (action === "queue next") keys.mouseClick(find(view, i => i.label === "Next track"))
                     return JSON.stringify([list.count, list.model[0]?.title, view.queue.editable, view.queue.error])
                 }
                 function playButton() {
@@ -1205,6 +1207,14 @@ else:
         self.open_queue(covers=urls)
         expected = [[cached.as_uri(), True], [urls[1], False], [urls[2], False]]
         self.wait_for(lambda: json.loads(self.drive("queue covers")) == expected)
+
+    def test_queue_track_navigation_keeps_queue_open(self):
+        self.open_queue()
+        self.drive("queue next")
+        self.expect(title="Another Longer Song.wav")
+        self.drive("queue previous")
+        self.expect(title="Night Drive")
+        self.assertEqual(self.drive("queue state"), '[12,"Track 0",true,""]')
 
     def test_queue_tint_follows_current_cover(self):
         (self.home / "cover.ppm").write_bytes(b"P6\n2 2\n255\n" + b"\xff\x00\x00" * 4)

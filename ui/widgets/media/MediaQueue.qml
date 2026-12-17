@@ -181,8 +181,11 @@ Column {
     Item {
         id: playing
         width: parent.width
-        height: 56
-        visible: root.space >= height + summaryGap.height + root.summaryHeight + root.rowHeight
+        readonly property real available: root.space - summaryGap.height - root.summaryHeight - root.rowHeight
+        readonly property real stackedHeight: 40 + 6 + transport.height
+        readonly property bool stacked: root.narrow && available >= stackedHeight
+        height: stacked ? stackedHeight : 56
+        visible: available >= height
         // Match the tile’s URL and decode size so Qt can reuse the cached cover.
         Canvas {
             id: artwork
@@ -221,7 +224,8 @@ Column {
         Song {
             id: current
             prominent: true
-            width: transport.x - 6; height: parent.height
+            width: playing.stacked ? parent.width : transport.x - 6
+            height: playing.stacked ? 40 : parent.height
             title: root.media.track || "Untitled"
             artist: root.media.data.artist
             art: root.media.artUrl
@@ -229,11 +233,10 @@ Column {
         }
         MediaTransport {
             id: transport
-            anchors.right: parent.right
-            anchors.verticalCenter: parent.verticalCenter
+            x: playing.stacked ? (parent.width - width) / 2 : parent.width - width
+            y: playing.stacked ? current.height + 6 : (parent.height - height) / 2
             media: root.media
             compact: true
-            showPrevious: false
         }
     }
     Item { id: summaryGap; visible: playing.visible; width: 1; height: 12 }
