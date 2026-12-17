@@ -24,7 +24,7 @@ Row {
         id: button
         required property string symbol
         required property string fallback
-        property int iconSize: primary ? 24 : root.compact ? 21 : 20
+        property int iconSize: primary ? 24 : 20
         tones: root.media.tones
         labelOpacity: 0
         opacity: enabled ? 1 : primary || root.compact ? 0.45 : 0
@@ -49,6 +49,7 @@ Row {
     component TrackButton: TransportButton {
         id: track
         required property bool forward
+        iconSize: root.compact ? 21 : 28
         visible: (forward || root.showPrevious) && (root.compact || root.jumps || root.navigation)
         enabled: root.jumps || (forward ? !!root.player?.canGoNext : !!root.player?.canGoPrevious)
         label: root.jumps ? (forward ? "Forward 10 seconds" : "Back 10 seconds")
