@@ -355,6 +355,13 @@ fn permission_denied_retries_only_unfinished_imports() {
             .output()
             .unwrap()
     };
+    let older = legacy.join("older/media-queue.ini");
+    fs::create_dir_all(older.parent().unwrap()).unwrap();
+    fs::write(&older, "[General]\nswipeSeen=false\n").unwrap();
+    fs::File::open(&older)
+        .unwrap()
+        .set_modified(std::time::UNIX_EPOCH)
+        .unwrap();
     for path in [&legacy, &shell, &hint] {
         let permissions = path.metadata().unwrap().permissions();
         fs::set_permissions(path, fs::Permissions::from_mode(0o000)).unwrap();
@@ -370,6 +377,9 @@ fn permission_denied_retries_only_unfinished_imports() {
     let clock = base.join("pleat/clock/clock.ini");
     fs::remove_file(&clock).unwrap();
     assert!(run().status.success());
-    assert!(base.join("pleat/media-queue.ini").exists());
+    assert_eq!(
+        fs::read_to_string(base.join("pleat/media-queue.ini")).unwrap(),
+        "[General]\nswipeSeen=true\n"
+    );
     assert!(!clock.exists());
 }

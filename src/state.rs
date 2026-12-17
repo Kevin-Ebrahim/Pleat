@@ -2,7 +2,7 @@
 use anyhow::{Context, Result};
 use serde_json::Value;
 use std::{
-    collections::BTreeMap,
+    collections::{BTreeMap, BTreeSet},
     env, fs,
     io::{self, Write},
     path::{Path, PathBuf},
@@ -39,19 +39,20 @@ fn import(base: &Path) -> Result<()> {
 
     let legacy = base.join("quickshell/by-shell");
     let mut scan = Scan::default();
-    if let Some(shells) = scan.read(fs::read_dir(&legacy))? {
+    if let Some(shells) = scan.read(fs::read_dir(&legacy), None)? {
         for shell in shells {
-            let Some(shell) = scan.read(shell)? else {
+            let Some(shell) = scan.read(shell, None)? else {
                 continue;
             };
             if scan
-                .read(shell.file_type())?
+                .read(shell.file_type(), None)?
                 .is_some_and(|kind| kind.is_dir())
             {
                 scan.shell(&shell.path())?;
             }
         }
     }
+    let incomplete = scan.unknown_shell || !scan.unreadable.is_empty();
     for (relative, candidates) in scan.copies {
         // While another file is inaccessible, remember even destinations
         // that already existed. A retry must respect later user deletions.
@@ -64,7 +65,15 @@ fn import(base: &Path) -> Result<()> {
             .iter()
             .min_by_key(|c| (std::cmp::Reverse(c.modified), &c.path))
             .unwrap();
-        if create(&dest, &chosen.contents)?
+        // Every legacy copy for a destination has the same filename.
+        // An inaccessible directory could contain any of them.
+        let deferred =
+            scan.unknown_shell || scan.unreadable.contains(chosen.path.file_name().unwrap());
+        if deferred && !dest.try_exists()? {
+            continue;
+        }
+        if !deferred
+            && create(&dest, &chosen.contents)?
             && candidates.iter().any(|c| c.contents != chosen.contents)
         {
             eprintln!(
@@ -73,11 +82,11 @@ fn import(base: &Path) -> Result<()> {
                 chosen.path.display()
             );
         }
-        if scan.incomplete {
+        if incomplete {
             create(&receipt, "")?;
         }
     }
-    if scan.incomplete {
+    if incomplete {
         eprintln!(
             "pleat: permission denied reading legacy widget settings, will retry on next launch"
         );
@@ -90,15 +99,20 @@ fn import(base: &Path) -> Result<()> {
 #[derive(Default)]
 struct Scan {
     copies: BTreeMap<PathBuf, Vec<Candidate>>,
-    incomplete: bool,
+    unknown_shell: bool,
+    unreadable: BTreeSet<std::ffi::OsString>,
 }
 
 impl Scan {
-    fn read<T>(&mut self, result: io::Result<T>) -> io::Result<Option<T>> {
+    fn read<T>(&mut self, result: io::Result<T>, file: Option<&Path>) -> io::Result<Option<T>> {
         match result {
             Ok(value) => Ok(Some(value)),
             Err(e) if e.kind() == io::ErrorKind::PermissionDenied => {
-                self.incomplete = true;
+                if let Some(name) = file.and_then(Path::file_name) {
+                    self.unreadable.insert(name.to_owned());
+                } else {
+                    self.unknown_shell = true;
+                }
                 Ok(None)
             }
             Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(None),
@@ -107,11 +121,11 @@ impl Scan {
     }
 
     fn shell(&mut self, shell: &Path) -> Result<()> {
-        let Some(entries) = self.read(fs::read_dir(shell))? else {
+        let Some(entries) = self.read(fs::read_dir(shell), None)? else {
             return Ok(());
         };
         for entry in entries {
-            let Some(entry) = self.read(entry)? else {
+            let Some(entry) = self.read(entry, None)? else {
                 continue;
             };
             let path = entry.path();
@@ -125,13 +139,13 @@ impl Scan {
             if !pleat::valid_widget_id(name) && name != "time-clock-bar.clock" {
                 continue;
             }
-            let Some(metadata) = self.read(entry.metadata())? else {
+            let Some(metadata) = self.read(entry.metadata(), Some(&path))? else {
                 continue;
             };
             if !metadata.is_file() || metadata.len() > 8_000_000 {
                 continue;
             }
-            let Some(bytes) = self.read(fs::read(&path))? else {
+            let Some(bytes) = self.read(fs::read(&path), Some(&path))? else {
                 continue;
             };
             let Ok(input) = String::from_utf8(bytes) else {
