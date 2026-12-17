@@ -318,16 +318,31 @@ Column {
             readonly property int actionInset: drag.reserved ? drag.width + 6 : viewport.inset
             width: parent.width; height: root.rowHeight
             radius: 9
-            Column {
+            Item {
+                id: grip
+                // Draw the grip in device pixels so half-pixel row offsets cannot thicken a stroke.
+                readonly property real ratio: Screen.devicePixelRatio || 1
+                readonly property int stroke: Math.max(1, Math.round(ratio))
+                readonly property int pitch: Math.round(4 * ratio)
+                width: Math.round(13 * ratio)
+                height: 2 * pitch + stroke
+                transformOrigin: Item.Right
+                scale: 1 / ratio
                 visible: drag.reserved
                 opacity: root.showEditable ? 1 : 0.45
                 anchors.right: parent.right
                 anchors.rightMargin: viewport.inset
                 anchors.verticalCenter: parent.verticalCenter
-                spacing: 3
                 Repeater {
                     model: 3
-                    Rectangle { width: 13; height: 1; color: root.tones.muted; opacity: 0.7 }
+                    Rectangle {
+                        required property int index
+                        y: index * grip.pitch
+                        width: grip.width
+                        height: grip.stroke
+                        color: root.tones.muted
+                        opacity: 0.7
+                    }
                 }
             }
             Song {
