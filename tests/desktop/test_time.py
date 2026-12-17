@@ -750,6 +750,38 @@ islands:
         self.wait_for(lambda: progress() < extended)
         self.drive("Cancel")
 
+    def start_shared_timer(self):
+        self.drive("click:timer")
+        self.drive("field:min:0")
+        self.drive("field:sec:4")
+        self.drive("Start")
+        saved = self.home / "state/pleat/timer/timer.ini"
+        self.wait_for(saved.exists)
+        first = self.host
+        self.shell = shutil.copytree(self.shell, self.home / "second")
+        self.launch()
+        self.assertTrue(self.drive("bar:timer"))
+        return first, self.host
+
+    def test_concurrent_expiry_sends_one_notice(self):
+        first, second = self.start_shared_timer()
+        notices = self.home / "notices"
+        self.wait_for(notices.exists)
+        for self.host in [first, second]:
+            self.wait_for(lambda: self.drive("bar:timer") == "")
+        self.assertEqual(notices.read_text().count("Timer finished"), 1)
+
+    def test_second_bar_cannot_finish_an_extended_timer(self):
+        first, second = self.start_shared_timer()
+        self.host = first
+        self.drive("+1 min")
+        self.host = second
+        self.wait_for(lambda: self.drive("bar:timer") in ("01:00", "00:59", "00:58"))
+        self.assertTrue(self.drive("bar:timer"))
+        self.restart()
+        self.assertTrue(self.drive("bar:timer"))
+        self.assertFalse((self.home / "notices").exists())
+
     def test_timer_finishes_once_after_restart(self):
         self.drive("click:timer")
         self.drive("field:min:0")
@@ -928,7 +960,7 @@ islands:
         self.wait_for(lambda: json.loads(self.ipc("status").stdout)["config"]["revision"] == 2)
         self.drive("expire:timer")
         self.drive("expire:study")
-        self.assertEqual(self.drive("completion:Timer"), "yes")
+        self.wait_for(lambda: self.drive("completion:Timer") == "yes")
         self.assertEqual(self.drive("completion:Study"), "no")
         self.wait_for(lambda: self.drive("completion:Study") == "yes")
         self.wait_for(lambda: self.drive("completion:Study") == "no")

@@ -9,13 +9,17 @@ use std::{
     time::SystemTime,
 };
 
-pub fn migrate() -> Result<()> {
+fn state_home() -> Result<PathBuf> {
     // Match Quickshell's $BASE even if XDG_STATE_HOME is relative.
-    let base = env::var_os("XDG_STATE_HOME")
+    env::var_os("XDG_STATE_HOME")
         .map(PathBuf::from)
         .filter(|p| p.is_absolute())
         .or_else(|| env::home_dir().map(|home| home.join(".local/state")))
-        .context("missing state directory")?;
+        .context("missing state directory")
+}
+
+pub fn migrate() -> Result<()> {
+    let base = state_home()?;
     import(&base)
         .with_context(|| format!("could not migrate widget state under {}", base.display()))
 }
@@ -264,4 +268,34 @@ fn valid_session(source: &str, session: &Value) -> bool {
         }
         _ => false,
     }
+}
+
+// Lock the directory because replacing the INI file changes its inode.
+// Only the bar that commits the expiry may announce it.
+pub fn save_timer(id: &str, expected: &str, next: &str) -> Result<std::process::ExitCode> {
+    use std::process::ExitCode;
+    anyhow::ensure!(pleat::valid_widget_id(id), "invalid timer ID");
+    let next_session: Value = serde_json::from_str(next)?;
+    anyhow::ensure!(valid_session("timer", &next_session), "invalid timer");
+    let dir = state_home()?.join("pleat/timer");
+    fs::create_dir_all(&dir)?;
+    let lock = fs::File::open(&dir)?;
+    lock.lock()?;
+    let path = dir.join(format!("{id}.ini"));
+    let current = match fs::read_to_string(&path) {
+        Ok(ini) => ini
+            .lines()
+            .find_map(|line| line.strip_prefix("session=").and_then(json_setting))
+            .context("invalid saved timer")?,
+        Err(e) if e.kind() == io::ErrorKind::NotFound => Value::Null,
+        Err(e) => return Err(e.into()),
+    };
+    if current != serde_json::from_str::<Value>(expected)? {
+        println!("{current}");
+        return Ok(ExitCode::from(2));
+    }
+    let mut file = tempfile::NamedTempFile::new_in(&dir)?;
+    writeln!(file, "[General]\nsession={}", serde_json::to_string(next)?)?;
+    file.persist(path)?;
+    Ok(ExitCode::SUCCESS)
 }
