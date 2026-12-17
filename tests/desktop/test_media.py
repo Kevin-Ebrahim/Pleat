@@ -241,8 +241,11 @@ class MediaTest(SwayTest):
                     }
                     if (action === "queue undo") keys.mouseClick(find(page, i => i.label === "Undo"))
                     if (action === "queue pause") keys.mouseClick(find(view, i => i.label === "Pause"))
-                    if (action === "queue previous") keys.mouseClick(find(view, i => i.label === "Previous track"))
-                    if (action === "queue next") keys.mouseClick(find(view, i => i.label === "Next track"))
+                    if (action === "queue play") keys.mouseClick(find(view, i => i.label === "Play"))
+                    if (action === "queue transport") {
+                        const controls = find(view, i => i instanceof MediaTransport)
+                        return JSON.stringify(controls.children.filter(i => i.visible && i.label).map(i => i.label))
+                    }
                     return JSON.stringify([list.count, list.model[0]?.title, view.queue.editable, view.queue.error])
                 }
                 function playButton() {
@@ -1208,12 +1211,14 @@ else:
         expected = [[cached.as_uri(), True], [urls[1], False], [urls[2], False]]
         self.wait_for(lambda: json.loads(self.drive("queue covers")) == expected)
 
-    def test_queue_track_navigation_keeps_queue_open(self):
+    def test_queue_only_shows_play_pause(self):
         self.open_queue()
-        self.drive("queue next")
-        self.expect(title="Another Longer Song.wav")
-        self.drive("queue previous")
-        self.expect(title="Night Drive")
+        self.assertEqual(self.drive("queue transport"), '["Pause"]')
+        self.drive("queue pause")
+        self.expect(playing=False)
+        self.assertEqual(self.drive("queue transport"), '["Play"]')
+        self.drive("queue play")
+        self.expect(playing=True)
         self.assertEqual(self.drive("queue state"), '[12,"Track 0",true,""]')
 
     def test_queue_tint_follows_current_cover(self):
