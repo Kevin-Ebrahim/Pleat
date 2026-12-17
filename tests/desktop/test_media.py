@@ -1153,10 +1153,10 @@ else:
     def test_queue_text_totals_and_history_limit(self):
         self.open_queue()
 
-        def load(rows):
+        def load(rows, truncated=True):
             self.drive("escape")
             data = {"upcoming": [{"uid": str(i), "track": track} for i, track in enumerate(rows)],
-                    "truncated": True}
+                    "truncated": truncated}
             (self.home / "queue.json").write_text(json.dumps(data))
             self.drive("queue open")
             self.wait_for(lambda: json.loads(self.drive("queue state"))[0] == len(rows))
@@ -1172,7 +1172,10 @@ else:
         self.assertNotIn("0 min", unknown)
         long = load([dict(track, duration=4290)] * 100)
         self.assertIn("Up next · 100+", long)
-        self.assertIn("119h 10m", long)
+        self.assertNotIn("119h 10m", long)
+        complete = load([dict(track, duration=4290)] * 99, truncated=False)
+        self.assertIn("Up next · 99", complete)
+        self.assertIn("117h 59m", complete)
 
     def test_minimum_popup_keeps_a_queue_row_and_undo_visible(self):
         path = self.home / "pleat.yaml"

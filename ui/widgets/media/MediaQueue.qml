@@ -28,7 +28,7 @@ Column {
         return null
     }
     readonly property string total: {
-        if (!upcoming.length || upcoming.some(row => row.duration <= 0)) return ""
+        if (queue.truncated || !upcoming.length || upcoming.some(row => row.duration <= 0)) return ""
         const seconds = upcoming.reduce((sum, row) => sum + row.duration, 0)
         if (seconds < 60) return "<1 min"
         const minutes = Math.round(seconds / 60)
