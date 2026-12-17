@@ -16,10 +16,9 @@ WidgetState {
     active: running || base > 0
     suffix: active ? Duration.clock(seconds, true) : ""
     activityText: active ? Duration.clock(seconds) : ""
-    activityShortcut: ActivityShortcut {
-        label: root.running ? "Pause stopwatch" : "Resume stopwatch"
-        icon: root.running ? "󰏤" : "󰐊"
-        fallback: root.running ? "Ⅱ" : "▶"
+    activityShortcut: PauseShortcut {
+        running: root.running
+        subject: "stopwatch"
         enabled: root.activityActive
         onActivated: root.toggle()
     }

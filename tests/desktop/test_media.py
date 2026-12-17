@@ -657,7 +657,7 @@ widgets: {media: {popup: {duration: DURATION}}}
         self.drive("hoverShortcut")
         music = self.player("Music", "Playing")
         pending = self.expect(playing=True)["activities"]
-        self.assertEqual(pending["shortcut"], "Add one minute")
+        self.assertEqual(pending["shortcut"], "Pause timer")
         self.assertEqual(pending["waiting"], ["media"])
         self.drive("leaveShortcut")
         self.wait_for(lambda: self.expect()["activities"]["right"]["current"] == "media")
@@ -713,7 +713,7 @@ widgets: {media: {popup: {duration: DURATION}}}
         path = self.activity_layout("{left: [media], right: [timer, stopwatch]}")
         for action in ("middleClock", "Start", "middleClock", "rightClock", "Start", "rightClock"):
             self.drive(action)
-        self.assertEqual(self.expect()["activities"]["shortcut"], "Add one minute")
+        self.assertEqual(self.expect()["activities"]["shortcut"], "Pause timer")
         self.drive("stackLeft")
         self.drive("pick Stopwatch")
         state = self.expect()["activities"]

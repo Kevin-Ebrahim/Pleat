@@ -121,6 +121,7 @@ ZonedTime 1.0 widgets/time/ZonedTime.qml
 ClockState 1.0 widgets/time/ClockState.qml
 ClockPanel 1.0 widgets/time/ClockPanel.qml
 MonthGrid 1.0 widgets/time/MonthGrid.qml
+PauseShortcut 1.0 widgets/time/PauseShortcut.qml
 TimerState 1.0 widgets/time/TimerState.qml
 TimerPanel 1.0 widgets/time/TimerPanel.qml
 StopwatchState 1.0 widgets/time/StopwatchState.qml

@@ -172,7 +172,7 @@ Column {
             tones: root.tones
             label: root.timer.running ? "Pause" : "Resume"
             primary: true
-            onActivated: root.timer.running ? root.timer.pause() : root.timer.start()
+            onActivated: root.timer.toggle()
         }
         PanelButton {
             width: (root.width - 8) / 2; height: 36

@@ -111,7 +111,7 @@ panel. The clock stays centred as the island grows or shrinks.
 | Activity | Left | Right |
 | --- | --- | --- |
 | Media | Waveform | Pause or play |
-| Timer | Countdown | Add one minute |
+| Timer | Countdown | Pause or resume |
 | Stopwatch | Elapsed time | Pause or resume |
 
 Start a second activity and it replaces the shortcut. If you're pointing

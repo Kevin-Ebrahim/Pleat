@@ -16,13 +16,11 @@ WidgetState {
     active: total > 0 || finished.running
     activityActive: total > 0
     activityText: countdown
-    activityShortcut: ActivityShortcut {
-        label: "Add one minute"
-        text: "+1m"
-        icon: "+"
-        fallback: "+"
+    activityShortcut: PauseShortcut {
+        running: root.running
+        subject: "timer"
         enabled: root.activityActive
-        onActivated: root.extend()
+        onActivated: root.toggle()
     }
     suffix: active ? countdown : ""
     data: ({running, remaining: Math.ceil(remaining / 1000)})
@@ -47,7 +45,9 @@ WidgetState {
         deadline = Date.now() + remaining
         save()
     }
-    function pause() {
+    function toggle() {
+        if (!total) return
+        if (!running) return start()
         tick()
         deadline = 0
         save()
