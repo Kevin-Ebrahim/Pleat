@@ -292,6 +292,46 @@ esac
         self.drive("Newer")
         self.drive("reading Archived")
 
+    def test_feed_coalesces_changes_during_reads_and_rechecks_metadata_on_close(self):
+        # Hold the completed snapshot so new file events arrive during the read.
+        wrapper = self.home / "timeout"
+        wrapper.write_text("""#!/bin/sh
+case "$*" in
+    *notification-feed)
+        /usr/bin/timeout "$@" || exit 1
+        echo read >> "$HOME/reads"
+        while [ -f "$HOME/hold" ]; do sleep 0.02; done ;;
+    *) exec /usr/bin/timeout "$@" ;;
+esac
+""")
+        wrapper.chmod(0o755)
+        reads = self.home / "reads"
+        hold = self.home / "hold"
+        hold.touch()
+        self.drive("left")
+        self.wait_for(reads.exists)
+        for i in range(3):
+            self.write("live.json", [dict(key=str(i), ts=time.time(), summary=f"Arrival {i}")])
+        time.sleep(0.25)
+        hold.unlink()
+        self.drive("Arrival 2")
+        time.sleep(2.1)
+        self.assertEqual(reads.read_text().splitlines(), ["read", "read"])
+        hold.touch()
+        self.write("live.json", [dict(key="late", ts=time.time(), summary="Late")])
+        self.wait_for(lambda: len(reads.read_text().splitlines()) == 3)
+        self.drive("left")
+        hold.unlink()
+        self.drive("unread")
+        self.assertNotIn("Late", self.ipc("status").stdout)
+
+    def test_open_history_expires_without_a_file_change(self):
+        self.write("history.json", [dict(key="old", ts=time.time() - 86400,
+                                         closed_ts=time.time() - 86398, summary="Expiring")])
+        self.drive("left")
+        self.drive("Expiring")
+        self.drive("No recent notifications")
+
     def test_transient_popup_uses_service_count_even_without_live_files(self):
         self.write("live.json", [])
         (self.home / "popup-count").write_text("1")

@@ -108,6 +108,7 @@ MediaTimeline 1.0 widgets/media/MediaTimeline.qml
 MediaTransport 1.0 widgets/media/MediaTransport.qml
 MediaState 1.0 widgets/media/MediaState.qml
 UnreadDot 1.0 widgets/notifications/UnreadDot.qml
+NotificationFeed 1.0 widgets/notifications/NotificationFeed.qml
 NotificationReadState 1.0 widgets/notifications/NotificationReadState.qml
 NotificationCard 1.0 widgets/notifications/NotificationCard.qml
 NotificationsPanel 1.0 widgets/notifications/NotificationsPanel.qml

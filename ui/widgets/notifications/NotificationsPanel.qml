@@ -10,48 +10,32 @@ Column {
     property bool loaded: false
     property bool readFailed: false
     property bool storedLive: false
-    property int popupCount: 0
-    readonly property bool hasLive: popupCount < 0 ? storedLive : popupCount > 0
+    readonly property bool hasLive: stateSource.feed.popupCount < 0 ? storedLive : stateSource.feed.popupCount > 0
     property var latest: []
     readonly property var newKeys: new Set()
     property string expandedKey: ""
     property double now: Date.now()
     spacing: 10
 
-    Component.onCompleted: {
-        stateSource.expanded = true
-        refresh()
-    }
+    Component.onCompleted: stateSource.feed.reader = feed
     Component.onDestruction: if (stateSource) {
         if (loaded && !readFailed && !expandedKey && !batchMotion.running)
             stateSource.historyHeight = list.height
-        stateSource.expanded = false
+        if (stateSource.feed.reader === feed) stateSource.feed.reader = null
     }
 
-    function refresh() {
-        if (!feed.running) feed.running = true
-        if (!popups.running) popups.running = true
-    }
-    // Transient popups never reach the store. Older plugins lack count.
-    Process {
-        id: popups
-        command: ["timeout", "-k", "1", "3", "omarchy-shell", "notifications", "count"]
-        stdout: StdioCollector { id: countOutput }
-        onExited: code => {
-            const value = countOutput.text.trim()
-            root.popupCount = code === 0 && /^\d+$/.test(value) ? Number(value) : -1
-        }
-    }
     // Keep message text in the popup, outside the provider and status IPC.
     Process {
         id: feed
-        command: root.stateSource.feedCommand
+        command: root.stateSource.feed.command
         stdout: StdioCollector { id: output }
         onExited: code => {
+            if (root.stateSource.feed.reader !== feed) return
             let data = null
             if (code === 0) {
                 try { data = JSON.parse(output.text) } catch (e) {}
             }
+            root.stateSource.feed.finished(data?.expiresAt)
             root.readFailed = !Array.isArray(data?.items)
             root.loaded = true
             root.storedLive = !root.readFailed && data.hasLive
@@ -71,18 +55,11 @@ Column {
         running: root.visible
         interval: 2000
         repeat: true
-        onTriggered: {
-            root.now = Date.now()
-            root.refresh()
-        }
+        onTriggered: root.now = Date.now()
     }
     Connections {
         target: root.stateSource
-        function onFeedChanged() { root.refresh() }
-        function onPopupsDismissed() {
-            confirmation.restart()
-            refreshFeed.restart()
-        }
+        function onPopupsDismissed() { confirmation.restart() }
     }
     Timer { id: confirmation; interval: 1400 }
     // The list crossfades with the empty caption. On Undo the cards follow
@@ -151,12 +128,6 @@ Column {
             if (index <= firstIndex) return first.value
             return index === firstIndex + 1 ? second.value : rest.value
         }
-    }
-    // Allow Omarchy to finish moving live files into history.
-    Timer {
-        id: refreshFeed
-        interval: 180
-        onTriggered: root.refresh()
     }
     ListModel {
         id: rows

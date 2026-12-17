@@ -57,6 +57,7 @@ fn project(row: &Value, key: &str, time: u64, live: bool, metadata: bool) -> Val
 fn feed(dir: &Path, now: f64, metadata: bool) -> Result<Value> {
     let mut rows = Vec::new();
     let mut modern = false;
+    let mut expiry = f64::INFINITY;
     for (file, live) in [("live.json", true), ("history.json", false)] {
         let Some(stored) = read(&dir.join(file))? else {
             continue;
@@ -71,15 +72,17 @@ fn feed(dir: &Path, now: f64, metadata: bool) -> Result<Value> {
             let (Some(key), Some(ts)) = (row["key"].as_str(), row["ts"].as_f64()) else {
                 continue;
             };
-            if key.is_empty()
-                || key.len() > 120
-                || ts <= 0.0
-                || (!live
-                    && row["closed_ts"]
-                        .as_f64()
-                        .is_none_or(|closed| closed <= now - 86400.0))
-            {
+            if key.is_empty() || key.len() > 120 || ts <= 0.0 {
                 continue;
+            }
+            if !live {
+                let Some(closed) = row["closed_ts"].as_f64() else {
+                    continue;
+                };
+                if closed <= now - 86400.0 {
+                    continue;
+                }
+                expiry = expiry.min(closed + 86400.);
             }
             rows.push(project(row, key, (ts * 1000.) as u64, live, metadata));
         }
@@ -121,7 +124,11 @@ fn feed(dir: &Path, now: f64, metadata: bool) -> Result<Value> {
     // A sticky popup can outlive the twenty newest messages.
     let has_live = rows.iter().any(|row| row["live"] == true);
     rows.truncate(20);
-    Ok(json!({"items": rows, "hasLive": has_live}))
+    let mut result = json!({"items": rows, "hasLive": has_live});
+    if expiry.is_finite() {
+        result["expiresAt"] = json!((expiry * 1000.).ceil() as u64);
+    }
+    Ok(result)
 }
 
 #[cfg(test)]
@@ -151,6 +158,8 @@ mod tests {
         let rows = data["items"].as_array().unwrap();
         assert_eq!(rows.len(), 2);
         let metadata = feed(dir, 100000., true).unwrap();
+        assert_eq!(data["expiresAt"], 186397000);
+        assert_eq!(metadata["expiresAt"], data["expiresAt"]);
         assert_eq!(
             metadata["items"][0],
             json!({"key":"a","time":99999000,"live":true})
