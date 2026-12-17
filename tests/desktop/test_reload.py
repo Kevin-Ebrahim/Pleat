@@ -230,6 +230,61 @@ widgets:
         self.layout.write_text(original)
         self.expect(2, ["night-light"], False)
 
+    def test_failed_slider_write_preserves_the_newest_preview(self):
+        directory = self.home / "widgets"
+        directory.mkdir()
+        (directory / "reading.yaml").write_text("""
+icon: R
+status: [sh, -c, 'printf ''{"enabled":true,"level":%d}'' "$(cat "$HOME/level")"']
+popup: {qml: Reading.qml}
+slider:
+  field: level
+  min: 0
+  max: 100
+  set: [sh, -c, 'sh "$HOME/set" "$1"', reading, "{value}"]
+""")
+        (directory / "Reading.qml").write_text("""
+import QtQuick
+Item {
+    required property var widget
+    implicitHeight: 50
+    Component.onCompleted: widget.setValue(10)
+    Connections {
+        target: widget
+        function onWritingChanged() {
+            if (widget.writing && widget.value === 10) {
+                widget.setValue(50)
+                widget.setValue(70)
+            }
+        }
+    }
+}
+""")
+        (self.home / "set").write_text("""
+echo "$1" >> "$HOME/writes"
+if [ "$1" = 10 ]; then sleep 0.2; exit 1; fi
+while [ -f "$HOME/hold" ]; do sleep 0.02; done
+echo "$1" > "$HOME/level"
+""")
+        level = self.home / "level"
+        level.write_text("40")
+        hold = self.home / "hold"
+        hold.touch()
+        writes = self.home / "writes"
+        self.layout.write_text("islands: [{widgets: [reading]}]")
+        self.expect(2, ["reading"], False)
+        self.wait_for(lambda: self.status()["widgets"][0].get("value") == 40)
+        self.ipc("togglePopup", "reading").check_returncode()
+        self.wait_for(lambda: writes.exists() and len(writes.read_text().splitlines()) >= 2)
+        try:
+            self.assertEqual(writes.read_text().splitlines(), ["10", "70"])
+            widget = self.status()["widgets"][0]
+            self.assertEqual(widget["value"], 70)
+            self.assertFalse(widget["failed"])
+        finally:
+            hold.unlink()
+        self.wait_for(lambda: level.read_text().strip() == "70")
+
     def test_failed_probe_invalidates_slider_until_recovery(self):
         probe = self.home / "probe"
         probe.write_text("""echo '{"enabled":true,"level":40}'""")

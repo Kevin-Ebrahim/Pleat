@@ -57,6 +57,7 @@ PopupHost 1.0 popup/PopupHost.qml
 PopupPage 1.0 popup/PopupPage.qml
 PopupShadow 1.0 popup/PopupShadow.qml
 CommandState 1.0 widgets/CommandState.qml
+SliderWriter 1.0 widgets/SliderWriter.qml
 StatusWidget 1.0 widgets/StatusWidget.qml
 WidgetModel 1.0 widgets/WidgetModel.qml
 WidgetState 1.0 widgets/WidgetState.qml
