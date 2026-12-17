@@ -5,11 +5,22 @@ use std::{collections::BTreeSet, env, path::PathBuf};
 mod assets;
 mod config;
 mod widgets;
+pub use assets::file_url;
 pub use config::{Outcome, Snapshot, snapshot};
 pub use widgets::{Definition, Entry, entries};
 
 type Object = Map<String, Value>;
 type Files = BTreeSet<PathBuf>;
+
+pub fn sha256_hex(data: &[u8]) -> String {
+    use sha2::{Digest, Sha256};
+    use std::fmt::Write;
+    let mut value = String::with_capacity(64);
+    for byte in Sha256::digest(data) {
+        write!(value, "{byte:02x}").unwrap();
+    }
+    value
+}
 
 pub fn xdg(key: &str, fallback: &str) -> PathBuf {
     env::var_os(key)

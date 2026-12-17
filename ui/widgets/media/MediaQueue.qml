@@ -136,6 +136,7 @@ Column {
         required property string title
         required property string artist
         required property string art
+        property string cachedArt: ""
         property bool prominent: false
         property color backdrop: root.paperAt(height / 2)
         property int size: Math.min(35, root.rowHeight - 12)
@@ -145,7 +146,12 @@ Column {
             width: song.size
             anchors.verticalCenter: parent.verticalCenter
             media: root.media
-            artwork: song.art
+            property string failedCache: ""
+            artwork: song.cachedArt && song.cachedArt !== failedCache ? song.cachedArt : song.art
+            image.onStatusChanged: {
+                if (image.status === Image.Error && tile.artwork === song.cachedArt)
+                    failedCache = song.cachedArt
+            }
             animate: false
             paper: root.customGradient ? root.media.spec.popup.background : song.backdrop
         }
@@ -332,6 +338,7 @@ Column {
                 title: face.entry?.title ?? ""
                 artist: face.entry?.artist ?? ""
                 art: face.entry?.art ?? ""
+                cachedArt: face.entry?.cachedArt ?? ""
             }
             Label {
                 id: duration

@@ -4,6 +4,7 @@ mod launcher;
 mod layout;
 mod notifications;
 mod release;
+mod sonora;
 mod world_zones;
 
 use anyhow::{Result, bail};
@@ -61,6 +62,8 @@ enum Action {
     },
     #[command(hide = true)]
     WorldZones,
+    #[command(hide = true)]
+    SonoraQueue,
 }
 
 /// Run Pleat independently of any other Quickshell configuration.
@@ -110,6 +113,7 @@ fn run(args: Args) -> Result<ExitCode> {
     let installation = launcher::Installation::locate()?;
     match command {
         WorldZones => return world_zones::print_catalog(),
+        SonoraQueue => return sonora::print_queue(),
         NotificationFeed { metadata } => return notifications::print_feed(metadata),
         Stop => return Err(installation.stop().into()),
         Status => return Err(installation.call("status").into()),

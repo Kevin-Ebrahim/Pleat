@@ -1,5 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import Quickshell
 import Quickshell.Io
 import "MediaText.js" as MediaText
 
@@ -95,7 +96,8 @@ QtObject {
         id: read
         property var owner
         property bool again: false
-        command: ["timeout", "-k", "1", "4", "sonora", "queue", "--json"]
+        command: ["timeout", "-k", "1", "4",
+            Quickshell.env("PLEAT_EXECUTABLE") || Quickshell.shellDir + "/../pleat", "sonora-queue"]
         stdout: StdioCollector { id: output }
         onExited: code => {
             if (again) {
@@ -116,7 +118,8 @@ QtObject {
                         title: MediaText.clean(t.title) || "Untitled",
                         artist: (t.artists ?? []).map(MediaText.clean).filter(Boolean).join(", "),
                         duration: Number(t.duration) || 0,
-                        art: /^(file:\/\/\/|https:\/\/)/i.test(t.cover) ? t.cover : ""
+                        art: /^(file:\/\/\/|https:\/\/)/i.test(t.cover) ? t.cover : "",
+                        cachedArt: row.cachedCover ?? ""
                     }
                 })
                 root.confirmed = JSON.stringify(entries) === JSON.stringify(root.rows) ? root.rows : entries

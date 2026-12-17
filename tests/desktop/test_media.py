@@ -1,5 +1,6 @@
 """Use real Quickshell discovery and transport on a private MPRIS bus."""
 
+import hashlib
 import json
 import shutil
 import subprocess
@@ -181,6 +182,13 @@ class MediaTest(SwayTest):
                     const view = find(page, i => i instanceof MediaQueue)
                     if (!view) return "closed"
                     const list = find(view, i => i instanceof ListView)
+                    if (action === "queue covers") {
+                        return JSON.stringify([0, 1, 2].map(index => {
+                            const row = list.itemAtIndex(index)
+                            const image = row && find(row, i => i instanceof MediaTile)?.image
+                            return [image?.source.toString(), image?.status === Image.Ready]
+                        }))
+                    }
                     if (action === "queue scroll") {
                         list.forceActiveFocus()
                         list.currentIndex = 5
@@ -1153,7 +1161,7 @@ widgets: {media: {popup: {duration: DURATION}}}
             self.assertEqual(float(self.drive("panelTop")) == 0, width == 1280)
             self.drive("clock")
 
-    def open_queue(self, remote=False):
+    def open_queue(self, remote=False, covers=()):
         command = self.home / "sonora"
         command.write_text("""#!/usr/bin/env python3
 import json, sys
@@ -1178,12 +1186,25 @@ else:
         rows = [{"uid": None if remote else f"id-{i}", "track": {
             "title": f"Track {i}", "artists": ["June Lake"], "duration": 123
         }} for i in range(12)]
+        for row, cover in zip(rows, covers):
+            row["track"]["cover"] = cover
         (self.home / "queue.json").write_text(json.dumps({"upcoming": rows}))
         self.player("sonora", "Playing")
         self.expect(player="sonora")
         self.drive("open")
         self.wait_for(lambda: self.drive("queue visible") == "true")
         self.drive("queue open")
+
+    def test_queue_prefers_cached_covers_and_retries_broken_files(self):
+        images = self.home / ".cache/sonora/images"
+        images.mkdir(parents=True, exist_ok=True)
+        urls = [f"https://127.0.0.1:1/cover?id={i}" for i in range(3)]
+        cached, broken = [images / hashlib.sha256(url.encode()).hexdigest() for url in urls[:2]]
+        cached.write_bytes(b"P6\n2 2\n255\n" + b"\xff\x00\x00" * 4)
+        broken.write_bytes(b"invalid image")
+        self.open_queue(covers=urls)
+        expected = [[cached.as_uri(), True], [urls[1], False], [urls[2], False]]
+        self.wait_for(lambda: json.loads(self.drive("queue covers")) == expected)
 
     def test_queue_tint_follows_current_cover(self):
         (self.home / "cover.ppm").write_bytes(b"P6\n2 2\n255\n" + b"\xff\x00\x00" * 4)
