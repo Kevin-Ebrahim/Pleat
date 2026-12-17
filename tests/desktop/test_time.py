@@ -45,7 +45,6 @@ defaults: {popup: {duration: 0}}
                     const timer = widget.provider
                     timer.start()
                     timer.deadline = Date.now() - 1
-                    timer.tick()
                     return "ok"
                 }
                 if (op === "refresh") { widget.provider.refresh(); return "ok" }
@@ -93,6 +92,10 @@ defaults: {popup: {duration: 0}}
                     }
                 }
                 const page = popup.owner?.page.item
+                if (op === "timerProgress") {
+                    const track = find(page, item => item instanceof ProgressTrack)
+                    return track ? String(track.fraction) : "missing"
+                }
                 if (op === "dateAction") {
                     const copy = find(page, i => i instanceof CopyButton && i.subject === "date")
                     const zone = find(bar, i => i.label === "Time zone" && i.activated)
@@ -692,6 +695,39 @@ islands:
         self.assertEqual(self.drive("day"), selected)
         self.drive("Copy date")
         self.assertEqual(self.drive("clipboard"), selected.split(",")[0])
+
+    def test_timer_progress_moves_between_seconds_and_stops_on_pause(self):
+        self.layout.write_text(self.layout.read_text().replace("duration: 0", "duration: 180"))
+        self.wait_for(lambda: json.loads(self.ipc("status").stdout)["config"]["revision"] == 2)
+        self.drive("click:timer")
+        self.wait_for(lambda: self.drive("text:Start") == "yes")
+        self.drive("field:min:0")
+        self.drive("field:sec:5")
+        self.drive("Start")
+
+        def progress():
+            return float(self.drive("timerProgress"))
+
+        self.wait_for(lambda: progress() < 0.95)
+        samples = set()
+        for _ in range(8):
+            value = progress()
+            if len(samples) == 4 or value <= 0.8:
+                break
+            samples.add(value)
+            time.sleep(0.02)
+        self.assertEqual(len(samples), 4)
+        self.drive("Pause")
+        paused = progress()
+        time.sleep(0.1)
+        self.assertEqual(progress(), paused)
+        self.drive("Resume")
+        self.wait_for(lambda: progress() < paused)
+        self.drive("+1 min")
+        extended = progress()
+        self.assertGreater(extended, paused)
+        self.wait_for(lambda: progress() < extended)
+        self.drive("Cancel")
 
     def test_timer_finishes_once_after_restart(self):
         self.drive("click:timer")

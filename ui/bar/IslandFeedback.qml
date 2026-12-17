@@ -1,6 +1,5 @@
 pragma ComponentBehavior: Bound
 import QtQuick
-import Quickshell.Widgets
 import ".."
 
 IslandReveal {
@@ -168,34 +167,16 @@ IslandReveal {
                 font.weight: Font.DemiBold
             }
         }
-        Rectangle {
-            id: track
+        ProgressTrack {
             visible: !root.status
             anchors.verticalCenter: parent.verticalCenter
             anchors.right: parent.right
             anchors.rightMargin: 16
             width: Math.min(64, Math.max(0, (root.width - root.clockWidth) / 2 - anchors.rightMargin - 10))
             height: 5
-            radius: height / 2
             color: Qt.alpha(root.ink, 0.2)
-            readonly property real fraction: Math.max(0, Math.min(1, root.fillLevel / 100))
-            ClippingRectangle {
-                id: mask
-                anchors.fill: parent
-                radius: track.radius
-                color: "transparent"
-                visible: GraphicsInfo.api !== GraphicsInfo.Software
-            }
-            Rectangle {
-                // Slide a full capsule behind the rounded mask. The software
-                // backend has no shader masks, so draw the visible portion there.
-                parent: mask.visible ? mask.contentItem : track
-                width: mask.visible ? track.width : track.width * track.fraction
-                height: track.height
-                radius: track.radius
-                transform: Translate { x: mask.visible ? track.width * (track.fraction - 1) : 0 }
-                color: root.provider?.spec.active_color ?? Style.accent
-            }
+            value: root.fillLevel / 100
+            fillColor: root.provider?.spec.active_color ?? Style.accent
         }
     }
 }
