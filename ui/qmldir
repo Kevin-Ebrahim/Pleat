@@ -94,8 +94,12 @@ BrightnessSettings 1.0 widgets/brightness/BrightnessSettings.qml
 BrightnessState 1.0 widgets/brightness/BrightnessState.qml
 BrightnessValue 1.0 widgets/brightness/BrightnessValue.qml
 IslandPlayer 1.0 widgets/media/IslandPlayer.qml
+MediaQueueButton 1.0 widgets/media/MediaQueueButton.qml
 MediaQueue 1.0 widgets/media/MediaQueue.qml
 SonoraQueue 1.0 widgets/media/SonoraQueue.qml
+MediaPages 1.0 widgets/media/MediaPages.qml
+MediaPlayerSelector 1.0 widgets/media/MediaPlayerSelector.qml
+MediaDuration 1.0 widgets/media/MediaDuration.qml
 MediaPanel 1.0 widgets/media/MediaPanel.qml
 MediaDetails 1.0 widgets/media/MediaDetails.qml
 MediaSeekBar 1.0 widgets/media/MediaSeekBar.qml

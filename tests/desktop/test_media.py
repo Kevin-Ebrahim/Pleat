@@ -131,14 +131,14 @@ class MediaTest(SwayTest):
                     }
                 }
                 if (action === "art" || action === "scrollArt") {
-                    const tile = find(bar, i => i instanceof MediaTile && i.visible)
-                    const title = find(button.page.item, i => i.text === "Night Drive")
+                    const tile = find(button.page.item, i => i instanceof MediaTile && i.visible)
+                    const title = find(button.page.item, i => i instanceof RevealText && i.visible && i.text === "Night Drive")
                     if (!tile || !title) return "waiting"
                     const scroll = find(button.page.item, i => i.panelScroll)
                     if (action === "scrollArt") scroll.contentY = 12
-                    const pos = tile.mapToItem(title.parent, tile.width, 0)
+                    const pos = tile.mapToItem(title.parent, tile.width, tile.height / 2)
                     const loaded = !!find(tile, i => i instanceof Image && i.status === Image.Ready)
-                    return JSON.stringify([Math.round(-pos.x), Math.round(pos.y), loaded, scroll.contentY])
+                    return JSON.stringify([Math.round(-pos.x), Math.round(pos.y) - Math.ceil(title.parent.height / 2), loaded, scroll.contentY])
                 }
                 if (action === "wavePhase") {
                     const wave = find(bar, i => i.visible && i.moving && i.phase !== undefined)
@@ -176,7 +176,7 @@ class MediaTest(SwayTest):
                 if (action === "popup red tint") return String(popup.color.r > popup.bottomColor.r
                     && popup.color.g < popup.bottomColor.g)
                 if (action.startsWith("queue ")) {
-                    const trigger = find(page, i => i.label === "Up next")
+                    const trigger = find(popup.joined ? bar : page, i => i.label === "Up next")
                     if (action === "queue visible") return String(!!trigger?.visible)
                     if (action === "queue open") { keys.mouseClick(trigger); return "" }
                     const view = find(page, i => i instanceof MediaQueue)
@@ -286,36 +286,29 @@ class MediaTest(SwayTest):
                     keys.mouseClick(row)
                     return ""
                 }
-                if (action === "playerClick") {
-                    keys.mouseClick(find(page, i => i.toggle))
-                    return ""
+                const players = find(popup.joined ? bar : page, item => item instanceof MediaPlayerSelector)
+                if (action === "toggleDuration") {
+                    const duration = find(page, item => item instanceof MediaDuration)
+                    keys.mouseClick(duration)
+                    return duration.label
                 }
-                if (action === "playerKey") {
-                    find(page, i => i.toggle).forceActiveFocus()
-                    keys.keyClick(Qt.Key_Return)
+                if (action === "playerClick") {
+                    keys.mouseClick(players)
                     return ""
                 }
                 if (action === "focusedPlayer") {
-                    const row = find(page, i => i.activeFocus && (i.choose || i.toggle))
-                    return row?.label ?? (row?.toggle ? "selector" : "none")
+                    if (!players.popup.visible) return players.visualFocus ? "selector" : "none"
+                    const current = players.model[players.highlightedIndex]
+                    return current ? players.describe(current).label : "none"
                 }
                 if (action === "hoverAndMove") {
-                    keys.mouseMove(find(page, i => i.choose && i.label === "Automatic"), 5, 5)
+                    const old = players.popup.contentItem.itemAtIndex(0)
+                    keys.mouseMove(old, 5, 5)
                     keys.keyClick(Qt.Key_Down)
-                    const old = find(page, i => i.choose && i.label === "Automatic")
-                    return String(old.color.a)
+                    return String(old.pointed)
                 }
-                if (popup.joined && action === "players") {
-                    find(page, i => i.toggle).toggle()
-                    return ""
-                }
-                if (popup.joined && action.startsWith("choose ")) {
-                    find(page, i => i.choose && i.label.startsWith(action.slice(7) + " · ")).choose()
-                    return ""
-                }
-                const players = find(page, item => item.describe && item.alignRight)
                 if (action === "players") {
-                    players.forceActiveFocus()
+                    players.forceActiveFocus(Qt.TabFocusReason)
                     keys.keyClick(Qt.Key_Space)
                     return players.popup.visible ? "" : "missing"
                 }
@@ -327,6 +320,7 @@ class MediaTest(SwayTest):
                 if (action.startsWith("choose ")) {
                     if (!players.popup.visible) return "missing"
                     const index = players.model.findIndex(row => players.describe(row).label === action.slice(7))
+                    players.popup.contentItem.positionViewAtIndex(index, ListView.Contain)
                     const row = players.popup.contentItem.itemAtIndex(index)
                     if (!row) return "missing"
                     keys.mouseClick(row)
@@ -999,23 +993,23 @@ widgets: {media: {popup: {duration: DURATION}}}
         self.player("Music", "Playing")
         self.expect(player="Music", players=2)
         self.drive("clock")
-        self.drive("playerKey")
+        self.drive("players")
         self.assertEqual(self.drive("focusedPlayer"), "Automatic")
-        self.assertEqual(self.drive("hoverAndMove"), "0")
+        self.assertEqual(self.drive("hoverAndMove"), "false")
         focused = self.drive("focusedPlayer")
-        self.assertIn(" · ", focused)
+        self.assertIn(focused, ("Radio", "Music"))
         self.player("Podcast", "Paused")
         self.expect(players=3)
         self.assertEqual(self.drive("focusedPlayer"), focused)
         self.drive("confirm")
-        self.expect(player=focused.split(" · ")[0])
+        self.expect(player=focused)
         self.assertEqual(self.drive("focusedPlayer"), "selector")
         self.drive("confirm")
         self.assertEqual(self.drive("focusedPlayer"), focused)
         self.assertEqual(self.drive("escape"), "1")
         self.assertEqual(self.drive("focusedPlayer"), "selector")
         self.drive("playerClick")
-        self.drive("pick Automatic")
+        self.drive("choose Automatic")
         self.assertEqual(self.drive("focusedPlayer"), "none")
         self.assertEqual(self.drive("escape"), "0")
 
@@ -1166,7 +1160,7 @@ widgets: {media: {popup: {duration: DURATION}}}
             self.assertEqual(float(self.drive("panelTop")) == 0, width == 1280)
             self.drive("clock")
 
-    def open_queue(self, remote=False, covers=()):
+    def open_queue(self, remote=False, covers=(), island=False):
         command = self.home / "sonora"
         command.write_text("""#!/usr/bin/env python3
 import json, sys
@@ -1196,9 +1190,37 @@ else:
         (self.home / "queue.json").write_text(json.dumps({"upcoming": rows}))
         self.player("sonora", "Playing")
         self.expect(player="sonora")
-        self.drive("open")
+        self.drive("clock" if island else "open")
         self.wait_for(lambda: self.drive("queue visible") == "true")
         self.drive("queue open")
+
+    def test_island_header_opens_queue_and_returns_to_playback(self):
+        self.dynamic_layout()
+        self.open_queue(island=True)
+        self.wait_for(lambda: self.drive("queue visible") == "false")
+        self.assertEqual(self.drive("escape"), "1")
+        self.assertEqual(self.drive("queue visible"), "true")
+        self.assertTrue(self.drive("toggleDuration").startswith("−"))
+        self.assertEqual(self.drive("toggleDuration"), "4:00")
+        self.assertEqual(self.drive("escape"), "0")
+
+    def test_narrow_island_keeps_timer_and_player_picker_beside_queue(self):
+        path = self.dynamic_layout()
+        path.write_text(path.read_text().replace("duration: 0", "duration: 0, width: 240")
+                        .replace("[media]", "{left: [timer], right: [media]}"))
+        self.wait_for(lambda: self.expect()["config"]["revision"] == 3)
+        self.drive("startTimer")
+        self.player("Radio", "Paused")
+        self.expect(player="Radio")
+        self.open_queue(island=True)
+        self.assertEqual(self.drive("queue first visible"), "true")
+        self.assertEqual(self.drive("escape"), "1")
+        self.drive("playerClick")
+        self.drive("choose Radio")
+        self.expect(player="Radio")
+        self.assertEqual(self.drive("queue visible"), "false")
+        self.drive("at -65")
+        self.wait_for(lambda: self.expect()["popup"] == "timer")
 
     def test_queue_prefers_cached_covers_and_retries_broken_files(self):
         images = self.home / ".cache/sonora/images"

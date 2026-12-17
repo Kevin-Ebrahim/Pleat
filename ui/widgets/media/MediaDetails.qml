@@ -8,13 +8,17 @@ Item {
     required property var media
     required property bool animate
     readonly property var tones: media.tones
-    readonly property bool compact: width < 265
-    readonly property int size: compact ? 62 : 80
-    height: 84
+    property bool island: false
+    property bool showArtwork: true
+    property var paper: tones.paper
+    readonly property bool compact: !island && width < 265
+    readonly property int gap: island ? 14 : compact ? 10 : 15
+    readonly property int size: island ? 58 : compact ? 62 : 80
+    height: island ? size : 84
     readonly property var snapshot: ({
         player: media.player?.dbusName, id: media.player?.uniqueId,
-        title: media.track || "Untitled", artist: media.data.artist,
-        album: media.data.album, art: media.artUrl
+        title: media.track || (island ? media.playerName : "Untitled"), artist: media.data.artist,
+        album: island ? "" : media.data.album, art: media.artUrl
     })
     property bool second: false
     function expectTrack(byPointer) {
@@ -37,13 +41,9 @@ Item {
         next.track = snapshot
     }
 
-    component Details: Item {
-        id: details
-        property var track: null
-        anchors.fill: parent
-        visible: opacity > 0
-        Behavior on opacity { enabled: root.animate; NumberAnimation { duration: 180 } }
-
+    component Sleeve: Item {
+        id: sleeveArt
+        required property string art
         ClippingRectangle {
             id: sleeve
             anchors.verticalCenter: parent.verticalCenter
@@ -53,7 +53,7 @@ Item {
         }
         Item {
             // Software rendering has no shader support for rounded clipping.
-            parent: sleeve.visible ? sleeve.contentItem : details
+            parent: sleeve.visible ? sleeve.contentItem : sleeveArt
             width: root.size; height: width
             anchors.verticalCenter: parent.verticalCenter
             Rectangle {
@@ -91,7 +91,7 @@ Item {
             Image {
                 id: cover
                 anchors.fill: parent
-                source: details.track?.art ?? ""
+                source: sleeveArt.art ?? ""
                 asynchronous: true
                 sourceSize: Qt.size(192, 192)
                 fillMode: Image.PreserveAspectCrop
@@ -100,16 +100,51 @@ Item {
                 Behavior on opacity { enabled: root.animate; NumberAnimation { duration: Style.navigationMs } }
             }
         }
+    }
+
+    component Details: Item {
+        id: details
+        property var track: null
+        anchors.fill: parent
+        visible: opacity > 0
+        Behavior on opacity {
+            enabled: root.animate && !keyboardTrack.running
+            NumberAnimation {
+                duration: Style.navigationMs
+                easing.type: Easing.BezierSpline
+                easing.bezierCurve: Style.feedbackEase
+            }
+        }
+
+        Loader {
+            width: root.size; height: width
+            anchors.verticalCenter: parent.verticalCenter
+            sourceComponent: root.island ? tile : sleeve
+        }
+        Component {
+            id: sleeve
+            Sleeve { art: details.track?.art ?? "" }
+        }
+        Component {
+            id: tile
+            MediaTile {
+                visible: root.showArtwork
+                media: root.media
+                artwork: details.track?.art ?? ""
+                paper: root.paper
+                animate: false
+            }
+        }
 
         Column {
-            x: root.size + (root.compact ? 10 : 15)
+            x: root.size + root.gap
             width: parent.width - x
             anchors.verticalCenter: parent.verticalCenter
             spacing: 3
             RevealText {
                 tones: root.tones
                 width: parent.width
-                font.pixelSize: root.compact ? 14 : 16
+                font.pixelSize: root.island ? 15 : root.compact ? 14 : 16
                 font.bold: true
                 color: root.tones.ink
                 text: details.track?.title ?? ""

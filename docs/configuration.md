@@ -168,8 +168,14 @@ the plain clock.
 
 Click the waveform to open the player. Middle-click it to pause or
 resume playback. With the waveform focused, press Enter to open the
-player or Space to pause or resume. Click the player name or press
-Escape to close it.
+player or Space to pause or resume. Press Escape to close the player.
+
+With several players open, click the app name beside the clock to switch
+players. In a narrow island, click the app icon. When only one player is
+available and the picker is hidden, clicking the name closes the island.
+
+Click the artwork to bring the app forward if it supports that action.
+Click the duration on the right to switch between total and remaining time.
 
 To open the player from the time even when playback is paused, set
 `bar.clock.interactions.left` to `"popup:media"`.
@@ -462,9 +468,9 @@ lasts until that player disconnects, you select **Automatic**, or Pleat
 restarts. Automatic favours a playing app and remembers the last one you
 paused when nothing else is playing.
 
-When Sonora is selected, click the queue icon beside its name in the
-Media popup to see **Up next**. The icon appears when Pleat can read
-`sonora queue --json`. The compact island keeps its playback controls.
+With Sonora selected, click the queue icon in the island or the Media
+popup to see **Up next**. The icon appears when Pleat can read
+`sonora queue --json`. You can pause or resume playback from the queue.
 
 Drag a track to the right to play it next, or to the left to remove it.
 Drag the handle to reorder tracks. The first time you open an editable

@@ -10,7 +10,6 @@ Item {
     readonly property MprisPlayer player: media.player
     readonly property var rates: player?.canControl
         ? [0.75, 1, 1.25, 1.5, 2].filter(rate => rate >= player.minRate && rate <= player.maxRate) : []
-    property bool remaining: true
     height: media.timed ? 62 : speed.visible || live.visible ? 36 : 12
 
     MediaSeekBar {
@@ -60,17 +59,10 @@ Item {
         color: root.tones.muted
         text: root.media.formatTime(timeline.seconds)
     }
-    PanelButton {
-        anchors.right: parent.right; anchors.rightMargin: -7
-        y: 31; height: 26
-        width: implicitWidth - 6
-        visible: root.media.timed
-        tones: root.tones
-        labelColor: root.tones.muted
-        Accessible.name: root.remaining ? "Show total duration" : "Show remaining time"
-        label: root.remaining ? "−" + root.media.formatTime(Math.ceil(root.media.duration - timeline.seconds))
-                              : root.media.formatTime(root.media.duration)
-        onActivated: root.remaining = !root.remaining
+    MediaDuration {
+        y: 31
+        media: root.media
+        seconds: timeline.seconds
     }
     Text {
         id: live

@@ -6,7 +6,7 @@ import ".."
 ComboBox {
     id: root
     // The menu lives in the window overlay. Resolve its page from the trigger.
-    readonly property PopupPage popupPage: {
+    property PopupPage popupPage: {
         for (let item = parent; item; item = item.parent) {
             const page = item as PopupPage
             if (page) return page

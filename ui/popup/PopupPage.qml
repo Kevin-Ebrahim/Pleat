@@ -133,8 +133,8 @@ Loader {
                 Binding {
                     target: body.item as IslandPlayer
                     when: !!target
-                    property: "frameWidth"
-                    value: page.host.width
+                    property: "page"
+                    value: page
                 }
                 sourceComponent: {
                     if (!page.widget) return null

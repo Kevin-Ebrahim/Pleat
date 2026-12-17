@@ -12,11 +12,12 @@ Column {
     readonly property real space: page?.bodyLimit ?? Infinity
     readonly property int rowHeight: Math.max(40, Math.min(space, 50))
     readonly property int summaryHeight: 40
-    readonly property bool headerSummary: space < rowHeight + summaryHeight
+    readonly property bool headerSummary: !page?.joined && space < rowHeight + summaryHeight
     readonly property bool narrow: width < 240
     required property color topPaper
-    readonly property color paper: tones.paper
-    readonly property bool customGradient: Array.isArray(media.spec.popup?.background)
+    required property var surface
+    readonly property color paper: page?.joined && !customGradient ? surface ?? tones.paper : tones.paper
+    readonly property bool customGradient: Array.isArray(surface)
     readonly property color artworkPaper: !media.artUrl || current.image.status === Image.Error
         || customGradient || paper.a < 1 ? paper : Qt.tint(paper, artwork.tint)
     // Match the thumbnail corner masks and scroll fades to the surface behind them.
@@ -153,7 +154,7 @@ Column {
                     failedCache = song.cachedArt
             }
             animate: false
-            paper: root.customGradient ? root.media.spec.popup.background : song.backdrop
+            paper: root.customGradient ? root.surface : song.backdrop
         }
         Column {
             x: song.size + 10
@@ -190,7 +191,7 @@ Column {
             opacity: 0
             property color tint: "transparent"
             property string loaded: ""
-            readonly property string cover: !root.customGradient && root.paper.a === 1
+            readonly property string cover: !root.page?.joined && !root.customGradient && root.paper.a === 1
                 && current.image.status === Image.Ready ? current.image.source.toString() : ""
             onCoverChanged: {
                 if (loaded) unloadImage(loaded)
