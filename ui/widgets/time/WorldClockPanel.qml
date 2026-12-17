@@ -20,8 +20,6 @@ Item {
     property double preview: -1
     readonly property double instant: preview < 0 ? live : preview
     readonly property double homeTime: cities[world.home] ? Time.wall(cities[world.home], instant) : 0
-    readonly property double homeDay: Math.floor(homeTime / 1440) * 1440
-    readonly property string shared: preview < 0 ? "" : Time.sharedHours(order.map(id => cities[id]), homeDay, twelve)
     property bool returning: false
     property Item globeOrigin
     property real reveal: 0

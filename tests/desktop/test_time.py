@@ -137,7 +137,7 @@ defaults: {popup: {duration: 0}}
                     }
                     if (id === "order") return clock.order.join(",")
                     if (id === "preview") return String(clock.preview)
-                    if (id === "shared") return clock.shared
+                    if (id === "homeDetail") return find(page, item => item.index === 0 && item.focusTime).detail
                     if (id === "view") {
                         if (popup.fold < 1) return "opening"
                         if (arg) {
@@ -1025,7 +1025,7 @@ islands:
         self.drive("world:scrub:Tokyo")
         instant = int(self.drive("world:preview"))
         self.assertEqual(instant % 1440, 21 * 60)
-        self.assertEqual(self.drive("world:shared"), "No shared hours")
+        self.assertRegex(self.drive("world:homeDetail"), r"^Home · \w+, \d{1,2} \w+$")
         self.drive("world:right:shift")
         self.assertEqual(int(self.drive("world:preview")), instant + 60)
         self.drive("world:escape")
@@ -1108,7 +1108,7 @@ islands:
         self.assertEqual(self.drive("world:order"), order)
         self.drive("Remove Tokyo")
         self.drive("world:right")
-        self.assertEqual(self.drive("world:shared"), "Shared 09:00–11:15")
+        self.assertRegex(self.drive("world:homeDetail"), r"^Home · \w+, \d{1,2} \w+$")
         self.drive("Remove Kathmandu")
         self.drive("+ Add city")
         self.drive("search:UTC+05:45")

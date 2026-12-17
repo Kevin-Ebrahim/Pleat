@@ -51,24 +51,6 @@ function difference(reading, home) {
         + (!delta ? "Same time" : duration(delta) + (delta < 0 ? " behind" : " ahead"))
 }
 
-function sharedHours(cities, day, twelve) {
-    if (cities.length < 2) return ""
-    const start = resolve(cities[0], day + 540, day)
-    const end = resolve(cities[0], day + 1020, day)
-    let first = -1, last = -1
-    for (let t = start; t < end; t += 15) {
-        if (cities.every(city => {
-            const m = wall(city, t) % 1440
-            return m >= 540 && m < 1020
-        })) {
-            if (first < 0) first = t
-            last = t + 15
-        } else if (first >= 0) break
-    }
-    return first < 0 ? "No shared hours"
-        : "Shared " + format(wall(cities[0], first), twelve) + "–" + format(wall(cities[0], last), twelve)
-}
-
 // NOAA fractional-year approximation, angles in radians.
 const rad = Math.PI / 180
 function sun(instant) {
