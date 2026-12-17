@@ -7,7 +7,8 @@ Rectangle {
     required property bool down
     property bool motionEnabled: true
     color: "transparent"
-    readonly property real pressedScale: width <= height ? 0.96 : 0.985
+    property bool compact: width <= height
+    readonly property real pressedScale: compact ? 0.96 : 0.985
     property real baseOpacity: 1
     readonly property bool canScale: motionEnabled && !Style.reduced
     opacity: baseOpacity * (down && !canScale ? 0.7 : 1)

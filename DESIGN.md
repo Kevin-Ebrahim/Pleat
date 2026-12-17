@@ -242,11 +242,17 @@ never loses both highlights. Keep the visible spacing unchanged.
 
 Use [Style.qml](ui/Style.qml) as a starting point. On a pointer press,
 `PressFace` shrinks the button and its contents together. A 1% change is
-hard to see on a small icon, so compact buttons shrink to 96% and wider
-buttons to 98.5%. Use `buttonEase` for both the 150 ms press and the
-quicker 100 ms release. Keep the hit area and focus ring fixed.
-When the player confirms a change, `SwapGlyph`
-crossfades Play and Pause over 300 ms with `feedbackEase`.
+hard to see on a small icon, so compact buttons and dropdown triggers
+shrink to 96%. Other wide buttons shrink to 98.5%. Use `buttonEase` for
+both the 150 ms press and the quicker 100 ms release. Keep the hit area
+and focus ring fixed.
+
+In [PanelSelector](ui/components/PanelSelector.qml), release the press
+when the pointer lifts. Keep the trigger highlighted while the menu is
+open. Rotate the chevron as the menu opens and reverse it as soon as the
+menu starts closing.
+
+`SwapGlyph` crossfades Play and Pause over 300 ms with `feedbackEase`.
 
 Give a larger movement more time only when the eye needs it. The
 [World Clock globe](ui/widgets/time/WorldClockPanel.qml) takes 250 ms to

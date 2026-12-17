@@ -42,6 +42,7 @@ ComboBox {
     HoverHandler { cursorShape: Qt.PointingHandCursor }
     // A second press on the trigger bypasses the overlay's outside-press handler.
     TapHandler {
+        id: press
         gesturePolicy: TapHandler.DragThreshold
         onPressedChanged: {
             if (pressed && menu.visible) root.pointerDismissal = true
@@ -60,12 +61,22 @@ ComboBox {
             Qt.callLater(menu.open)
         }
     }
-    background: Rectangle {
+    // Keep the trigger and keyboard ring fixed while the whole face moves.
+    Binding { target: root.contentItem; property: "parent"; value: face }
+    background: PressFace {
+        id: face
+        compact: true
+        down: press.pressed
+        motionEnabled: root.tones.motionEnabled
         radius: 8
-        color: root.hovered ? root.tones.line : Qt.alpha(root.tones.line, 0)
+        color: menu.expanded ? Qt.tint(root.tones.line, Qt.alpha(root.tones.ink, 0.06))
+             : root.hovered ? root.tones.line : Qt.alpha(root.tones.line, 0)
         HoverFade on color { enabled: root.tones.motionEnabled && !root.visualFocus }
-        border.width: root.visualFocus && !root.down ? root.tones.focusWidth : 0
-        border.color: root.tones.accent
+    }
+    FocusRing {
+        tones: root.tones
+        radius: 8
+        visible: root.visualFocus && !root.down
     }
     contentItem: Text {
         text: root.displayText
@@ -79,9 +90,10 @@ ComboBox {
         elide: Text.ElideRight
         font.family: root.tones.family
         font.pixelSize: 14
-        color: root.down ? root.tones.accent : root.tones.ink
+        color: root.tones.ink
     }
     indicator: Item {
+        parent: face
         implicitWidth: 15
         implicitHeight: 15
         visible: root.showIndicator && (root.enabled || root.pending || spinner.opacity > 0)
@@ -102,11 +114,12 @@ ComboBox {
             fallback: "v"
             size: 15
             tint: root.tones.muted
-            rotation: root.down ? 180 : 0
+            buttonIcon: true
+            rotation: menu.expanded ? 180 : 0
             Behavior on rotation {
                 enabled: root.tones.motionEnabled && !Style.reduced && !root.visualFocus && !root.pending
                 NumberAnimation {
-                    duration: Style.navigationMs
+                    duration: menu.expanded ? Style.navigationMs : Style.dismissMs
                     easing.type: Easing.BezierSpline
                     easing.bezierCurve: Style.feedbackEase
                 }
@@ -143,7 +156,10 @@ ComboBox {
                                          : (above ? Popup.BottomLeft : Popup.TopLeft)
         // Qt draws the menu in the window overlay, outside the page's scroll clip.
         // Keep it inside Pleat's input region even on a short, scrolled page.
+        property bool expanded: false
+        onAboutToHide: expanded = false
         onAboutToShow: {
+            expanded = true
             clearPress()
             const page = root.popupPage
             if (!page) return
