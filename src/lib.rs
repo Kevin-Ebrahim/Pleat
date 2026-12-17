@@ -7,7 +7,7 @@ mod config;
 mod widgets;
 pub use assets::file_url;
 pub use config::{Outcome, Snapshot, snapshot};
-pub use widgets::{Definition, Entry, entries};
+pub use widgets::{Definition, Entry, entries, valid_widget_id};
 
 type Object = Map<String, Value>;
 type Files = BTreeSet<PathBuf>;

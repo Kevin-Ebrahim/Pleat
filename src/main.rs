@@ -5,6 +5,7 @@ mod layout;
 mod notifications;
 mod release;
 mod sonora;
+mod state;
 mod world_zones;
 
 use anyhow::{Result, bail};
@@ -12,7 +13,7 @@ use clap::{CommandFactory, Parser, Subcommand, error::ErrorKind};
 use pleat::{Definition, Outcome, entries, snapshot};
 use std::{path::PathBuf, process::ExitCode};
 
-#[derive(Clone, Copy, Subcommand)]
+#[derive(Subcommand)]
 enum Action {
     /// Run in the foreground
     Run,
@@ -64,6 +65,12 @@ enum Action {
     WorldZones,
     #[command(hide = true)]
     SonoraQueue,
+    #[command(hide = true)]
+    SaveTimer {
+        id: String,
+        expected: String,
+        next: String,
+    },
 }
 
 /// Run Pleat independently of any other Quickshell configuration.
@@ -112,6 +119,9 @@ fn run(args: Args) -> Result<ExitCode> {
     }
     let installation = launcher::Installation::locate()?;
     match command {
+        SaveTimer { id, expected, next } => {
+            return state::save_timer(&id, &expected, &next);
+        }
         WorldZones => return world_zones::print_catalog(),
         SonoraQueue => return sonora::print_queue(),
         NotificationFeed { metadata } => return notifications::print_feed(metadata),

@@ -239,3 +239,147 @@ fn managed_installation_preserves_personal_files_and_refuses_conflicts() {
     assert!(sibling.exists());
     assert_eq!(fs::read_to_string(personal).unwrap(), "islands: []");
 }
+
+#[test]
+fn migrate_newest_valid_widget_state_once_without_replacing_preferences() {
+    use std::time::{Duration, UNIX_EPOCH};
+
+    let dir = fixture();
+    let home = dir.path();
+    symlink("/bin/true", home.join("qs")).unwrap();
+    let base = home.join("custom state");
+    let root = base.join("pleat");
+    let legacy = base.join("quickshell/by-shell");
+    let save = |name: &str, value: &str, seconds| {
+        let path = legacy.join(name);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(&path, format!("[General]\n{value}\n")).unwrap();
+        fs::File::open(path)
+            .unwrap()
+            .set_modified(UNIX_EPOCH + Duration::from_secs(seconds))
+            .unwrap();
+    };
+    save("a/media-queue.ini", "swipeSeen=false", 10);
+    save("b/media-queue.ini", "swipeSeen=true", 20);
+    save("c/media-queue.ini", "swipeSeen=false", 20);
+    save("d/media-queue.ini", "swipeSeen=broken", 30);
+    let clock = r#"session="{\"zone\":\"UTC\",\"swappedFor\":\"\"}""#;
+    save(
+        "a/time-clock-bar.clock.ini",
+        &format!("{clock}\nspec=@Variant(old)"),
+        10,
+    );
+    save("b/time-clock-bar.clock.ini", "spec=@Variant(new)", 20);
+    save("c/time-clock-bar.clock.ini", "session=invalid", 30);
+    save("a/time-clock-other.ini", clock, 10);
+    save(
+        "a/notifications-inbox.ini",
+        r#"seen="{\"time\":10,\"keys\":[\"message\"]}""#,
+        10,
+    );
+    save("a/unrelated.ini", "temperature=4500", 10);
+    save(
+        "a/screen-brightness.ini",
+        "device=test/100\nremember=true\nidleMinutes=3\nac=70\nbattery=40\nrestore=-1",
+        10,
+    );
+    save(
+        "a/warm.ini",
+        "daily=true\nstart=1200\nend=420\ntemperature=4100\npauseUntil=0\noverrideUntil=0\nmanualOn=false",
+        10,
+    );
+    symlink(legacy.join("a/warm.ini"), legacy.join("a/link.ini")).unwrap();
+    fs::create_dir_all(root.join("clock")).unwrap();
+    let other = root.join("clock/other.ini");
+    fs::write(&other, "existing").unwrap();
+
+    let run = |action: &str| {
+        let result = isolated(Path::new(BINARY), home)
+            .env("XDG_STATE_HOME", &base)
+            .arg(action)
+            .output()
+            .unwrap();
+        assert!(result.status.success(), "{result:?}");
+        String::from_utf8(result.stderr).unwrap()
+    };
+    let hint = root.join("media-queue.ini");
+    run("check");
+    assert!(!hint.exists());
+    let report = run("start");
+    assert!(report.contains("b/media-queue.ini"), "{report}");
+    assert_eq!(
+        fs::read_to_string(&hint).unwrap(),
+        "[General]\nswipeSeen=true\n"
+    );
+    assert_eq!(
+        fs::read_to_string(root.join("clock/bar.clock.ini")).unwrap(),
+        format!("[General]\n{clock}\n")
+    );
+    assert_eq!(fs::read_to_string(&other).unwrap(), "existing");
+    assert!(root.join("notifications/inbox.ini").exists());
+    assert!(root.join("brightness/screen.ini").exists());
+    assert!(root.join("night-light/warm.ini").exists());
+    assert!(!root.join("night-light/unrelated.ini").exists());
+    assert!(!root.join("night-light/link.ini").exists());
+    assert!(!home.join(".local/state/pleat").exists());
+
+    fs::remove_file(&hint).unwrap();
+    assert!(!run("run").contains("conflicting"));
+    assert!(!hint.exists());
+    assert_eq!(
+        fs::read_to_string(legacy.join("b/media-queue.ini")).unwrap(),
+        "[General]\nswipeSeen=true\n"
+    );
+}
+
+#[test]
+fn permission_denied_retries_only_unfinished_imports() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = fixture();
+    let home = dir.path();
+    symlink("/bin/true", home.join("qs")).unwrap();
+    let base = home.join(".local/state");
+    let legacy = base.join("quickshell/by-shell");
+    let shell = legacy.join("old");
+    fs::create_dir_all(&shell).unwrap();
+    let hint = shell.join("media-queue.ini");
+    fs::write(&hint, "[General]\nswipeSeen=true\n").unwrap();
+    fs::write(
+        shell.join("time-clock-clock.ini"),
+        "[General]\nsession=\"{\\\"zone\\\":\\\"UTC\\\",\\\"swappedFor\\\":\\\"\\\"}\"\n",
+    )
+    .unwrap();
+    let run = || {
+        isolated(Path::new(BINARY), home)
+            .arg("run")
+            .output()
+            .unwrap()
+    };
+    let older = legacy.join("older/media-queue.ini");
+    fs::create_dir_all(older.parent().unwrap()).unwrap();
+    fs::write(&older, "[General]\nswipeSeen=false\n").unwrap();
+    fs::File::open(&older)
+        .unwrap()
+        .set_modified(std::time::UNIX_EPOCH)
+        .unwrap();
+    for path in [&legacy, &shell, &hint] {
+        let permissions = path.metadata().unwrap().permissions();
+        fs::set_permissions(path, fs::Permissions::from_mode(0o000)).unwrap();
+        let denied = fs::File::open(path).is_err();
+        let result = run();
+        fs::set_permissions(path, permissions).unwrap();
+        if !denied {
+            return;
+        }
+        assert!(result.status.success(), "{result:?}");
+        assert!(!base.join("pleat/media-queue.ini").exists());
+    }
+    let clock = base.join("pleat/clock/clock.ini");
+    fs::remove_file(&clock).unwrap();
+    assert!(run().status.success());
+    assert_eq!(
+        fs::read_to_string(base.join("pleat/media-queue.ini")).unwrap(),
+        "[General]\nswipeSeen=true\n"
+    );
+    assert!(!clock.exists());
+}

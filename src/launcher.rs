@@ -117,6 +117,7 @@ impl Installation {
             qs.arg("-d");
         }
         let data = serde_json::to_string(snapshot)?;
+        crate::state::migrate()?;
         let error = qs
             .env("PLEAT_BUNDLED_LAYOUT", if fallback { "1" } else { "0" })
             .env("PLEAT_SNAPSHOT", &data)

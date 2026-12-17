@@ -1,13 +1,13 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import QtCore
-import Quickshell
+import "../.."
 
 QtObject {
     id: root
     required property string widgetId
     property Settings store: Settings {
-        location: "file:" + Quickshell.statePath("notifications-" + root.widgetId + ".ini")
+        location: StatePath.location("notifications", root.widgetId)
     }
     property double through: 0
     property var keys: []

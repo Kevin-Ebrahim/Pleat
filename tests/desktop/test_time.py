@@ -78,6 +78,7 @@ defaults: {popup: {duration: 0}}
                 if (op === "height") return String(popup.height)
                 if (op === "bar") return widget.provider.suffix
                 if (op === "zone") { widget.provider.setZone(arg); return "ok" }
+                if (op === "savedZone") return widget.provider.zone
                 if (op === "minute") { widget.provider.reading.instant = new Date(Number(arg) * 60000); return "ok" }
                 if (op === "tick") { TimeZones.minute = Number(id); return "ok" }
                 if (op === "zones") return TimeZones.loading ? "loading" : TimeZones.loadFailed ? "failed" : "ready"
@@ -265,6 +266,26 @@ defaults: {popup: {duration: 0}}
     def tearDown(self):
         self.assertNotRegex((self.home / "test.log").read_text(),
                             r"TypeError|ReferenceError|Binding loop|Unable to assign|Cannot assign")
+
+    def test_clock_settings_follow_widget_ids_across_shells(self):
+        state = self.home / "custom #state?%20"
+        self.env["XDG_STATE_HOME"] = str(state)
+        self.layout.write_text("islands: [{widgets: [bar.clock, clock]}]")
+        self.restart()
+        self.drive("zone:bar.clock:Asia/Tokyo")
+        self.drive("zone:clock:UTC")
+        for widget, zone in [("bar.clock", "Asia/Tokyo"), ("clock", "UTC")]:
+            saved = (state / "pleat/clock" / f"{widget}.ini").read_text()
+            self.assertIn(zone, saved)
+            self.assertNotIn("spec=", saved)
+
+        self.shell = shutil.copytree(self.shell, self.home / "checkout")
+        self.restart()
+        self.assertEqual(self.drive("savedZone:bar.clock"), "Asia/Tokyo")
+        self.assertEqual(self.drive("savedZone:clock"), "UTC")
+        self.env["XDG_STATE_HOME"] = str(self.home / "independent")
+        self.restart()
+        self.assertEqual(self.drive("savedZone:bar.clock"), "")
 
     def test_clock_format_and_time_zone(self):
         self.layout.write_text("""
@@ -729,6 +750,54 @@ islands:
         self.wait_for(lambda: progress() < extended)
         self.drive("Cancel")
 
+    def start_shared_timer(self):
+        self.drive("click:timer")
+        self.drive("field:min:0")
+        self.drive("field:sec:4")
+        self.drive("Start")
+        saved = self.home / "state/pleat/timer/timer.ini"
+        self.wait_for(saved.exists)
+        first = self.host
+        self.shell = shutil.copytree(self.shell, self.home / "second")
+        self.launch()
+        self.assertTrue(self.drive("bar:timer"))
+        return first, self.host
+
+    def test_concurrent_expiry_sends_one_notice(self):
+        first, second = self.start_shared_timer()
+        notices = self.home / "notices"
+        self.wait_for(notices.exists)
+        for self.host in [first, second]:
+            self.wait_for(lambda: self.drive("bar:timer") == "")
+        self.assertEqual(notices.read_text().count("Timer finished"), 1)
+
+    def test_second_bar_cannot_finish_an_extended_timer(self):
+        first, second = self.start_shared_timer()
+        self.host = first
+        self.drive("+1 min")
+        self.host = second
+        self.wait_for(lambda: self.drive("bar:timer") in ("01:00", "00:59", "00:58"))
+        self.assertTrue(self.drive("bar:timer"))
+        self.restart()
+        self.assertTrue(self.drive("bar:timer"))
+        self.assertFalse((self.home / "notices").exists())
+
+    def test_malformed_timer_recovers_and_announces_once(self):
+        saved = self.home / "state/pleat/timer/timer.ini"
+        saved.parent.mkdir(parents=True, exist_ok=True)
+        saved.write_text("[General]\nsession=broken\n")
+        self.restart()
+        self.drive("click:timer")
+        self.drive("field:min:0")
+        self.drive("field:sec:2")
+        self.drive("Start")
+        notices = self.home / "notices"
+        self.wait_for(notices.exists)
+        self.assertNotIn("broken", saved.read_text())
+        self.restart()
+        self.assertEqual(self.drive("bar:timer"), "")
+        self.assertEqual(notices.read_text().count("Timer finished"), 1)
+
     def test_timer_finishes_once_after_restart(self):
         self.drive("click:timer")
         self.drive("field:min:0")
@@ -907,7 +976,7 @@ islands:
         self.wait_for(lambda: json.loads(self.ipc("status").stdout)["config"]["revision"] == 2)
         self.drive("expire:timer")
         self.drive("expire:study")
-        self.assertEqual(self.drive("completion:Timer"), "yes")
+        self.wait_for(lambda: self.drive("completion:Timer") == "yes")
         self.assertEqual(self.drive("completion:Study"), "no")
         self.wait_for(lambda: self.drive("completion:Study") == "yes")
         self.wait_for(lambda: self.drive("completion:Study") == "no")

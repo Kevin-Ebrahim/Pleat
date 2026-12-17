@@ -44,6 +44,14 @@ pub fn entries(path: &Path, defaults: &Path) -> Result<Vec<Entry>> {
     Ok(Catalog::open(path, defaults, &mut Files::new())?.describe())
 }
 
+pub fn valid_widget_id(name: &str) -> bool {
+    !name.is_empty()
+        && name
+            .bytes()
+            .enumerate()
+            .all(|(i, b)| b.is_ascii_lowercase() || b.is_ascii_digit() || i > 0 && b == b'-')
+}
+
 pub(crate) struct Catalog<'a> {
     path: &'a Path,
     directories: [PathBuf; 2],
@@ -60,13 +68,7 @@ impl<'a> Catalog<'a> {
     }
 
     fn definition(&self, name: &str, files: &mut Files) -> Result<PathBuf> {
-        ensure!(
-            !name.is_empty()
-                && name.bytes().enumerate().all(|(i, b)| b.is_ascii_lowercase()
-                    || b.is_ascii_digit()
-                    || i > 0 && b == b'-'),
-            "invalid widget ID '{name}'"
-        );
+        ensure!(valid_widget_id(name), "invalid widget ID '{name}'");
         for dir in &self.directories {
             let path = dir.join(format!("{name}.yaml"));
             files.insert(path.clone());

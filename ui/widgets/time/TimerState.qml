@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import Quickshell
+import Quickshell.Io
 import "../.."
 import "Duration.js" as Duration
 
@@ -28,15 +29,44 @@ WidgetState {
     compactPanel: panel
     panel: Component { TimerPanel { timer: root } }
 
-    Component.onCompleted: {
-        const saved = store.load(null)
-        if (!saved) return
-        preset = saved.preset
-        remaining = saved.remaining
-        total = saved.total
-        deadline = saved.deadline
+    Component.onCompleted: restore(store.load(null))
+    property var committed: null
+    function restore(saved) {
+        if (saved !== null && !["preset", "total", "deadline", "remaining"].every(
+                key => Number.isFinite(saved[key]) && saved[key] >= 0)) saved = null
+        committed = saved
+        preset = saved?.preset ?? 1500
+        remaining = saved?.remaining ?? 0
+        total = saved?.total ?? 0
+        deadline = saved?.deadline ?? 0
     }
-    function save() { store.save({preset, total, deadline, remaining}) }
+
+    // Keep consecutive clicks in order while the launcher checks the
+    // saved session and replaces it under the same lock.
+    property var writes: []
+    function save(expired = false) {
+        writes.push({session: {preset, total, deadline, remaining}, expired})
+        if (writes.length === 1) commit()
+    }
+    function commit() {
+        writer.exec([Quickshell.env("PLEAT_EXECUTABLE") || Quickshell.shellDir + "/../pleat",
+                     "save-timer", spec.id, JSON.stringify(committed), JSON.stringify(writes[0].session)])
+    }
+    property Process writer: Process {
+        stdout: StdioCollector { id: result }
+        onExited: code => {
+            const change = root.writes.shift()
+            if (code !== 0) {
+                root.writes = []
+                if (code === 2 && result.text) root.restore(JSON.parse(result.text))
+                else console.warn("Could not save timer", root.spec.id)
+                return
+            }
+            root.committed = change.session
+            if (change.expired) root.announce()
+            if (root.writes.length) Qt.callLater(root.commit)
+        }
+    }
 
     function start() {
         if (running || (!total && !preset)) return
@@ -49,6 +79,7 @@ WidgetState {
         if (!total) return
         if (!running) return start()
         tick()
+        if (!total) return
         deadline = 0
         save()
     }
@@ -73,8 +104,12 @@ WidgetState {
         if (!deadline) return
         remaining = remainingAt(Date.now())
         if (remaining > 0) return
-        finished.restart()
-        cancel()
+        deadline = remaining = total = 0
+        save(true)
+    }
+
+    function announce() {
+        if (!total) finished.restart()
         // An overdue timer can finish during construction, before the island
         // has connected to this provider.
         Qt.callLater(() => { if (!root.activityActive) root.activityCompleted(root.title + " finished") })

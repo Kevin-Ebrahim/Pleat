@@ -39,6 +39,24 @@ All five examples include [Night Light](installation.md#outside-omarchy).
 To customise an example, copy it to a new file and pass that path with
 `--config`. Save your changes to see them on the bar.
 
+## Saved widget settings
+
+The installed bar and every checkout share `$XDG_STATE_HOME/pleat/`,
+usually `~/.local/state/pleat/`. Widgets with the same type and ID share
+settings across layouts. For example, `clock/bar.clock.ini` stores the
+bar clock's choices separately from `clock/clock.ini`. The
+[queue swipe hint](#replay-the-queue-swipe-hint) applies to all media widgets.
+
+To try a layout with fresh settings, run
+`XDG_STATE_HOME="$(mktemp -d)" ./pleat --config config/examples/time.yaml`.
+
+On first launch, Pleat imports saved preferences from
+`quickshell/by-shell/` under the same state directory. It keeps the most
+recently modified valid copy of each widget's settings. If two copies
+have the same timestamp, the first shell ID in alphabetical order wins.
+Pleat reports conflicts in the terminal and leaves the originals and
+any existing Pleat settings untouched.
+
 ## Arrange the bar
 
 An island groups widgets at the `left`, `center` or `right` of the bar.
@@ -502,6 +520,26 @@ Each direction accepts `remove`, `play_next`, `play_last` or `none`.
 Use `none` to disable a direction. Pleat skips moves that would leave
 the track in place. It also disables `play_last` when Sonora returns
 only part of the queue.
+
+#### Replay the queue swipe hint
+
+Stop any running copies of Pleat before editing the file. Use `pleat stop`
+for the installed bar or `./pleat stop` from a checkout. Check whether
+you've seen the hint, then reset just that preference.
+
+```sh
+case "${XDG_STATE_HOME:-}" in
+    /*) state="$XDG_STATE_HOME" ;;
+    *)  state="$HOME/.local/state" ;;
+esac
+hints="$state/pleat/media-queue.ini"
+grep '^swipeSeen=' "$hints"
+sed -i 's/^swipeSeen=true$/swipeSeen=false/' "$hints"
+```
+
+Restart with `pleat start` or `./pleat start`. Open an editable Sonora
+queue with at least one upcoming track. The hint needs animations enabled
+and a swipe direction set to `remove`.
 
 ### Adjust brightness
 

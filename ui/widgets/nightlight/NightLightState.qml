@@ -10,7 +10,7 @@ CommandState {
 
     property Preferences prefs: Preferences {}
     component Preferences: Settings {
-        location: "file:" + Quickshell.statePath(root.spec.id + ".ini")
+        location: StatePath.location("night-light", root.spec.id)
         property bool daily: false
         property int start: 20 * 60
         property int end: 7 * 60
