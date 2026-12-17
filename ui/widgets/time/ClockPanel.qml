@@ -7,8 +7,7 @@ Column {
     required property var source
     required property var clock
     property PopupPage page
-    readonly property bool island: source.calendar && !!page?.joined
-    readonly property bool zoneInBar: island && !(page.host.trigger as BarClock)?.model.secondary
+    readonly property bool zoneInBar: source.calendar && !!page?.joined && !(page.host.trigger as BarClock)?.model.secondary
     property Item zoneShortcut
     property bool searching: false
     onClockChanged: if (searching) closeSearch(true)
@@ -69,8 +68,9 @@ Column {
     }
 
     component Heading: Text {
+        property real availableWidth: width
         text: !root.ready ? (root.display.reading.unavailable ? "Unavailable" : "—") : root.source.calendar
-            ? Qt.formatDate(root.day, root.source.spec.date_format ?? (root.width < 220 ? "ddd, d MMM" : "dddd, d MMMM"))
+            ? Qt.formatDate(root.day, root.source.spec.date_format ?? (availableWidth < 220 ? "ddd, d MMM" : "dddd, d MMMM"))
             : root.source.data.time
         textFormat: Text.PlainText
         font.family: root.tones.family
@@ -83,12 +83,11 @@ Column {
         color: root.source.calendar ? root.tones.ink : root.tones.accent
     }
 
-    readonly property Component panelHeader: searching ? picker.panelHeader : island ? dateAction : heading
+    readonly property Component panelHeader: searching ? picker.panelHeader : source.calendar ? dateAction : heading
     Component {
         id: heading
         Heading {
             MouseArea {
-                enabled: !root.source.calendar
                 width: parent.paintedWidth; height: parent.height
                 acceptedButtons: Qt.RightButton
                 onClicked: root.clock.trigger()
@@ -99,8 +98,10 @@ Column {
         id: dateAction
         Item {
             CopyButton {
+                id: copyDate
                 x: -7
-                width: Math.min(dateLabel.implicitWidth + 38, parent.width - (inlineZone.visible ? inlineZone.width : 0) - x)
+                readonly property real available: parent.width - (inlineZone.visible ? inlineZone.width : 0)
+                width: Math.min(dateLabel.implicitWidth + 38, available - x)
                 height: parent.height
                 tones: root.tones
                 enabled: root.ready
@@ -110,6 +111,7 @@ Column {
                 Accessible.description: value
                 Heading {
                     id: dateLabel
+                    availableWidth: copyDate.available
                     x: 7
                     width: parent.width - 38
                     height: parent.height
@@ -202,27 +204,7 @@ Column {
         sourceComponent: MonthGrid {
             tones: root.tones
             today: root.display.today
-            todayFooter: root.island ? null : footer
             sunday: root.source.spec.week_start === "sunday"
-        }
-    }
-    Rectangle { visible: month.visible && !root.island; width: parent.width; height: 1; color: root.tones.line }
-    Item {
-        id: footer
-        visible: root.source.calendar && !root.island && !root.searching
-        width: parent.width; height: 34
-        ZoneButton {
-            anchors.right: copyDate.left
-            anchors.rightMargin: 6
-        }
-        CopyButton {
-            id: copyDate
-            enabled: root.ready
-            anchors.right: parent.right
-            tones: root.tones
-            iconOnly: false
-            subject: "date"
-            value: root.dateText
         }
     }
 }

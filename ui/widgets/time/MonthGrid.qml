@@ -13,7 +13,6 @@ Column {
     readonly property int year: selected.getFullYear()
     readonly property int month: selected.getMonth()
     readonly property int offset: (new Date(year, month, 1).getDay() + (sunday ? 0 : 6)) % 7
-    required property Item todayFooter
     // Keep the panel height stable across months.
     readonly property int rows: 6
     readonly property int step: Math.min(37, Math.floor(width / 7))
@@ -52,10 +51,9 @@ Column {
     function shift(days) { choose(new Date(year, month, selected.getDate() + days, 12), false) }
 
     Item {
-        id: monthBar
         width: parent.width; height: 32
         Text {
-            width: (!root.todayFooter && resetButton.visible ? resetButton.x : previous.x) - 4; height: parent.height
+            width: (resetButton.visible ? resetButton.x : previous.x) - 4; height: parent.height
             verticalAlignment: Text.AlignVCenter
             font.family: root.tones.family
             font.pixelSize: 14
@@ -66,8 +64,7 @@ Column {
         }
         PanelButton {
             id: resetButton
-            parent: root.todayFooter ?? monthBar
-            anchors.right: root.todayFooter ? undefined : previous.left
+            anchors.right: previous.left
             visible: root.away
             height: parent.height
             label: "Today"

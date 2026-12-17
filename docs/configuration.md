@@ -343,10 +343,11 @@ The default right-click binding is `action`, which switches between
 12-hour and 24-hour time. If you open Calendar from a clock, Calendar
 uses that clock's time zone. A separate Calendar uses the system zone.
 
-In the dynamic island, click the selected date above the month to copy it.
-Hover over the date or focus it with Tab to reveal the copy icon. The globe
-opens the time zone picker. After selecting another date, choose **Today**
-beside the month arrows to return to the current date.
+Click the selected date above the month to copy it.
+Hover over the date or focus it with Tab to reveal the copy icon. When you
+open Calendar from a clock, the globe opens the time zone picker.
+After selecting another date, choose **Today** beside the month arrows
+to return to the current date.
 
 To see a running timer or stopwatch in the bar, place its widget in
 an island. This [example](../config/examples/time.yaml) groups all five
