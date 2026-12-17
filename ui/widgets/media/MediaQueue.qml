@@ -310,7 +310,8 @@ Column {
             width: parent.width; height: root.rowHeight
             radius: 9
             Column {
-                visible: drag.reserved && root.queue.editable
+                visible: drag.reserved
+                opacity: root.queue.editable ? 1 : 0.45
                 anchors.right: parent.right
                 anchors.rightMargin: viewport.inset
                 anchors.verticalCenter: parent.verticalCenter
@@ -363,6 +364,13 @@ Column {
             onActiveFocusChanged: {
                 hover.keyboardNavigation = activeFocus
                 if (activeFocus && currentIndex >= 0) positionViewAtIndex(currentIndex, ListView.Contain)
+            }
+            function moveBySwipe(index, playNext) {
+                // An insertion above the viewport should only close the swiped row's gap.
+                const top = contentY - originY
+                root.queue.move(index, playNext ? 0 : count - 1)
+                if (playNext && top >= root.rowHeight)
+                    contentY = Math.min(motion.bottomY, originY + top + root.rowHeight)
             }
             function refreshRows() {
                 root.cancelDrag()
@@ -494,7 +502,7 @@ Column {
                                 else row.removeTrack()
                             } else {
                                 shift.x = 0
-                                root.queue.move(row.index, action === "play_next" ? 0 : list.count - 1)
+                                list.moveBySwipe(row.index, action === "play_next")
                             }
                         }
                     }

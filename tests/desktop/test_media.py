@@ -1278,6 +1278,13 @@ else:
         self.wait_for(lambda: self.drive("queue state") == '[12,"Track 2",true,""]')
         self.assertEqual((self.home / "edit").read_text(), "move id-2 0")
 
+    def test_queue_play_next_preserves_scrolled_rows(self):
+        self.open_queue()
+        self.drive("queue scroll")
+        self.drive("queue swipe 100 2")
+        self.wait_for(lambda: self.drive("queue state") == '[12,"Track 5",true,""]')
+        self.assertEqual(self.drive("queue position"), '["id-3","id-5"]')
+
     def test_queue_swipes_can_be_reversed(self):
         self.configure_swipes("swipe_left: play_next, swipe_right: remove")
         self.open_queue()
