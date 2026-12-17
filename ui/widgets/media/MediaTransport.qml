@@ -1,5 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import QtQuick.Shapes
 import Quickshell.Services.Mpris
 import "../.."
 
@@ -21,10 +22,6 @@ Row {
     spacing: compact ? 10 : Math.max(2, Math.min(12, (parent.width - height) / 4 - sideSize))
 
     component TransportButton: PanelButton {
-        id: button
-        required property string symbol
-        required property string fallback
-        property int iconSize: primary ? 24 : 20
         tones: root.media.tones
         labelOpacity: 0
         opacity: enabled ? 1 : primary || root.compact ? 0.45 : 0
@@ -32,6 +29,13 @@ Row {
         height: width
         radius: width / 2
         anchors.verticalCenter: parent.verticalCenter
+    }
+
+    component GlyphButton: TransportButton {
+        id: button
+        required property int iconSize
+        required property string symbol
+        required property string fallback
         SwapGlyph {
             anchors.centerIn: parent
             visible: !!button.symbol
@@ -46,7 +50,7 @@ Row {
         }
     }
 
-    component TrackButton: TransportButton {
+    component TrackButton: GlyphButton {
         id: track
         required property bool forward
         iconSize: root.compact ? 21 : 28
@@ -103,11 +107,31 @@ Row {
         }
     }
 
+    // Both mode icons use the same 24-unit grid, independent of the theme font.
+    component ModeIcon: Shape {
+        id: icon
+        required property string path
+        required property real weight
+        required property color tint
+        anchors.centerIn: parent
+        width: 24; height: 24
+        scale: 22 / 24
+        preferredRendererType: Shape.CurveRenderer
+        ShapePath {
+            fillColor: "transparent"
+            strokeColor: icon.tint
+            strokeWidth: icon.weight
+            capStyle: ShapePath.RoundCap
+            joinStyle: ShapePath.RoundJoin
+            PathSvg { path: icon.path }
+        }
+    }
+
     component ModeButton: TransportButton {
         id: modeButton
         required property bool selected
+        readonly property bool animate: tones.motionEnabled && pointerActivation
         labelColor: selected ? tones.accent : tones.ink
-        backgroundColor: selected ? Qt.alpha(tones.accent, 0.14) : "transparent"
         Accessible.checkable: true
         Accessible.checked: selected
         Rectangle {
@@ -116,7 +140,16 @@ Row {
             anchors.bottomMargin: 3
             width: 4; height: width; radius: 2
             color: modeButton.tones.accent
-            visible: modeButton.selected
+            opacity: modeButton.selected ? 1 : 0
+            scale: Style.reduced ? 1 : 0.9 + 0.1 * opacity
+            Behavior on opacity {
+                enabled: modeButton.animate
+                NumberAnimation {
+                    duration: 120
+                    easing.type: Easing.BezierSpline
+                    easing.bezierCurve: Style.feedbackEase
+                }
+            }
         }
     }
 
@@ -128,16 +161,23 @@ Row {
 
     ModeSlot {
         sourceComponent: ModeButton {
+            id: shuffleButton
             enabled: root.shuffle
             label: "Shuffle"
             selected: !!root.media.shuffleMode.value
-            symbol: "󰒟"; fallback: "⇄"
+            ModeIcon {
+                tint: shuffleButton.labelColor
+                weight: 2.6
+                path: "M2 6h2.4c5.8 0 7 12 13 12H22m-3.5-3.5L22 18l-3.5 3.5"
+                    + "M2 18h2.4c2.2 0 3.8-1.8 5.2-4.1m4.8-4C15.8 7.5 17 6 19 6h3m-3.5-3.5L22 6l-3.5 3.5"
+            }
             onActivated: if (enabled) root.media.shuffleMode.request(selected ? 0 : 1)
         }
     }
     TrackButton { forward: false }
-    TransportButton {
+    GlyphButton {
         primary: true
+        iconSize: root.compact ? 24 : 30
         label: root.media.activityShortcut.label
         symbol: root.media.activityShortcut.icon
         fallback: root.media.activityShortcut.fallback
@@ -152,18 +192,18 @@ Row {
             readonly property int mode: root.media.repeatMode.value
             selected: mode !== MprisLoopState.None
             label: mode === MprisLoopState.Track ? "Repeat one" : selected ? "Repeat all" : "Repeat off"
-            iconSize: 25
-            symbol: "󰑖"; fallback: "↻"
-            Text {
-                anchors.centerIn: parent
-                text: "1"
-                font.family: repeatButton.tones.family
-                font.pixelSize: 9
-                font.bold: true
-                color: repeatButton.labelColor
+            ModeIcon {
+                tint: repeatButton.labelColor
+                weight: 2.3
+                path: "M3 11V8a3 3 0 0 1 3-3h14m-3-3 3 3-3 3M21 13v3a3 3 0 0 1-3 3H4m3-3-3 3 3 3"
+            }
+            ModeIcon {
+                tint: repeatButton.labelColor
+                weight: 1.85
+                path: "M10 10l2-1.4v6.8m-2 0h4"
                 opacity: repeatButton.mode === MprisLoopState.Track ? 1 : 0
                 HoverFade on opacity {
-                    enabled: repeatButton.tones.motionEnabled && repeatButton.pointerActivation
+                    enabled: repeatButton.animate
                     duration: Style.feedbackMs
                 }
             }
