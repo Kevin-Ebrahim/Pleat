@@ -2,6 +2,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import "../.."
 import Quickshell.Services.Mpris
+import "MediaText.js" as MediaText
 
 WidgetState {
     id: root
@@ -32,18 +33,19 @@ WidgetState {
     }
 
     function nameOf(item) {
-        return item?.identity || item?.desktopEntry || item?.dbusName.split(".").pop() || ""
+        return MediaText.clean(item?.identity) || MediaText.clean(item?.desktopEntry)
+            || item?.dbusName.split(".").pop() || ""
     }
 
     function titleOf(item) {
-        const title = item?.trackTitle.trim()
+        const title = MediaText.clean(item?.trackTitle)
         if (title) return title
         // Some players supply only a file URL for untagged tracks.
         const url = item?.metadata["xesam:url"]
         if (typeof url !== "string" || !url.startsWith("file:///")) return ""
         const name = url.split(/[?#]/)[0].split("/").pop()
-        try { return decodeURIComponent(name).split("/").pop() }
-        catch (error) { return name }
+        try { return MediaText.clean(decodeURIComponent(name).split("/").pop()) }
+        catch (error) { return MediaText.clean(name) }
     }
 
     readonly property string playerName: nameOf(player)
@@ -130,8 +132,8 @@ WidgetState {
     onTrigger: togglePlayback(pointerActivation)
     data: ({
         player: playerName, players: players.length, playing: active,
-        title: track, artist: player?.trackArtist ?? "",
-        album: player?.trackAlbum ?? "", canSeek: seekable
+        title: track, artist: MediaText.clean(player?.trackArtist),
+        album: MediaText.clean(player?.trackAlbum), canSeek: seekable
     })
     panel: Component { MediaPanel { media: root } }
     compactPanel: Component { IslandPlayer { media: root } }

@@ -6,7 +6,7 @@ from pathlib import Path
 
 from gi.repository import Gio, GLib
 
-name, status = sys.argv[1:]
+name, status, *overrides = sys.argv[1:]
 app = "org.mpris.MediaPlayer2"
 player = app + ".Player"
 path = "/org/mpris/MediaPlayer2"
@@ -14,11 +14,12 @@ bus = Gio.bus_get_sync(Gio.BusType.SESSION)
 variant = GLib.Variant
 stream = name == "Radio"
 video = name == "Chromium"
+identity, title = overrides or (name, "How To Be A Great Engineer" if video else "Live" if stream else "Night Drive")
 
 
 def metadata(title):
     fields = {
-        "mpris:trackid": variant("o", "/track/" + title.split()[0]),
+        "mpris:trackid": variant("o", "/track/Fixture" if overrides else "/track/" + title.split()[0]),
         "xesam:artist": variant("as", ["Ryan Peterman" if video else "June Lake"]),
     }
     art = Path.home() / "cover.ppm"
@@ -38,7 +39,7 @@ def metadata(title):
 
 properties = {
     "PlaybackStatus": variant("s", status),
-    "Metadata": metadata("How To Be A Great Engineer" if video else "Live" if stream else "Night Drive"),
+    "Metadata": metadata(title),
     "Rate": variant("d", 1.0),
     "CanControl": variant("b", True),
     "CanPlay": variant("b", True),
@@ -100,7 +101,7 @@ def export(interface, values, methods=""):
     bus.register_object(path, node.interfaces[0], call, lambda *args: values[args[-1]], set_property)
 
 
-export(app, {"Identity": variant("s", name), "CanRaise": variant("b", video)}, '<method name="Raise"/>')
+export(app, {"Identity": variant("s", identity), "CanRaise": variant("b", video)}, '<method name="Raise"/>')
 export(player, properties, """
     <method name="Play"/><method name="Pause"/><method name="Stop"/><method name="Next"/><method name="Previous"/>
     <method name="SetPosition"><arg type="o" direction="in"/><arg type="x" direction="in"/></method>

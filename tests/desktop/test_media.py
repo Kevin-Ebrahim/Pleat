@@ -306,6 +306,17 @@ class MediaTest(SwayTest):
                     keys.mouseClick(row)
                     return ""
                 }
+                if (action.startsWith("playerSubtitle ")) {
+                    const title = action.slice(15)
+                    const index = players.model.findIndex(o => players.describe(o).subtitle === title)
+                    const row = players.popup.contentItem.itemAtIndex(index)
+                    if (!row) return "missing"
+                    const label = find(row, i => i instanceof Text && i.text === title)
+                    if (!label) return "missing"
+                    const pos = label.mapToItem(row, 0, 0)
+                    return String(label.lineCount === 1 && pos.y + label.paintedHeight <= row.height
+                        && pos.x + label.paintedWidth <= row.width - row.rightPadding)
+                }
                 if (action.startsWith("caption ")) {
                     const text = action.slice(8)
                     const item = find(players.popup.contentItem, i => i.visible && i.text === text)
@@ -360,8 +371,8 @@ class MediaTest(SwayTest):
         self.assertNotEqual(result.stdout.strip(), "missing", action)
         return result.stdout.strip()
 
-    def player(self, name, state):
-        return self.start(sys.executable, "-B", Path(__file__).with_name("mpris_player.py"), name, state)
+    def player(self, name, state, *metadata):
+        return self.start(sys.executable, "-B", Path(__file__).with_name("mpris_player.py"), name, state, *metadata)
 
     def external_playback(self, method):
         subprocess.run(["gdbus", "call", "--session", "--dest", "org.mpris.MediaPlayer2.Music",
@@ -1384,6 +1395,18 @@ else:
         artist = float(self.drive("caption June Lake"))
         album = float(self.drive("caption After Hours"))
         self.assertGreater(album, artist)
+
+    def test_player_picker_keeps_multiline_metadata_in_its_own_row(self):
+        self.player("Chromium", "Paused", "   ", "Drake calls his Italian positivity\r\nLive in Rome\u2028Official clip")
+        self.expect(player="Chromium")
+        self.player("Music", "Playing", "Sonora\nDesktop", "Waltz for Zizi")
+        self.expect(player="Sonora Desktop", players=2)
+        self.drive("open")
+        self.drive("players")
+        title = "Drake calls his Italian positivity Live in Rome Official clip"
+        self.assertEqual(self.drive("playerSubtitle " + title), "true")
+        self.drive("choose Chromium")
+        self.expect(player="Chromium", title=title)
 
     def test_track_update_preserves_focused_choice(self):
         self.player("Radio", "Paused")

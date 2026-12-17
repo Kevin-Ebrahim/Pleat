@@ -99,7 +99,7 @@ Column {
             width: Math.max(0, parent.width - x)
             spacing: 2
             anchors.verticalCenter: parent.verticalCenter
-            MediaCaption {
+            RevealText {
                 tones: root.tones
                 revealEnabled: !root.swiping && !drag.pressed && !motion.scrolling
                 width: parent.width
@@ -108,7 +108,7 @@ Column {
                 color: root.tones.ink
                 text: song.title
             }
-            MediaCaption {
+            RevealText {
                 tones: root.tones
                 revealEnabled: !root.swiping && !drag.pressed && !motion.scrolling
                 visible: !!text
@@ -161,8 +161,8 @@ Column {
             id: current
             prominent: true
             width: transport.x - 6; height: parent.height
-            title: root.queue.clean(root.media.track) || "Untitled"
-            artist: root.queue.clean(root.media.data.artist)
+            title: root.media.track || "Untitled"
+            artist: root.media.data.artist
             art: root.media.artUrl
             size: root.narrow ? 32 : 46
         }

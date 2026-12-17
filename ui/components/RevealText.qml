@@ -1,5 +1,5 @@
 import QtQuick
-import "../.."
+import ".."
 
 Item {
     id: root
@@ -38,7 +38,8 @@ Item {
     }
     Text {
         id: label
-        x: -root.offset
+        x: root.offset > 0 && effectiveHorizontalAlignment === Text.AlignRight
+            ? root.offset - root.overflow : -root.offset
         width: root.offset > 0 ? implicitWidth : root.width
         font.family: root.tones.family
         font.pixelSize: 12

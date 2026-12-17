@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import Quickshell.Io
+import "MediaText.js" as MediaText
 
 QtObject {
     id: root
@@ -26,10 +27,6 @@ QtObject {
         writing = false
         available = stale = truncated = false
         error = ""
-    }
-
-    function clean(value) {
-        return typeof value === "string" ? value.trim().replace(/\s+/g, " ") : ""
     }
 
     function refresh() {
@@ -116,8 +113,8 @@ QtObject {
                     const t = row.track
                     return {
                         uid: typeof row.uid === "string" ? row.uid : "",
-                        title: root.clean(t.title) || "Untitled",
-                        artist: (t.artists ?? []).map(root.clean).filter(Boolean).join(", "),
+                        title: MediaText.clean(t.title) || "Untitled",
+                        artist: (t.artists ?? []).map(MediaText.clean).filter(Boolean).join(", "),
                         duration: Number(t.duration) || 0,
                         art: /^(file:\/\/\/|https:\/\/)/i.test(t.cover) ? t.cover : ""
                     }

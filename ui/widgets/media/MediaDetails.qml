@@ -106,7 +106,7 @@ Item {
             width: parent.width - x
             anchors.verticalCenter: parent.verticalCenter
             spacing: 3
-            MediaCaption {
+            RevealText {
                 tones: root.tones
                 width: parent.width
                 font.pixelSize: root.compact ? 14 : 16
@@ -114,14 +114,14 @@ Item {
                 color: root.tones.ink
                 text: details.track?.title ?? ""
             }
-            MediaCaption {
+            RevealText {
                 tones: root.tones
                 width: parent.width
                 font.pixelSize: root.compact ? 12 : 13
                 text: details.track?.artist || (details.track?.album ? "" : root.media.playbackLabel)
                 visible: !!text
             }
-            MediaCaption {
+            RevealText {
                 tones: root.tones
                 width: parent.width
                 opacity: 0.8

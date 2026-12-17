@@ -111,6 +111,7 @@ NavigablePanel {
                 displayText: root.media.playerName
                 alignRight: true
                 tintSelection: true
+                inlineReveal: true
                 optionHeight: 46
                 maxVisibleOptions: 4.5
                 menuWidth: Math.min(parent.width, 264)

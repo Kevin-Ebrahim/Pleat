@@ -20,6 +20,7 @@ ComboBox {
     property var describe: option => option
     property bool alignRight: false
     property bool showIndicator: true
+    property bool inlineReveal: false
     property bool tintSelection: false
     property bool pending: false
     property bool pointerRequest: false
@@ -252,33 +253,34 @@ ComboBox {
             border.width: option.highlighted && root.visualFocus ? root.tones.focusWidth : 0
             border.color: root.tones.accent
         }
-        contentItem: Text {
-            id: caption
-            text: option.text
+        contentItem: Item {
+            Column {
+                x: 24
+                width: Math.max(0, parent.width - x - (option.details.statusIcon ? 40 : 20))
+                anchors.verticalCenter: parent.verticalCenter
+                RevealText {
+                    id: caption
+                    width: parent.width
+                    tones: root.tones
+                    revealEnabled: root.inlineReveal && option.pointed && !option.down
+                    text: option.text
+                    font.pixelSize: 13
+                    color: option.selected ? root.tones.accent : root.tones.ink
+                }
+                RevealText {
+                    id: subtitle
+                    width: parent.width
+                    tones: root.tones
+                    revealEnabled: caption.revealEnabled
+                    visible: !!text
+                    text: option.details.subtitle ?? ""
+                    font.pixelSize: 11
+                }
+            }
             PanelHint {
                 tones: root.tones
                 label: [option.text, subtitle.text].filter(Boolean).join("\n")
-                requested: (caption.truncated || subtitle.truncated) && option.pointed && !option.down
-            }
-            textFormat: Text.PlainText
-            elide: Text.ElideRight
-            verticalAlignment: Text.AlignVCenter
-            leftPadding: 24; rightPadding: option.details.statusIcon ? 40 : 20
-            bottomPadding: subtitle.visible ? 16 : 0
-            font.family: root.tones.family
-            font.pixelSize: 13
-            color: option.selected ? root.tones.accent : root.tones.ink
-            Text {
-                id: subtitle
-                x: parent.leftPadding; y: parent.height / 2 + 1
-                width: Math.max(0, parent.width - x - parent.rightPadding)
-                visible: !!text
-                text: option.details.subtitle ?? ""
-                textFormat: Text.PlainText
-                elide: Text.ElideRight
-                font.family: root.tones.family
-                font.pixelSize: 11
-                color: root.tones.muted
+                requested: !root.inlineReveal && (caption.overflow || subtitle.overflow) && option.pointed && !option.down
             }
             Glyph {
                 anchors.right: parent.right; anchors.rightMargin: 20
@@ -295,7 +297,7 @@ ComboBox {
                 family: root.tones.family
                 icon: option.details.icon
                 fallback: option.details.fallback
-                tint: parent.color
+                tint: caption.color
                 size: 16
             }
             Glyph {
