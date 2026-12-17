@@ -25,6 +25,10 @@ QtObject {
         error = ""
     }
 
+    function clean(value) {
+        return typeof value === "string" ? value.trim().replace(/\s+/g, " ") : ""
+    }
+
     function refresh() {
         if (!player || write.running || removing) return
         if (read.running) {
@@ -95,6 +99,8 @@ QtObject {
                 return
             }
             if (!root.player || owner !== root.player || write.running || root.removing) return
+            // Keep a failed edit visible through its verification read.
+            const verifying = root.writing
             root.writing = false
             try {
                 const data = code === 0 ? JSON.parse(output.text) : null
@@ -103,13 +109,16 @@ QtObject {
                     const t = row.track
                     return {
                         uid: typeof row.uid === "string" ? row.uid : "",
-                        title: t.title || "Untitled", artist: t.artists?.join(", ") ?? "",
+                        title: root.clean(t.title) || "Untitled",
+                        artist: (t.artists ?? []).map(root.clean).filter(Boolean).join(", "),
                         duration: Number(t.duration) || 0,
                         art: /^(file:\/\/\/|https:\/\/)/i.test(t.cover) ? t.cover : ""
                     }
                 })
                 root.confirmed = JSON.stringify(entries) === JSON.stringify(root.rows) ? root.rows : entries
-                root.truncated = !!data.truncated
+                // Sonora also sets truncated when only the history exceeds its limit.
+                root.truncated = !!data.truncated && entries.length === 100
+                if (!verifying) root.error = ""
                 root.available = true
                 root.stale = false
             } catch (_) {

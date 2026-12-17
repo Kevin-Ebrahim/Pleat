@@ -179,6 +179,20 @@ class MediaTest(SwayTest):
                     const view = find(page, i => i instanceof MediaQueue)
                     if (!view) return "closed"
                     const list = find(view, i => i instanceof ListView)
+                    if (action === "queue first visible") {
+                        const row = list.itemAtIndex(0)
+                        if (!row) return "false"
+                        const top = row.mapToItem(page, 0, 0).y
+                        return String(top >= 0 && top + row.height <= page.height)
+                    }
+                    if (action === "queue labels") {
+                        const labels = []
+                        find(page, i => {
+                            if (i.visible && i instanceof Text && i.text) labels.push(i.text)
+                            return false
+                        })
+                        return JSON.stringify(labels)
+                    }
                     if (action === "queue drag") keys.mouseDrag(list, 10, 25, 0, 100)
                     if (action === "queue up") {
                         list.forceActiveFocus()
@@ -189,7 +203,7 @@ class MediaTest(SwayTest):
                         keys.mouseMove(list, 15, 25)
                         keys.mouseClick(list, list.width - 18, 25)
                     }
-                    if (action === "queue undo") keys.mouseClick(find(view, i => i.label === "Undo"))
+                    if (action === "queue undo") keys.mouseClick(find(page, i => i.label === "Undo"))
                     if (action === "queue pause") keys.mouseClick(find(view, i => i.label === "Pause"))
                     return JSON.stringify([list.count, list.model[0]?.title, view.queue.editable, view.queue.error])
                 }
@@ -1127,6 +1141,41 @@ else:
         self.wait_for(lambda: self.drive("queue visible") == "true")
         self.drive("queue open")
 
+    def test_queue_text_totals_and_history_limit(self):
+        self.open_queue()
+
+        def load(rows):
+            self.drive("escape")
+            data = {"upcoming": [{"uid": str(i), "track": track} for i, track in enumerate(rows)],
+                    "truncated": True}
+            (self.home / "queue.json").write_text(json.dumps(data))
+            self.drive("queue open")
+            self.wait_for(lambda: json.loads(self.drive("queue state"))[0] == len(rows))
+            return json.loads(self.drive("queue labels"))
+
+        short = load([{"title": "   ", "artists": [], "duration": 12}])
+        for label in ("Untitled", "Up next · 1", "<1 min"):
+            self.assertIn(label, short)
+        track = {"title": "Nocturnes\nOp. 9", "artists": ["  ", "June\nLake"], "duration": 0}
+        unknown = load([track, track])
+        self.assertIn("Nocturnes Op. 9", unknown)
+        self.assertIn("June Lake", unknown)
+        self.assertNotIn("0 min", unknown)
+        long = load([dict(track, duration=4290)] * 100)
+        self.assertIn("Up next · 100+", long)
+        self.assertIn("119h 10m", long)
+
+    def test_minimum_popup_keeps_a_queue_row_and_undo_visible(self):
+        path = self.home / "pleat.yaml"
+        path.write_text(path.read_text().replace("width: 240", "width: 240, height: 120"))
+        self.wait_for(lambda: self.expect()["config"]["revision"] == 2)
+        self.open_queue()
+        self.assertEqual(self.drive("queue first visible"), "true")
+        self.drive("queue remove")
+        self.wait_for(lambda: self.drive("queue state") == '[11,"Track 1",false,""]')
+        self.drive("queue undo")
+        self.assertEqual(self.drive("queue state"), '[12,"Track 0",true,""]')
+
     def test_queue_moves_occurrences_and_undoes_removal(self):
         self.open_queue()
         self.drive("queue drag")
@@ -1146,6 +1195,9 @@ else:
         (self.home / "reject").touch()
         self.drive("queue up")
         self.wait_for(lambda: self.drive("queue state") == '[12,"Track 0",true,"Queue change failed"]')
+        self.drive("escape")
+        self.drive("queue open")
+        self.wait_for(lambda: self.drive("queue state") == '[12,"Track 0",true,""]')
         (self.home / "reject").unlink()
         self.drive("queue remove")
         self.wait_for(lambda: self.drive("queue state") == '[11,"Track 1",true,""]')

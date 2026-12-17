@@ -7,7 +7,10 @@ Column {
     required property MediaState media
     readonly property var tones: media.tones
     readonly property SonoraQueue queue: media.queue
-    readonly property int rowHeight: 50
+    readonly property real space: page?.bodyLimit ?? Infinity
+    readonly property int rowHeight: Math.max(40, Math.min(space, 50))
+    readonly property int summaryHeight: 40
+    readonly property bool headerSummary: space < rowHeight + summaryHeight
     readonly property bool narrow: width < 240
     readonly property var upcoming: queue.rows
     readonly property PopupPage page: {
@@ -15,7 +18,14 @@ Column {
             if (item instanceof PopupPage) return item as PopupPage
         return null
     }
-    readonly property int minutes: Math.round(upcoming.reduce((sum, row) => sum + row.duration, 0) / 60)
+    readonly property string total: {
+        if (!upcoming.length || upcoming.some(row => row.duration <= 0)) return ""
+        const seconds = upcoming.reduce((sum, row) => sum + row.duration, 0)
+        if (seconds < 60) return "<1 min"
+        const minutes = Math.round(seconds / 60)
+        if (minutes < 60) return minutes + " min"
+        return Math.floor(minutes / 60) + "h" + (minutes % 60 ? " " + minutes % 60 + "m" : "")
+    }
     readonly property int track: media.player?.uniqueId ?? -1
     readonly property bool shuffled: !!media.player?.shuffle
     onTrackChanged: Qt.callLater(queue.refresh)
@@ -42,13 +52,14 @@ Column {
         font.pixelSize: 12
         color: root.tones.muted
         elide: Text.ElideRight
+        maximumLineCount: 1
     }
     component Song: Item {
         id: song
         required property string title
         required property string artist
         required property string art
-        property int size: 34
+        property int size: Math.min(34, root.rowHeight - 12)
         MediaTile {
             width: song.size
             anchors.verticalCenter: parent.verticalCenter
@@ -78,17 +89,20 @@ Column {
         HoverHandler { id: hover }
         PanelHint {
             tones: root.tones
+            topBoundary: viewport
             requested: hover.hovered && !drag.pressed && !motion.scrolling && (title.truncated || artist.truncated)
             label: [song.title, song.artist].filter(Boolean).join("\n")
         }
     }
     Item {
+        id: playing
         width: parent.width
         height: 56
+        visible: root.space >= height + 9 + root.summaryHeight + root.rowHeight
         Song {
             width: transport.x - 6; height: parent.height
-            title: root.media.track || "Untitled"
-            artist: root.media.data.artist
+            title: root.queue.clean(root.media.track) || "Untitled"
+            artist: root.queue.clean(root.media.data.artist)
             art: root.media.artUrl
             size: root.narrow ? 32 : 44
         }
@@ -101,32 +115,64 @@ Column {
             showPrevious: false
         }
     }
-    Item { width: 1; height: 8 }
-    Rectangle { width: parent.width; height: 1; color: root.tones.line }
-    Item {
-        width: parent.width; height: 40
-        Label {
-            anchors.verticalCenter: parent.verticalCenter
-            width: parent.width - status.width - 4
-            color: root.tones.ink
-            text: root.queue.removing ? "Track removed" : "Up next · " + root.upcoming.length + (root.queue.truncated ? "+" : "")
-        }
-        Label {
-            id: status
-            anchors.right: parent.right
-            anchors.verticalCenter: parent.verticalCenter
-            text: root.queue.removing ? "" : root.queue.stale ? "Unavailable" : root.queue.error
-                || (root.queue.writing ? "Saving…" : !root.upcoming.length ? ""
-                : !root.queue.editable ? "Read only" : root.minutes + " min")
-        }
-        PanelButton {
-            anchors.right: parent.right
-            anchors.verticalCenter: parent.verticalCenter
-            visible: !!root.queue.removing
-            tones: root.tones
-            label: "Undo"
-            secondary: true
-            onActivated: root.queue.undo()
+    Item { visible: playing.visible; width: 1; height: 8 }
+    Rectangle { visible: playing.visible; width: parent.width; height: 1; color: root.tones.line }
+
+    // Reuse the header slot if a separate summary would hide the first track.
+    Loader {
+        width: parent.width
+        active: !root.headerSummary
+        sourceComponent: root.summary
+    }
+    readonly property Component summary: Component {
+        Item {
+            id: strip
+            implicitHeight: root.summaryHeight
+            readonly property bool failed: !!root.queue.error && !root.queue.stale
+            Label {
+                visible: !strip.failed || !root.headerSummary
+                anchors.verticalCenter: parent.verticalCenter
+                anchors.verticalCenterOffset: strip.failed ? -9 : 0
+                width: parent.width - (undo.visible ? undo.width : status.width) - 4
+                color: root.tones.ink
+                text: {
+                    if (root.queue.removing) return root.headerSummary ? "Removed" : "Track removed"
+                    const count = root.upcoming.length + (root.queue.truncated ? "+" : "")
+                    return root.headerSummary && width < 95 ? "Next " + count : "Up next · " + count
+                }
+                fontSizeMode: Text.HorizontalFit
+                minimumPixelSize: 10
+            }
+            Label {
+                id: status
+                visible: !strip.failed || !root.headerSummary
+                anchors.right: parent.right
+                anchors.verticalCenter: parent.verticalCenter
+                anchors.verticalCenterOffset: strip.failed ? -9 : 0
+                text: root.queue.removing ? "" : root.queue.stale ? "Unavailable"
+                    : root.queue.writing ? "Saving…" : !root.upcoming.length ? ""
+                    : !root.queue.editable ? "Read only" : root.total
+            }
+            Label {
+                visible: strip.failed
+                width: parent.width
+                anchors.verticalCenter: parent.verticalCenter
+                anchors.verticalCenterOffset: root.headerSummary ? 0 : 9
+                fontSizeMode: Text.HorizontalFit
+                minimumPixelSize: 10
+                text: root.queue.error
+                color: root.tones.accent
+            }
+            PanelButton {
+                id: undo
+                anchors.right: parent.right
+                anchors.verticalCenter: parent.verticalCenter
+                visible: !!root.queue.removing
+                tones: root.tones
+                label: "Undo"
+                secondary: true
+                onActivated: root.queue.undo()
+            }
         }
     }
 
@@ -135,7 +181,7 @@ Column {
         width: parent.width
         // The outer page should never scroll the transport off screen.
         height: Math.max(root.rowHeight, Math.min(6 * root.rowHeight, list.count * root.rowHeight,
-            (root.page?.bodyLimit ?? Infinity) - y))
+            root.space - y))
         clip: true
 
         Label {

@@ -9,6 +9,7 @@ Loader {
     required property var tones
     required property string label
     required property bool requested
+    property Item topBoundary: null
     active: visible && requested && !!label
     sourceComponent: ToolTip {
         id: tip
@@ -27,7 +28,9 @@ Loader {
         readonly property point origin: parent.mapToItem(page, 0, 0)
         width: Math.min(320, page.width, caption.implicitWidth + padding * 2)
         x: Math.max(-origin.x, Math.min(page.width - origin.x - width, (parent.width - width) / 2))
-        y: origin.y >= height + 5 ? -height - 5 : parent.height + 5
+        readonly property real roomAbove: root.topBoundary
+            ? parent.mapToItem(root.topBoundary, 0, 0).y : origin.y
+        y: roomAbove >= height + 5 ? -height - 5 : Math.max(parent.height, -roomAbove) + 5
         background: Rectangle {
             color: Qt.tint(root.tones.paper, Qt.alpha(root.tones.ink, 0.10))
             border.color: root.tones.line
@@ -38,6 +41,8 @@ Loader {
             text: root.label
             textFormat: Text.PlainText
             wrapMode: Text.Wrap
+            Binding on maximumLineCount { when: !!root.topBoundary; value: 8 }
+            elide: root.topBoundary ? Text.ElideRight : Text.ElideNone
             color: root.tones.ink
             font.family: root.tones.family
             font.pixelSize: 12

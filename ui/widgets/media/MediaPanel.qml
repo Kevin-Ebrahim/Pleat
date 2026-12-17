@@ -12,6 +12,7 @@ NavigablePanel {
     readonly property var queue: media.queue
     property bool showingQueue: false
     property Item queueButton
+    readonly property MediaQueue queueView: upcoming.item as MediaQueue
     contentHeight: showingQueue ? upcoming.implicitHeight : controls.implicitHeight
 
     function showQueue(show, byPointer = false) {
@@ -19,13 +20,13 @@ NavigablePanel {
         showingQueue = show
         forceActiveFocus()
         if (!byPointer) {
-            if (show) (upcoming.item as MediaQueue)?.focusList()
+            if (show) queueView?.focusList()
             else queueButton?.forceActiveFocus()
         }
     }
     function handleEscape() {
         if (!showingQueue) return false
-        if (!(upcoming.item as MediaQueue)?.cancelDrag()) showQueue(false)
+        if (!queueView?.cancelDrag()) showQueue(false)
         return true
     }
     onPlayerChanged: {
@@ -44,10 +45,19 @@ NavigablePanel {
             }
             PanelTitle {
                 id: heading
+                visible: !compactSummary.active
                 tones: root.tones
                 x: back.visible ? back.titleX : 0
                 width: root.showingQueue ? Math.max(0, playerLabel.x - x - 6) : Math.max(0, (queueAction.visible ? queueAction.x : players.x) - 4)
                 text: root.showingQueue ? "Queue" : root.media.title
+            }
+            Loader {
+                id: compactSummary
+                active: !!root.queueView?.headerSummary
+                sourceComponent: root.queueView?.summary ?? null
+                x: back.titleX
+                width: parent.width - x
+                height: parent.height
             }
             PanelIconButton {
                 id: queueAction
@@ -63,7 +73,7 @@ NavigablePanel {
             }
             Text {
                 id: playerLabel
-                visible: root.showingQueue
+                visible: root.showingQueue && !compactSummary.active
                 anchors.right: parent.right
                 anchors.verticalCenter: parent.verticalCenter
                 color: root.tones.muted
