@@ -188,6 +188,12 @@ class MediaTest(SwayTest):
                 }
                 if (action === "previousChoice") { keys.keyClick(Qt.Key_Up); return "" }
                 const page = popup.owner?.page.item
+                if (action === "calendar zone") {
+                    const zone = find(page, i => i.visible && i.label === "Time zone" && i.activated)
+                    const copy = find(page, i => i.visible && i instanceof CopyButton)
+                    if (!zone || !copy) return "missing"
+                    return copy.mapToItem(page, copy.width, 0).x <= zone.mapToItem(page, 0, 0).x ? "inline" : "overlap"
+                }
                 if (action === "popup red tint") return String(popup.color.r > popup.bottomColor.r
                     && popup.color.g < popup.bottomColor.g)
                 if (action.startsWith("queue ")) {
@@ -494,6 +500,8 @@ widgets: {media: {popup: {duration: DURATION}}}
                               ("clock", "calendar"), ("at 64", "media")]:
             self.drive(click)
             self.assertEqual(self.expect()["popup"], target)
+            if target == "calendar":
+                self.assertEqual(self.drive("calendar zone"), "inline")
             self.assertEqual(self.drive("joined"), "true")
             self.assertEqual(float(self.drive("clockCenter")), 640)
             self.assertEqual(float(self.drive("panelTop")), 0)

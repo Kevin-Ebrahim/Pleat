@@ -6,6 +6,10 @@ Column {
     id: root
     required property var source
     required property var clock
+    property PopupPage page
+    readonly property bool island: source.calendar && !!page?.joined
+    readonly property bool zoneInBar: island && !(page.host.trigger as BarClock)?.model.secondary
+    property Item zoneShortcut
     property bool searching: false
     onClockChanged: if (searching) closeSearch(true)
     readonly property var display: clock ?? source
@@ -32,7 +36,7 @@ Column {
         searching = false
         picker.reset()
         if (byPointer) forceActiveFocus()
-        else if (source.calendar) zoneShortcut.forceActiveFocus()
+        else if (source.calendar) zoneShortcut?.forceActiveFocus()
         else zoneButton.forceActiveFocus()
     }
     function handleEscape() {
@@ -41,27 +45,80 @@ Column {
         return true
     }
 
-    readonly property Component panelHeader: searching ? picker.panelHeader : heading
+    component ZoneButton: PanelIconButton {
+        id: shortcut
+        visible: !!root.clock && !root.searching
+        anchors.verticalCenter: parent.verticalCenter
+        tones: root.tones
+        label: "Time zone"
+        icon: "󰇧"; fallback: "TZ"
+        onActivated: root.openSearch()
+        Binding { target: root; property: "zoneShortcut"; value: shortcut; when: shortcut.visible }
+    }
+
+    readonly property Component islandHeader: zoneInBar ? actions : null
+    Component {
+        id: actions
+        Item {
+            ZoneButton {
+                anchors.right: parent.right
+                anchors.rightMargin: 12
+                Keys.onEscapePressed: root.page.host.dismiss(true)
+            }
+        }
+    }
+
+    component Heading: Text {
+        text: !root.ready ? (root.display.reading.unavailable ? "Unavailable" : "—") : root.source.calendar
+            ? Qt.formatDate(root.day, root.source.spec.date_format ?? (root.width < 220 ? "ddd, d MMM" : "dddd, d MMMM"))
+            : root.source.data.time
+        textFormat: Text.PlainText
+        font.family: root.tones.family
+        font.bold: true
+        font.pixelSize: root.source.calendar ? 17 : 27
+        fontSizeMode: Text.HorizontalFit
+        minimumPixelSize: 13
+        elide: Text.ElideRight
+        verticalAlignment: Text.AlignVCenter
+        color: root.source.calendar ? root.tones.ink : root.tones.accent
+    }
+
+    readonly property Component panelHeader: searching ? picker.panelHeader : island ? dateAction : heading
     Component {
         id: heading
-        Text {
-            text: !root.ready ? (root.display.reading.unavailable ? "Unavailable" : "—") : root.source.calendar
-                ? Qt.formatDate(root.day, root.source.spec.date_format ?? (width < 220 ? "ddd, d MMM" : "dddd, d MMMM"))
-                : root.source.data.time
-            textFormat: Text.PlainText
-            font.family: root.tones.family
-            font.bold: true
-            font.pixelSize: root.source.calendar ? 17 : 27
-            fontSizeMode: Text.HorizontalFit
-            minimumPixelSize: 13
-            elide: Text.ElideRight
-            verticalAlignment: Text.AlignVCenter
-            color: root.source.calendar ? root.tones.ink : root.tones.accent
+        Heading {
             MouseArea {
                 enabled: !root.source.calendar
                 width: parent.paintedWidth; height: parent.height
                 acceptedButtons: Qt.RightButton
                 onClicked: root.clock.trigger()
+            }
+        }
+    }
+    Component {
+        id: dateAction
+        Item {
+            CopyButton {
+                x: -7
+                width: Math.min(dateLabel.implicitWidth + 38, parent.width - (inlineZone.visible ? inlineZone.width : 0) - x)
+                height: parent.height
+                tones: root.tones
+                enabled: root.ready
+                subject: "date"
+                value: root.dateText
+                revealIcon: true
+                Accessible.description: value
+                Heading {
+                    id: dateLabel
+                    x: 7
+                    width: parent.width - 38
+                    height: parent.height
+                }
+            }
+            ZoneButton {
+                id: inlineZone
+                anchors.right: parent.right
+                visible: !root.zoneInBar && !!root.clock
             }
         }
     }
@@ -145,31 +202,18 @@ Column {
         sourceComponent: MonthGrid {
             tones: root.tones
             today: root.display.today
+            todayFooter: root.island ? null : footer
             sunday: root.source.spec.week_start === "sunday"
         }
     }
-    Rectangle { visible: month.visible; width: parent.width; height: 1; color: root.tones.line }
+    Rectangle { visible: month.visible && !root.island; width: parent.width; height: 1; color: root.tones.line }
     Item {
-        visible: root.source.calendar && !root.searching
+        id: footer
+        visible: root.source.calendar && !root.island && !root.searching
         width: parent.width; height: 34
-        PanelButton {
-            visible: root.grid?.away ?? false
-            label: "Today"
-            height: parent.height
-            tones: root.tones
-            labelColor: tones.accent
-            onActivated: root.grid.reset(pointerActivation)
-        }
-        PanelIconButton {
-            id: zoneShortcut
-            visible: !!root.clock
+        ZoneButton {
             anchors.right: copyDate.left
             anchors.rightMargin: 6
-            anchors.verticalCenter: parent.verticalCenter
-            tones: root.tones
-            label: "Time zone"
-            icon: "󰇧"; fallback: "TZ"
-            onActivated: root.openSearch()
         }
         CopyButton {
             id: copyDate

@@ -93,6 +93,19 @@ defaults: {popup: {duration: 0}}
                     }
                 }
                 const page = popup.owner?.page.item
+                if (op === "dateAction") {
+                    const copy = find(page, i => i instanceof CopyButton && i.subject === "date")
+                    const zone = find(bar, i => i.label === "Time zone" && i.activated)
+                    if (id === "escape") { keys.keyClick(Qt.Key_Escape); return "ok" }
+                    if (id === "zone") { keys.mouseClick(zone); return "ok" }
+                    if (id === "focused") return String(!!zone?.activeFocus)
+                    if (!copy) return "missing"
+                    if (id === "hover") keys.mouseMove(copy, 14, copy.height / 2)
+                    if (id === "click") keys.mouseClick(copy, 14, copy.height / 2)
+                    if (id === "key") { copy.forceActiveFocus(); keys.keyClick(Qt.Key_Return) }
+                    const icon = find(copy, i => i instanceof Glyph)
+                    return JSON.stringify([copy.label, icon.opacity, copy.width])
+                }
                 if (op === "switch") {
                     const toggle = find(page, item => item instanceof SwitchMark)
                     if (!toggle) return "loading"
@@ -462,6 +475,30 @@ exec /usr/bin/date "$@"
         self.assertEqual(self.drive("text:Copy time"), "no")
         self.drive("right:bar.clock")
         self.assertRegex(self.drive("bar:bar.clock"), r"^\w+ at \d{1,2}:\d\d [ap]m$")
+
+    def test_island_date_reveals_copy_and_opens_time_zones_from_header(self):
+        self.layout.write_text(self.layout.read_text().replace(
+            "widgets: [bar.clock, timer, stopwatch, world-clock]",
+            "widgets: [bar.clock]\n    dynamic: {activities: [timer]}"))
+        self.wait_for(lambda: json.loads(self.ipc("status").stdout)["config"]["revision"] == 2)
+        self.drive("click:bar.clock")
+        day = self.drive("day")
+        label, opacity, width = json.loads(self.drive("dateAction"))
+        self.assertEqual((label, opacity), ("Copy date", 0))
+        self.drive("dateAction:hover")
+        self.wait_for(lambda: json.loads(self.drive("dateAction")) == ["Copy date", 1, width])
+        self.assertEqual(json.loads(self.drive("dateAction:click")), ["Copied", 1, width])
+        self.assertEqual(self.drive("clipboard"), day.split(",")[0])
+        selected = self.drive("day:next")
+        self.assertNotEqual(selected, day)
+        self.assertEqual(json.loads(self.drive("dateAction:key"))[0], "Copied")
+        self.assertEqual(self.drive("clipboard"), selected.split(",")[0])
+        self.drive("Today")
+        self.assertEqual(self.drive("day"), day)
+        self.drive("dateAction:zone")
+        self.assertEqual(self.drive("text:Time zone"), "yes")
+        self.drive("dateAction:escape")
+        self.assertEqual(self.drive("dateAction:focused"), "true")
 
     def test_standalone_calendar_follows_the_selection(self):
         self.layout.write_text("islands: [{widgets: [calendar]}]\ndefaults: {popup: {duration: 0}}")

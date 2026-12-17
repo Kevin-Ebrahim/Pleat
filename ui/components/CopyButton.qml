@@ -7,6 +7,7 @@ PanelButton {
     required property string subject
     required property string value
     property bool iconOnly: true
+    property bool revealIcon: false
     width: iconOnly ? 26 : 92
     height: iconOnly ? 30 : 34
     secondary: !iconOnly
@@ -25,6 +26,8 @@ PanelButton {
     Glyph {
         visible: root.iconOnly
         anchors.centerIn: parent
+        anchors.horizontalCenterOffset: root.revealIcon ? (parent.width - width) / 2 - 7 : 0
+        opacity: root.revealIcon && !feedback.running ? root.highlight : 1
         buttonIcon: true
         family: root.tones.family
         size: 14

@@ -93,6 +93,10 @@ Item {
         shortcut: root.empty ? leftEnd.provider?.activityShortcut ?? null : root.model.shortcut
     }
 
+    function headerOpacity(progress) {
+        return Math.max(0, (progress - 0.65) / 0.35 - meter.progress * 2)
+    }
+
     // Give the artwork's place to the player name, whichever side it came from.
     Item {
         id: heading
@@ -103,9 +107,9 @@ Item {
         width: playerIcon.width + (titleFits ? 7 + caption.implicitWidth : 0)
         x: side.leading ? 16 - root.padding : root.width + root.padding - 16 - width
         height: parent.height
-        opacity: Math.max(0, (progress - 0.65) / 0.35 - meter.progress * 2)
+        opacity: root.headerOpacity(progress)
         // When the title won't fit, one activity icon is enough.
-        visible: !playerHeader.active && !root.stackOpen && opacity > 0 && (titleFits || widget !== rightEnd.provider || side === rightEnd || !!rightEnd.shortcut)
+        visible: !panelHeader.player && !root.stackOpen && opacity > 0 && (titleFits || widget !== rightEnd.provider || side === rightEnd || !!rightEnd.shortcut)
         MouseArea {
             id: closeHeading
             enabled: root.panelActive && root.host.opened && parent.opacity === 1
@@ -147,14 +151,14 @@ Item {
         }
     }
     Loader {
-        id: playerHeader
-        readonly property IslandPlayer player: root.panelActive ? root.host.owner?.page.panel as IslandPlayer : null
-        active: !!player
-        sourceComponent: player?.islandHeader ?? null
+        id: panelHeader
+        readonly property var panel: root.panelActive && root.host.joined ? root.host.owner?.page.panel : null
+        readonly property IslandPlayer player: panel as IslandPlayer
+        sourceComponent: panel?.islandHeader ?? null
         x: -root.padding
         width: root.width + 2 * root.padding
         height: root.height
-        opacity: heading.opacity
+        opacity: player ? heading.opacity : root.headerOpacity(root.reveal * (root.host.owner?.page.opacity ?? 0))
         visible: opacity > 0
         enabled: root.host.opened && opacity > 0.9
     }

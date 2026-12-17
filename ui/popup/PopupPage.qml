@@ -131,7 +131,7 @@ Loader {
                 x: Style.hoverGlowBlur
                 width: page.width
                 Binding {
-                    target: body.item as IslandPlayer
+                    target: (body.item as IslandPlayer) ?? (body.item as ClockPanel)
                     when: !!target
                     property: "page"
                     value: page
