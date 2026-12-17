@@ -159,6 +159,11 @@ not guarantee internet access.
 
 ## Battery and power profiles
 
+While the battery drains, the icon and percentage turn amber at 20%.
+At 10% they turn red and an exclamation mark appears inside the battery.
+Pleat sends a notification at 10% and again at 5%, with the estimated
+time left when available. Charging clears the warnings.
+
 Click Battery to see the current charge and power flow in watts. Pleat
 uses UPower's time estimate when available. Otherwise it estimates time
 to full or empty from the remaining energy and power in watts.

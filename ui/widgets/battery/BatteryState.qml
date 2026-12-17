@@ -11,6 +11,10 @@ WidgetState {
     readonly property int percent: Math.max(0, Math.min(100, Math.round((battery?.percentage ?? 0) * 100)))
     readonly property bool charging: battery?.state === UPowerDeviceState.Charging
     readonly property bool discharging: battery?.state === UPowerDeviceState.Discharging
+    readonly property bool critical: discharging && percent <= 10
+    readonly property bool low: discharging && percent <= 20
+    statusColor: critical ? Style.config.theme.palette.battery_critical
+                         : low ? Style.config.theme.palette.battery_low : null
     readonly property string status: {
         switch (battery?.state) {
         case UPowerDeviceState.Charging: return "Charging"
@@ -54,14 +58,24 @@ WidgetState {
         profile: power.current || null, profiles: power.options.map(option => option.value),
         profileMessage: power.message
     })
+    // Read the charge, state and time together after UPower finishes updating.
+    onDataChanged: Qt.callLater(checkAlert)
+    onAvailableChanged: Qt.callLater(checkAlert)
+    function checkAlert() {
+        if (available && Number.isFinite(battery.percentage))
+            BatteryFeedback.update(percent, charging, critical, seconds)
+    }
     symbol: {
         if (charging) return "󰂄"
+        if (critical) return "󰂃"
         const levels = ["󰁺","󰁻","󰁼","󰁽","󰁾","󰁿","󰂀","󰂁","󰂂","󰁹"]
         return levels[Math.min(9, Math.floor(percent / 10))]
     }
     panel: Component {
         BatteryPanel {
             info: root.data
+            warning: root.critical ? "Critical" : root.low ? "Low battery" : ""
+            accent: root.statusColor ?? root.tones.accent
             symbol: root.symbol
             device: root.packs.length === 1 ? root.packs[0].nativePath ?? "" : ""
             power: root.power

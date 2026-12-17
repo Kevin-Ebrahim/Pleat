@@ -9,6 +9,71 @@ import unittest
 from pathlib import Path
 
 from .pleat_cli import DEFAULTS, ROOT, snapshot
+from .sway import SwayTest
+
+
+class BatteryFeedbackTest(SwayTest):
+    def test_warnings_and_once_per_discharge_notifications(self):
+        notify = self.home / "notify-send"
+        notify.write_text('#!/bin/sh\necho "$*" >> "$HOME/notices"\n')
+        notify.chmod(0o755)
+        layout = self.home / "pleat.yaml"
+        layout.write_text("theme: {source: custom}\nislands: [{widgets: [battery]}]")
+        self.env.update(PATH=f"{self.home}:{self.env['PATH']}", PLEAT_SNAPSHOT=json.dumps(snapshot(layout, self.env)))
+        shell = shutil.copytree(ROOT / "ui", self.home / "ui")
+        (shell / "shell.qml").write_text("""
+import QtQuick
+import Quickshell
+import Quickshell.Services.UPower
+
+ShellRoot {
+    Window {
+        visible: true
+        width: 360; height: 400
+        StatusWidget {
+            id: pill
+            spec: Style.config.widgets[0]
+            page: null
+            popupOpen: false
+        }
+        BatteryState { spec: pill.spec; battery: pill.provider.battery }
+        Loader { id: popup; y: 50; width: 280; sourceComponent: pill.provider.panel }
+        Timer {
+            interval: 60; running: true; repeat: true
+            property int step: 0
+            property var readings: [21, 20, 16, 11, 10, 9, 11, 10, 5, 6, 5, -5, 4]
+            onTriggered: {
+                if (step) console.log("RESULT", JSON.stringify([pill.paint.color, pill.paint.labelColor,
+                    pill.displayedIcon, popup.item.status, popup.item.accent.toString(), pill.width]))
+                if (step === readings.length) { Qt.quit(); return }
+                const level = readings[step++]
+                pill.provider.battery = {isLaptopBattery: true, isPresent: true,
+                    percentage: Math.abs(level) / 100, timeToEmpty: level > 5 ? 720 : 0,
+                    state: level < 0 ? UPowerDeviceState.Charging : UPowerDeviceState.Discharging}
+            }
+        }
+    }
+}
+""")
+        result = subprocess.run(["qs", "-n", "-p", shell], env=self.env, capture_output=True, text=True, timeout=6)
+        output = result.stdout + result.stderr
+        self.assertEqual(result.returncode, 0, output)
+        self.assertNotRegex(output, r"TypeError|ReferenceError|Binding loop|Unable to assign")
+        rows = [json.loads(line.split("RESULT ")[1]) for line in output.splitlines() if "RESULT " in line]
+        self.assertEqual(len({row[5] for row in rows}), 1)
+        self.assertEqual(rows[0][3], "On battery")
+        for i in (1, 2, 3, 6):
+            self.assertEqual(rows[i][:2], ["#ffcd75"] * 2)
+            self.assertEqual(rows[i][3:5], ["Low battery", "#ffcd75"])
+        for i in (4, 5, 7, 8, 9, 10, 12):
+            self.assertEqual(rows[i][:5], ["#ef7777", "#ef7777", "󰂃", "Critical", "#ef7777"])
+        self.assertEqual(rows[11][:2], rows[0][:2])
+        self.assertEqual(rows[11][2:4], ["󰂄", "Charging"])
+        self.assertEqual((self.home / "notices").read_text().splitlines(), [
+            "--app-name=Pleat Low battery (10%) 12 min left",
+            "--app-name=Pleat Critical battery (5%) Plug in your charger.",
+            "--app-name=Pleat Critical battery (4%) Plug in your charger.",
+        ])
 
 
 @unittest.skipUnless(shutil.which("qs"), "requires Quickshell")

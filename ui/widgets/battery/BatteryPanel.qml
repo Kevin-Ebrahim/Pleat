@@ -13,21 +13,10 @@ Item {
     readonly property bool narrow: width < 265
     readonly property bool flowing: info.charging || info.discharging
     readonly property bool estimated: flowing && info.seconds > 0
-    readonly property bool low: info.discharging && info.percent <= 15
-    readonly property color accent: !low ? tones.accent : info.percent <= 5
-                                   ? Style.config.theme.palette.red : Style.config.theme.palette.yellow
-    readonly property string status: low ? (info.percent <= 5 ? "Critical" : "Low battery")
-                                    : info.discharging ? "On battery" : info.status
+    property color accent: tones.accent
+    property string warning: ""
+    readonly property string status: warning || (info.discharging ? "On battery" : info.status)
     implicitHeight: disclosure.y + disclosure.height + details.height * disclosure.heightFraction
-
-    function estimate(seconds) {
-        if (!seconds) return "Estimating…"
-        const minutes = Math.max(1, Math.round(seconds / 60))
-        const hours = Math.floor(minutes / 60)
-        const rest = minutes % 60
-        const time = hours ? hours + "h" + (rest ? " " + rest + "m" : "") : rest + " min"
-        return time + (info.charging ? " to full" : " left")
-    }
 
     component Label: Text {
         font.family: root.tones.family
@@ -65,7 +54,7 @@ Item {
             anchors.right: parent.right
             font.pixelSize: root.narrow ? 13 : 15
             color: root.tones.ink
-            text: root.flowing ? root.estimate(root.info.seconds)
+            text: root.flowing ? BatteryFeedback.estimate(root.info.seconds, root.info.charging)
                                : root.info.onBattery ? "On battery" : "Plugged in"
         }
     }
