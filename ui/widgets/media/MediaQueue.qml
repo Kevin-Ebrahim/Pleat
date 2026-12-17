@@ -69,6 +69,7 @@ Column {
         required property string title
         required property string artist
         required property string art
+        property bool prominent: false
         property color backdrop: root.paperAt(height / 2)
         property int size: Math.min(35, root.rowHeight - 12)
         readonly property alias image: tile.image
@@ -89,7 +90,8 @@ Column {
             Label {
                 id: title
                 width: parent.width
-                font.pixelSize: 13
+                font.pixelSize: song.prominent && !root.narrow ? 14 : 13
+                font.bold: song.prominent
                 color: root.tones.ink
                 text: song.title
             }
@@ -104,7 +106,8 @@ Column {
         PanelHint {
             tones: root.tones
             topBoundary: viewport
-            requested: hover.hovered && !drag.pressed && !motion.scrolling && (title.truncated || artist.truncated)
+            requested: hover.hovered && !drag.pressed && !motion.scrolling
+                && (song.prominent || !list.keyboardTarget) && (title.truncated || artist.truncated)
             label: [song.title, song.artist].filter(Boolean).join("\n")
         }
     }
@@ -150,6 +153,7 @@ Column {
         }
         Song {
             id: current
+            prominent: true
             width: transport.x - 6; height: parent.height
             title: root.queue.clean(root.media.track) || "Untitled"
             artist: root.queue.clean(root.media.data.artist)
@@ -184,6 +188,7 @@ Column {
                 anchors.verticalCenter: parent.verticalCenter
                 width: parent.width - (undo.visible ? undo.width : status.width) - 4
                 color: root.tones.ink
+                font.bold: true
                 text: {
                     if (root.queue.removing) return root.headerSummary ? "Removed" : "Track removed"
                     const count = root.upcoming.length + (root.queue.truncated ? "+" : "")
@@ -282,6 +287,12 @@ Column {
             boundsBehavior: Flickable.StopAtBounds
             PanelScroll on contentY { id: motion; widget: root.media }
             ListHover { id: hover; parent: list; scrollBehavior: motion }
+            readonly property bool keyboardTarget: activeFocus && hover.keyboardNavigation && !!currentItem
+                && currentItem.y >= contentY && currentItem.y + currentItem.height <= contentY + height
+            onActiveFocusChanged: {
+                hover.keyboardNavigation = activeFocus
+                if (activeFocus && currentIndex >= 0) positionViewAtIndex(currentIndex, ListView.Contain)
+            }
             function refreshRows() {
                 root.cancelDrag()
                 // A playback refresh can remove tracks above both the viewport and focus.
@@ -293,6 +304,10 @@ Column {
                     return next < 0 ? index : next
                 }
                 const selected = retainedIndex(currentIndex)
+                // A vanished selection must not transfer Delete to the next track.
+                if (keyboardTarget && !root.queue.preview && model?.[currentIndex]?.uid
+                        && model[currentIndex].uid !== root.upcoming[selected]?.uid)
+                    hover.keyboardNavigation = false
                 const shift = first > 0 && !root.queue.preview ? retainedIndex(first) - first : 0
                 model = root.upcoming
                 forceLayout()
@@ -306,30 +321,38 @@ Column {
             }
             Keys.onPressed: event => {
                 const direction = event.key === Qt.Key_Up ? -1 : event.key === Qt.Key_Down ? 1 : 0
-                if (direction) hover.keyboardNavigation = true
-                if (direction && (event.modifiers & Qt.ControlModifier)) {
-                    const target = currentIndex + direction
-                    if (root.queue.editable && target >= 0 && target < count) {
-                        root.queue.move(currentIndex, target)
-                        currentIndex = target
-                        positionViewAtIndex(target, ListView.Contain)
-                    }
+                if (!direction || !count) return
+                motion.stop()
+                const reorder = !!(event.modifiers & Qt.ControlModifier)
+                const revealOnly = reorder && !keyboardTarget
+                hover.keyboardNavigation = true
+                if (revealOnly || (direction < 0 && currentIndex === 0) || (direction > 0 && currentIndex === count - 1)) {
+                    positionViewAtIndex(currentIndex, ListView.Contain)
                     event.accepted = true
+                    return
                 }
+                const target = currentIndex + direction
+                event.accepted = true
+                if (target < 0 || target >= count || (reorder && !root.queue.editable)) return
+                if (reorder) root.queue.move(currentIndex, target)
+                currentIndex = target
+                positionViewAtIndex(target, ListView.Contain)
             }
-            Keys.onDeletePressed: root.queue.remove(currentIndex)
+            Keys.onDeletePressed: {
+                if (keyboardTarget) root.queue.remove(currentIndex)
+            }
             delegate: Item {
                 id: row
                 required property int index
                 required property var modelData
                 width: list.width; height: root.rowHeight
-                readonly property bool focused: list.activeFocus && ListView.isCurrentItem
+                readonly property bool focused: list.keyboardTarget && ListView.isCurrentItem
                 readonly property bool pointed: pointer.hovered && hover.hoverEnabled && drag.from < 0
                 HoverHandler { id: pointer; acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad }
                 TrackFace {
                     id: slot
                     entry: row.modelData
-                    backdrop: root.paperAt(viewport.y + row.y - list.contentY + height / 2)
+                    backdrop: Qt.tint(root.paperAt(viewport.y + row.y - list.contentY + height / 2), color)
                     removing: remove.visible
                     visible: drag.from !== row.index
                     transform: Translate {
@@ -345,7 +368,7 @@ Column {
                         }
                     }
                     color: row.pointed ? root.tones.line : Qt.alpha(root.tones.line, 0)
-                    HoverFade on color { enabled: root.tones.motionEnabled && !row.focused }
+                    HoverFade on color { enabled: root.tones.motionEnabled && hover.hoverEnabled && !row.focused }
                     border.width: row.focused ? root.tones.focusWidth : 0
                     border.color: root.tones.accent
                     PanelIconButton {
@@ -370,7 +393,7 @@ Column {
             height: Math.min(20, parent.height / 3)
             y: atBottom ? parent.height - height : 0
             rotation: atBottom ? 180 : 0
-            visible: !root.customGradient && root.paper.a === 1 && !list.activeFocus && drag.from < 0
+            visible: !root.customGradient && root.paper.a === 1 && !list.keyboardTarget && drag.from < 0
                 && (atBottom ? !list.atYEnd : !list.atYBeginning)
             readonly property color shade: root.paperAt(viewport.y + (atBottom ? viewport.height : 0))
             gradient: Gradient {
@@ -396,6 +419,7 @@ Column {
             readonly property int to: Math.max(0, Math.min(list.count - 1,
                 Math.round((dragY + list.contentY - list.originY) / root.rowHeight)))
             onPressed: mouse => {
+                hover.keyboardNavigation = false
                 motion.stop()
                 start = list.indexAt(1, mouse.y + list.contentY)
                 offset = mouse.y + list.contentY - list.originY - start * root.rowHeight

@@ -186,6 +186,8 @@ class MediaTest(SwayTest):
                         list.currentIndex = 5
                         list.contentY = view.rowHeight * 3
                     }
+                    if (action === "queue delete") keys.keyClick(Qt.Key_Delete)
+                    if (action === "queue down") keys.keyClick(Qt.Key_Down)
                     if (action === "queue refresh") view.queue.refresh()
                     if (action === "queue position") {
                         const top = list.indexAt(1, list.contentY + 1)
@@ -1197,6 +1199,10 @@ else:
         self.wait_for(lambda: self.drive("queue state") == '[11,"Track 1",false,""]')
         self.drive("queue undo")
         self.assertEqual(self.drive("queue state"), '[12,"Track 0",true,""]')
+        # Down then Ctrl+Up must work even when only one row fits.
+        self.drive("queue up")
+        self.wait_for(lambda: (self.home / "edit").exists())
+        self.assertTrue((self.home / "edit").read_text().startswith("move "))
 
     def test_queue_moves_occurrences_and_undoes_removal(self):
         self.open_queue()
@@ -1224,6 +1230,22 @@ else:
         self.drive("queue refresh")
         self.wait_for(lambda: self.drive("queue state").startswith("[11,"))
         self.assertEqual(self.drive("queue position"), before)
+
+    def test_queue_delete_requires_a_visible_selection_after_refresh(self):
+        self.open_queue()
+        self.drive("queue scroll")
+        path = self.home / "queue.json"
+        data = json.loads(path.read_text())
+        data["upcoming"].pop(5)
+        path.write_text(json.dumps(data))
+        self.drive("queue refresh")
+        self.wait_for(lambda: self.drive("queue state").startswith("[11,"))
+        self.drive("queue delete")
+        self.assertEqual(self.drive("queue state"), '[11,"Track 0",true,""]')
+        self.drive("queue down")
+        self.drive("queue delete")
+        self.assertEqual(self.drive("queue state"), '[10,"Track 0",false,""]')
+        self.drive("queue undo")
 
     def test_queue_failure_restores_order_and_removal_uses_uid(self):
         self.open_queue()
