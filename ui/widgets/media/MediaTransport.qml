@@ -24,6 +24,7 @@ Row {
         id: button
         required property string symbol
         required property string fallback
+        property int iconSize: primary ? 24 : root.compact ? 21 : 20
         tones: root.media.tones
         labelOpacity: 0
         opacity: enabled ? 1 : primary || root.compact ? 0.45 : 0
@@ -41,7 +42,7 @@ Row {
             choices: [button.symbol]
             fallback: button.fallback
             tint: button.labelColor
-            size: button.primary ? 24 : root.compact ? 21 : 20
+            size: button.iconSize
         }
     }
 
@@ -105,17 +106,16 @@ Row {
         id: modeButton
         required property bool selected
         labelColor: selected ? tones.accent : tones.ink
-        function requestTint() {
-            if (pointerActivation) tintRequest.restart()
-            else tintRequest.stop()
-        }
-        Timer { id: tintRequest; interval: root.media.requestTimeoutMs }
-        Behavior on labelColor {
-            enabled: modeButton.tones.motionEnabled && !Style.reduced && tintRequest.running
-            ColorAnimation {
-                duration: 120
-                onRunningChanged: if (running) tintRequest.stop()
-            }
+        backgroundColor: selected ? Qt.alpha(tones.accent, 0.14) : "transparent"
+        Accessible.checkable: true
+        Accessible.checked: selected
+        Rectangle {
+            anchors.horizontalCenter: parent.horizontalCenter
+            anchors.bottom: parent.bottom
+            anchors.bottomMargin: 3
+            width: 4; height: width; radius: 2
+            color: modeButton.tones.accent
+            visible: modeButton.selected
         }
     }
 
@@ -129,15 +129,9 @@ Row {
         sourceComponent: ModeButton {
             enabled: root.shuffle
             label: "Shuffle"
-            selected: !!root.player?.shuffle
-            Accessible.checkable: true
-            Accessible.checked: selected
+            selected: !!root.media.shuffleMode.value
             symbol: "󰒟"; fallback: "⇄"
-            onActivated: {
-                if (!enabled) return
-                requestTint()
-                root.player.shuffle = !selected
-            }
+            onActivated: if (enabled) root.media.shuffleMode.request(selected ? 0 : 1)
         }
     }
     TrackButton { forward: false }
@@ -152,18 +146,29 @@ Row {
     TrackButton { forward: true }
     ModeSlot {
         sourceComponent: ModeButton {
+            id: repeatButton
             enabled: root.loop
-            readonly property int mode: root.player?.loopState ?? MprisLoopState.None
+            readonly property int mode: root.media.repeatMode.value
             selected: mode !== MprisLoopState.None
             label: mode === MprisLoopState.Track ? "Repeat one" : selected ? "Repeat all" : "Repeat off"
-            symbol: mode === MprisLoopState.Track ? "󰑘" : "󰑖"
-            fallback: mode === MprisLoopState.Track ? "↻1" : "↻"
-            onActivated: {
-                if (!enabled) return
-                requestTint()
-                root.player.loopState = mode === MprisLoopState.None ? MprisLoopState.Playlist
-                    : mode === MprisLoopState.Playlist ? MprisLoopState.Track : MprisLoopState.None
+            iconSize: 25
+            symbol: "󰑖"; fallback: "↻"
+            Text {
+                anchors.centerIn: parent
+                text: "1"
+                font.family: repeatButton.tones.family
+                font.pixelSize: 9
+                font.bold: true
+                color: repeatButton.labelColor
+                opacity: repeatButton.mode === MprisLoopState.Track ? 1 : 0
+                HoverFade on opacity {
+                    enabled: repeatButton.tones.motionEnabled && repeatButton.pointerActivation
+                    duration: Style.feedbackMs
+                }
             }
+            onActivated: if (enabled) root.media.repeatMode.request(
+                mode === MprisLoopState.None ? MprisLoopState.Playlist
+                : mode === MprisLoopState.Playlist ? MprisLoopState.Track : MprisLoopState.None)
         }
     }
 }

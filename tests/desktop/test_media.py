@@ -323,6 +323,11 @@ class MediaTest(SwayTest):
                         ?? find(page, i => i.visible && i.text === text)
                     return item ? String(item.mapToItem(page, 0, 0).y) : "missing"
                 }
+                if (action === "modes") {
+                    const shuffle = find(page, i => i.visible && i.label === "Shuffle")
+                    const repeat = find(page, i => i.visible && i.label?.startsWith("Repeat "))
+                    return JSON.stringify([shuffle.selected, repeat.label])
+                }
                 if (action === "speed") {
                     const speed = find(page, i => i.describe && !i.alignRight && i.visible)
                     if (!speed) return "missing"
@@ -1483,6 +1488,62 @@ else:
             "Chromium SetPosition /track/How 3684000000", "Chromium SetPosition /track/How 3694000000",
             "Chromium Rate 1.5", "Chromium Raise",
         ])
+
+    def open_sonora_modes(self):
+        command = self.home / "sonora"
+        command.write_text("""#!/bin/sh
+[ "$1" = queue ] && exit 1
+echo "$@" >> "$HOME/modes"
+sleep 0.15
+[ -e "$HOME/ignore" ] && exit 0
+case "$*" in
+  "shuffle on") set -- Shuffle b true ;;
+  "shuffle off") set -- Shuffle b false ;;
+  "repeat all") set -- LoopStatus s Playlist ;;
+  "repeat one") set -- LoopStatus s Track ;;
+  "repeat off") set -- LoopStatus s None ;;
+  *) exit 1 ;;
+esac
+busctl --user set-property org.mpris.MediaPlayer2.sonora /org/mpris/MediaPlayer2 org.mpris.MediaPlayer2.Player "$@"
+""")
+        command.chmod(0o755)
+        self.player("sonora", "Playing")
+        self.expect(player="sonora")
+        self.drive("open")
+
+    def test_sonora_modes_follow_last_press_then_external_changes(self):
+        self.open_sonora_modes()
+        self.drive("Shuffle")
+        self.assertEqual(json.loads(self.drive("modes")), [True, "Repeat off"])
+        self.drive("Shuffle")
+        self.drive("Repeat off")
+        self.drive("Repeat all")
+        self.assertEqual(json.loads(self.drive("modes")), [False, "Repeat one"])
+        log = self.home / "commands"
+        self.wait_for(lambda: log.exists() and len(log.read_text().splitlines()) == 4)
+        requests = (self.home / "modes").read_text().splitlines()
+        self.assertCountEqual(requests, ["shuffle on", "shuffle off", "repeat all", "repeat one"])
+        self.assertEqual(json.loads(self.drive("modes")), [False, "Repeat one"])
+        for prop, kind, value in [("Shuffle", "b", "true"), ("LoopStatus", "s", "None")]:
+            subprocess.run(["busctl", "--user", "set-property", "org.mpris.MediaPlayer2.sonora",
+                            "/org/mpris/MediaPlayer2", "org.mpris.MediaPlayer2.Player", prop, kind, value],
+                           env=self.env, check=True)
+        self.wait_for(lambda: json.loads(self.drive("modes")) == [True, "Repeat off"])
+
+    def test_ignored_mode_expires_and_pending_mode_stays_with_player(self):
+        self.open_sonora_modes()
+        (self.home / "ignore").touch()
+        self.drive("Shuffle")
+        self.assertEqual(json.loads(self.drive("modes")), [True, "Repeat off"])
+        self.wait_for(lambda: json.loads(self.drive("modes")) == [False, "Repeat off"])
+        self.player("Music", "Paused")
+        self.expect(players=2)
+        self.drive("Repeat off")
+        self.drive("players")
+        self.drive("choose Music")
+        self.expect(player="Music")
+        self.assertEqual(json.loads(self.drive("modes")), [False, "Repeat off"])
+        self.assertFalse((self.home / "commands").exists())
 
     def test_shuffle_and_repeat(self):
         self.player("Music", "Paused")

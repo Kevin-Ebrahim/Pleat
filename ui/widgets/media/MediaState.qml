@@ -1,5 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import Quickshell.Io
 import "../.."
 import Quickshell.Services.Mpris
 import "MediaText.js" as MediaText
@@ -21,7 +22,67 @@ WidgetState {
         ?? players.find(p => p.playbackState === MprisPlaybackState.Paused) ?? players[0] ?? null
 
     readonly property SonoraQueue queue: SonoraQueue {
-        player: root.player?.dbusName === "org.mpris.MediaPlayer2.sonora" ? root.player : null
+        player: root.sonora ? root.player : null
+    }
+
+    // Sonora can emit both old and new values for an MPRIS property write,
+    // in either order. Its native commands emit one confirmed change.
+    component PlaybackMode: QtObject {
+        id: mode
+        required property int actual
+        required property string command
+        required property var values
+        signal setMpris(int value)
+        property int requested: -1
+        property int sent: -1
+        readonly property int value: requested < 0 ? actual : requested
+
+        function request(next) {
+            requested = next
+            timeout.restart()
+            if (!root.sonora || !write.running) apply()
+        }
+        function apply() {
+            if (requested < 0) return
+            if (!root.sonora) {
+                setMpris(requested)
+                return
+            }
+            sent = requested
+            write.command = ["timeout", "-k", "1", "2", "sonora", command, values[requested]]
+            write.running = true
+        }
+        function reset() {
+            requested = sent = -1
+            timeout.stop()
+        }
+        onActualChanged: if ((!root.sonora || !write.running) && actual === requested) reset()
+        readonly property Timer timeout: Timer {
+            interval: root.requestTimeoutMs
+            onTriggered: mode.reset()
+        }
+        readonly property Process write: Process {
+            onExited: code => {
+                if (mode.requested < 0 || !root.sonora) return
+                // A second press supersedes the in-flight command.
+                if (mode.sent !== mode.requested) mode.apply()
+                else if (code !== 0) mode.setMpris(mode.sent)
+                else if (mode.actual === mode.sent) mode.reset()
+            }
+        }
+    }
+    readonly property bool sonora: player?.dbusName === "org.mpris.MediaPlayer2.sonora"
+    readonly property PlaybackMode shuffleMode: PlaybackMode {
+        actual: root.player?.shuffle ? 1 : 0
+        command: "shuffle"
+        values: ["off", "on"]
+        onSetMpris: value => { if (root.player?.shuffleSupported) root.player.shuffle = !!value }
+    }
+    readonly property PlaybackMode repeatMode: PlaybackMode {
+        actual: root.player?.loopState ?? MprisLoopState.None
+        command: "repeat"
+        values: ({[MprisLoopState.None]: "off", [MprisLoopState.Playlist]: "all", [MprisLoopState.Track]: "one"})
+        onSetMpris: value => { if (root.player?.loopSupported) root.player.loopState = value }
     }
 
     function formatTime(seconds) {
@@ -95,6 +156,8 @@ WidgetState {
         }
     }
     onPlayerChanged: {
+        shuffleMode.reset()
+        repeatMode.reset()
         pointerPlayback = false
         requestedPlaying = null
         pausedHere = null
