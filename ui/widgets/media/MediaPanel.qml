@@ -13,16 +13,22 @@ NavigablePanel {
     property bool showingQueue: false
     property Item queueButton
     readonly property MediaQueue queueView: upcoming.item as MediaQueue
+    property bool pointerNavigation: false
     property color queuePaper: queueView?.artworkPaper ?? tones.paper
     Behavior on queuePaper {
-        enabled: root.tones.motionEnabled && !Style.reduced
-        ColorAnimation { duration: Style.navigationMs; easing.type: Easing.OutCubic }
+        enabled: root.pointerNavigation && root.tones.motionEnabled && !Style.reduced
+        ColorAnimation {
+            duration: Style.navigationMs
+            easing.type: Easing.BezierSpline
+            easing.bezierCurve: Style.feedbackEase
+        }
     }
     readonly property color paper: tones.paper
     readonly property var panelBackground: queuePaper === paper ? null : [queuePaper, paper]
     contentHeight: showingQueue ? upcoming.implicitHeight : controls.implicitHeight
 
     function showQueue(show, byPointer = false) {
+        pointerNavigation = byPointer
         navigate(byPointer, show)
         showingQueue = show
         forceActiveFocus()

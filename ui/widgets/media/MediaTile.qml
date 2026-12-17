@@ -6,6 +6,7 @@ Item {
     id: root
     required property MediaState media
     required property var paper
+    property bool animate: true
     property string artwork: media?.artUrl ?? ""
     readonly property alias image: cover
     height: width
@@ -34,7 +35,7 @@ Item {
         clip: true
         opacity: status === Image.Ready ? 1 : 0
         Behavior on opacity {
-            enabled: !Style.reduced && cover.status === Image.Ready && !!root.media?.tones.motionEnabled
+            enabled: root.animate && !Style.reduced && cover.status === Image.Ready && !!root.media?.tones.motionEnabled
             NumberAnimation { duration: Style.navigationMs }
         }
     }

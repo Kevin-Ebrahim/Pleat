@@ -15,7 +15,8 @@ Column {
     required property color topPaper
     readonly property color paper: tones.paper
     readonly property bool customGradient: Array.isArray(media.spec.popup?.background)
-    readonly property color artworkPaper: Qt.tint(paper, artwork.tint)
+    readonly property color artworkPaper: !media.artUrl || current.image.status === Image.Error
+        || customGradient || paper.a < 1 ? paper : Qt.tint(paper, artwork.tint)
     // Match the thumbnail corner masks and scroll fades to the surface behind them.
     function paperAt(y) {
         if (!page || !page.height || topPaper === paper) return paper
@@ -77,6 +78,7 @@ Column {
             anchors.verticalCenter: parent.verticalCenter
             media: root.media
             artwork: song.art
+            animate: false
             paper: root.customGradient ? root.media.spec.popup.background : song.backdrop
         }
         Column {
@@ -98,7 +100,7 @@ Column {
                 text: song.artist
             }
         }
-        HoverHandler { id: hover }
+        HoverHandler { id: hover; acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad }
         PanelHint {
             tones: root.tones
             topBoundary: viewport
@@ -123,7 +125,6 @@ Column {
             onCoverChanged: {
                 if (loaded) unloadImage(loaded)
                 loaded = cover
-                tint = "transparent"
                 if (cover) loadImage(cover, current.image.sourceSize)
             }
             onImageLoaded: requestPaint()
@@ -140,7 +141,7 @@ Column {
                     b += pixels[i + 2]
                     alpha += pixels[i + 3]
                 }
-                if (!alpha) return
+                if (!alpha) { tint = "transparent"; return }
                 // Limit brightness without amplifying noise on nearly black covers.
                 const gain = 0.8 / Math.max(64 * width * height, r, g, b)
                 const strength = root.paper.hslLightness > 0.5 ? 0.15 : 0.3
@@ -237,6 +238,43 @@ Column {
             visible: !list.count
             text: root.queue.stale ? "Queue unavailable" : "Nothing queued"
         }
+        // The lifted track keeps the same text bounds, duration and grip as its slot.
+        component TrackFace: Rectangle {
+            id: face
+            required property var entry
+            required property color backdrop
+            property bool removing: false
+            readonly property int actionInset: drag.reserved ? drag.width + 6 : viewport.inset
+            width: parent.width; height: root.rowHeight
+            radius: 9
+            Column {
+                visible: drag.enabled
+                anchors.right: parent.right
+                anchors.rightMargin: viewport.inset
+                anchors.verticalCenter: parent.verticalCenter
+                spacing: 3
+                Repeater {
+                    model: 3
+                    Rectangle { width: 13; height: 1; color: root.tones.muted; opacity: 0.7 }
+                }
+            }
+            Song {
+                x: viewport.inset; height: parent.height
+                width: Math.max(0, parent.width - x - duration.anchors.rightMargin - Math.max(32, duration.implicitWidth) - 6)
+                backdrop: face.backdrop
+                title: face.entry?.title ?? ""
+                artist: face.entry?.artist ?? ""
+                art: face.entry?.art ?? ""
+            }
+            Label {
+                id: duration
+                anchors.right: parent.right
+                anchors.rightMargin: face.actionInset
+                anchors.verticalCenter: parent.verticalCenter
+                visible: !face.removing
+                text: face.entry?.duration ? root.media.formatTime(face.entry.duration) : ""
+            }
+        }
         ListView {
             id: list
             anchors.fill: parent
@@ -287,54 +325,35 @@ Column {
                 width: list.width; height: root.rowHeight
                 readonly property bool focused: list.activeFocus && ListView.isCurrentItem
                 readonly property bool pointed: pointer.hovered && hover.hoverEnabled && drag.from < 0
-                HoverHandler { id: pointer }
-                Rectangle {
-                    width: parent.width; height: parent.height
-                    radius: 9
+                HoverHandler { id: pointer; acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad }
+                TrackFace {
+                    id: slot
+                    entry: row.modelData
+                    backdrop: root.paperAt(viewport.y + row.y - list.contentY + height / 2)
+                    removing: remove.visible
                     visible: drag.from !== row.index
-                    y: drag.from < 0 ? 0 : row.index > drag.from && row.index <= drag.to ? -height
-                        : row.index < drag.from && row.index >= drag.to ? height : 0
-                    Behavior on y {
-                        enabled: drag.from >= 0 && root.tones.motionEnabled && !Style.reduced
-                        NumberAnimation { duration: Style.navigationMs; easing.type: Easing.OutCubic }
+                    transform: Translate {
+                        y: drag.from < 0 ? 0 : row.index > drag.from && row.index <= drag.to ? -root.rowHeight
+                            : row.index < drag.from && row.index >= drag.to ? root.rowHeight : 0
+                        Behavior on y {
+                            enabled: drag.pressed && drag.start >= 0 && root.tones.motionEnabled && !Style.reduced
+                            NumberAnimation {
+                                duration: Style.navigationMs
+                                easing.type: Easing.BezierSpline
+                                easing.bezierCurve: Style.feedbackEase
+                            }
+                        }
                     }
                     color: row.pointed ? root.tones.line : Qt.alpha(root.tones.line, 0)
                     HoverFade on color { enabled: root.tones.motionEnabled && !row.focused }
                     border.width: row.focused ? root.tones.focusWidth : 0
                     border.color: root.tones.accent
-                    Column {
-                        visible: drag.enabled
-                        anchors.right: parent.right
-                        anchors.rightMargin: viewport.inset
-                        anchors.verticalCenter: parent.verticalCenter
-                        spacing: 3
-                        Repeater {
-                            model: 3
-                            Rectangle { width: 13; height: 1; color: root.tones.muted; opacity: 0.7 }
-                        }
-                    }
-                    Song {
-                        x: viewport.inset; height: parent.height
-                        width: Math.max(0, parent.width - x - duration.anchors.rightMargin - Math.max(32, duration.implicitWidth) - 6)
-                        backdrop: root.paperAt(viewport.y + row.y - list.contentY + height / 2)
-                        title: row.modelData.title
-                        artist: row.modelData.artist
-                        art: row.modelData.art
-                    }
-                    Label {
-                        id: duration
-                        anchors.right: parent.right
-                        anchors.rightMargin: drag.reserved ? drag.width + 6 : viewport.inset
-                        anchors.verticalCenter: parent.verticalCenter
-                        visible: !remove.visible
-                        text: row.modelData.duration ? root.media.formatTime(row.modelData.duration) : ""
-                    }
                     PanelIconButton {
                         id: remove
-                        visible: root.queue.editable && (row.pointed || row.focused)
+                        visible: root.queue.editable && drag.from < 0 && (row.pointed || row.focused)
                         activeFocusOnTab: false
                         anchors.right: parent.right
-                        anchors.rightMargin: duration.anchors.rightMargin
+                        anchors.rightMargin: slot.actionInset
                         anchors.verticalCenter: parent.verticalCenter
                         tones: root.tones
                         label: "Remove " + row.modelData.title
@@ -399,19 +418,12 @@ Column {
                     Math.min(motion.bottomY, list.contentY + (drag.mouseY < 18 ? -8 : 8)))
             }
         }
-        Rectangle {
+        TrackFace {
             visible: drag.from >= 0
-            y: drag.dragY; height: root.rowHeight; width: parent.width
-            color: Qt.tint(root.tones.paper, Qt.alpha(root.tones.accent, 0.12))
-            radius: 9
-            Song {
-                readonly property var entry: root.upcoming[drag.from]
-                x: viewport.inset; width: parent.width - 2 * x; height: parent.height
-                backdrop: parent.color
-                title: entry?.title ?? ""
-                artist: entry?.artist ?? ""
-                art: entry?.art ?? ""
-            }
+            entry: root.upcoming[drag.from]
+            y: drag.dragY
+            backdrop: color
+            color: Qt.tint(root.paperAt(viewport.y + y + height / 2), Qt.alpha(root.tones.accent, 0.12))
         }
     }
 }
