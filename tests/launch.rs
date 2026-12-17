@@ -331,3 +331,45 @@ fn migrate_newest_valid_widget_state_once_without_replacing_preferences() {
         "[General]\nswipeSeen=true\n"
     );
 }
+
+#[test]
+fn permission_denied_retries_only_unfinished_imports() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = fixture();
+    let home = dir.path();
+    symlink("/bin/true", home.join("qs")).unwrap();
+    let base = home.join(".local/state");
+    let legacy = base.join("quickshell/by-shell");
+    let shell = legacy.join("old");
+    fs::create_dir_all(&shell).unwrap();
+    let hint = shell.join("media-queue.ini");
+    fs::write(&hint, "[General]\nswipeSeen=true\n").unwrap();
+    fs::write(
+        shell.join("time-clock-clock.ini"),
+        "[General]\nsession=\"{\\\"zone\\\":\\\"UTC\\\",\\\"swappedFor\\\":\\\"\\\"}\"\n",
+    )
+    .unwrap();
+    let run = || {
+        isolated(Path::new(BINARY), home)
+            .arg("run")
+            .output()
+            .unwrap()
+    };
+    for path in [&legacy, &shell, &hint] {
+        let permissions = path.metadata().unwrap().permissions();
+        fs::set_permissions(path, fs::Permissions::from_mode(0o000)).unwrap();
+        let denied = fs::File::open(path).is_err();
+        let result = run();
+        fs::set_permissions(path, permissions).unwrap();
+        if !denied {
+            return;
+        }
+        assert!(result.status.success(), "{result:?}");
+        assert!(!base.join("pleat/media-queue.ini").exists());
+    }
+    let clock = base.join("pleat/clock/clock.ini");
+    fs::remove_file(&clock).unwrap();
+    assert!(run().status.success());
+    assert!(base.join("pleat/media-queue.ini").exists());
+    assert!(!clock.exists());
+}

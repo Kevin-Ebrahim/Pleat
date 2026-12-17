@@ -38,16 +38,27 @@ fn import(base: &Path) -> Result<()> {
     }
 
     let legacy = base.join("quickshell/by-shell");
-    let mut copies: BTreeMap<PathBuf, Vec<Candidate>> = BTreeMap::new();
-    if legacy.try_exists()? {
-        for shell in fs::read_dir(legacy)? {
-            let shell = shell?;
-            if shell.file_type()?.is_dir() {
-                scan(&shell.path(), &mut copies)?;
+    let mut scan = Scan::default();
+    if let Some(shells) = scan.read(fs::read_dir(&legacy))? {
+        for shell in shells {
+            let Some(shell) = scan.read(shell)? else {
+                continue;
+            };
+            if scan
+                .read(shell.file_type())?
+                .is_some_and(|kind| kind.is_dir())
+            {
+                scan.shell(&shell.path())?;
             }
         }
     }
-    for (relative, candidates) in copies {
+    for (relative, candidates) in scan.copies {
+        // While another file is inaccessible, remember even destinations
+        // that already existed. A retry must respect later user deletions.
+        let receipt = root.join(".imported").join(&relative);
+        if receipt.try_exists()? {
+            continue;
+        }
         let dest = root.join(relative);
         let chosen = candidates
             .iter()
@@ -62,63 +73,80 @@ fn import(base: &Path) -> Result<()> {
                 chosen.path.display()
             );
         }
+        if scan.incomplete {
+            create(&receipt, "")?;
+        }
     }
-    // Deleting a preference later must not revive an old copy.
-    create(&marker, "")?;
+    if scan.incomplete {
+        eprintln!(
+            "pleat: permission denied reading legacy widget settings, will retry on next launch"
+        );
+    } else {
+        create(&marker, "")?;
+    }
     Ok(())
 }
 
-fn scan(shell: &Path, copies: &mut BTreeMap<PathBuf, Vec<Candidate>>) -> Result<()> {
-    // Other Quickshell configurations also live here. Ignore inaccessible
-    // shells and files rather than preventing the bar from starting.
-    let entries = match fs::read_dir(shell) {
-        Ok(entries) => entries,
-        Err(e) if e.kind() == io::ErrorKind::PermissionDenied => {
-            eprintln!("pleat: skipping {} ({e})", shell.display());
-            return Ok(());
-        }
-        Err(e) => return Err(e.into()),
-    };
-    for entry in entries {
-        let entry = entry?;
-        let path = entry.path();
-        let Some(name) = path
-            .file_name()
-            .and_then(|s| s.to_str())
-            .and_then(|s| s.strip_suffix(".ini"))
-        else {
-            continue;
-        };
-        if !pleat::valid_widget_id(name) && name != "time-clock-bar.clock" {
-            continue;
-        }
-        let metadata = entry.metadata()?;
-        if !metadata.is_file() || metadata.len() > 8_000_000 {
-            continue;
-        }
-        let input = match fs::read_to_string(&path) {
-            Ok(text) => text,
-            Err(e)
-                if matches!(
-                    e.kind(),
-                    io::ErrorKind::InvalidData
-                        | io::ErrorKind::NotFound
-                        | io::ErrorKind::PermissionDenied
-                ) =>
-            {
-                continue;
+#[derive(Default)]
+struct Scan {
+    copies: BTreeMap<PathBuf, Vec<Candidate>>,
+    incomplete: bool,
+}
+
+impl Scan {
+    fn read<T>(&mut self, result: io::Result<T>) -> io::Result<Option<T>> {
+        match result {
+            Ok(value) => Ok(Some(value)),
+            Err(e) if e.kind() == io::ErrorKind::PermissionDenied => {
+                self.incomplete = true;
+                Ok(None)
             }
-            Err(e) => return Err(e.into()),
-        };
-        if let Some((dest, contents)) = extract(name, &input) {
-            copies.entry(dest).or_default().push(Candidate {
-                path,
-                modified: metadata.modified()?,
-                contents,
-            });
+            Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(None),
+            Err(e) => Err(e),
         }
     }
-    Ok(())
+
+    fn shell(&mut self, shell: &Path) -> Result<()> {
+        let Some(entries) = self.read(fs::read_dir(shell))? else {
+            return Ok(());
+        };
+        for entry in entries {
+            let Some(entry) = self.read(entry)? else {
+                continue;
+            };
+            let path = entry.path();
+            let Some(name) = path
+                .file_name()
+                .and_then(|s| s.to_str())
+                .and_then(|s| s.strip_suffix(".ini"))
+            else {
+                continue;
+            };
+            if !pleat::valid_widget_id(name) && name != "time-clock-bar.clock" {
+                continue;
+            }
+            let Some(metadata) = self.read(entry.metadata())? else {
+                continue;
+            };
+            if !metadata.is_file() || metadata.len() > 8_000_000 {
+                continue;
+            }
+            let Some(bytes) = self.read(fs::read(&path))? else {
+                continue;
+            };
+            let Ok(input) = String::from_utf8(bytes) else {
+                continue;
+            };
+            if let Some((dest, contents)) = extract(name, &input) {
+                self.copies.entry(dest).or_default().push(Candidate {
+                    path,
+                    modified: metadata.modified()?,
+                    contents,
+                });
+            }
+        }
+        Ok(())
+    }
 }
 
 fn create(path: &Path, contents: &str) -> Result<bool> {
