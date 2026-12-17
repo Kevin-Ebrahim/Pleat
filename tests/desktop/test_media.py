@@ -61,6 +61,12 @@ class MediaTest(SwayTest):
                 if (action === "settled") return String(!popup.owner)
                 if (action === "right") { button.click("right"); return "" }
                 if (action === "open") { button.click("left"); return "" }
+                if (action.startsWith("level ")) {
+                    const feedback = bar.islandFeedback
+                    const value = Number(action.slice(6))
+                    feedback.show(bar.findWidget("audio").provider, Math.abs(value), value < 0)
+                    return JSON.stringify([feedback.level, feedback.fillLevel])
+                }
                 if (action === "instantMeter") {
                     bar.findWidget("audio").provider.feedback(45, false)
                     return String(bar.islandFeedback.progress)
@@ -526,6 +532,27 @@ widgets: {media: {popup: {duration: DURATION}}}
             self.drive("startTimer")
             self.assertEqual(self.wait_for(lambda: self.drive("cancelVisibleTimer")), expected)
             self.wait_for(lambda: self.expect()["layout"]["islands"][1]["width"] == idle)
+
+    def test_meter_glides_between_readings_but_mute_and_first_level_are_immediate(self):
+        path = self.dynamic_layout("[audio]")
+
+        def level(value):
+            return json.loads(self.drive(f"level {value}"))
+
+        self.assertEqual(level(20), [20, 20])
+        self.wait_for(lambda: self.drive("meterShowing") == "true")
+        self.assertEqual(level(95), [95, 20])
+        self.wait_for(lambda: level(95)[1] > 20)
+        self.assertEqual(level(-95), [95, 0])
+        self.assertEqual(level(65), [65, 65])
+        self.assertEqual(level(10), [10, 65])
+        self.wait_for(lambda: level(10) == [10, 10])
+
+        path.write_text("reduced_motion: true\n" + path.read_text())
+        self.wait_for(lambda: self.expect()["config"]["revision"] == 3)
+        self.assertEqual(level(30), [30, 30])
+        self.wait_for(lambda: self.drive("meterShowing") == "true")
+        self.assertEqual(level(80), [80, 80])
 
     def test_waveform_toggles_the_fold_and_feedback_obeys_its_own_motion_setting(self):
         path = self.dynamic_layout("[audio]", duration=285)

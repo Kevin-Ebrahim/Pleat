@@ -19,6 +19,20 @@ IslandReveal {
     animate: !!provider?.tones.motionEnabled
     property int level: 0
     property bool muted: false
+    // Only successive adjustments belong to the same movement. Keep the
+    // reported value immediate and animate independently of the island width.
+    property bool continuing: false
+    property real fillLevel: muted ? 0 : level
+    Behavior on fillLevel {
+        enabled: root.continuing && root.animate && !Style.reduced
+        onEnabledChanged: if (!enabled) glide.complete()
+        SmoothedAnimation {
+            id: glide
+            velocity: -1
+            duration: Style.confirmationMs
+            reversingMode: SmoothedAnimation.Immediate
+        }
+    }
     property var status: null
     // Measure the destination immediately for IPC, even while the previous
     // message is fading out.
@@ -50,6 +64,8 @@ IslandReveal {
 
     function show(widget, percent, silent, message = null) {
         const previous = status
+        continuing = showing && reading.visible && provider === widget
+            && !previous && !message && !muted && !silent
         status = message
         if (!accepts(widget)) {
             // A newer adjustment supersedes the old reading even when Omarchy shows it.
@@ -156,7 +172,7 @@ IslandReveal {
             radius: height / 2
             color: Qt.alpha(root.ink, 0.2)
             Rectangle {
-                width: root.muted ? 0 : parent.width * Math.min(1, root.level / 100)
+                width: parent.width * Math.max(0, Math.min(1, root.fillLevel / 100))
                 height: parent.height
                 radius: parent.radius
                 color: root.provider?.spec.active_color ?? Style.accent
