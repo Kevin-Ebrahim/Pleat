@@ -1,5 +1,7 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import QtCore
+import Quickshell
 import "../.."
 
 Column {
@@ -57,6 +59,43 @@ Column {
         return "Remove"
     }
     property SwipeDismiss swiping: null
+    Settings {
+        id: hints
+        location: "file:" + Quickshell.statePath("media-queue.ini")
+        property bool swipeSeen: false
+    }
+    // Only the face moves. The gesture must always start at the user's press.
+    property real peek: 0
+    readonly property int removeDirection: swipeLeft === "remove" ? -1 : swipeRight === "remove" ? 1 : 0
+    readonly property bool canPeek: visible && enabled && removeDirection !== 0 && queue.editable
+        && tones.motionEnabled && !Style.reduced && list.count > 0 && list.atYBeginning
+        && !list.activeFocus && !motion.scrolling && !swiping && !drag.pressed
+    onCanPeekChanged: if (!canPeek) {
+        preview.stop()
+        peek = 0
+    }
+    Timer {
+        interval: 500
+        running: root.canPeek && !hints.swipeSeen
+        onTriggered: preview.start()
+    }
+    SequentialAnimation {
+        id: preview
+        NumberAnimation {
+            target: root; property: "peek"
+            // Leave the start of the title inside the viewport.
+            to: root.removeDirection * Math.min(root.rowHeight - 2, list.width / 4)
+            duration: 240
+            easing.type: Easing.OutCubic
+        }
+        ScriptAction { script: hints.swipeSeen = true }
+        PauseAnimation { duration: 320 }
+        NumberAnimation {
+            target: root; property: "peek"; to: 0
+            duration: 240
+            easing.type: Easing.InOutCubic
+        }
+    }
     function focusList() { list.forceActiveFocus() }
     function cancelDrag() {
         if (swiping) {
@@ -363,19 +402,34 @@ Column {
                     if (action === "play_next") return index > 0
                     return action === "play_last" && !root.queue.truncated && index < list.count - 1
                 }
-                readonly property string action: shift.x < 0 ? root.swipeLeft : root.swipeRight
+                readonly property real reveal: slot.x + shift.x
+                readonly property string action: reveal < 0 ? root.swipeLeft : root.swipeRight
                 readonly property string hint: [
                     swipe.allowLeft ? "← " + root.swipeLabel(root.swipeLeft) : "",
                     swipe.allowRight ? "→ " + root.swipeLabel(root.swipeRight) : ""
                 ].filter(Boolean).join("   ")
                 Accessible.description: root.queue.canRemove ? [hint, "Delete to remove"].filter(Boolean).join(". ") : ""
+                readonly property color actionColor: action === "remove" ? Style.config.theme.palette.red : root.tones.accent
+                Rectangle {
+                    x: row.reveal < 0 ? parent.width - width : 0
+                    width: Math.min(parent.width, Math.abs(row.reveal))
+                    height: parent.height
+                    radius: slot.radius
+                    color: row.actionColor
+                    opacity: swipe.armed ? 0.24 : 0.10
+                    HoverFade on opacity { enabled: swipe.animate; duration: Style.feedbackMs }
+                }
                 Glyph {
                     anchors.verticalCenter: parent.verticalCenter
-                    x: shift.x < 0 ? parent.width - width - Style.rowInset : Style.rowInset
-                    visible: shift.x !== 0
-                    opacity: Math.max(0, Math.min(1, (Math.abs(shift.x) - width) / width))
-                    tint: !swipe.armed ? root.tones.muted : row.action === "remove"
-                        ? Style.config.theme.palette.red : root.tones.accent
+                    readonly property real inset: Math.min(root.rowHeight, Math.abs(row.reveal)) / 2
+                    x: (row.reveal < 0 ? parent.width - inset : inset) - width / 2
+                    opacity: Math.max(0, Math.min(1, (Math.abs(row.reveal) - width) / width))
+                    tint: row.actionColor
+                    scale: swipe.armed && swipe.animate ? 1.16 : 1
+                    Behavior on scale {
+                        enabled: swipe.animate
+                        NumberAnimation { duration: Style.navigationMs; easing.type: Easing.OutBack }
+                    }
                     icon: row.action === "remove" ? "󰆴" : row.action === "play_next" ? "󰒭" : "󰁆"
                     fallback: row.action === "remove" ? "−" : row.action === "play_next" ? "↑" : "↓"
                     size: 16
@@ -396,6 +450,7 @@ Column {
                             if (active) {
                                 motion.stop()
                                 hover.keyboardNavigation = false
+                                hints.swipeSeen = true
                                 root.swiping = swipe
                             } else if (root.swiping === swipe) root.swiping = null
                         }
@@ -425,6 +480,7 @@ Column {
                 }
                 TrackFace {
                     id: slot
+                    x: row.index === 0 ? root.peek : 0
                     entry: row.modelData
                     backdrop: Qt.tint(root.paperAt(viewport.y + row.y - list.contentY + height / 2), color)
                     visible: drag.from !== row.index
@@ -445,17 +501,6 @@ Column {
                     HoverFade on color { enabled: root.tones.motionEnabled && hover.hoverEnabled && !row.focused }
                     border.width: row.focused ? root.tones.focusWidth : 0
                     border.color: root.tones.accent
-                    Item {
-                        width: 32; height: parent.height
-                        anchors.right: parent.right
-                        anchors.rightMargin: slot.actionInset
-                        HoverHandler { id: timeHover; acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad }
-                        PanelHint {
-                            tones: root.tones
-                            label: row.hint
-                            requested: timeHover.hovered && row.pointed && root.queue.canRemove && !root.swiping && !shift.x
-                        }
-                    }
                 }
             }
         }

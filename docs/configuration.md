@@ -467,10 +467,10 @@ Media popup to see **Up next**. The icon appears when Pleat can read
 `sonora queue --json`. The compact island keeps its playback controls.
 
 Drag a track to the right to play it next, or to the left to remove it.
-Drag the handle to reorder tracks. Hover over a duration to see which
-swipes are available. With the queue focused, use ↑ and ↓ to select a
-track, Ctrl+↑ or Ctrl+↓ to move it, and Delete to remove it. Press
-Escape to return to the player.
+Drag the handle to reorder tracks. The first time you open an editable
+queue, the first track slides aside to reveal the trash icon, then returns.
+With the queue focused, use ↑ and ↓ to select a track, Ctrl+↑ or Ctrl+↓
+to move it, and Delete to remove it. Press Escape to return to the player.
 
 You can remove several tracks in a row. Click **Undo** within 3.5 seconds
 of the last removal to restore them all. Reordering pauses until you undo
