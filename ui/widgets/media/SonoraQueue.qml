@@ -10,7 +10,7 @@ QtObject {
     property var confirmed: []
     property var preview: null
     readonly property var rows: preview ?? confirmed
-    readonly property bool showingConfirmed: preview === null
+    function isConfirmed(snapshot) { return snapshot === confirmed }
     property bool available: false
     property bool truncated: false
     property string error: ""

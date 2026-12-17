@@ -1521,6 +1521,17 @@ else:
         self.wait_for(lambda: self.drive("queue state").startswith("[11,"))
         self.assertEqual(self.drive("queue position"), before)
 
+    def test_queue_consecutive_deletes_keep_selection_and_share_undo(self):
+        self.open_queue()
+        self.drive("queue scroll")
+        for _ in range(3):
+            self.drive("queue delete")
+        self.assertEqual(self.drive("queue state"), '[9,"Track 0",false,""]')
+        self.assertEqual(self.drive("queue position"), '["id-3","id-8"]')
+        self.drive("queue undo")
+        self.assertEqual(self.drive("queue state"), '[12,"Track 0",true,""]')
+        self.assertFalse((self.home / "edit").exists())
+
     def test_queue_delete_requires_a_visible_selection_after_refresh(self):
         self.open_queue()
         self.drive("queue scroll")

@@ -416,11 +416,12 @@ Column {
                     return next < 0 ? index : next
                 }
                 const selected = retainedIndex(currentIndex)
+                const confirmed = root.queue.isConfirmed(root.upcoming)
                 // A vanished selection must not transfer Delete to the next track.
-                if (keyboardTarget && root.queue.showingConfirmed && model?.[currentIndex]?.uid
+                if (keyboardTarget && confirmed && model?.[currentIndex]?.uid
                         && model[currentIndex].uid !== root.upcoming[selected]?.uid)
                     hover.keyboardNavigation = false
-                const shift = first > 0 && root.queue.showingConfirmed ? retainedIndex(first) - first : 0
+                const shift = first > 0 && confirmed ? retainedIndex(first) - first : 0
                 model = root.upcoming
                 forceLayout()
                 currentIndex = Math.min(count - 1, Math.max(0, selected))
