@@ -179,9 +179,8 @@ Column {
             implicitHeight: root.summaryHeight
             readonly property bool failed: !!root.queue.error && !root.queue.stale
             Label {
-                visible: !strip.failed || !root.headerSummary
+                visible: !strip.failed
                 anchors.verticalCenter: parent.verticalCenter
-                anchors.verticalCenterOffset: strip.failed ? -9 : 0
                 width: parent.width - (undo.visible ? undo.width : status.width) - 4
                 color: root.tones.ink
                 text: {
@@ -194,10 +193,9 @@ Column {
             }
             Label {
                 id: status
-                visible: !strip.failed || !root.headerSummary
+                visible: !strip.failed
                 anchors.right: parent.right
                 anchors.verticalCenter: parent.verticalCenter
-                anchors.verticalCenterOffset: strip.failed ? -9 : 0
                 text: root.queue.removing ? "" : root.queue.stale ? "Unavailable"
                     : root.queue.writing ? "Saving…" : !root.upcoming.length ? ""
                     : !root.queue.editable ? "Read only" : root.total
@@ -206,7 +204,6 @@ Column {
                 visible: strip.failed
                 width: parent.width
                 anchors.verticalCenter: parent.verticalCenter
-                anchors.verticalCenterOffset: root.headerSummary ? 0 : 9
                 fontSizeMode: Text.HorizontalFit
                 minimumPixelSize: 10
                 text: root.queue.error
@@ -249,12 +246,20 @@ Column {
             ListHover { id: hover; parent: list; scrollBehavior: motion }
             function refreshRows() {
                 root.cancelDrag()
+                // A playback refresh can remove tracks above both the viewport and focus.
                 const top = contentY - originY
-                const selected = currentIndex
+                const first = Math.floor(top / root.rowHeight)
+                function retainedIndex(index) {
+                    const uid = model?.[index]?.uid
+                    const next = uid ? root.upcoming.findIndex(row => row.uid === uid) : -1
+                    return next < 0 ? index : next
+                }
+                const selected = retainedIndex(currentIndex)
+                const shift = first > 0 && !root.queue.preview ? retainedIndex(first) - first : 0
                 model = root.upcoming
                 forceLayout()
                 currentIndex = Math.min(count - 1, Math.max(0, selected))
-                contentY = originY + Math.max(0, Math.min(top, contentHeight - height))
+                contentY = originY + Math.max(0, Math.min(top + shift * root.rowHeight, contentHeight - height))
             }
             Component.onCompleted: refreshRows()
             Connections {
@@ -319,7 +324,7 @@ Column {
                     Label {
                         id: duration
                         anchors.right: parent.right
-                        anchors.rightMargin: drag.enabled ? drag.width + 6 : viewport.inset
+                        anchors.rightMargin: drag.reserved ? drag.width + 6 : viewport.inset
                         anchors.verticalCenter: parent.verticalCenter
                         visible: !remove.visible
                         text: row.modelData.duration ? root.media.formatTime(row.modelData.duration) : ""
@@ -361,7 +366,8 @@ Column {
             id: drag
             anchors.right: parent.right
             width: 2 * viewport.inset + 13; height: parent.height
-            enabled: root.queue.editable && list.count > 1
+            readonly property bool reserved: root.queue.hasIds && list.count > 1
+            enabled: reserved && root.queue.editable
             preventStealing: true
             cursorShape: pressed ? Qt.ClosedHandCursor : Qt.OpenHandCursor
             property int from: -1

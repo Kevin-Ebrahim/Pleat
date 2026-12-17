@@ -14,8 +14,8 @@ QtObject {
     property bool stale: false
     property string removing: ""
     property bool writing: false
-    readonly property bool editable: !!player && !stale && !writing && !removing
-        && rows.length > 0 && rows.every(row => !!row.uid)
+    readonly property bool hasIds: rows.length > 0 && rows.every(row => !!row.uid)
+    readonly property bool editable: hasIds && !!player && !stale && !writing && !removing
 
     onPlayerChanged: {
         undo()

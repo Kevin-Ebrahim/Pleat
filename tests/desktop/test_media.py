@@ -181,6 +181,16 @@ class MediaTest(SwayTest):
                     const view = find(page, i => i instanceof MediaQueue)
                     if (!view) return "closed"
                     const list = find(view, i => i instanceof ListView)
+                    if (action === "queue scroll") {
+                        list.forceActiveFocus()
+                        list.currentIndex = 5
+                        list.contentY = view.rowHeight * 3
+                    }
+                    if (action === "queue refresh") view.queue.refresh()
+                    if (action === "queue position") {
+                        const top = list.indexAt(1, list.contentY + 1)
+                        return JSON.stringify([list.model[top]?.uid, list.model[list.currentIndex]?.uid])
+                    }
                     if (action === "queue first visible") {
                         const row = list.itemAtIndex(0)
                         if (!row) return "false"
@@ -1201,6 +1211,19 @@ else:
         self.expect(playing=False)
         self.drive("escape")
         self.assertEqual(self.drive("queue visible"), "true")
+
+    def test_queue_refresh_preserves_visible_and_focused_occurrences(self):
+        self.open_queue()
+        self.drive("queue scroll")
+        before = self.drive("queue position")
+        self.assertEqual(before, '["id-3","id-5"]')
+        path = self.home / "queue.json"
+        data = json.loads(path.read_text())
+        data["upcoming"].pop(0)
+        path.write_text(json.dumps(data))
+        self.drive("queue refresh")
+        self.wait_for(lambda: self.drive("queue state").startswith("[11,"))
+        self.assertEqual(self.drive("queue position"), before)
 
     def test_queue_failure_restores_order_and_removal_uses_uid(self):
         self.open_queue()
