@@ -106,53 +106,28 @@ Item {
             width: parent.width - x
             anchors.verticalCenter: parent.verticalCenter
             spacing: 3
-            Text {
-                id: title
+            MediaCaption {
+                tones: root.tones
                 width: parent.width
-                font.family: root.tones.family
                 font.pixelSize: root.compact ? 14 : 16
                 font.bold: true
                 color: root.tones.ink
                 text: details.track?.title ?? ""
-                textFormat: Text.PlainText
-                wrapMode: Text.Wrap
-                maximumLineCount: 2
-                elide: Text.ElideRight
             }
-            Text {
-                id: artist
+            MediaCaption {
+                tones: root.tones
                 width: parent.width
-                font.family: root.tones.family
                 font.pixelSize: root.compact ? 12 : 13
-                color: root.tones.muted
-                textFormat: Text.PlainText
-                elide: Text.ElideRight
-                maximumLineCount: 1
                 text: details.track?.artist || (details.track?.album ? "" : root.media.playbackLabel)
                 visible: !!text
             }
-            Text {
-                id: album
+            MediaCaption {
+                tones: root.tones
                 width: parent.width
-                font.family: root.tones.family
-                font.pixelSize: 12
-                color: root.tones.muted
                 opacity: 0.8
-                textFormat: Text.PlainText
-                elide: Text.ElideRight
-                maximumLineCount: 1
                 text: details.track?.album ?? ""
                 visible: !!text
             }
-            HoverHandler {
-                id: hover
-                acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
-            }
-        }
-        PanelHint {
-            tones: root.tones
-            label: [title.text, artist.text, album.text].filter(Boolean).join("\n")
-            requested: hover.hovered && (title.truncated || artist.truncated || album.truncated)
         }
     }
     Details { id: a; opacity: root.second ? 0 : 1 }

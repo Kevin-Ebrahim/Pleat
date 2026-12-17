@@ -95,6 +95,7 @@ IslandPlayer 1.0 widgets/media/IslandPlayer.qml
 MediaQueue 1.0 widgets/media/MediaQueue.qml
 SonoraQueue 1.0 widgets/media/SonoraQueue.qml
 MediaPanel 1.0 widgets/media/MediaPanel.qml
+MediaCaption 1.0 widgets/media/MediaCaption.qml
 MediaDetails 1.0 widgets/media/MediaDetails.qml
 MediaSeekBar 1.0 widgets/media/MediaSeekBar.qml
 MediaTimeline 1.0 widgets/media/MediaTimeline.qml

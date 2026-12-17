@@ -99,14 +99,18 @@ Column {
             width: Math.max(0, parent.width - x)
             spacing: 2
             anchors.verticalCenter: parent.verticalCenter
-            Label {
+            MediaCaption {
+                tones: root.tones
+                revealEnabled: !root.swiping && !drag.pressed && !motion.scrolling
                 width: parent.width
                 font.pixelSize: song.prominent && !root.narrow ? 14 : 13
                 font.bold: song.prominent
                 color: root.tones.ink
                 text: song.title
             }
-            Label {
+            MediaCaption {
+                tones: root.tones
+                revealEnabled: !root.swiping && !drag.pressed && !motion.scrolling
                 visible: !!text
                 width: parent.width
                 text: song.artist
