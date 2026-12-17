@@ -63,10 +63,14 @@ class MediaTest(SwayTest):
                 if (action === "open") { button.click("left"); return "" }
                 if (action.startsWith("level ")) {
                     const feedback = bar.islandFeedback
-                    const value = Number(action.slice(6))
-                    feedback.show(bar.findWidget("audio").provider, Math.abs(value), value < 0)
-                    return JSON.stringify([feedback.level, feedback.fillLevel])
+                    const levels = action.slice(6).split(" ").map(Number)
+                    return JSON.stringify(levels.map(value => {
+                        feedback.show(bar.findWidget("audio").provider, Math.abs(value), value < 0)
+                        keys.compare(feedback.level, Math.abs(value))
+                        return feedback.fillLevel
+                    }))
                 }
+                if (action === "fill") return String(bar.islandFeedback.fillLevel)
                 if (action === "instantMeter") {
                     bar.findWidget("audio").provider.feedback(45, false)
                     return String(bar.islandFeedback.progress)
@@ -533,26 +537,26 @@ widgets: {media: {popup: {duration: DURATION}}}
             self.assertEqual(self.wait_for(lambda: self.drive("cancelVisibleTimer")), expected)
             self.wait_for(lambda: self.expect()["layout"]["islands"][1]["width"] == idle)
 
-    def test_meter_glides_between_readings_but_mute_and_first_level_are_immediate(self):
+    def test_meter_glides_only_on_repeats_and_stops_for_mute(self):
         path = self.dynamic_layout("[audio]")
 
-        def level(value):
-            return json.loads(self.drive(f"level {value}"))
+        def readings(*values):
+            return json.loads(self.drive("level " + " ".join(map(str, values))))
 
-        self.assertEqual(level(20), [20, 20])
+        self.assertEqual(readings(20), [20])
         self.wait_for(lambda: self.drive("meterShowing") == "true")
-        self.assertEqual(level(95), [95, 20])
-        self.wait_for(lambda: level(95)[1] > 20)
-        self.assertEqual(level(-95), [95, 0])
-        self.assertEqual(level(65), [65, 65])
-        self.assertEqual(level(10), [10, 65])
-        self.wait_for(lambda: level(10) == [10, 10])
+        # Separate taps can share the same visible overlay.
+        time.sleep(0.2)
+        self.assertEqual(readings(40, 60), [40, 40])
+        self.wait_for(lambda: self.drive("fill") == "60")
+        self.assertEqual(readings(60, 80, -80, 65, 45), [60, 60, 0, 65, 65])
+        self.wait_for(lambda: self.drive("fill") == "45")
 
         path.write_text("reduced_motion: true\n" + path.read_text())
         self.wait_for(lambda: self.expect()["config"]["revision"] == 3)
-        self.assertEqual(level(30), [30, 30])
+        self.assertEqual(readings(30), [30])
         self.wait_for(lambda: self.drive("meterShowing") == "true")
-        self.assertEqual(level(80), [80, 80])
+        self.assertEqual(readings(70, 80), [70, 80])
 
     def test_waveform_toggles_the_fold_and_feedback_obeys_its_own_motion_setting(self):
         path = self.dynamic_layout("[audio]", duration=285)
