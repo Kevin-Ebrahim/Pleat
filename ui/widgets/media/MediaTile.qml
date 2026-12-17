@@ -6,6 +6,7 @@ Item {
     id: root
     required property MediaState media
     required property var paper
+    property string artwork: media?.artUrl ?? ""
     height: width
 
     Loader {
@@ -25,7 +26,7 @@ Item {
     Image {
         id: cover
         anchors.fill: parent
-        source: root.media ? root.media.artUrl : ""
+        source: root.artwork
         asynchronous: true
         sourceSize: Qt.size(192, 192)
         fillMode: Image.PreserveAspectCrop

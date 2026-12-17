@@ -172,6 +172,27 @@ class MediaTest(SwayTest):
                 }
                 if (action === "previousChoice") { keys.keyClick(Qt.Key_Up); return "" }
                 const page = popup.owner?.page.item
+                if (action.startsWith("queue ")) {
+                    const trigger = find(page, i => i.label === "Up next")
+                    if (action === "queue visible") return String(!!trigger?.visible)
+                    if (action === "queue open") { keys.mouseClick(trigger); return "" }
+                    const view = find(page, i => i instanceof MediaQueue)
+                    if (!view) return "closed"
+                    const list = find(view, i => i instanceof ListView)
+                    if (action === "queue drag") keys.mouseDrag(list, 10, 25, 0, 100)
+                    if (action === "queue up") {
+                        list.forceActiveFocus()
+                        keys.keyClick(Qt.Key_Down)
+                        keys.keyClick(Qt.Key_Up, Qt.ControlModifier)
+                    }
+                    if (action === "queue remove") {
+                        keys.mouseMove(list, 15, 25)
+                        keys.mouseClick(list, list.width - 18, 25)
+                    }
+                    if (action === "queue undo") keys.mouseClick(find(view, i => i.label === "Undo"))
+                    if (action === "queue pause") keys.mouseClick(find(view, i => i.label === "Pause"))
+                    return JSON.stringify([list.count, list.model[0]?.title, view.queue.editable, view.queue.error])
+                }
                 function playButton() {
                     return find(page, i => i instanceof PanelButton && ["Pause", "Play"].includes(i.Accessible.name))
                 }
@@ -296,6 +317,7 @@ class MediaTest(SwayTest):
                 return ""
             }
         """))
+        self.env["PATH"] = str(self.home) + ":" + self.env["PATH"]
         self.host = self.start("qs", "-n", "-p", shell)
         self.wait_for(lambda: self.ipc("status").returncode == 0)
 
@@ -1072,6 +1094,89 @@ widgets: {media: {popup: {duration: DURATION}}}
             self.assertEqual(self.expect()["popup"], "media")
             self.assertEqual(float(self.drive("panelTop")) == 0, width == 1280)
             self.drive("clock")
+
+    def open_queue(self, remote=False):
+        command = self.home / "sonora"
+        command.write_text("""#!/usr/bin/env python3
+import json, sys
+from pathlib import Path
+path = Path.home() / "queue.json"
+data = json.loads(path.read_text())
+rows = data["upcoming"]
+if sys.argv[2] == "--json":
+    print(json.dumps(data))
+else:
+    (path.parent / "edit").write_text(" ".join(sys.argv[2:]))
+    if (path.parent / "reject").exists():
+        sys.exit(1)
+    index = next(i for i, r in enumerate(rows) if r["uid"] == sys.argv[3])
+    row = rows.pop(index)
+    if sys.argv[2] == "move":
+        gap = int(sys.argv[4])
+        rows.insert(gap - (gap > index), row)
+    path.write_text(json.dumps(data))
+""")
+        command.chmod(0o755)
+        rows = [{"uid": None if remote else f"id-{i}", "track": {
+            "title": f"Track {i}", "artists": ["June Lake"], "duration": 123
+        }} for i in range(12)]
+        (self.home / "queue.json").write_text(json.dumps({"upcoming": rows}))
+        self.player("sonora", "Playing")
+        self.expect(player="sonora")
+        self.drive("open")
+        self.wait_for(lambda: self.drive("queue visible") == "true")
+        self.drive("queue open")
+
+    def test_queue_moves_occurrences_and_undoes_removal(self):
+        self.open_queue()
+        self.drive("queue drag")
+        self.wait_for(lambda: self.drive("queue state") == '[12,"Track 1",true,""]')
+        self.assertEqual((self.home / "edit").read_text(), "move id-0 3")
+        self.drive("queue remove")
+        self.wait_for(lambda: self.drive("queue state") == '[11,"Track 2",false,""]')
+        self.drive("queue undo")
+        self.assertEqual(self.drive("queue state"), '[12,"Track 1",true,""]')
+        self.drive("queue pause")
+        self.expect(playing=False)
+        self.drive("escape")
+        self.assertEqual(self.drive("queue visible"), "true")
+
+    def test_queue_failure_restores_order_and_removal_uses_uid(self):
+        self.open_queue()
+        (self.home / "reject").touch()
+        self.drive("queue up")
+        self.wait_for(lambda: self.drive("queue state") == '[12,"Track 0",true,"Queue change failed"]')
+        (self.home / "reject").unlink()
+        self.drive("queue remove")
+        self.wait_for(lambda: self.drive("queue state") == '[11,"Track 1",true,""]')
+        self.assertEqual((self.home / "edit").read_text(), "remove id-0")
+
+    def test_switching_players_cancels_an_uncommitted_removal(self):
+        self.open_queue()
+        self.drive("queue remove")
+        self.assertEqual(self.drive("queue state"), '[11,"Track 1",false,""]')
+        self.drive("queue pause")
+        self.expect(playing=False)
+        other = self.player("Chromium", "Playing")
+        self.expect(player="Chromium")
+        self.assertEqual(self.drive("queue state"), "closed")
+        other.terminate()
+        self.expect(player="sonora")
+        self.wait_for(lambda: self.drive("queue visible") == "true")
+        self.drive("queue open")
+        self.assertEqual(self.drive("queue state"), '[12,"Track 0",true,""]')
+        self.assertFalse((self.home / "edit").exists())
+
+    def test_remote_queue_and_player_switch(self):
+        self.open_queue(remote=True)
+        self.assertEqual(self.drive("queue drag"), '[12,"Track 0",false,""]')
+        self.assertFalse((self.home / "edit").exists())
+        self.drive("queue pause")
+        self.expect(playing=False)
+        self.player("Chromium", "Playing")
+        self.expect(player="Chromium")
+        self.assertEqual(self.drive("queue state"), "closed")
+        self.assertEqual(self.drive("queue visible"), "false")
 
     def test_transport_and_seek_follow_current_track(self):
         self.assertFalse(self.expect(players=0)["widgets"][0]["visible"])

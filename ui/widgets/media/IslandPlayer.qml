@@ -101,7 +101,7 @@ Column {
             y: transport.stacked ? 0 : (controls.height - height) / 2
             font.pixelSize: 12
             width: transport.stacked ? parent.width / 2 : controls.x - 2
-            text: timeline.formatTime(timeline.seconds)
+            text: root.media.formatTime(timeline.seconds)
         }
         MediaTransport {
             id: controls
@@ -117,7 +117,7 @@ Column {
             horizontalAlignment: Text.AlignRight
             font.pixelSize: 12
             width: transport.stacked ? parent.width / 2 : controls.x - 2
-            text: timeline.formatTime(root.media.duration)
+            text: root.media.formatTime(root.media.duration)
         }
     }
 

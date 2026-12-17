@@ -3,24 +3,83 @@ import QtQuick
 import Quickshell.Services.Mpris
 import "../.."
 
-Column {
+NavigablePanel {
     id: root
     required property var media
-    readonly property var tones: media.tones
+    tones: media.tones
     readonly property MprisPlayer player: media.player
+
+    readonly property var queue: media.queue
+    property bool showingQueue: false
+    property Item queueButton
+    contentHeight: showingQueue ? upcoming.implicitHeight : controls.implicitHeight
+
+    function showQueue(show, byPointer = false) {
+        navigate(byPointer, show)
+        showingQueue = show
+        forceActiveFocus()
+        if (!byPointer) {
+            if (show) (upcoming.item as MediaQueue)?.focusList()
+            else queueButton?.forceActiveFocus()
+        }
+    }
+    function handleEscape() {
+        if (!showingQueue) return false
+        if (!(upcoming.item as MediaQueue)?.cancelDrag()) showQueue(false)
+        return true
+    }
+    onPlayerChanged: {
+        showingQueue = false
+        Qt.callLater(root.queue.refresh)
+    }
+    Component.onCompleted: Qt.callLater(queue.refresh)
 
     readonly property Component panelHeader: Component {
         Item {
+            PanelBackButton {
+                id: back
+                visible: root.showingQueue
+                tones: root.tones
+                onActivated: root.showQueue(false, pointerActivation)
+            }
             PanelTitle {
                 id: heading
                 tones: root.tones
-                width: Math.max(0, players.x - 6)
-                text: root.media.title
+                x: back.visible ? back.titleX : 0
+                width: root.showingQueue ? Math.max(0, playerLabel.x - x - 6) : Math.max(0, (queueAction.visible ? queueAction.x : players.x) - 4)
+                text: root.showingQueue ? "Queue" : root.media.title
+            }
+            PanelIconButton {
+                id: queueAction
+                Component.onCompleted: root.queueButton = this
+                anchors.right: players.left
+                anchors.rightMargin: 2
+                visible: root.queue.available && !root.showingQueue
+                tones: root.tones
+                label: "Up next"
+                icon: "󰲸"
+                fallback: "≡"
+                onActivated: root.showQueue(true, pointerActivation)
+            }
+            Text {
+                id: playerLabel
+                visible: root.showingQueue
+                anchors.right: parent.right
+                anchors.verticalCenter: parent.verticalCenter
+                color: root.tones.muted
+                font.family: root.tones.family
+                font.pixelSize: 13
+                text: root.media.playerName
+                width: Math.min(implicitWidth, parent.width * 0.42)
+                elide: Text.ElideRight
+                textFormat: Text.PlainText
             }
             PanelSelector {
                 id: players
                 anchors.right: parent.right
-                width: Math.min(parent.width - Math.min(parent.width * 0.42, heading.implicitWidth + 8),
+                visible: !root.showingQueue
+                width: Math.min(parent.width - Math.min(parent.width * 0.42, heading.implicitWidth + 8)
+                                - (queueAction.visible ? queueAction.width + 2 : 0),
                                 source.implicitWidth + 16 + (enabled ? 19 : 0))
                 height: parent.height
                 enabled: root.media.players.length > 1 || !!root.media.pinned
@@ -67,24 +126,40 @@ Column {
         }
     }
 
-    MediaDetails {
-        id: details
+    Column {
+        id: controls
+        visible: !root.showingQueue
         width: parent.width
-        media: root.media
-        animate: root.tones.motionEnabled && !Style.reduced
-    }
-    MediaTimeline {
-        width: parent.width
-        media: root.media
-        z: 1
+        x: root.slide
+        opacity: root.progress
+        MediaDetails {
+            id: details
+            width: parent.width
+            media: root.media
+            animate: root.tones.motionEnabled && !Style.reduced
+        }
+        MediaTimeline {
+            width: parent.width
+            media: root.media
+            z: 1
+        }
+
+        Item {
+            width: parent.width; height: 54
+            MediaTransport {
+                anchors.centerIn: parent
+                media: root.media
+                onTrackRequested: byPointer => details.expectTrack(byPointer)
+            }
+        }
     }
 
-    Item {
-        width: parent.width; height: 54
-        MediaTransport {
-            anchors.centerIn: parent
-            media: root.media
-            onTrackRequested: byPointer => details.expectTrack(byPointer)
-        }
+    Loader {
+        id: upcoming
+        width: parent.width
+        x: root.slide
+        opacity: root.progress
+        active: root.showingQueue
+        sourceComponent: MediaQueue { media: root.media }
     }
 }

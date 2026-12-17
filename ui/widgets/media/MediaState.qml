@@ -19,6 +19,18 @@ WidgetState {
         ?? (recent?.playbackState === MprisPlaybackState.Paused ? recent : null)
         ?? players.find(p => p.playbackState === MprisPlaybackState.Paused) ?? players[0] ?? null
 
+    readonly property SonoraQueue queue: SonoraQueue {
+        player: root.player?.dbusName === "org.mpris.MediaPlayer2.sonora" ? root.player : null
+    }
+
+    function formatTime(seconds) {
+        const whole = Math.floor(seconds)
+        const hours = Math.floor(whole / 3600)
+        const minutes = Math.floor(whole / 60) % 60
+        const prefix = hours ? hours + ":" + String(minutes).padStart(2, "0") : minutes
+        return prefix + ":" + String(whole % 60).padStart(2, "0")
+    }
+
     function nameOf(item) {
         return item?.identity || item?.desktopEntry || item?.dbusName.split(".").pop() || ""
     }

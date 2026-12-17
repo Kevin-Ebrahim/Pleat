@@ -462,6 +462,16 @@ lasts until that player disconnects, you select **Automatic**, or Pleat
 restarts. Automatic favours a playing app and remembers the last one you
 paused when nothing else is playing.
 
+When Sonora is selected, click the queue icon beside its name in the
+Media popup to see **Up next**. The icon appears when Pleat can read
+`sonora queue --json`. The compact island keeps its playback controls.
+
+Drag a track to move it. Hover over a row and click × to remove it.
+**Undo** cancels the removal for 3.5 seconds. With the queue focused,
+use ↑ and ↓ to select a track, Ctrl+↑ or Ctrl+↓ to move it, and Delete
+to remove it. Press Escape to return to the player. When Sonora plays
+on another device, the queue can be read only.
+
 ### Adjust brightness
 
 Drag the slider or click **Min**, **25%**, **50%**, **75%** or **Max**.

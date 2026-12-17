@@ -37,9 +37,16 @@ Loader {
     scale: Style.reduced ? 1 : 0.95 + 0.05 * blend
 
     property var panel: null
+    property real bodyLimit: Infinity
     sourceComponent: Item {
+        id: layout
         readonly property real headerHeight: page.joined && header.item ? 40 : 0
-        implicitHeight: body.implicitHeight + (page.joined ? 22 + headerHeight : 80)
+        readonly property real chromeHeight: page.joined ? 22 + headerHeight : 80
+        implicitHeight: body.implicitHeight + chromeHeight
+        Binding {
+            target: page; property: "bodyLimit"
+            value: Math.min(page.options.height ?? page.host.maxHeight, page.host.maxHeight) - layout.chromeHeight
+        }
         // Keep both shadows behind all pages, including their overlap.
         PopupShadow {
             options: page.options

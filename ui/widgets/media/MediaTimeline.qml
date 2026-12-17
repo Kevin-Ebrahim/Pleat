@@ -47,7 +47,7 @@ Item {
                 font.family: root.tones.family
                 font.pixelSize: 12
                 color: root.tones.ink
-                text: timeline.formatTime(timeline.targetRatio * root.media.duration)
+                text: root.media.formatTime(timeline.targetRatio * root.media.duration)
             }
         }
     }
@@ -58,7 +58,7 @@ Item {
         font.family: root.tones.family
         font.pixelSize: 12
         color: root.tones.muted
-        text: timeline.formatTime(timeline.seconds)
+        text: root.media.formatTime(timeline.seconds)
     }
     PanelButton {
         anchors.right: parent.right; anchors.rightMargin: -7
@@ -68,8 +68,8 @@ Item {
         tones: root.tones
         labelColor: root.tones.muted
         Accessible.name: root.remaining ? "Show total duration" : "Show remaining time"
-        label: root.remaining ? "−" + timeline.formatTime(Math.ceil(root.media.duration - timeline.seconds))
-                              : timeline.formatTime(root.media.duration)
+        label: root.remaining ? "−" + root.media.formatTime(Math.ceil(root.media.duration - timeline.seconds))
+                              : root.media.formatTime(root.media.duration)
         onActivated: root.remaining = !root.remaining
     }
     Text {
