@@ -231,6 +231,12 @@ widgets:
         self.expect(2, ["night-light"], False)
 
     def test_failed_slider_write_preserves_the_newest_preview(self):
+        self.check_failed_slider_write(reverse=False)
+
+    def test_slider_retries_failed_target_after_reversal(self):
+        self.check_failed_slider_write(reverse=True)
+
+    def check_failed_slider_write(self, reverse):
         directory = self.home / "widgets"
         directory.mkdir()
         (directory / "reading.yaml").write_text("""
@@ -248,21 +254,30 @@ import QtQuick
 Item {
     required property var widget
     implicitHeight: 50
+    property bool first: true
     Component.onCompleted: widget.setValue(10)
     Connections {
         target: widget
         function onWritingChanged() {
-            if (widget.writing && widget.value === 10) {
+            if (!first) return
+            if (widget.writing) {
                 widget.setValue(50)
                 widget.setValue(70)
+            } else {
+                first = false
+                if (REVERSE) Qt.callLater(() => widget.setValue(10))
             }
         }
     }
 }
-""")
+""".replace("REVERSE", json.dumps(reverse)))
         (self.home / "set").write_text("""
+if [ ! -f "$HOME/writes" ]; then
+    echo "$1" > "$HOME/writes"
+    sleep 0.2
+    exit 1
+fi
 echo "$1" >> "$HOME/writes"
-if [ "$1" = 10 ]; then sleep 0.2; exit 1; fi
 while [ -f "$HOME/hold" ]; do sleep 0.02; done
 echo "$1" > "$HOME/level"
 """)
@@ -275,15 +290,16 @@ echo "$1" > "$HOME/level"
         self.expect(2, ["reading"], False)
         self.wait_for(lambda: self.status()["widgets"][0].get("value") == 40)
         self.ipc("togglePopup", "reading").check_returncode()
-        self.wait_for(lambda: writes.exists() and len(writes.read_text().splitlines()) >= 2)
+        expected = 10 if reverse else 70
         try:
-            self.assertEqual(writes.read_text().splitlines(), ["10", "70"])
+            self.wait_for(lambda: writes.exists() and len(writes.read_text().splitlines()) >= 2)
+            self.assertEqual(writes.read_text().splitlines(), ["10", str(expected)])
             widget = self.status()["widgets"][0]
-            self.assertEqual(widget["value"], 70)
+            self.assertEqual(widget["value"], expected)
             self.assertFalse(widget["failed"])
         finally:
             hold.unlink()
-        self.wait_for(lambda: level.read_text().strip() == "70")
+        self.wait_for(lambda: level.read_text().strip() == str(expected))
 
     def test_failed_probe_invalidates_slider_until_recovery(self):
         probe = self.home / "probe"

@@ -3,20 +3,23 @@ import QtQuick
 // Keep the latest absolute target visible until its confirmation read.
 Timer {
     required property bool busy
-    property var preview: null
+    property var queued: null
     property var sent: null
-    readonly property bool pending: preview !== null && preview !== sent
+    readonly property var preview: queued ?? sent
+    readonly property bool pending: queued !== null
     readonly property bool superseded: sent !== null && pending
     signal write(real target)
 
     interval: 45
     function submit(target) {
-        preview = target
+        // Returning to a sent target is a new request until the device confirms it.
+        queued = target
         if (!busy) start()
     }
     onTriggered: {
         if (busy || !pending) return
-        sent = preview
+        sent = queued
+        queued = null
         write(sent)
     }
 
@@ -24,7 +27,7 @@ Timer {
 
     function clear() {
         stop()
-        preview = null
         sent = null
+        queued = null
     }
 }
