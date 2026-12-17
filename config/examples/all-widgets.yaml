@@ -35,5 +35,8 @@ widgets:
     format: "ddd d"
   world-clock:
     cities: [Europe/London, America/New_York, Asia/Tokyo]
+  media:
+    queue:
+      swipe_right: play_next
   night-light:
     active_color: "#ffb47f"
