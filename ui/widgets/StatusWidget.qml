@@ -107,8 +107,10 @@ PopupTarget {
             height: parent.height - 2 * root.pillInset
             skin: root.paint
             baseColor: Qt.alpha(Style.line, 0)
-            HoverFade on color { enabled: face.motionEnabled }
-            HoverFade on bottomColor { enabled: face.motionEnabled }
+            HoverColor { id: topFade; target: pill.topFill; motionEnabled: face.motionEnabled }
+            HoverColor { id: bottomFade; target: pill.bottomFill; motionEnabled: face.motionEnabled }
+            color: topFade.value
+            bottomColor: bottomFade.value
         }
         SwapGlyph {
             id: glyph

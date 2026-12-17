@@ -28,6 +28,7 @@ FocusRing 1.0 components/FocusRing.qml
 ForgetActions 1.0 components/ForgetActions.qml
 Glyph 1.0 components/Glyph.qml
 HoverFade 1.0 components/HoverFade.qml
+HoverColor 1.0 components/HoverColor.qml
 HoverGlow 1.0 components/HoverGlow.qml
 PressFace 1.0 components/PressFace.qml
 SwipeDismiss 1.0 components/SwipeDismiss.qml
