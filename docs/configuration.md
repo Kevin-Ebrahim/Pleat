@@ -528,7 +528,11 @@ for the installed bar or `./pleat stop` from a checkout. Check whether
 you've seen the hint, then reset just that preference.
 
 ```sh
-hints="${XDG_STATE_HOME:-$HOME/.local/state}/pleat/media-queue.ini"
+case "${XDG_STATE_HOME:-}" in
+    /*) state="$XDG_STATE_HOME" ;;
+    *)  state="$HOME/.local/state" ;;
+esac
+hints="$state/pleat/media-queue.ini"
 grep '^swipeSeen=' "$hints"
 sed -i 's/^swipeSeen=true$/swipeSeen=false/' "$hints"
 ```
