@@ -70,8 +70,12 @@ Column {
             width: root.width; height: 34; radius: 9
             readonly property bool pointed: pointer.containsMouse && hover.hoverEnabled
             onActiveFocusChanged: if (activeFocus) hover.keyboardNavigation = true
-            color: pointed || (activeFocus && hover.keyboardNavigation) ? root.tones.line : Qt.alpha(root.tones.line, 0)
-            HoverFade on color { enabled: root.tones.motionEnabled && hover.hoverEnabled && !row.activeFocus }
+            color: colorFade.value
+            ColorFade {
+                id: colorFade
+                motionEnabled: root.tones.motionEnabled && hover.hoverEnabled && !row.activeFocus
+                target: row.pointed || (row.activeFocus && hover.keyboardNavigation) ? root.tones.line : Qt.alpha(root.tones.line, 0)
+            }
             border.width: enabled && activeFocus ? root.tones.focusWidth : 0
             border.color: root.accent
             activeFocusOnTab: enabled

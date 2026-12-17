@@ -173,13 +173,15 @@ Column {
                         Rectangle {
                             anchors.centerIn: parent
                             width: root.step - 2; height: width; radius: width / 2
-                            color: cell.selected ? root.tones.accent
-                                : cell.containsMouse && !grid.keyboardNavigation ? root.tones.line : "transparent"
+                            color: colorFade.value
+                            ColorFade {
+                                id: colorFade
+                                motionEnabled: root.tones.motionEnabled && !grid.keyboardNavigation && !transition.running
+                                target: cell.selected ? root.tones.accent
+                                    : cell.containsMouse && !grid.keyboardNavigation ? root.tones.line : "transparent"
+                            }
                             border.width: grid.activeFocus && grid.keyboardNavigation && cell.selected ? root.tones.focusWidth : 0
                             border.color: root.tones.ink
-                            HoverFade on color {
-                                enabled: root.tones.motionEnabled && !grid.keyboardNavigation && !transition.running
-                            }
                         }
                         Text {
                             anchors.centerIn: parent

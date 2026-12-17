@@ -151,8 +151,12 @@ Item {
                     textFormat: Text.PlainText
                     maximumLineCount: 1
                     elide: Text.ElideRight
-                    color: row.modelData?.activated ? Style.accent : row.hovered ? Style.ink : Style.muted
-                    HoverFade on color { enabled: row.hoverEnabled && !row.activeFocus }
+                    color: colorFade.value
+                    ColorFade {
+                        id: colorFade
+                        motionEnabled: row.hoverEnabled && !row.activeFocus
+                        target: row.modelData?.activated ? Style.accent : row.hovered ? Style.ink : Style.muted
+                    }
                     font.family: Style.family
                     font.pixelSize: 13
                 }

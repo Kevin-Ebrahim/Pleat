@@ -34,8 +34,12 @@ MouseArea {
             icon: "󰅖"
             fallback: "×"
             family: button.tones.family
-            tint: button.containsMouse ? button.tones.accent : button.tones.muted
-            HoverFade on tint { enabled: button.tones.motionEnabled && !button.activeFocus }
+            tint: tintFade.value
+            ColorFade {
+                id: tintFade
+                motionEnabled: button.tones.motionEnabled && !button.activeFocus
+                target: button.containsMouse ? button.tones.accent : button.tones.muted
+            }
         }
     }
 }

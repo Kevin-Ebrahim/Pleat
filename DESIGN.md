@@ -220,9 +220,16 @@ over 180 ms. Keep the glow inside the panel padding and leave the hit
 area unchanged. A selected timer preset shows a choice, so it keeps
 its usual tint on hover.
 
-Use [HoverFade](ui/components/HoverFade.qml) for other hover highlights on
-buttons, bar icons and list rows. Each target fades its background or
-icon tint independently over 150 ms in both directions with
+Use [ColorFade](ui/components/ColorFade.qml) for animated colours. Set
+`target` to the desired colour and bind the fill or icon tint to `value`.
+When a dark button opens a panel, its solid highlight can change to a
+light, translucent tint. Fading RGB and opacity separately makes the
+button flash halfway through. `ColorFade` multiplies RGB by alpha before
+interpolating so the visible colour stays between the two endpoints.
+Give each end of a gradient its own fade.
+
+Use [HoverFade](ui/components/HoverFade.qml) only for numbers such as
+opacity and hover progress. Both components default to 150 ms with
 `cubic-bezier(0.4, 0, 0.2, 1)`. Reduced motion shortens the fade to 100 ms.
 Keep keyboard focus immediate. Switches, sliders and text inputs keep
 their own feedback.

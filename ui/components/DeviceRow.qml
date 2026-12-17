@@ -14,6 +14,7 @@ Rectangle {
     property int trailingSpace: 0
     property string statusIcon: ""
     property bool connected: false
+    property bool animateConnection: false
     property real contentOffset: 0
     required property var searchList
     readonly property bool hoverEnabled: searchList.hoverEnabled
@@ -23,8 +24,15 @@ Rectangle {
 
     width: ListView.view.width; height: 38
     radius: 9
-    color: activeFocus ? tones.line
-        : connected ? Qt.alpha(tones.accent, 0.12) : "transparent"
+    color: connectionFade.value
+    ColorFade {
+        id: connectionFade
+        motionEnabled: root.animateConnection && root.tones.motionEnabled && !root.activeFocus
+        target: root.activeFocus ? root.tones.line
+            : root.connected ? Qt.alpha(root.tones.accent, 0.12) : "transparent"
+        duration: Style.feedbackMs
+        easingType: Easing.Linear
+    }
     border.width: enabled && activeFocus ? tones.focusWidth : 0
     border.color: tones.accent
     Accessible.name: label

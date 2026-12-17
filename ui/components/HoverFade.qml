@@ -5,7 +5,7 @@ import ".."
 Behavior {
     id: root
     property int duration: Style.hoverMs
-    PropertyAnimation {
+    NumberAnimation {
         duration: Style.reduced ? Style.feedbackMs : root.duration
         easing.type: Easing.BezierSpline
         easing.bezierCurve: Style.hoverEase

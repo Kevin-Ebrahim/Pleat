@@ -284,10 +284,7 @@ NavigablePanel {
                 highlighted: connected
                 connected: entry.connected
                 trailingSpace: 34 + actions.width
-                Behavior on color {
-                    enabled: root.tones.motionEnabled && !row.activeFocus
-                    ColorAnimation { duration: Style.feedbackMs }
-                }
+                animateConnection: true
                 Chevron {}
                 Row {
                     id: actions

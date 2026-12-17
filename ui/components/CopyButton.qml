@@ -30,8 +30,12 @@ PanelButton {
         size: 14
         icon: feedback.running ? "󰄬" : "󰆏"
         fallback: feedback.running ? "✓" : "⧉"
-        tint: feedback.running ? root.tones.accent
-            : root.hovered || root.activeFocus ? root.tones.ink : root.tones.muted
-        HoverFade on tint { enabled: root.tones.motionEnabled && !root.activeFocus && !feedback.running }
+        tint: tintFade.value
+        ColorFade {
+            id: tintFade
+            motionEnabled: root.tones.motionEnabled && !root.activeFocus && !feedback.running
+            target: feedback.running ? root.tones.accent
+                : root.hovered || root.activeFocus ? root.tones.ink : root.tones.muted
+        }
     }
 }

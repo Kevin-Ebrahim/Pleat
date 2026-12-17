@@ -154,8 +154,12 @@ Item {
         id: actionButton
         Rectangle {
             radius: height / 2
-            color: Qt.alpha(end.provider?.tones.accent ?? Style.accent, hit.containsMouse ? 0.22 : 0.12)
-            HoverFade on color { enabled: indicator.motionEnabled && !hit.activeFocus }
+            color: colorFade.value
+            ColorFade {
+                id: colorFade
+                motionEnabled: indicator.motionEnabled && !hit.activeFocus
+                target: Qt.alpha(end.provider?.tones.accent ?? Style.accent, hit.containsMouse ? 0.22 : 0.12)
+            }
             SwapGlyph {
                 anchors.centerIn: parent
                 buttonIcon: true
@@ -201,8 +205,12 @@ Item {
                 width: end.iconSize
                 size: 16
                 family: measure.font.family
-                tint: hit.containsMouse ? Style.ink : end.provider?.tint ?? Style.accent
-                HoverFade on tint { enabled: indicator.motionEnabled && !hit.activeFocus }
+                tint: tintFade.value
+                ColorFade {
+                    id: tintFade
+                    motionEnabled: indicator.motionEnabled && !hit.activeFocus
+                    target: hit.containsMouse ? Style.ink : end.provider?.tint ?? Style.accent
+                }
             }
             Text {
                 visible: end.expanded

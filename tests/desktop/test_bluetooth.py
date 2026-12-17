@@ -403,6 +403,28 @@ exit {int(reject)}
         self.assert_property("/org/bluez/hci3", "Adapter1 Powered", "false")
         self.assertEqual(results, [[True, False, "Power change failed", 4]])
 
+    def test_connected_row_focus_is_immediate_and_fades_back_without_flashing(self):
+        samples = self.run_panel("""
+            const row = find(page.item, item => item instanceof DeviceRow && item.connected)
+            function sample() {
+                const c = Qt.tint(Style.paper, row.color)
+                report(...[c.r, c.g, c.b].map(v => Math.round(255 * v)))
+            }
+            sample()
+            row.forceActiveFocus()
+            report(row.activeFocus, Qt.colorEqual(row.color, Style.line))
+            sample()
+            row.colorChanged.connect(sample)
+            button("Pair new device").forceActiveFocus()
+        """)
+        rest, focused, highlight, *fade = samples
+        self.assertEqual(focused, [True, True])
+        self.assertGreater(len(fade), 1, samples)
+        for start, end, channel in zip(highlight, rest, zip(*fade)):
+            self.assertAlmostEqual(channel[-1], end, delta=1)
+            self.assertGreaterEqual(min(channel), min(start, end) - 1)
+            self.assertLessEqual(max(channel), max(start, end) + 1)
+
     def test_full_width_controls_share_the_same_edges(self):
         results = self.run_panel("""
             const power = find(page.item, item => item instanceof RadioToggle)

@@ -529,8 +529,12 @@ Column {
                             }
                         }
                     }
-                    color: row.pointed ? root.tones.line : Qt.alpha(root.tones.line, 0)
-                    HoverFade on color { enabled: root.tones.motionEnabled && hover.hoverEnabled && !row.focused }
+                    color: colorFade.value
+                    ColorFade {
+                        id: colorFade
+                        motionEnabled: root.tones.motionEnabled && hover.hoverEnabled && !row.focused
+                        target: row.pointed ? root.tones.line : Qt.alpha(root.tones.line, 0)
+                    }
                     border.width: row.focused ? root.tones.focusWidth : 0
                     border.color: root.tones.accent
                 }

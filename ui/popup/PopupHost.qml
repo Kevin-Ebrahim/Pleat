@@ -6,14 +6,15 @@ Surface {
     id: root
     skin: owner?.page.surfaceSkin ?? options
     painted: !Style.reduced && !joined
-    Behavior on color {
-        enabled: root.transfer < 1 && !Style.reduced
-        ColorAnimation { duration: exchange.duration; easing.type: Easing.OutCubic }
+    color: topFade.value
+    bottomColor: bottomFade.value
+    component SurfaceFade: ColorFade {
+        motionEnabled: root.transfer < 1 && !Style.reduced
+        duration: exchange.duration
+        easingType: Easing.OutCubic
     }
-    Behavior on bottomColor {
-        enabled: root.transfer < 1 && !Style.reduced
-        ColorAnimation { duration: exchange.duration; easing.type: Easing.OutCubic }
-    }
+    SurfaceFade { id: topFade; target: root.topFill }
+    SurfaceFade { id: bottomFade; target: root.bottomFill }
     readonly property var tones: widget?.tones ?? Style
     required property real barScale
     readonly property real triggerSize: Style.diameter * barScale

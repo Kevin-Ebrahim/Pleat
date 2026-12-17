@@ -2,6 +2,8 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
+python3 scripts/check-color-fades.py
+
 # Test the checkout launcher against the binary this run builds.
 export CARGO_TARGET_DIR="$PWD/target"
 cargo fmt --check

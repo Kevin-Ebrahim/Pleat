@@ -14,14 +14,13 @@ NavigablePanel {
     property Item queueButton
     readonly property MediaQueue queueView: upcoming.item as MediaQueue
     property bool pointerNavigation: false
-    property color queuePaper: queueView?.artworkPaper ?? tones.paper
-    Behavior on queuePaper {
-        enabled: root.pointerNavigation && root.tones.motionEnabled && !Style.reduced
-        ColorAnimation {
-            duration: Style.navigationMs
-            easing.type: Easing.BezierSpline
-            easing.bezierCurve: Style.feedbackEase
-        }
+    readonly property color queuePaper: paperFade.value
+    ColorFade {
+        id: paperFade
+        motionEnabled: root.pointerNavigation && root.tones.motionEnabled && !Style.reduced
+        target: root.queueView?.artworkPaper ?? root.tones.paper
+        duration: Style.navigationMs
+        curve: Style.feedbackEase
     }
     readonly property color paper: tones.paper
     readonly property var panelBackground: queuePaper === paper ? null : [queuePaper, paper]

@@ -63,8 +63,12 @@ Item {
             icon: "󰏤"
             fallback: "Ⅱ"
             size: 16
-            tint: pause.hovered ? root.tones.ink : root.tones.muted
-            HoverFade on tint { enabled: root.tones.motionEnabled && !pause.visualFocus }
+            tint: tintFade.value
+            ColorFade {
+                id: tintFade
+                motionEnabled: root.tones.motionEnabled && !pause.visualFocus
+                target: pause.hovered ? root.tones.ink : root.tones.muted
+            }
         }
         onActivated: index => root.light.pause(model[index].minutes)
     }

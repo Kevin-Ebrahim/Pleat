@@ -107,8 +107,8 @@ PopupTarget {
             height: parent.height - 2 * root.pillInset
             skin: root.paint
             baseColor: Qt.alpha(Style.line, 0)
-            HoverColor { id: topFade; target: pill.topFill; motionEnabled: face.motionEnabled }
-            HoverColor { id: bottomFade; target: pill.bottomFill; motionEnabled: face.motionEnabled }
+            ColorFade { id: topFade; target: pill.topFill; motionEnabled: face.motionEnabled }
+            ColorFade { id: bottomFade; target: pill.bottomFill; motionEnabled: face.motionEnabled }
             color: topFade.value
             bottomColor: bottomFade.value
         }
@@ -124,8 +124,12 @@ PopupTarget {
             fallback: root.provider?.fallback ?? ""
             size: root.spec.size ?? 18
             family: root.spec.font ?? Style.family
-            tint: root.paint.color ?? Style.ink
-            HoverFade on tint { enabled: face.motionEnabled && !root.popupOpen }
+            tint: tintFade.value
+            ColorFade {
+                id: tintFade
+                motionEnabled: face.motionEnabled && !root.popupOpen
+                target: root.paint.color ?? Style.ink
+            }
             opacity: root.failed && root.spec.states?.failed?.opacity === undefined ? 0.4 : 1
         }
         Loader {
@@ -164,8 +168,12 @@ PopupTarget {
             font.weight: root.spec.font_weight ?? (root.clock ? Font.Bold : Font.Normal)
             font.letterSpacing: root.spec.letter_spacing ?? 0
             text: !root.clock && root.spec.show_label === false ? "" : root.provider?.suffix ?? ""
-            color: (root.counter && root.active) || root.clock ? root.paint.color ?? Style.ink : root.paint.labelColor ?? Style.ink
-            HoverFade on color { enabled: face.motionEnabled && !root.popupOpen }
+            color: colorFade.value
+            ColorFade {
+                id: colorFade
+                motionEnabled: face.motionEnabled && !root.popupOpen
+                target: (root.counter && root.active) || root.clock ? root.paint.color ?? Style.ink : root.paint.labelColor ?? Style.ink
+            }
         }
     }
     MouseArea {

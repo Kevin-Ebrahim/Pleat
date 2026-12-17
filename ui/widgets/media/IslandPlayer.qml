@@ -156,8 +156,12 @@ Column {
             anchors.verticalCenter: parent.verticalCenter
             width: Math.min(implicitWidth, parent.width - prompt.width - 28)
             font.pixelSize: 12
-            color: selector.activeFocus || selector.containsMouse ? root.tones.ink : root.tones.accent
-            HoverFade on color { enabled: root.tones.motionEnabled && !selector.activeFocus }
+            color: colorFade.value
+            ColorFade {
+                id: colorFade
+                motionEnabled: root.tones.motionEnabled && !selector.activeFocus
+                target: selector.activeFocus || selector.containsMouse ? root.tones.ink : root.tones.accent
+            }
             text: root.media.playerName
         }
         Glyph {

@@ -70,9 +70,13 @@ ComboBox {
         down: press.pressed
         motionEnabled: root.tones.motionEnabled
         radius: 8
-        color: menu.expanded ? Qt.tint(root.tones.line, Qt.alpha(root.tones.ink, 0.06))
-             : root.hovered ? root.tones.line : Qt.alpha(root.tones.line, 0)
-        HoverFade on color { enabled: root.tones.motionEnabled && !root.visualFocus }
+        color: colorFade.value
+        ColorFade {
+            id: colorFade
+            motionEnabled: root.tones.motionEnabled && !root.visualFocus
+            target: menu.expanded ? Qt.tint(root.tones.line, Qt.alpha(root.tones.ink, 0.06))
+                 : root.hovered ? root.tones.line : Qt.alpha(root.tones.line, 0)
+        }
     }
     FocusRing {
         tones: root.tones
@@ -246,10 +250,14 @@ ComboBox {
         }
         background: Rectangle {
             radius: 8
-            color: option.selected && root.tintSelection
-                 ? Qt.alpha(root.tones.accent, option.pointed ? 0.26 : 0.14)
-                 : Qt.alpha(root.tones.ink, option.pointed || (option.highlighted && root.visualFocus) ? 0.12 : 0)
-            HoverFade on color { enabled: root.tones.motionEnabled && listHover.hoverEnabled && !root.visualFocus }
+            color: optionFade.value
+            ColorFade {
+                id: optionFade
+                motionEnabled: root.tones.motionEnabled && listHover.hoverEnabled && !root.visualFocus
+                target: option.selected && root.tintSelection
+                     ? Qt.alpha(root.tones.accent, option.pointed ? 0.26 : 0.14)
+                     : Qt.alpha(root.tones.ink, option.pointed || (option.highlighted && root.visualFocus) ? 0.12 : 0)
+            }
             border.width: option.highlighted && root.visualFocus ? root.tones.focusWidth : 0
             border.color: root.tones.accent
         }
