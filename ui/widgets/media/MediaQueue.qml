@@ -195,7 +195,9 @@ Column {
                 color: root.tones.ink
                 font.bold: true
                 text: {
-                    if (root.queue.removing) return root.headerSummary ? "Removed" : "Track removed"
+                    const removed = root.queue.removing
+                    if (removed === 1) return root.headerSummary ? "Removed" : "Track removed"
+                    if (removed) return removed + (root.headerSummary ? " removed" : " tracks removed")
                     const count = root.upcoming.length + (root.queue.truncated ? "+" : "")
                     return root.headerSummary && width < 95 ? "Next " + count : "Up next · " + count
                 }
@@ -354,7 +356,7 @@ Column {
                 HoverHandler { id: pointer; acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad }
                 Accessible.role: Accessible.ListItem
                 Accessible.name: [modelData.title, modelData.artist].filter(Boolean).join(", ")
-                Accessible.description: root.queue.editable ? "Swipe or press Delete to remove" : ""
+                Accessible.description: root.queue.canRemove ? "Swipe or press Delete to remove" : ""
                 Glyph {
                     anchors.verticalCenter: parent.verticalCenter
                     x: shift.x < 0 ? parent.width - width - Style.rowInset : Style.rowInset
@@ -368,7 +370,7 @@ Column {
                     height: parent.height
                     SwipeDismiss {
                         id: swipe
-                        enabled: root.queue.editable && !drag.pressed && !exit.running
+                        enabled: root.queue.canRemove && !drag.pressed && !exit.running
                             && (!root.swiping || root.swiping === swipe)
                         distance: row.width
                         offset: shift
@@ -426,7 +428,7 @@ Column {
                         PanelHint {
                             tones: root.tones
                             label: "Swipe to remove"
-                            requested: timeHover.hovered && row.pointed && root.queue.editable && !root.swiping && !shift.x
+                            requested: timeHover.hovered && row.pointed && root.queue.canRemove && !root.swiping && !shift.x
                         }
                     }
                 }

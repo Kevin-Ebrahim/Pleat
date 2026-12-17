@@ -1135,7 +1135,7 @@ if sys.argv[2] == "--json":
     print(json.dumps(data))
 else:
     (path.parent / "edit").write_text(" ".join(sys.argv[2:]))
-    if (path.parent / "reject").exists():
+    if (path.parent / "reject").exists() or (path.parent / ("reject-" + sys.argv[3])).exists():
         sys.exit(1)
     index = next(i for i, r in enumerate(rows) if r["uid"] == sys.argv[3])
     row = rows.pop(index)
@@ -1211,6 +1211,29 @@ else:
         self.wait_for(lambda: self.drive("queue state") == '[11,"Track 1",false,""]')
         self.drive("queue undo")
         self.assertEqual(self.drive("queue state"), '[12,"Track 0",true,""]')
+
+    def test_queue_repeated_swipes_share_one_undo(self):
+        self.open_queue()
+        for dx in (-100, 100, -100):
+            self.drive(f"queue swipe {dx}")
+        self.assertIn("3 tracks removed", json.loads(self.drive("queue labels")))
+        self.assertEqual(self.drive("queue state"), '[9,"Track 3",false,""]')
+        self.drive("queue undo")
+        self.assertEqual(self.drive("queue state"), '[12,"Track 0",true,""]')
+        self.assertFalse((self.home / "edit").exists())
+
+    def test_queue_batch_restarts_grace_and_recovers_partial_failure(self):
+        self.open_queue()
+        (self.home / "reject-id-1").touch()
+        self.drive("queue swipe -100")
+        time.sleep(2)
+        self.drive("queue swipe -100")
+        self.drive("queue swipe -100")
+        time.sleep(2)
+        self.assertFalse((self.home / "edit").exists())
+        self.wait_for(lambda: self.drive("queue state") == '[10,"Track 1",true,"Queue change failed"]')
+        rows = json.loads((self.home / "queue.json").read_text())["upcoming"]
+        self.assertEqual([r["uid"] for r in rows], ["id-1"] + [f"id-{i}" for i in range(3, 12)])
 
     def test_queue_moves_occurrences_and_undoes_removal(self):
         self.open_queue()

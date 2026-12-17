@@ -12,10 +12,13 @@ QtObject {
     property bool truncated: false
     property string error: ""
     property bool stale: false
-    property string removing: ""
+    property var pendingRemovals: []
+    readonly property int removing: writing ? 0 : pendingRemovals.length
     property bool writing: false
     readonly property bool hasIds: rows.length > 0 && rows.every(row => !!row.uid)
-    readonly property bool editable: hasIds && !!player && !stale && !writing && !removing
+    readonly property bool canRemove: hasIds && !!player && !stale && !writing
+    // Sonora move positions refer to the full queue until removals are committed.
+    readonly property bool editable: canRemove && !removing
 
     onPlayerChanged: {
         undo()
@@ -30,7 +33,7 @@ QtObject {
     }
 
     function refresh() {
-        if (!player || write.running || removing) return
+        if (!player || write.running || pendingRemovals.length) return
         if (read.running) {
             read.again = true
             return
@@ -51,27 +54,30 @@ QtObject {
     }
 
     function remove(index) {
-        if (!editable || !rows[index]) return
-        removing = rows[index].uid
-        preview = rows.filter(row => row.uid !== removing)
+        if (!canRemove || !rows[index]) return
+        const uid = rows[index].uid
+        pendingRemovals = pendingRemovals.concat(uid)
+        preview = rows.filter(row => row.uid !== uid)
         error = ""
         grace.restart()
     }
     function undo() {
         grace.stop()
         preview = null
-        removing = ""
+        pendingRemovals = []
     }
     property Timer grace: Timer {
         interval: 3500
-        onTriggered: {
-            const uid = root.removing
-            root.removing = ""
-            if (uid && root.player) root.submit(["remove", uid])
-        }
+        onTriggered: root.removeNext()
+    }
+    function removeNext() {
+        if (!player || !pendingRemovals.length) return
+        const uid = pendingRemovals[0]
+        pendingRemovals = pendingRemovals.slice(1)
+        submit(["remove", uid])
     }
     function submit(args) {
-        error = ""
+        if (!writing) error = ""
         writing = true
         if (read.running) read.again = true
         write.owner = player
@@ -83,8 +89,9 @@ QtObject {
         property var owner
         onExited: code => {
             if (owner === root.player && code !== 0) root.error = "Queue change failed"
-            if (!root.player) root.writing = false
-            else Qt.callLater(root.refresh)
+            if (owner === root.player && root.pendingRemovals.length) Qt.callLater(root.removeNext)
+            else if (root.player) Qt.callLater(root.refresh)
+            else root.writing = false
         }
     }
     property Process readProcess: Process {
