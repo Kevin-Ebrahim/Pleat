@@ -172,7 +172,7 @@ Column {
         id: playing
         width: parent.width
         height: 56
-        visible: root.space >= height + 9 + root.summaryHeight + root.rowHeight
+        visible: root.space >= height + summaryGap.height + root.summaryHeight + root.rowHeight
         // Match the tile’s URL and decode size so Qt can reuse the cached cover.
         Canvas {
             id: artwork
@@ -226,8 +226,7 @@ Column {
             showPrevious: false
         }
     }
-    Item { visible: playing.visible; width: 1; height: 8 }
-    Rectangle { visible: playing.visible; width: parent.width; height: 1; color: root.tones.line }
+    Item { id: summaryGap; visible: playing.visible; width: 1; height: 12 }
 
     // Reuse the header slot if a separate summary would hide the first track.
     Loader {
