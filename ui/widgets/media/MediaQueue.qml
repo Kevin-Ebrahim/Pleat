@@ -100,7 +100,6 @@ Column {
             spacing: 2
             anchors.verticalCenter: parent.verticalCenter
             Label {
-                id: title
                 width: parent.width
                 font.pixelSize: song.prominent && !root.narrow ? 14 : 13
                 font.bold: song.prominent
@@ -108,19 +107,10 @@ Column {
                 text: song.title
             }
             Label {
-                id: artist
                 visible: !!text
                 width: parent.width
                 text: song.artist
             }
-        }
-        HoverHandler { id: hover; acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad }
-        PanelHint {
-            tones: root.tones
-            topBoundary: viewport
-            requested: hover.hovered && !root.swiping && !drag.pressed && !motion.scrolling
-                && (song.prominent || !list.keyboardTarget) && (title.truncated || artist.truncated)
-            label: [song.title, song.artist].filter(Boolean).join("\n")
         }
     }
     Item {
