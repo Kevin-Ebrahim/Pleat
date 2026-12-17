@@ -288,7 +288,7 @@ ComboBox {
             PanelHint {
                 tones: root.tones
                 label: [option.text, subtitle.text].filter(Boolean).join("\n")
-                requested: !root.inlineReveal && (caption.overflow || subtitle.overflow) && option.pointed && !option.down
+                requested: !caption.canReveal && (caption.overflow || subtitle.overflow) && option.pointed && !option.down
             }
             Glyph {
                 anchors.right: parent.right; anchors.rightMargin: 20

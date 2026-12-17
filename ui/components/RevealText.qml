@@ -9,8 +9,9 @@ Item {
     property alias color: label.color
     property bool revealEnabled: true
     readonly property real overflow: Math.max(0, label.implicitWidth - width)
+    readonly property bool canReveal: revealEnabled && tones.motionEnabled && !Style.reduced
     readonly property bool reading: visible && width > 0 && overflow > 0 && hover.hovered
-        && revealEnabled && tones.motionEnabled && !Style.reduced
+        && canReveal
     implicitHeight: label.implicitHeight
     clip: overflow > 0
 

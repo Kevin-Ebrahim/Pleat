@@ -177,6 +177,12 @@ Column {
             }
         }
     }
+    component Playback: MediaTransport {
+        anchors.verticalCenter: parent.verticalCenter
+        media: root.media
+        compact: true
+        showTrackButtons: false
+    }
     Item {
         id: playing
         width: parent.width
@@ -227,13 +233,9 @@ Column {
             art: root.media.artUrl
             size: root.narrow ? 32 : 46
         }
-        MediaTransport {
+        Playback {
             id: transport
             anchors.right: parent.right
-            anchors.verticalCenter: parent.verticalCenter
-            media: root.media
-            compact: true
-            showTrackButtons: false
         }
     }
     Item { id: summaryGap; visible: playing.visible; width: 1; height: 12 }
@@ -249,10 +251,17 @@ Column {
             id: strip
             implicitHeight: root.summaryHeight
             readonly property bool failed: !!root.queue.error && !root.queue.stale
+            Playback {
+                id: shortcut
+                visible: !playing.visible
+                height: Math.min(32, strip.height)
+            }
+            readonly property real start: shortcut.visible ? shortcut.width + 8 : 0
             Label {
-                visible: !strip.failed
+                visible: !strip.failed && width > 0
                 anchors.verticalCenter: parent.verticalCenter
-                width: parent.width - (undo.visible ? undo.width : status.width) - 4
+                x: strip.start
+                width: Math.max(0, parent.width - x - (undo.visible ? undo.width : status.visible ? status.width : 0) - 4)
                 color: root.tones.ink
                 font.bold: true
                 text: {
@@ -267,7 +276,7 @@ Column {
             }
             Label {
                 id: status
-                visible: !strip.failed
+                visible: !strip.failed && strip.width - strip.start >= implicitWidth + 60
                 anchors.right: parent.right
                 anchors.verticalCenter: parent.verticalCenter
                 text: root.queue.removing ? "" : root.queue.stale ? "Unavailable"
@@ -276,7 +285,8 @@ Column {
             }
             Label {
                 visible: strip.failed
-                width: parent.width
+                x: strip.start
+                width: parent.width - x
                 anchors.verticalCenter: parent.verticalCenter
                 fontSizeMode: Text.HorizontalFit
                 minimumPixelSize: 10

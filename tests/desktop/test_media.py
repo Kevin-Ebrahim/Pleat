@@ -261,10 +261,10 @@ class MediaTest(SwayTest):
                                        Qt.LeftButton, Qt.NoModifier, 40)
                     }
                     if (action === "queue undo") keys.mouseClick(find(page, i => i.label === "Undo"))
-                    if (action === "queue pause") keys.mouseClick(find(view, i => i.label === "Pause"))
-                    if (action === "queue play") keys.mouseClick(find(view, i => i.label === "Play"))
+                    if (action === "queue pause") keys.mouseClick(find(page, i => i.visible && i.label === "Pause"))
+                    if (action === "queue play") keys.mouseClick(find(page, i => i.visible && i.label === "Play"))
                     if (action === "queue transport") {
-                        const controls = find(view, i => i instanceof MediaTransport)
+                        const controls = find(page, i => i.visible && i instanceof MediaTransport)
                         return JSON.stringify(controls.children.filter(i => i.visible && i.label).map(i => i.label))
                     }
                     return JSON.stringify([list.count, list.model[0]?.title, view.queue.editable, view.queue.error])
@@ -347,11 +347,16 @@ class MediaTest(SwayTest):
                     keys.mouseClick(row)
                     return ""
                 }
-                if (action.startsWith("playerSubtitle ")) {
-                    const title = action.slice(15)
+                if (action.startsWith("playerSubtitle ") || action.startsWith("playerHint ")) {
+                    const title = action.slice(action.indexOf(" ") + 1)
                     const index = players.model.findIndex(o => players.describe(o).subtitle === title)
                     const row = players.popup.contentItem.itemAtIndex(index)
                     if (!row) return "missing"
+                    if (action.startsWith("playerHint ")) {
+                        keys.mouseMove(row, row.width / 2, row.height / 2)
+                        const hint = find(row, i => i instanceof PanelHint)
+                        return hint?.active ? hint.label : ""
+                    }
                     const label = find(row, i => i instanceof Text && i.text === title)
                     if (!label) return "missing"
                     const pos = label.mapToItem(row, 0, 0)
@@ -1355,12 +1360,27 @@ else:
         self.assertIn("Up next · 99", complete)
         self.assertIn("117h 59m", complete)
 
+    def check_compact_queue(self):
+        self.assertEqual(self.drive("queue first visible"), "true")
+        self.assertEqual(self.drive("queue transport"), '["Pause"]')
+        self.drive("queue pause")
+        self.expect(playing=False)
+        self.drive("queue play")
+        self.expect(playing=True)
+
+    def test_compact_island_queue_keeps_playback(self):
+        path = self.dynamic_layout()
+        path.write_text(path.read_text().replace("duration: 0", "duration: 0, width: 240, height: 120"))
+        self.wait_for(lambda: self.expect()["config"]["revision"] == 3)
+        self.open_queue(island=True)
+        self.check_compact_queue()
+
     def test_minimum_popup_keeps_a_queue_row_and_undo_visible(self):
         path = self.home / "pleat.yaml"
         path.write_text(path.read_text().replace("width: 240", "width: 240, height: 120"))
         self.wait_for(lambda: self.expect()["config"]["revision"] == 2)
         self.open_queue()
-        self.assertEqual(self.drive("queue first visible"), "true")
+        self.check_compact_queue()
         self.drive("queue swipe -100")
         self.wait_for(lambda: self.drive("queue state") == '[11,"Track 1",false,""]')
         self.drive("queue undo")
@@ -1589,6 +1609,7 @@ else:
         self.drive("players")
         title = "Drake calls his Italian positivity Live in Rome Official clip"
         self.assertEqual(self.drive("playerSubtitle " + title), "true")
+        self.wait_for(lambda: title in self.drive("playerHint " + title))
         self.drive("choose Chromium")
         self.expect(player="Chromium", title=title)
 

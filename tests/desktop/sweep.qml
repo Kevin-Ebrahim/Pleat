@@ -68,10 +68,15 @@ ShellRoot {
                 MediaDetails {
                     width: parent.width
                     animate: false
-                    media: ({ tones: Style, playbackLabel: "Playing", track: root.empty ? "" : root.worst
-                        ? "How To Be A Great Engineer — Part 2 (extended edition)" : "Haldern",
-                        data: {artist: root.empty ? "" : root.worst ? root.names[0] : "Black Country, New Road",
-                               album: root.worst ? root.names[3] : ""} })
+                    media: MediaState {
+                        spec: ({id: "sample", source: "media"})
+                        function titleOf(item) {
+                            return root.empty ? "" : root.worst
+                                ? "How To Be A Great Engineer — Part 2 (extended edition)" : "Haldern"
+                        }
+                        data: ({artist: root.empty ? "" : root.worst ? root.names[0] : "Black Country, New Road",
+                                album: root.worst ? root.names[3] : ""})
+                    }
                 }
                 SearchList {
                     id: devices

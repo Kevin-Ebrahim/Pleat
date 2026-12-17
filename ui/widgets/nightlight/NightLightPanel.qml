@@ -36,7 +36,7 @@ Item {
         fallback: root.light.fallback
         label: root.width < 246 ? root.status.replace(" until ", " → ") : root.status
         accessibleName: root.status
-        trailingSpace: pause.visible ? 40 : 0
+        trailingControl: pause
         busy: root.light.busy
         checked: root.light.active
         preview: root.preview

@@ -51,9 +51,17 @@ Item {
         Behavior on opacity {
             enabled: root.animate
             NumberAnimation {
+                id: fade
                 duration: 300
                 easing.type: Easing.BezierSpline
                 easing.bezierCurve: Style.feedbackEase
+            }
+        }
+        // Disabling a Behavior does not settle an animation already in flight.
+        Connections {
+            target: root
+            function onAnimateChanged() {
+                if (!root.animate && fade.running) fade.complete()
             }
         }
         scale: Style.reduced ? 1 : 0.6 + 0.4 * opacity

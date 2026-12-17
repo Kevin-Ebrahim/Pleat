@@ -11,7 +11,7 @@ Item {
     property alias preview: mark.preview
     required property bool checked
     required property bool busy
-    property int trailingSpace: 0
+    property Item trailingControl
     signal toggled(bool byPointer)
 
     readonly property real switchX: x + mark.x + Style.switchInset
@@ -31,7 +31,7 @@ Item {
     }
     Text {
         x: glyph.visible ? Style.rowLabelX : Style.rowInset
-        width: Math.max(0, mark.x - x - root.trailingSpace)
+        width: Math.max(0, (root.trailingControl?.visible ? root.trailingControl.x - root.x : mark.x) - x)
         fontSizeMode: Text.HorizontalFit
         minimumPixelSize: 11
         anchors.verticalCenter: parent.verticalCenter
