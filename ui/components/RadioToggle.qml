@@ -8,6 +8,7 @@ Item {
     required property string label
     property string accessibleName: label
     property string fallback: ""
+    property alias preview: mark.preview
     required property bool checked
     required property bool busy
     property int trailingSpace: 0
@@ -26,7 +27,7 @@ Item {
         family: root.tones.family
         icon: root.icon
         fallback: root.fallback
-        tint: root.checked ? root.tones.accent : root.tones.muted
+        tint: mark.displayedChecked ? root.tones.accent : root.tones.muted
     }
     Text {
         x: glyph.visible ? Style.rowLabelX : Style.rowInset

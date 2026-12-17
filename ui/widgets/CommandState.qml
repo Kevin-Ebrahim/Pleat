@@ -21,6 +21,7 @@ WidgetState {
     property var pending: null
     property bool stale: false
     property bool writing: false
+    property var requestedEnabled: null
     active: data.enabled ?? false
 
     onRefresh: {
@@ -33,7 +34,8 @@ WidgetState {
     onTrigger: toggle()
 
     function toggle() {
-        if (spec.action && !writing && !requested) {
+        if (spec.action && !writing && !requested && requestedEnabled === null) {
+            if (spec.status) requestedEnabled = !active
             preview = null
             run(spec.action)
         }
@@ -93,6 +95,7 @@ WidgetState {
             if (root.failed) {
                 root.preview = null
                 root.selectionError = !!root.requested
+                root.requestedEnabled = null
                 root.requested = ""
                 console.warn(root.spec.id, "action failed", code)
             }
@@ -138,6 +141,7 @@ WidgetState {
                 root.failed = true
             }
             root.requested = ""
+            root.requestedEnabled = null
         }
     }
 

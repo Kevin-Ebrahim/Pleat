@@ -7,11 +7,17 @@ Item {
     required property var light
     readonly property var tones: light.tones
     readonly property var prefs: light.prefs
+    readonly property bool pausing: light.intent === "pause"
+    readonly property var preview: pausing ? false : light.intent === "toggle" ? (light.expected ?? !light.active) : null
+    readonly property bool displayedOn: preview ?? light.active
     readonly property string status: {
         if (light.failed) return "Unavailable"
-        if (light.paused) return "Paused until " + Qt.formatTime(new Date(prefs.pauseUntil), "HH:mm")
-        const state = light.active ? "On" : "Off"
-        return !prefs.daily ? state : state + " until " + light.format(light.active ? prefs.end : prefs.start)
+        if (pausing || (light.paused && preview === null)) {
+            const until = pausing ? light.plan.pauseEnd(light.pauseMinutes) : prefs.pauseUntil
+            return "Paused until " + Qt.formatTime(new Date(until), "HH:mm")
+        }
+        const state = displayedOn ? "On" : "Off"
+        return !prefs.daily ? state : state + " until " + light.format(displayedOn ? prefs.end : prefs.start)
     }
     implicitHeight: disclosure.y + disclosure.height + (editor.height + 9) * disclosure.heightFraction
 
@@ -33,6 +39,7 @@ Item {
         trailingSpace: pause.visible ? 40 : 0
         busy: root.light.busy
         checked: root.light.active
+        preview: root.preview
         onToggled: root.light.trigger()
     }
     PanelSelector {
@@ -40,7 +47,7 @@ Item {
         x: power.switchX - width - 8
         anchors.verticalCenter: power.verticalCenter
         width: 32; height: 32
-        visible: root.light.active && !root.light.failed
+        visible: root.displayedOn && !root.light.failed
         enabled: !root.light.busy
         tones: root.tones
         Accessible.name: "Pause Night Light"

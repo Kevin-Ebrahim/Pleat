@@ -7,6 +7,7 @@ Item {
     property WidgetState widget: null
     property var tones: widget?.tones ?? Style
     required property AudioDevice channel
+    readonly property bool canAdjust: !!channel.audio && !channel.requestedDevice
     readonly property string title: channel.output ? "Output" : "Input"
     readonly property color warning: Style.config.theme.palette.yellow
     implicitHeight: 80
@@ -15,7 +16,7 @@ Item {
         id: mute
         y: 5
         width: 34; height: width; radius: width / 2
-        enabled: !!root.channel.audio
+        enabled: root.canAdjust
         tones: root.tones
         label: (root.channel.muted ? "Unmute " : "Mute ") + root.title.toLowerCase()
         labelOpacity: 0
@@ -74,7 +75,7 @@ Item {
         id: track
         anchors.bottom: parent.bottom
         width: parent.width; height: 32
-        enabled: !!root.channel.audio
+        enabled: root.canAdjust
         opacity: enabled ? 1 : 0.45
         tones: root.tones
         label: root.title + " volume"

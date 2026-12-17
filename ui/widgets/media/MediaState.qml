@@ -55,9 +55,9 @@ WidgetState {
         : playbackState === MprisPlaybackState.Paused ? "Paused" : "Stopped"
     activityIndicator: Component { MediaWave { media: root } }
     activityShortcut: ActivityShortcut {
-        label: root.active ? "Pause" : "Play"
-        icon: root.active ? "󰏤" : "󰐊"
-        fallback: root.active ? "Ⅱ" : "▶"
+        label: root.displayedPlaying ? "Pause" : "Play"
+        icon: root.displayedPlaying ? "󰏤" : "󰐊"
+        fallback: root.displayedPlaying ? "Ⅱ" : "▶"
         enabled: !!root.player?.canTogglePlaying
         onActivated: byPointer => root.togglePlayback(byPointer, true)
     }
@@ -69,34 +69,49 @@ WidgetState {
     // MPRIS can silently ignore a request. Expire it so a later external
     // change doesn't inherit the click or retain the island shortcut.
     readonly property int requestTimeoutMs: 3000
-    property MprisPlayer pointerTarget: null
-    property bool pointerConfirmed: false
-    readonly property bool animatePlayback: tones.motionEnabled && pointerConfirmed
+    property var requestedPlaying: null
+    readonly property bool displayedPlaying: requestedPlaying ?? active
+    property bool pointerPlayback: false
+    readonly property bool animatePlayback: tones.motionEnabled && pointerPlayback
     readonly property Timer playbackTimeout: Timer {
         interval: root.requestTimeoutMs
         onTriggered: {
-            root.pointerTarget = null
+            root.requestedPlaying = null
             if (root.active) root.pausedHere = null
         }
     }
     onPlayerChanged: {
-        pausedHere = pointerTarget = null
-        pointerConfirmed = false
+        pointerPlayback = false
+        requestedPlaying = null
+        pausedHere = null
         playbackTimeout.stop()
     }
     onPlaybackStateChanged: {
-        pointerConfirmed = !!player && player === pointerTarget
-            && playbackState !== MprisPlaybackState.Stopped
-        pointerTarget = null
-        playbackTimeout.stop()
-        if (playbackState !== MprisPlaybackState.Paused) pausedHere = null
+        if (requestedPlaying === null || playbackState === MprisPlaybackState.Stopped)
+            pointerPlayback = false
+        const playingNow = playbackState === MprisPlaybackState.Playing
+        if (requestedPlaying !== null && playbackState !== MprisPlaybackState.Stopped && requestedPlaying !== playingNow) {
+            // The first reply arrived after the user reversed the request.
+            Qt.callLater(applyPlayback)
+        } else {
+            requestedPlaying = null
+            playbackTimeout.stop()
+        }
+        if (playbackState !== MprisPlaybackState.Paused && requestedPlaying !== false) pausedHere = null
     }
     function togglePlayback(byPointer, compact = false) {
         if (!player?.canTogglePlaying) return
-        if (active) pausedHere = compact ? player : null
-        pointerTarget = byPointer ? player : null
+        const play = !displayedPlaying
+        if (play ? !player.canPlay : !player.canPause) return
+        if (!play) pausedHere = compact ? player : null
+        pointerPlayback = byPointer
+        requestedPlaying = play
         playbackTimeout.restart()
-        player.togglePlaying()
+        applyPlayback()
+    }
+    function applyPlayback() {
+        if (requestedPlaying !== null && requestedPlaying !== active && player?.canTogglePlaying)
+            player.togglePlaying()
     }
     symbol: "󰎆"
     suffix: spec.show_label ? track || playerName : ""

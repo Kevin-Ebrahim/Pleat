@@ -25,5 +25,6 @@ ProfileSelector {
     pending: profiles.pending
     selectedIndex: options.findIndex(p => p.id === profiles.current)
     title: "Audio profile"
-    displayText: options[selectedIndex]?.label ?? "Select"
+    readonly property string displayedId: pending && profiles.targetAddress === address ? profiles.requested : profiles.current
+    displayText: options.find(p => p.id === displayedId)?.label ?? "Select"
 }

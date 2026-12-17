@@ -93,6 +93,12 @@ defaults: {popup: {duration: 0}}
                     }
                 }
                 const page = popup.owner?.page.item
+                if (op === "switch") {
+                    const toggle = find(page, item => item instanceof SwitchMark)
+                    if (!toggle) return "loading"
+                    if (id === "click") keys.mouseClick(toggle)
+                    return JSON.stringify([toggle.displayedChecked, toggle.checked, toggle.busy])
+                }
                 if (op === "right") {
                     const item = widget ?? find(page, control => control.acceptedButtons === Qt.RightButton)
                     keys.mouseClick(item, item.width / 2, item.height / 2, Qt.RightButton)
@@ -671,6 +677,30 @@ islands:
         self.wait_for(lambda: self.drive("text:Personal archive Encrypted drive Nightly") == "yes")
         self.assertEqual(self.drive("text:1,284,319 of 2,309,915 files"), "yes")
         self.assertGreater(float(self.drive("height")), 90)
+
+    def test_command_switch_previews_through_the_status_read(self):
+        widgets = self.home / "widgets"
+        widgets.mkdir()
+        (widgets / "lamp.yaml").write_text("""
+icon: L
+popup: {duration: 0}
+status: [sh, -c, 'while test -f "$HOME/hold"; do sleep 0.02; done; cat "$HOME/state.json"']
+action: [sh, -c, 'touch "$HOME/applied"']
+""")
+        (self.home / "state.json").write_text('{"enabled":false}')
+        self.layout.write_text("islands: [{widgets: [lamp]}]")
+        self.wait_for(lambda: self.drive("probe:lamp") == "off")
+        self.ipc("togglePopup", "lamp").check_returncode()
+        self.wait_for(lambda: self.drive("switch") != "loading")
+        hold = self.home / "hold"
+        hold.touch()
+        self.assertEqual(json.loads(self.drive("switch:click")), [True, False, True])
+        self.wait_for((self.home / "applied").exists)
+        self.assertEqual(self.drive("text:On"), "yes")
+        self.assertEqual(json.loads(self.drive("switch")), [True, False, True])
+        hold.unlink()
+        self.wait_for(lambda: self.drive("switch") == "[false,false,false]")
+        self.assertEqual(self.drive("text:Off"), "yes")
 
     def test_command_activity_confirms_completion_and_recovers_from_invalid_status(self):
         widgets = self.home / "widgets"

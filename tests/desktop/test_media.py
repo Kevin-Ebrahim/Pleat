@@ -180,6 +180,7 @@ class MediaTest(SwayTest):
                         ? playButton()
                         : find(bar, i => i.activeFocusOnTab && i.parent?.shortcut === button.provider.activityShortcut)
                     if (!control?.visible || !control.enabled) return "waiting"
+                    if (action === "playback label") return control.Accessible.name
                     const glyph = find(page ? control : control.parent, i => i instanceof SwapGlyph)
                     if (action === "playback feedback") {
                         if (glyph.animate) return "fade"
@@ -799,9 +800,11 @@ widgets: {media: {popup: {duration: DURATION}}}
         self.drive("open")
         self.wait_for(lambda: self.drive("unfolded") == "true")
         self.drive("playback key")
+        self.assertEqual(self.drive("playback label"), "Pause")
         self.expect(playing=True)
         self.assertEqual(self.drive("playback feedback"), "instant")
         self.drive("playback click")
+        self.assertEqual(self.drive("playback label"), "Play")
         self.expect(playing=False)
         self.assertEqual(self.drive("playback feedback"), "fade")
         slow.unlink()
@@ -820,7 +823,12 @@ widgets: {media: {popup: {duration: DURATION}}}
         self.drive("playback click")
         commands = self.home / "commands"
         self.wait_for(lambda: commands.exists() and "Music Play" in commands.read_text())
+        self.assertEqual(self.drive("playback label"), "Pause")
+        self.expect(playing=False)
         ignore.unlink()
+        # The key reverses the displayed request even before Play is confirmed.
+        self.drive("playback key")
+        self.assertEqual(self.drive("playback label"), "Play")
         self.drive("playback key")
         self.expect(playing=True)
         self.assertEqual(self.drive("playback feedback"), "instant")
@@ -828,12 +836,38 @@ widgets: {media: {popup: {duration: DURATION}}}
         ignore.touch()
         self.drive("playback click")
         self.wait_for(lambda: "Music Pause" in commands.read_text())
+        self.assertEqual(self.drive("playback label"), "Play")
         self.player("Radio", "Paused")
         self.expect(players=2)
         self.drive("players")
         self.drive("choose Radio")
         self.expect(player="Radio", playing=False)
         self.assertEqual(self.drive("playback feedback"), "instant")
+
+    def test_reversing_slow_playback_follows_the_last_press(self):
+        (self.home / "slow-playback").touch()
+        self.player("Music", "Paused")
+        self.expect(player="Music")
+        self.drive("open")
+        self.wait_for(lambda: self.drive("playback label") == "Play")
+        self.drive("playback click")
+        self.drive("playback key")
+        self.assertEqual(self.drive("playback label"), "Play")
+        self.expect(playing=True)
+        self.assertEqual(self.drive("playback label"), "Play")
+        self.expect(playing=False)
+        self.assertEqual((self.home / "commands").read_text().splitlines(), ["Music Play", "Music Pause"])
+
+    def test_ignored_playback_request_returns_to_confirmed_state(self):
+        (self.home / "ignore-playback").touch()
+        self.player("Music", "Paused")
+        self.expect(player="Music")
+        self.drive("open")
+        self.wait_for(lambda: self.drive("playback label") == "Play")
+        self.drive("playback click")
+        self.assertEqual(self.drive("playback label"), "Pause")
+        self.expect(playing=False)
+        self.wait_for(lambda: self.drive("playback label") == "Play")
 
     def test_pressing_play_keeps_the_outer_edge_clickable(self):
         self.dynamic_layout(duration=125)

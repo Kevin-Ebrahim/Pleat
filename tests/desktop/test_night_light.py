@@ -140,6 +140,20 @@ ShellRoot {
         self.assertEqual((self.home / "calls").read_text().splitlines(),
                          ["toggle", "3300", "toggle", "toggle", "3300", "toggle"])
 
+    def test_switch_and_pause_preview_before_the_service_responds(self):
+        self.assertEqual(self.run_light(600, """
+            const row = panel.item.children.find(i => i instanceof RadioToggle)
+            const mark = row.children.find(i => i instanceof SwitchMark)
+            keys.mouseClick(mark)
+            console.log("RESULT", JSON.stringify([row.label, mark.displayedChecked, light.active]))
+        """, """
+            const row = panel.item.children.find(i => i instanceof RadioToggle)
+            const mark = row.children.find(i => i instanceof SwitchMark)
+            panel.item.children.find(i => i instanceof PanelSelector).activated(0)
+            console.log("RESULT", JSON.stringify([row.label, mark.displayedChecked, light.active, light.paused]))
+        """, "report()"), [["On", True, False], ["Paused until 10:30", False, True, False],
+                          ["Paused until 10:30", 4000, False]])
+
     def test_pause_and_resume_without_daily_schedule(self):
         (self.home / "temperature").write_text("3600")
         self.assertEqual(self.run_light(1430,

@@ -8,9 +8,11 @@ MouseArea {
     required property string label
     property bool busy: false
     property bool animate: true
-    // Only preview a request started here. Other operations can also make the row busy.
+    // A provider preview also covers commands started outside the switch.
+    // Otherwise only preview the switch's own request while busy.
     property var requested: null
-    readonly property bool displayedChecked: requested ?? checked
+    property var preview: null
+    readonly property bool displayedChecked: preview ?? requested ?? checked
     onBusyChanged: if (!busy) requested = null
     signal toggled(bool byPointer)
 

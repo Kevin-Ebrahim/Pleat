@@ -187,6 +187,12 @@ Follow the input the person is using now.
   glide. A precise trackpad gesture should take over mid-glide and stop
   with the fingers. At the end of a nested list, keep scrolling the page.
 
+**Show the requested change while the service responds.** Press Play
+and the button should offer Pause immediately. Keep the waveform and
+`pleat status` tied to the player's actual state. If the service rejects
+or ignores a request, return the control to the last confirmed value.
+Try a slow reply, a second press and a change of device before shipping.
+
 ## Decide whether to animate
 
 Start with the interaction working instantly. Add motion where the

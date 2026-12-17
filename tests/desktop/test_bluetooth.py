@@ -242,12 +242,13 @@ exit {int(reject)}
             const selector = find(page.item, child => child instanceof BluetoothProfile)
             report(selector.displayText, selector.options.map(p => p.id))
             selector.activated(1)
-            report(selector.pending)
+            report(selector.pending, selector.displayText, selector.profiles.current)
         """, """
             const selector = find(page.item, child => child instanceof BluetoothProfile)
             report(selector.displayText, selector.pending, selector.rejected)
         """, setup="page.item.select(mock.headphones)")
-        self.assertEqual(results, [["Music", ["a2dp-sink", "headset-head-unit-msbc"]], [True],
+        self.assertEqual(results, [["Music", ["a2dp-sink", "headset-head-unit-msbc"]],
+                                   [True, "Headset + mic", "a2dp-sink"],
                                    ["Headset + mic", False, False]])
         self.assertEqual((self.home / "profile_calls").read_text(),
                          "set-card-profile bluez_card.00_00_00_00_00_01 headset-head-unit-msbc\n")

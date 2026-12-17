@@ -58,7 +58,7 @@ Item {
             text: end.shortcut.text,
             icon: end.shortcut.icon,
             fallback: end.shortcut.fallback,
-            active: end.provider?.active ?? false,
+            active: (end.provider as MediaState)?.displayedPlaying ?? end.provider?.active ?? false,
             disabled: !end.shortcut.enabled
         } : {text: end.provider?.activityText ?? ""}
         restoreMode: Binding.RestoreNone

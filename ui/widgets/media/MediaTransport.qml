@@ -34,7 +34,7 @@ Row {
             anchors.centerIn: parent
             visible: !!button.symbol
             buttonIcon: true
-            alternate: button.primary && root.media.active
+            alternate: button.primary && root.media.displayedPlaying
             animate: button.primary && root.media.animatePlayback
             family: button.tones.family
             choices: [button.symbol]
@@ -142,9 +142,9 @@ Row {
     TrackButton { forward: false }
     TransportButton {
         primary: true
-        label: root.media.active ? "Pause" : "Play"
-        symbol: root.media.active ? "󰏤" : "󰐊"
-        fallback: root.media.active ? "Ⅱ" : "▶"
+        label: root.media.activityShortcut.label
+        symbol: root.media.activityShortcut.icon
+        fallback: root.media.activityShortcut.fallback
         enabled: !!root.player?.canTogglePlaying
         onActivated: root.media.togglePlayback(pointerActivation)
     }

@@ -33,7 +33,7 @@ Item {
             size: root.widget?.spec.size ?? 18
             fallback: root.widget?.fallback ?? ""
             family: root.tones.family
-            tint: root.widget?.active ? root.accent
+            tint: mark.displayedChecked ? root.accent
                   : root.widget?.spec.popup?.color ?? root.widget?.spec.color ?? root.tones.ink
         }
         Text {
@@ -47,8 +47,11 @@ Item {
             wrapMode: toggle.stacked ? Text.Wrap : Text.NoWrap
             elide: toggle.stacked ? Text.ElideNone : Text.ElideRight
             textFormat: Text.PlainText
-            text: root.readOnlyActivity ? root.widget.title : root.widget?.failed ? "Unavailable" : root.widget?.suffix ||
-                  (root.widget?.active ? "On" : "Off")
+            text: {
+                if (root.readOnlyActivity) return root.widget.title
+                if (mark.preview === null && root.widget?.failed) return "Unavailable"
+                return root.widget?.suffix || (mark.displayedChecked ? "On" : "Off")
+            }
         }
         Text {
             id: value
@@ -70,6 +73,8 @@ Item {
             anchors.verticalCenter: parent.verticalCenter
             tones: root.tones
             checked: !!root.widget?.active
+            preview: root.command?.requestedEnabled ?? null
+            busy: preview !== null || !!root.command?.writing || !!root.command?.requested
             label: root.widget?.title ?? ""
             onToggled: root.widget.trigger()
         }
