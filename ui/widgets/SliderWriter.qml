@@ -12,7 +12,6 @@ Timer {
 
     interval: 45
     function submit(target) {
-        // Returning to a sent target is a new request until the device confirms it.
         queued = target
         if (!busy) start()
     }
@@ -23,7 +22,11 @@ Timer {
         write(sent)
     }
 
-    onBusyChanged: if (!busy && pending) start()
+    function finish(success) {
+        // A reversal only needs another write if the first attempt failed.
+        if (success && queued === sent) queued = null
+        if (pending) start()
+    }
 
     function clear() {
         stop()

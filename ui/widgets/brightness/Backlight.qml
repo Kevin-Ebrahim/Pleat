@@ -110,6 +110,7 @@ QtObject {
     }
     property Process writer: Process {
         onExited: code => {
+            root.writes.finish(code === 0)
             if (root.writes.pending) return
             if (code !== 0 && root.writes.preview !== null) {
                 root.failed = true

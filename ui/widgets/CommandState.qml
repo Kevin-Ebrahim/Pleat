@@ -84,6 +84,7 @@ WidgetState {
     property Process action: Process {
         onExited: code => {
             root.writing = false
+            root.writes.finish(code === 0)
             if (root.writes.superseded) return
             root.failed = code !== 0
             if (root.failed) {
