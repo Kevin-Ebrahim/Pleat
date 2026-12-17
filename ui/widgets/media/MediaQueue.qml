@@ -1,7 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import QtCore
-import Quickshell
 import "../.."
 
 Column {
@@ -66,7 +65,7 @@ Column {
     property SwipeDismiss swiping: null
     Settings {
         id: hints
-        location: "file:" + Quickshell.statePath("media-queue.ini")
+        location: StatePath.location("media-queue")
         property bool swipeSeen: false
     }
     // Only the face moves. The gesture must always start at the user's press.

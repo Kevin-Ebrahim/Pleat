@@ -1,7 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtCore
 import QtQuick
-import Quickshell
 import Quickshell.Wayland
 import Quickshell.Services.UPower
 import "../.."
@@ -21,7 +20,7 @@ QtObject {
     }
     property Preferences prefs: Preferences {}
     component Preferences: Settings {
-        location: "file:" + Quickshell.statePath(root.widgetId + "-brightness.ini")
+        location: StatePath.location("brightness", root.widgetId)
         property bool remember: false
         property int idleMinutes: 0
         property string device: ""

@@ -78,6 +78,7 @@ defaults: {popup: {duration: 0}}
                 if (op === "height") return String(popup.height)
                 if (op === "bar") return widget.provider.suffix
                 if (op === "zone") { widget.provider.setZone(arg); return "ok" }
+                if (op === "savedZone") return widget.provider.zone
                 if (op === "minute") { widget.provider.reading.instant = new Date(Number(arg) * 60000); return "ok" }
                 if (op === "tick") { TimeZones.minute = Number(id); return "ok" }
                 if (op === "zones") return TimeZones.loading ? "loading" : TimeZones.loadFailed ? "failed" : "ready"
@@ -265,6 +266,26 @@ defaults: {popup: {duration: 0}}
     def tearDown(self):
         self.assertNotRegex((self.home / "test.log").read_text(),
                             r"TypeError|ReferenceError|Binding loop|Unable to assign|Cannot assign")
+
+    def test_clock_settings_follow_widget_ids_across_shells(self):
+        state = self.home / "custom #state?%20"
+        self.env["XDG_STATE_HOME"] = str(state)
+        self.layout.write_text("islands: [{widgets: [bar.clock, clock]}]")
+        self.restart()
+        self.drive("zone:bar.clock:Asia/Tokyo")
+        self.drive("zone:clock:UTC")
+        for widget, zone in [("bar.clock", "Asia/Tokyo"), ("clock", "UTC")]:
+            saved = (state / "pleat/clock" / f"{widget}.ini").read_text()
+            self.assertIn(zone, saved)
+            self.assertNotIn("spec=", saved)
+
+        self.shell = shutil.copytree(self.shell, self.home / "checkout")
+        self.restart()
+        self.assertEqual(self.drive("savedZone:bar.clock"), "Asia/Tokyo")
+        self.assertEqual(self.drive("savedZone:clock"), "UTC")
+        self.env["XDG_STATE_HOME"] = str(self.home / "independent")
+        self.restart()
+        self.assertEqual(self.drive("savedZone:bar.clock"), "")
 
     def test_clock_format_and_time_zone(self):
         self.layout.write_text("""

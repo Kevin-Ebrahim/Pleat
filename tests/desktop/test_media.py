@@ -1418,6 +1418,8 @@ else:
     def test_queue_previews_removal_once_without_editing(self):
         self.open_animated_queue()
         self.wait_for(lambda: float(self.drive("queue offset")) == 0)
+        hints = self.home / ".local/state/pleat/media-queue.ini"
+        self.wait_for(lambda: hints.exists() and "swipeSeen=true" in hints.read_text())
         self.assertEqual(self.drive("queue state"), '[12,"Track 0",true,""]')
         self.drive("escape")
         self.drive("queue open")

@@ -1,20 +1,25 @@
+pragma ComponentBehavior: Bound
+import QtQuick
 import QtCore
-import Quickshell
+import "../.."
 
-Settings {
+QtObject {
+    id: root
     required property var spec
-    location: "file:" + Quickshell.statePath("time-" + spec.source + "-" + spec.id + ".ini")
+    readonly property Settings store: Settings {
+        location: StatePath.location(root.spec.source, root.spec.id)
+    }
 
     function load(fallback) {
         try {
-            return JSON.parse(value("session", "null")) ?? fallback
+            return JSON.parse(store.value("session", "null")) ?? fallback
         } catch (error) {
             return fallback
         }
     }
 
     function save(session) {
-        setValue("session", JSON.stringify(session))
-        sync()
+        store.setValue("session", JSON.stringify(session))
+        store.sync()
     }
 }
