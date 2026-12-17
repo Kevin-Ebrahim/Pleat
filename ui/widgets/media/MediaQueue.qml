@@ -553,7 +553,7 @@ Column {
                         id: colorFade
                         motionEnabled: root.tones.motionEnabled && hover.hoverEnabled && !row.focused
                         target: drag.droppedUid && drag.droppedUid === row.modelData.uid ? drag.tint
-                            : row.pointed ? root.tones.line : Qt.alpha(root.tones.line, 0)
+                            : Qt.alpha(root.tones.ink, row.pointed ? Style.rowHoverOpacity : 0)
                     }
                     border.width: row.focused ? root.tones.focusWidth : 0
                     border.color: root.tones.accent

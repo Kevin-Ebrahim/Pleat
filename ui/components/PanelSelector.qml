@@ -256,7 +256,7 @@ ComboBox {
                 motionEnabled: root.tones.motionEnabled && listHover.hoverEnabled && !root.visualFocus
                 target: option.selected && root.tintSelection
                      ? Qt.alpha(root.tones.accent, option.pointed ? 0.26 : 0.14)
-                     : Qt.alpha(root.tones.ink, option.pointed || (option.highlighted && root.visualFocus) ? 0.12 : 0)
+                     : Qt.alpha(root.tones.ink, option.pointed || (option.highlighted && root.visualFocus) ? Style.rowHoverOpacity : 0)
             }
             border.width: option.highlighted && root.visualFocus ? root.tones.focusWidth : 0
             border.color: root.tones.accent
