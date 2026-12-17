@@ -782,6 +782,22 @@ islands:
         self.assertTrue(self.drive("bar:timer"))
         self.assertFalse((self.home / "notices").exists())
 
+    def test_malformed_timer_recovers_and_announces_once(self):
+        saved = self.home / "state/pleat/timer/timer.ini"
+        saved.parent.mkdir(parents=True, exist_ok=True)
+        saved.write_text("[General]\nsession=broken\n")
+        self.restart()
+        self.drive("click:timer")
+        self.drive("field:min:0")
+        self.drive("field:sec:2")
+        self.drive("Start")
+        notices = self.home / "notices"
+        self.wait_for(notices.exists)
+        self.assertNotIn("broken", saved.read_text())
+        self.restart()
+        self.assertEqual(self.drive("bar:timer"), "")
+        self.assertEqual(notices.read_text().count("Timer finished"), 1)
+
     def test_timer_finishes_once_after_restart(self):
         self.drive("click:timer")
         self.drive("field:min:0")

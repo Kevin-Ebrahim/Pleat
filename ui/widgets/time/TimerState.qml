@@ -32,6 +32,8 @@ WidgetState {
     Component.onCompleted: restore(store.load(null))
     property var committed: null
     function restore(saved) {
+        if (saved !== null && !["preset", "total", "deadline", "remaining"].every(
+                key => Number.isFinite(saved[key]) && saved[key] >= 0)) saved = null
         committed = saved
         preset = saved?.preset ?? 1500
         remaining = saved?.remaining ?? 0

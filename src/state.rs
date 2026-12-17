@@ -310,11 +310,17 @@ pub fn save_timer(id: &str, expected: &str, next: &str) -> Result<std::process::
     let lock = fs::File::open(&dir)?;
     lock.lock()?;
     let path = dir.join(format!("{id}.ini"));
-    let current = match fs::read_to_string(&path) {
-        Ok(ini) => ini
-            .lines()
-            .find_map(|line| line.strip_prefix("session=").and_then(json_setting))
-            .context("invalid saved timer")?,
+    // Match TimerState.restore: unreadable data is an error, but a
+    // malformed session has the same initial state as a missing one.
+    let current = match fs::read(&path) {
+        Ok(bytes) => std::str::from_utf8(&bytes)
+            .ok()
+            .and_then(|ini| {
+                ini.lines()
+                    .find_map(|line| line.strip_prefix("session=").and_then(json_setting))
+            })
+            .filter(|session| valid_session("timer", session))
+            .unwrap_or(Value::Null),
         Err(e) if e.kind() == io::ErrorKind::NotFound => Value::Null,
         Err(e) => return Err(e.into()),
     };
