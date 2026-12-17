@@ -113,7 +113,7 @@ Item {
         height: parent.height
         opacity: root.headerOpacity(progress)
         // When the title won't fit, one activity icon is enough.
-        visible: !panelHeader.player && !root.stackOpen && opacity > 0 && (titleFits || widget !== rightEnd.provider || side === rightEnd || !!rightEnd.shortcut)
+        visible: !panelHeader.replacesHeading && !root.stackOpen && opacity > 0 && (titleFits || widget !== rightEnd.provider || side === rightEnd || !!rightEnd.shortcut)
         MouseArea {
             id: closeHeading
             enabled: root.panelActive && root.host.opened && parent.opacity === 1
@@ -154,17 +154,11 @@ Item {
             }
         }
     }
-    Loader {
+    readonly property alias header: panelHeader
+    IslandHeader {
         id: panelHeader
-        readonly property var panel: root.panelActive && root.host.joined ? root.host.owner?.page.panel : null
-        readonly property IslandPlayer player: panel as IslandPlayer
-        sourceComponent: panel?.islandHeader ?? null
-        x: -root.padding
-        width: root.width + 2 * root.padding
-        height: root.height
-        opacity: player ? heading.opacity : root.headerOpacity(root.reveal * (root.host.owner?.page.opacity ?? 0))
-        visible: opacity > 0
-        enabled: root.host.opened && opacity > 0.9
+        clock: root
+        opacity: replacesHeading ? heading.opacity : root.headerOpacity(root.reveal * (page?.opacity ?? 0))
     }
     Binding {
         target: root.label

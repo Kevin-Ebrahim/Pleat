@@ -15,6 +15,7 @@ Loader {
     // Keep the outgoing layout until the loader releases it. Switching back
     // at zero opacity would build the standalone panel on the final frame.
     readonly property bool joined: host.joined
+    readonly property IslandHeader islandHeader: joined ? (host.trigger as BarClock)?.header ?? null : null
     property real bodyY: 0
     readonly property real transfer: selected || startBlend > 0 ? host.transfer : 1
     property real startX: 0
@@ -37,6 +38,7 @@ Loader {
     scale: Style.reduced ? 1 : 0.95 + 0.05 * blend
 
     property var panel: null
+    onPanelChanged: if (panel && "islandPage" in panel) panel.islandPage = page
     readonly property var surfaceSkin: panel?.panelBackground
         ? Object.assign({}, options, {background: panel.panelBackground}) : options
     property real bodyLimit: Infinity
@@ -78,7 +80,7 @@ Loader {
             id: header
             y: page.joined ? 5 : 14; height: 32
             width: parent.width - (page.joined ? 0 : 36)
-            sourceComponent: page.joined && page.widget?.spec.source === "clock" && !page.panel?.searching ? null : page.panel?.panelHeader ?? null
+            sourceComponent: page.panel?.panelHeader ?? null
         }
         PanelTitle {
             tones: page.tones
@@ -130,12 +132,6 @@ Loader {
                 Binding { target: page; property: "panel"; value: body.item }
                 x: Style.hoverGlowBlur
                 width: page.width
-                Binding {
-                    target: (body.item as IslandPlayer) ?? (body.item as ClockPanel)
-                    when: !!target
-                    property: "page"
-                    value: page
-                }
                 sourceComponent: {
                     if (!page.widget) return null
                     if (page.joined && page.widget.compactPanel) return page.widget.compactPanel

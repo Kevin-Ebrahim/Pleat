@@ -6,8 +6,8 @@ Column {
     id: root
     required property var source
     required property var clock
-    property PopupPage page
-    readonly property bool zoneInBar: source.calendar && !!page?.joined && !(page.host.trigger as BarClock)?.model.secondary
+    property PopupPage islandPage
+    readonly property bool zoneInBar: source.calendar && !!islandPage?.islandHeader && !islandPage.islandHeader.paired
     property Item zoneShortcut
     property bool searching: false
     onClockChanged: if (searching) closeSearch(true)
@@ -61,8 +61,7 @@ Column {
         Item {
             ZoneButton {
                 anchors.right: parent.right
-                anchors.rightMargin: 12
-                Keys.onEscapePressed: root.page.host.dismiss(true)
+                Keys.onEscapePressed: root.islandPage.host.dismiss(true)
             }
         }
     }
@@ -83,7 +82,8 @@ Column {
         color: root.source.calendar ? root.tones.ink : root.tones.accent
     }
 
-    readonly property Component panelHeader: searching ? picker.panelHeader : source.calendar ? dateAction : heading
+    readonly property Component panelHeader: searching ? picker.panelHeader
+        : source.calendar ? dateAction : islandPage?.joined ? null : heading
     Component {
         id: heading
         Heading {

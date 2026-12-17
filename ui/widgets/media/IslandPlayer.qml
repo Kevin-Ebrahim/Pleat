@@ -4,10 +4,11 @@ import "../.."
 
 MediaPages {
     id: root
-    property PopupPage page
+    property PopupPage islandPage
+    readonly property bool replacesIslandHeading: true
     playback: body
-    surface: (page?.host.trigger as BarClock)?.dynamic?.surface.style.background ?? Style.paper
-    readonly property real frameWidth: page?.host.width ?? width
+    surface: islandPage?.islandHeader?.background ?? Style.paper
+    readonly property real frameWidth: islandPage?.host.width ?? width
     readonly property real foldInset: Math.max(0, (width - frameWidth) / 2 + 8)
     readonly property int artworkSize: details.size
     readonly property int artworkGap: details.gap
@@ -15,24 +16,21 @@ MediaPages {
 
     readonly property Component islandHeader: Component {
         Item {
-            id: header
-            readonly property var clock: root.page?.host.trigger
-            readonly property bool paired: !!clock?.model.secondary
-            readonly property bool onRight: clock?.model.secondary?.provider === root.media
-            readonly property real room: (width - (clock?.label?.width ?? 0)) / 2 - 20
-            Keys.onEscapePressed: if (!root.handleEscape()) root.page?.host.dismiss(true)
+            id: controlsHeader
+            readonly property IslandHeader header: parent as IslandHeader
+            Keys.onEscapePressed: if (!root.handleEscape()) root.islandPage?.host.dismiss(true)
 
             MediaPlayerSelector {
                 id: players
                 media: root.media
                 island: true
-                popupPage: root.page
-                alignRight: header.onRight
+                popupPage: root.islandPage
+                alignRight: controlsHeader.header.onRight
                 showIndicator: width >= 42
                 anchors.verticalCenter: parent.verticalCenter
-                x: header.onRight ? parent.width - width - 12 : 12
+                x: controlsHeader.header.primaryX(width)
                 height: Math.min(32, parent.height)
-                width: Math.min(implicitWidth, Math.max(32, header.room - (header.paired && queueAction.visible ? queueAction.width : 0)))
+                width: Math.min(implicitWidth, Math.max(32, controlsHeader.header.primaryRoom(queueAction)))
                 visible: !root.showingQueue
                 onSwitched: byPointer => details.expectTrack(byPointer)
             }
@@ -40,31 +38,30 @@ MediaPages {
                 anchors.fill: players
                 visible: players.visible && !players.enabled
                 cursorShape: Qt.PointingHandCursor
-                onClicked: root.page.host.dismiss()
+                onClicked: root.islandPage.host.dismiss()
                 Accessible.role: Accessible.Button
                 Accessible.name: "Close " + root.media.playerName
-                Accessible.onPressAction: root.page.host.dismiss(true)
+                Accessible.onPressAction: root.islandPage.host.dismiss(true)
             }
             MediaQueueButton {
                 id: queueAction
                 panel: root
                 anchors.verticalCenter: parent.verticalCenter
-                x: !header.paired ? parent.width - width - 12
-                    : header.onRight ? players.x - width : players.x + players.width
+                x: controlsHeader.header.actionX(width, players)
             }
             PanelBackButton {
                 visible: root.showingQueue
                 anchors.verticalCenter: parent.verticalCenter
-                x: header.onRight ? parent.width - width - 12 : 12
+                x: controlsHeader.header.primaryX(width)
                 tones: root.tones
                 onActivated: root.showQueue(false, pointerActivation)
             }
             Text {
-                visible: root.showingQueue && !header.paired
+                visible: root.showingQueue && !controlsHeader.header.paired
                 anchors.right: parent.right
-                anchors.rightMargin: 20
+                anchors.rightMargin: 8
                 anchors.verticalCenter: parent.verticalCenter
-                width: Math.min(implicitWidth, header.room)
+                width: Math.min(implicitWidth, controlsHeader.header.room)
                 text: root.media.playerName
                 textFormat: Text.PlainText
                 elide: Text.ElideRight
@@ -92,7 +89,7 @@ MediaPages {
                 width: parent.width
                 island: true
                 // The moving cover owns the artwork until the fold lands.
-                showArtwork: root.page?.host.reveal === 1
+                showArtwork: root.islandPage?.host.reveal === 1
                 animate: showArtwork && root.tones.motionEnabled && !Style.reduced
             }
         }
