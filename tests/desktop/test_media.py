@@ -1003,12 +1003,13 @@ widgets: {media: {popup: {duration: DURATION}}}
         self.expect(playing=True)
         self.assertEqual(self.drive("playback feedback"), "instant")
 
+        # Have the replacement ready before the click so discovery cannot outlast the fade.
+        self.player("Radio", "Paused")
+        self.expect(players=2)
         ignore.touch()
         self.drive("playback click")
         self.wait_for(lambda: "Music Pause" in commands.read_text())
         self.assertEqual(self.drive("playback label"), "Play")
-        self.player("Radio", "Paused")
-        self.expect(players=2)
         self.drive("players")
         self.drive("choose Radio")
         self.expect(player="Radio", playing=False)
