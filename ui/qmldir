@@ -56,6 +56,7 @@ SwitchMark 1.0 components/SwitchMark.qml
 ControlPanel 1.0 popup/ControlPanel.qml
 PopupCloseButton 1.0 popup/PopupCloseButton.qml
 PopupHost 1.0 popup/PopupHost.qml
+PopupTravel 1.0 popup/PopupTravel.qml
 PopupPage 1.0 popup/PopupPage.qml
 PopupShadow 1.0 popup/PopupShadow.qml
 CommandState 1.0 widgets/CommandState.qml

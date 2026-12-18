@@ -6,4 +6,5 @@ Item {
     required property var spec
     required property WidgetState provider
     required property PopupPage page
+    property PopupPage islandPage: page
 }

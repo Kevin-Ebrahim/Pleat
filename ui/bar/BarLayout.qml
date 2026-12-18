@@ -7,6 +7,8 @@ import "Layout.js" as Layout
 Item {
     id: root
     required property PopupHost host
+    property PopupHost sideHost: host
+    property PopupHost islandHost: host
     required property var monitor
     readonly property alias workspace: workspaces.current
     readonly property real clockWidth: clock.width + 2 * clock.padding
@@ -19,7 +21,7 @@ Item {
         x: preview.open ? root.x + preview.x * root.scale : root.host.x
         y: preview.open ? preview.y * root.scale : root.host.y
         width: preview.open ? preview.width * root.scale
-            : root.host.visible && !root.host.joined && root.host.opacity > 0 ? root.host.width : 0
+            : root.host.visible && (!root.host.joined || root.host.moving) && root.host.opacity > 0 ? root.host.width : 0
         height: preview.open ? preview.height * root.scale : root.host.height
         radius: preview.open ? 0 : root.host.radius
     }
@@ -126,6 +128,16 @@ Item {
         function onConfigChanged() { root.syncWidgets() }
     }
 
+    // Leave the resting clock in place as the expanded surface fades away.
+    Island {
+        bar: root
+        group: root.plan.dynamic?.surface ?? {}
+        visible: !!root.plan.dynamic && root.islandHost.joined && root.islandHost.opacity < 1
+        extension: clock.closedExtension
+        rightExtension: clock.closedRightExtension
+        shoulder: root.shoulder
+    }
+    readonly property real shoulder: plan.surfaces.length === 1 ? 14 : Math.min(14, plan.gap / 2)
     Repeater {
         id: islands
         model: root.plan.surfaces.length
@@ -138,14 +150,15 @@ Item {
             readonly property bool dynamic: group.id === root.plan.dynamic?.surface.id
             extension: dynamic ? clock.extension : 0
             rightExtension: dynamic ? clock.rightExtension : 0
-            drop: dynamic && root.host.joined ? root.host.height : 0
+            drop: dynamic && root.islandHost.joined && !root.islandHost.moving ? root.islandHost.height : 0
             passiveDrop: dynamic ? clock.feedback.completion.height : 0
             region.regions: {
                 const regions = transparent && group.members ? group.members.map(root.memberRegion).filter(Boolean) : []
                 if (dynamic) regions.push(leftStack.region, rightStack.region)
                 return regions
             }
-            shoulder: root.plan.surfaces.length === 1 ? 14 : Math.min(14, root.plan.gap / 2)
+            shoulder: root.shoulder
+            opacity: dynamic && root.islandHost.joined ? root.islandHost.opacity : 1
         }
     }
 
@@ -166,9 +179,10 @@ Item {
         onVisibleChanged: if (!visible) root.navigating = false
         timeWidget: root.findWidget("bar.clock")
         model: activities
-        host: root.host
+        host: root.islandHost
+        activeHost: root.host
         dynamic: root.plan.dynamic
-        onPopupRequested: (target, immediate) => root.host.toggle(target, timeWidget, clock, true, immediate)
+        onPopupRequested: (target, immediate) => root.islandHost.toggle(target, timeWidget, clock, true, immediate)
         onStackRequested: (leading, immediate) => (leading ? leftStack : rightStack).toggle(immediate)
         visible: !!dynamic && !!timeWidget
         x: (root.plan.items["bar.clock"] ?? 0) - extension
@@ -177,17 +191,16 @@ Item {
 
     component BarPage: PopupPage {
         required property PopupTarget target
-        parent: root.host.viewport
+        parent: host.viewport
         widget: target.provider
-        selected: root.host.owner === target
-        host: root.host
+        selected: host.owner === target
     }
 
     component Stack: ActivityStack {
         id: stack
         z: 2
         clock: clock
-        page: BarPage { target: stack }
+        page: BarPage { target: stack; host: root.islandHost }
         readonly property Region region: MemberRegion {
             member: stack
             width: stack.enabled ? stack.width * root.scale : 0
@@ -222,13 +235,15 @@ Item {
             x: root.plan.items[spec.id] ?? 0
             y: Style.top
             popupOpen: root.host.opened && root.host.anchor === slot && (!dynamicClock || root.host.owner === slot)
-            page: BarPage { target: slot }
+            page: BarPage { target: slot; host: root.sideHost }
+            islandPage: BarPage { target: slot; host: root.islandHost }
             onPopupRequested: id => {
                 const target = root.findWidget(id)
                 const player = target?.provider instanceof MediaState
                 const member = activities.members.includes(target)
                 const island = dynamicClock && root.host.canJoin(target) && (!player || member)
-                root.host.toggle(target, slot, island ? clock : null, island && player)
+                const destination = island ? root.islandHost : root.sideHost
+                destination.toggle(target, slot, island ? clock : null, island && player)
             }
             onVisibleChanged: if (!visible && root.host.anchor === slot) root.host.dismiss()
             Connections {

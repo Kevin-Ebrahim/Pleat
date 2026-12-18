@@ -13,7 +13,7 @@ Item {
     readonly property bool playerOpen: !!media && clock.host.owner === current && clock.panelActive
     // A page exchange can reverse while the cover is between the two positions.
     readonly property real coverFold: media && clock.panelActive && clock.host.switchingPages && !Style.reduced
-        ? clock.reveal * current.page.blend : playerOpen ? clock.reveal : 0
+        ? clock.reveal * current.islandPage.blend : playerOpen ? clock.reveal : 0
     readonly property alias keyTarget: hit
     readonly property bool interacting: hit.enabled && (hit.containsMouse || hit.pressed || hit.activeFocus)
     readonly property int iconSize: shortcut ? 24 : provider?.activityIndicator ? 18 : 12
@@ -34,8 +34,12 @@ Item {
     readonly property real slotWidth: stretch || shortcut ? contentWidth : clock.contentWidth
     readonly property real inset: (slotWidth - contentWidth) / 2
     readonly property real contentX: (leading ? clock.outer : 0) + inset
+    // When the whole panel fades, bring the resting controls back with it.
+    function restingOpacity(progress) {
+        return 1 - Math.min(1, progress * 3) * clock.host.opacity
+    }
     readonly property real fade: Math.max(0, Math.min(clock.presence, (room - slotWidth + 12) / 12,
-        1 - clock.feedback.progress * 2, shortcut ? 1 - clock.reveal * 3 : 1))
+        1 - clock.feedback.progress * 2, shortcut ? restingOpacity(clock.reveal) : 1))
     x: leading ? clock.extension - width + clock.overlap : clock.extension + clock.restingWidth - clock.overlap
     width: clock.outer + slotWidth
     height: clock.height
@@ -134,7 +138,7 @@ Item {
         x: end.contentX
         width: end.contentWidth
         height: end.iconSize
-        baseOpacity: end.fade * Math.max(0, 1 - end.coverFold * 3) * (end.face.disabled ? 0.45 : 1)
+        baseOpacity: end.fade * end.restingOpacity(end.coverFold) * (end.face.disabled ? 0.45 : 1)
         visible: opacity > 0
         Loader {
             anchors.fill: parent
@@ -224,19 +228,19 @@ Item {
 
     Loader {
         id: cover
-        readonly property IslandPlayer player: end.current?.page.panel as IslandPlayer
+        readonly property IslandPlayer player: end.current?.islandPage.panel as IslandPlayer
         active: !!player && (end.playerOpen || end.coverFold > 0)
-        visible: end.coverFold < 1 && !player?.showingQueue
+        visible: !end.clock.host.moving && end.coverFold < 1 && !player?.showingQueue
         x: -end.x
         width: end.clock.width
         height: end.height
-        opacity: Math.min(1, end.coverFold * 3, end.current?.page.opacity ?? 1)
+        opacity: Math.min(1, end.coverFold * 3, end.current?.islandPage.opacity ?? 1)
         sourceComponent: MediaFold {
             player: cover.player
             fold: end.coverFold
             iconSize: end.iconSize
             originX: end.x + end.contentX + end.contentWidth / 2
-            bodyY: end.current?.page.bodyY ?? 0
+            bodyY: end.current?.islandPage.bodyY ?? 0
         }
     }
 }

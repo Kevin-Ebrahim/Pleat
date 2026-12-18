@@ -39,6 +39,7 @@ defaults: {popup: {duration: 0}}
                           .replace('target: "pleat"', """
             target: "pleat"
             function drive(action: string): string {
+                const popup = panel.popup
                 const [op, id, arg] = action.split(":")
                 const widget = bar.findWidget(id)
                 if (op === "expire") {
@@ -92,7 +93,7 @@ defaults: {popup: {duration: 0}}
                         if (hit) return hit
                     }
                 }
-                const page = popup.owner?.page.item
+                const page = popup.currentPage?.item
                 if (op === "timerProgress") {
                     const track = find(page, item => item instanceof ProgressTrack)
                     return track ? String(track.fraction) : "missing"

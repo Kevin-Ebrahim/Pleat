@@ -7,6 +7,7 @@ Item {
     required property var dynamic
     required property ActivityModel model
     required property PopupHost host
+    property PopupHost activeHost: host
     readonly property bool panelActive: host.trigger === root
     readonly property Item keyboardTarget: leftEnd.keyTarget.enabled ? leftEnd.keyTarget
         : rightEnd.keyTarget.enabled ? rightEnd.keyTarget : null
@@ -23,7 +24,7 @@ Item {
     readonly property real restingWidth: timeWidget?.width ?? 0
 
     readonly property real needed: Math.max(40, (label?.width ?? 0) / 2 + 48 - restingWidth / 2)
-    readonly property real reveal: panelActive ? host.reveal : 0
+    readonly property real reveal: panelActive ? host.reveal * (host.moving ? host.motion.reveal : 1) : 0
     readonly property real padding: dynamic?.surface.style.padding ?? 9
     readonly property real targetExtension: (host.targetWidth - restingWidth) / 2 - padding
     readonly property real openExtension: host.switchingPages
@@ -74,12 +75,13 @@ Item {
     IslandResize on compact { enabled: root.resizeEnds }
     IslandResize on rightCompact { enabled: root.resizeEnds }
 
-    function extensionFor(rest) {
-        const closed = rest + (meter.displayExtension - rest) * meter.progress
+    readonly property real closedExtension: compact + (meter.displayExtension - compact) * meter.progress
+    readonly property real closedRightExtension: rightCompact + (meter.displayExtension - rightCompact) * meter.progress
+    function extensionFor(closed) {
         return Math.min(room, Math.max(0, closed + (openExtension - closed) * reveal))
     }
-    readonly property real extension: extensionFor(compact)
-    readonly property real rightExtension: extensionFor(rightCompact)
+    readonly property real extension: extensionFor(closedExtension)
+    readonly property real rightExtension: extensionFor(closedRightExtension)
     width: restingWidth + extension + rightExtension
     height: Style.diameter
 
@@ -98,7 +100,7 @@ Item {
     }
 
     function headerOpacity(progress) {
-        return Math.max(0, (progress - 0.65) / 0.35 - meter.progress * 2)
+        return host.opacity * Math.max(0, (progress - 0.65) / 0.35 - meter.progress * 2)
     }
 
     // Give the artwork's place to the player name, whichever side it came from.

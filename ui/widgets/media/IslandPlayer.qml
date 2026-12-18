@@ -8,7 +8,7 @@ MediaPages {
     readonly property bool replacesIslandHeading: true
     playback: body
     surface: islandPage?.islandHeader?.background ?? Style.paper
-    readonly property real frameWidth: islandPage?.host.width ?? width
+    readonly property real frameWidth: islandPage?.host.moving ? islandPage.host.targetWidth : islandPage?.host.width ?? width
     readonly property real foldInset: Math.max(0, (width - frameWidth) / 2 + 8)
     readonly property int artworkSize: details.size
     readonly property int artworkGap: details.gap

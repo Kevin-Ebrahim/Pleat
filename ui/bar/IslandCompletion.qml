@@ -48,7 +48,7 @@ IslandReveal {
     // Extend the surface below an open page without changing its viewport.
     readonly property real maximum: clock.restingWidth + 2 * (clock.padding + clock.room)
     showing: !!current && maximum >= 144
-        && (!clock.host.visible || clock.host.joined)
+        && (!clock.activeHost.visible || clock.activeHost.joined)
     // Long labels must not push a stack button out of the way.
     readonly property real extension: {
         if (!expanded) return 0

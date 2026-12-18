@@ -37,6 +37,7 @@ class MediaTest(SwayTest):
                           .replace('target: "pleat"', """
             target: "pleat"
             function drive(action: string): string {
+                const popup = panel.popup
                 const button = bar.findWidget("media")
                 if (action === "shortcutFocused") return String(!!bar.Window.activeFocusItem?.parent?.shortcut)
                 if (action === "keyboard") return String(panel.windowActive && bar.navigating)
@@ -56,6 +57,91 @@ class MediaTest(SwayTest):
                 if (action === "startTimer") { bar.findWidget("timer").provider.start(); return "" }
                 if (action === "watchSide") { button.provider.panel = standalone; return "" }
                 if (action === "sideLoads") return String(panel.standaloneLoads)
+                if (action.startsWith("interrupt ")) {
+                    const mode = action.slice(10)
+                    const clock = () => keys.mouseClick(bar, bar.width / 2, bar.height / 2)
+                    const frame = host => [host.x, host.y, host.width, host.height]
+                    const shared = () => island.visible && side.visible && side.painted && !island.painted
+                        && JSON.stringify(frame(side)) === JSON.stringify(frame(island))
+                    if (mode === "early" || mode === "earlySide") {
+                        const from = mode === "early" ? island : side
+                        if (from === island) clock()
+                        else button.click("left")
+                        for (let i = 0; i < 80 && from.fold < 0.68; ++i) keys.wait(5)
+                        function content() {
+                            const view = from.viewport
+                            const point = view.mapToItem(panel.contentItem, 40, 30)
+                            return [view.scale, point.x, point.y, view.opacity]
+                        }
+                        const initial = content()
+                        const before = frame(from)
+                        if (from.joined) {
+                            before[1] -= from.triggerSize
+                            before[3] += from.triggerSize
+                        }
+                        if (from === island) button.click("left")
+                        else clock()
+                        return JSON.stringify([before, frame(side), shared(), initial, content()])
+                    }
+                    button.click("left")
+                    for (let i = 0; i < 40 && side.viewport.opacity < 0.45; ++i) keys.wait(5)
+                    if (!shared()) return "no shared frame"
+                    const before = JSON.stringify(frame(side))
+                    const ink = island.viewport.opacity * island.opacity
+                    if (mode === "escape") keys.keyClick(Qt.Key_Escape)
+                    else button.click("left")
+                    if (mode === "reopen" || mode === "reopenIsland") {
+                        for (let i = 0; i < 20 && side.opacity > 0.75; ++i) keys.wait(5)
+                        const start = side.opacity
+                        if (start <= 0 || start >= 1) return "missed fade"
+                        if (mode === "reopen") button.click("left")
+                        else clock()
+                        if (JSON.stringify(frame(side)) !== before || side.opacity !== start) return "snap"
+                        let last = start
+                        let recovered = false
+                        for (let i = 0; i < 80 && side.moving; ++i) {
+                            if (side.opacity < last) return "still fading"
+                            if (side.opacity > start && side.opacity < 1) recovered = true
+                            last = side.opacity
+                            keys.wait(5)
+                        }
+                        const target = mode === "reopen" ? side : island
+                        return recovered && target.opened && !target.moving && target.opacity === 1 ? "open" : "stuck"
+                    }
+                    for (let i = 0; i < 80 && (side.visible || island.visible); ++i) {
+                        if (!shared() || JSON.stringify(frame(side)) !== before) return "jump"
+                        if (island.viewport.opacity * island.opacity > ink + 0.001) return "reappeared"
+                        keys.wait(5)
+                    }
+                    return side.visible || island.visible ? "stuck" : "closed"
+                }
+                if (action === "reverseTravel") {
+                    button.click("left")
+                    for (let i = 0; i < 30 && side.viewport.opacity < 0.05; ++i) keys.wait(5)
+                    function frame() {
+                        return [side.x, side.y, side.width, side.height]
+                    }
+                    const before = frame()
+                    const aligned = island.x === side.x && island.y === side.y
+                        && island.width === side.width && island.height === side.height
+                    const painted = side.painted && !island.painted && side.opacity === 1
+                    const pages = side.viewport.opacity > 0 && island.viewport.opacity > 0
+                    keys.mouseClick(bar, bar.width / 2, bar.height / 2)
+                    return JSON.stringify([before, frame(), aligned, painted, pages])
+                }
+                if (action === "handoff") {
+                    if (!island.currentPage?.active || !side.currentPage?.active) return "single"
+                    if (island.opened === side.opened || !island.joined || side.joined) return "invalid"
+                    if (island.opacity <= 0 || island.opacity >= 1 || side.opacity <= 0 || side.opacity >= 1)
+                        return "waiting"
+                    const background = find(bar, item => item.dynamic === true && item.drop > 0)
+                    if (!background || background.opacity !== island.opacity) return "opaque background"
+                    if (side.width !== side.targetWidth || side.height !== side.targetHeight
+                            || island.height !== island.targetHeight) return "resizing"
+                    if (background.scale !== 1 || side.viewport.scale !== 1) return "shrinking"
+                    return popup === island ? "to island" : "to side"
+                }
+                if (action === "opaque") return String(popup.opacity === 1)
                 if (action === "unfolded") return String(popup.fold === 1)
                 if (action === "switched") return String(popup.transfer === 1)
                 if (action === "settled") return String(!popup.owner)
@@ -114,14 +200,14 @@ class MediaTest(SwayTest):
                                     action === "middleRight" ? Qt.MiddleButton : Qt.LeftButton)
                     return ""
                 }
-                if (action === "geometry") return JSON.stringify([popup.width, popup.owner.page.width])
+                if (action === "geometry") return JSON.stringify([popup.width, popup.currentPage.width])
                 if (action === "reverse") {
                     keys.mouseClick(bar, bar.width / 2, bar.height / 2, Qt.MiddleButton)
                     popup.transfer = 0.5
-                    const outgoing = button.page.width
-                    const narrow = popup.owner.page.width
+                    const outgoing = button.islandPage.width
+                    const narrow = popup.currentPage.width
                     keys.mouseClick(bar, bar.width / 2, bar.height / 2)
-                    return JSON.stringify([outgoing, narrow, popup.owner.page.width])
+                    return JSON.stringify([outgoing, narrow, popup.currentPage.width])
                 }
                 if (action === "panelCenter") return String(popup.x + popup.width / 2)
                 if (action === "panelTop") return String(popup.y - bar.height)
@@ -142,14 +228,14 @@ class MediaTest(SwayTest):
                     }
                 }
                 if (action === "art" || action === "scrollArt" || action === "artBounds") {
-                    const tile = find(button.page.item, i => i instanceof MediaTile && i.visible)
-                    const title = find(button.page.item, i => i instanceof RevealText && i.visible && i.text === "Night Drive")
+                    const tile = find(popup.currentPage.item, i => i instanceof MediaTile && i.visible)
+                    const title = find(popup.currentPage.item, i => i instanceof RevealText && i.visible && i.text === "Night Drive")
                     if (!tile || !title) return "waiting"
                     if (action === "artBounds") {
                         const point = tile.mapToItem(panel.contentItem, 0, 0)
                         return JSON.stringify([Math.round(point.x), Math.round(point.y), tile.width])
                     }
-                    const scroll = find(button.page.item, i => i.panelScroll)
+                    const scroll = find(popup.currentPage.item, i => i.panelScroll)
                     if (action === "scrollArt") scroll.contentY = 12
                     const pos = tile.mapToItem(title.parent, tile.width, tile.height / 2)
                     const loaded = !!find(tile, i => i instanceof Image && i.status === Image.Ready)
@@ -166,7 +252,7 @@ class MediaTest(SwayTest):
                     hit.forceActiveFocus()
                     if (action === "spaceActivity") { keys.keyClick(Qt.Key_Space); return "" }
                     keys.keyClick(Qt.Key_Return)
-                    return popup.joined && popup.fold === 1 ? "open" : "opening"
+                    return panel.popup.joined && panel.popup.fold === 1 ? "open" : "opening"
                 }
                 if (action === "escape") { keys.keyClick(Qt.Key_Escape); return String(popup.fold) }
                 if (action === "stack" || action === "stackKey") {
@@ -187,7 +273,7 @@ class MediaTest(SwayTest):
                     return ""
                 }
                 if (action === "previousChoice") { keys.keyClick(Qt.Key_Up); return "" }
-                const page = popup.owner?.page.item
+                const page = popup.currentPage?.item
                 if (action === "calendar zone") {
                     const zone = find(page, i => i.visible && i.label === "Time zone" && i.activated)
                     const copy = find(page, i => i.visible && i instanceof CopyButton)
@@ -298,13 +384,14 @@ class MediaTest(SwayTest):
                     const control = playButton()
                     const y = control.height / 2
                     if (action === "transportY") return String(control.mapToItem(bar, 0, y).y)
-                    if (action === "transportPress") keys.mousePress(control, 0, y)
+                    if (action === "transportPressEdge") keys.mousePress(control, 0, y)
+                    if (action === "transportPress") keys.mousePress(control, control.width / 2, y)
                     if (action === "transportLeave") keys.mouseMove(control, -10, y)
                     if (action === "transportReturn") keys.mouseMove(control, 0, y)
                     if (action === "transportRelease") keys.mouseRelease(control, 0, y)
                     const face = find(control, i => i instanceof PressFace)
-                    if (action === "transportFace") return JSON.stringify([face.scale, face.opacity])
-                    return JSON.stringify([control.scale, control.opacity, face.scale])
+                    if (action === "transportState") return JSON.stringify([control.scale, control.opacity, face.scale])
+                    return JSON.stringify([face.scale, face.opacity])
                 }
                 if (action.startsWith("pick ")) {
                     const row = find(page, i => i.choose && i.label === action.slice(5))
@@ -905,6 +992,85 @@ widgets: {media: {popup: {duration: DURATION}}}
 
         self.wait_for(painted)
 
+    def test_reduced_motion_fades_the_island_background_with_its_page(self):
+        path = self.dynamic_layout(duration=800)
+        path.write_text(path.read_text() + "reduced_motion: true\n")
+        self.wait_for(lambda: self.expect()["config"]["revision"] == 3)
+        self.player("Music", "Playing")
+        self.expect(playing=True)
+        self.drive("clock")
+        self.wait_for(lambda: self.drive("opaque") == "true")
+        self.drive("open")
+        self.wait_for(lambda: self.drive("handoff") == "to side")
+        self.wait_for(lambda: self.drive("handoff") == "single")
+
+    def test_dismiss_during_travel(self):
+        self.dynamic_layout(duration=285)
+        self.player("Music", "Playing")
+        self.expect(playing=True)
+        for mode in ("click", "escape"):
+            with self.subTest(mode=mode):
+                self.drive("clock")
+                self.wait_for(lambda: self.drive("unfolded") == "true")
+                self.assertEqual(self.drive("interrupt " + mode), "closed")
+                self.wait_for(lambda: self.drive("settled") == "true")
+
+    def test_reopen_during_travel_dismissal(self):
+        self.dynamic_layout(duration=285)
+        self.player("Music", "Playing")
+        self.expect(playing=True)
+        for mode in ("reopen", "reopenIsland"):
+            with self.subTest(mode=mode):
+                self.drive("clock")
+                self.wait_for(lambda: self.drive("unfolded") == "true")
+                self.assertEqual(self.drive("interrupt " + mode), "open")
+                self.drive("escape")
+                self.wait_for(lambda: self.drive("settled") == "true")
+
+    def test_switch_during_initial_fold(self):
+        self.dynamic_layout(duration=285)
+        self.player("Music", "Playing")
+        self.expect(playing=True)
+        for mode in ("early", "earlySide"):
+            with self.subTest(mode=mode):
+                before, after, shared, initial, current = json.loads(self.drive("interrupt " + mode))
+                self.assertTrue(shared)
+                self.assertEqual(before, after)
+                self.wait_for(lambda: self.drive("handoff") == "single")
+                self.drive("escape")
+                self.wait_for(lambda: self.drive("settled") == "true")
+                self.assertGreater(initial[3], 0)
+                for old, new in zip(initial, current):
+                    self.assertAlmostEqual(old, new, places=4)
+
+    def test_only_destination_disables_travel(self):
+        path = self.dynamic_layout(duration=285)
+        path.write_text(path.read_text().replace("popup:media", "popup:calendar")
+                        .replace("widgets: {media:", "widgets: {calendar: {popup: {duration: 0}}, media:"))
+        self.wait_for(lambda: self.expect()["config"]["revision"] == 3)
+        self.player("Music", "Playing")
+        self.expect(playing=True)
+        self.drive("clock")
+        _, _, aligned, painted, pages = json.loads(self.drive("reverseTravel"))
+        self.assertTrue(aligned and painted and pages)
+        self.assertEqual(self.drive("joined"), "true")
+        self.assertEqual(self.drive("unfolded"), "true")
+
+    def test_island_and_side_share_a_moving_surface_and_reverse_in_place(self):
+        self.dynamic_layout(duration=800)
+        self.player("Music", "Playing")
+        self.expect(playing=True)
+        self.drive("clock")
+        self.wait_for(lambda: self.drive("unfolded") == "true")
+        before, after, aligned, painted, pages = json.loads(self.drive("reverseTravel"))
+        self.assertTrue(aligned and painted and pages)
+        self.assertGreater(before[0], 640 - 360 / 2)
+        self.assertLess(before[0], 1280 - 360)
+        self.assertEqual(before, after)
+        self.wait_for(lambda: self.drive("unfolded") == "true")
+        self.wait_for(lambda: self.drive("handoff") == "single")
+        self.assertEqual(self.drive("joined"), "true")
+
     def test_joined_width_survives_mid_switch_reversal(self):
         path = self.dynamic_layout(duration=125)
         path.write_text(path.read_text().replace('left: "popup:media"', 'left: "popup:media", middle: "popup:timer"')
@@ -1052,7 +1218,7 @@ widgets: {media: {popup: {duration: DURATION}}}
         for surface in ("clock", "open"):
             self.drive(surface)
             self.wait_for(lambda: self.drive("unfolded") == "true")
-            self.drive("transportPress")
+            self.drive("transportPressEdge")
             self.wait_for(lambda: json.loads(self.drive("transportState")) == [1, 1, 0.96])
             self.drive("transportLeave")
             self.wait_for(lambda: json.loads(self.drive("transportState")) == [1, 1, 1])
@@ -1169,12 +1335,11 @@ widgets: {media: {popup: {duration: DURATION}}}
                 self.wait_for(lambda: self.expect()["config"]["revision"] == 3)
             self.drive("clock")
             self.wait_for(lambda: self.drive("unfolded") == "true")
-            self.drive("transportPress")
-            scale, opacity = json.loads(self.drive("transportFace"))
+            self.wait_for(lambda: self.drive("playback label") == "Play")
+            scale, opacity = json.loads(self.drive("transportPress"))
             self.assertEqual(scale, 1)
             self.assertLess(opacity, 1)
-            self.drive("transportLeave")
-            self.assertEqual(json.loads(self.drive("transportFace")), [1, 1])
+            self.assertEqual(json.loads(self.drive("transportLeave")), [1, 1])
             self.drive("transportRelease")
             self.drive("clock")
             self.wait_for(lambda: self.drive("settled") == "true")
