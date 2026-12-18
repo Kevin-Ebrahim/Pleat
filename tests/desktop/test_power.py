@@ -41,15 +41,20 @@ ShellRoot {
         Timer {
             interval: 60; running: true; repeat: true
             property int step: 0
-            property var readings: [21, 20, 16, 11, 10, 9, 11, 10, 5, 6, 5, -5, 4]
+            property var readings: [
+                21, 20, 16, 11, 10, 9, 11, 10, 5, 6, 5,
+                [5, UPowerDeviceState.Charging], 4, [6, UPowerDeviceState.Charging],
+                // Recharging during suspend can skip the Charging state.
+                10, 5, [100, UPowerDeviceState.FullyCharged], 99, 11, 10, 5
+            ]
             onTriggered: {
                 if (step) console.log("RESULT", JSON.stringify([pill.paint.color, pill.paint.labelColor,
-                    pill.displayedIcon, popup.item.status, popup.item.accent.toString(), pill.width]))
+                    pill.provider.iconChoices[0], popup.item.status, popup.item.accent.toString(), pill.width]))
                 if (step === readings.length) { Qt.quit(); return }
-                const level = readings[step++]
+                const sample = readings[step++]
+                const [level, state] = Array.isArray(sample) ? sample : [sample, UPowerDeviceState.Discharging]
                 pill.provider.battery = {isLaptopBattery: true, isPresent: true,
-                    percentage: Math.abs(level) / 100, timeToEmpty: level > 5 ? 720 : 0,
-                    state: level < 0 ? UPowerDeviceState.Charging : UPowerDeviceState.Discharging}
+                    percentage: level / 100, timeToEmpty: level > 5 ? 720 : 0, state}
             }
         }
     }
@@ -69,11 +74,13 @@ ShellRoot {
             self.assertEqual(rows[i][:5], ["#ef7777", "#ef7777", "󰂃", "Critical", "#ef7777"])
         self.assertEqual(rows[11][:2], rows[0][:2])
         self.assertEqual(rows[11][2:4], ["󰂄", "Charging"])
-        self.assertEqual((self.home / "notices").read_text().splitlines(), [
+        self.assertEqual(rows[16][3], "Fully charged")
+        alerts = [
             "--app-name=Pleat Low battery (10%) 12 min left",
             "--app-name=Pleat Critical battery (5%) Plug in your charger.",
-            "--app-name=Pleat Critical battery (4%) Plug in your charger.",
-        ])
+        ]
+        self.assertEqual((self.home / "notices").read_text().splitlines(),
+                         alerts + ["--app-name=Pleat Critical battery (4%) Plug in your charger."] + alerts * 2)
 
 
 @unittest.skipUnless(shutil.which("qs"), "requires Quickshell")

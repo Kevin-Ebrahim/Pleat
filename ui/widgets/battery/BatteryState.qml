@@ -63,7 +63,7 @@ WidgetState {
     onAvailableChanged: Qt.callLater(checkAlert)
     function checkAlert() {
         if (available && Number.isFinite(battery.percentage))
-            BatteryFeedback.update(percent, charging, critical, seconds)
+            BatteryFeedback.update(percent, charging || battery.state === UPowerDeviceState.FullyCharged, critical, seconds)
     }
     symbol: {
         if (charging) return "󰂄"

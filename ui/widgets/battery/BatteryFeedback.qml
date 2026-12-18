@@ -7,8 +7,8 @@ QtObject {
     // the strongest alert across widget reloads and fluctuating readings.
     property int lastAlert: 0
 
-    function update(percent, charging, critical, seconds) {
-        if (charging) lastAlert = 0
+    function update(percent, recharged, critical, seconds) {
+        if (recharged) lastAlert = 0
         if (!critical) return
         const alert = percent <= 5 ? 2 : 1
         if (alert <= lastAlert) return
