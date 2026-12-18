@@ -109,6 +109,29 @@ class ReloadTest(SwayTest):
         self.layout.write_text("islands: [{widgets: [reading]}]")
         self.expect(5, ["reading"], False)
 
+    def test_profile_override_survives_reload_and_missing_file(self):
+        self.host.terminate()
+        self.host.wait(5)
+        self.layout.write_text("islands: [{widgets: [network]}]\nprofiles: {desk: desk.yaml}")
+        desk = self.home / "desk.yaml"
+        desk.write_text("islands: [{widgets: [audio]}]")
+        self.host = self.start("./pleat", "--config", self.layout, "--profile", "desk")
+        self.expect(1, ["audio"], False)
+        self.ipc("toggleAudio").check_returncode()
+        desk.unlink()
+        self.expect(1, ["audio"], True, "desk.yaml")
+        desk.write_text("islands: [{widgets: [network, audio]}]")
+        self.expect(2, ["network", "audio"], True)
+
+    def test_machine_mapping_changes_reselect_the_profile(self):
+        (self.home / "desk.yaml").write_text("islands: [{widgets: [audio]}]")
+        layout = "islands: [{widgets: [network]}]\nprofiles: {desk: desk.yaml}\n"
+        host = json.dumps(os.uname().nodename)
+        self.layout.write_text(layout + f"machines: {{{host}: desk}}")
+        self.expect(2, ["audio"], False)
+        self.layout.write_text(layout)
+        self.expect(3, ["network"], False)
+
     def test_nested_imports_reload_and_recover_with_audio_open(self):
         self.ipc("toggleAudio").check_returncode()
         self.layout.write_text("imports: [parts/base.yaml]")

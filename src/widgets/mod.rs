@@ -44,8 +44,8 @@ pub enum Definition {
     Invalid { error: String },
 }
 
-pub fn entries(path: &Path, defaults: &Path) -> Result<Vec<Entry>> {
-    Ok(Catalog::open(path, defaults, &mut Files::new())?.describe())
+pub fn entries(path: &Path, defaults: &Path, profile: Option<&str>) -> Result<Vec<Entry>> {
+    Ok(Catalog::open(path, defaults, &mut Files::new(), profile)?.describe())
 }
 
 pub fn valid_widget_id(name: &str) -> bool {
@@ -62,10 +62,15 @@ pub(crate) struct Catalog {
 }
 
 impl Catalog {
-    pub fn open(path: &Path, defaults: &Path, files: &mut Files) -> Result<Self> {
+    pub fn open(
+        path: &Path,
+        defaults: &Path,
+        files: &mut Files,
+        profile: Option<&str>,
+    ) -> Result<Self> {
         Ok(Self {
             directories: [path.with_file_name("widgets"), defaults.join("widgets")],
-            layout: Layout::read(path, files)?,
+            layout: Layout::read(path, files, profile)?,
         })
     }
 
@@ -290,6 +295,7 @@ impl Catalog {
             }
         }
         Ok(Configuration {
+            profile: layout.profile,
             theme: layout.styles.theme,
             bar: layout.styles.bar,
             islands: layout.islands,

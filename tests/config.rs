@@ -34,7 +34,15 @@ impl Fixture {
     }
 
     fn run(&self, action: &str) -> Value {
+        self.with_profile(action, None)
+    }
+
+    fn with_profile(&self, action: &str, profile: Option<&str>) -> Value {
         let mut cmd = Command::new(env!("CARGO_BIN_EXE_pleat"));
+        cmd.env_remove("PLEAT_PROFILE");
+        if let Some(name) = profile {
+            cmd.args(["--profile", name]);
+        }
         cmd.env("XDG_STATE_HOME", self.root.path())
             .env("XDG_DATA_HOME", self.root.path())
             .env("XDG_DATA_DIRS", self.path("system"))
@@ -1460,7 +1468,11 @@ fn schemas_distinguish_definitions_overrides_and_shared_styles() {
     );
     let fragment = schema("fragment");
     assert!(fragment.get("anyOf").is_none());
-    assert_eq!(fragment["properties"], layout["properties"]);
+    let mut common = layout["properties"].clone();
+    for key in ["profiles", "machines"] {
+        assert!(common.as_object_mut().unwrap().remove(key).is_some());
+    }
+    assert_eq!(fragment["properties"], common);
     assert_eq!(widget["additionalProperties"], false);
     assert_eq!(overrides["additionalProperties"], false);
     assert!(
@@ -1818,4 +1830,102 @@ islands:
     ] {
         f.invalid(&format!("imports: [base.yaml]\n{edits}"), message);
     }
+}
+
+#[test]
+fn profiles_select_one_final_layer_and_only_watch_its_dependencies() {
+    let f = Fixture::new();
+    let host = fs::read_to_string("/proc/sys/kernel/hostname").unwrap();
+    let laptop = f.write(
+        "profiles/laptop.yaml",
+        "imports: [shared.yaml]\nwidgets: {audio: {size: 21}}",
+    );
+    let shared = f.write(
+        "profiles/shared.yaml",
+        "islands: {update: {system: {widgets: {append: [battery]}}}}",
+    );
+    let quiet = f.write("profiles/quiet.yaml", "islands: [{widgets: [clock]}]");
+    let layout = format!(
+        r#"
+profiles:
+  laptop: profiles/laptop.yaml
+  quiet: profiles/quiet.yaml
+  offline: unavailable.yaml
+machines:
+  "{}": laptop
+islands: [{{id: system, widgets: [audio]}}]
+widgets: {{audio: {{size: 18}}}}
+"#,
+        host.trim()
+    );
+    let result = f.snapshot(&layout);
+    assert_eq!(result["config"]["profile"], "laptop", "{result}");
+    assert_eq!(result["config"]["widgets"][0]["size"], 21);
+    assert_eq!(result["config"]["widgets"][1]["id"], "battery");
+    let watch = result["watch"].as_array().unwrap();
+    assert!(watch.contains(&json!(laptop)) && watch.contains(&json!(shared)));
+    assert!(!watch.contains(&json!(quiet)));
+    let overridden = f.with_profile("check", Some("quiet"));
+    assert_eq!(overridden["config"]["widgets"][0]["id"], "clock");
+    assert!(
+        !overridden["watch"]
+            .as_array()
+            .unwrap()
+            .contains(&json!(laptop))
+    );
+    assert_eq!(f.with_profile("widgets", Some("quiet"))[0]["id"], "clock");
+    let base = f.with_profile("check", Some("base"));
+    assert_eq!(base["config"]["widgets"][0]["size"], 18);
+    assert_eq!(base["config"]["widgets"].as_array().unwrap().len(), 1);
+    assert_eq!(
+        f.snapshot(&layout.replace(
+            &format!(r#""{}": laptop"#, host.trim()),
+            &format!(r#""{}-other": laptop"#, host.trim())
+        ))["config"],
+        base["config"]
+    );
+    let missing = f.with_profile("check", Some("offline"));
+    assert!(
+        missing["watch"]
+            .as_array()
+            .unwrap()
+            .contains(&json!(f.path("unavailable.yaml")))
+    );
+    assert!(
+        missing["error"]
+            .as_str()
+            .unwrap()
+            .contains("profile 'offline'")
+    );
+    assert!(
+        f.with_profile("check", Some("typo"))["error"]
+            .as_str()
+            .unwrap()
+            .contains("unknown profile")
+    );
+}
+
+#[test]
+fn profile_selection_is_limited_to_the_entry_layout() {
+    let f = Fixture::new();
+    for (field, error) in [
+        ("profiles: {base: base.yaml}", "reserved"),
+        ("profiles: {bad: 'https://example.com'}", "local file"),
+        ("machines: {pc: typo}", "declared profile"),
+        ("profiles: [laptop]", "mapping"),
+    ] {
+        f.invalid(&format!("islands: []\n{field}"), error);
+    }
+    f.write("part.yaml", "profiles: {extra: extra.yaml}");
+    f.invalid(
+        "imports: [part.yaml]\nislands: []",
+        "unknown option 'profiles'",
+    );
+    f.write("pleat.yaml", "islands: []\nprofiles: {loop: pleat.yaml}");
+    assert!(
+        f.with_profile("check", Some("loop"))["error"]
+            .as_str()
+            .unwrap()
+            .contains("import cycle")
+    );
 }

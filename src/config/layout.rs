@@ -8,6 +8,7 @@ use std::{
 };
 
 pub struct Layout {
+    pub profile: Option<String>,
     pub styles: Styles,
     pub islands: Vec<Value>,
     pub names: Vec<String>,
@@ -67,13 +68,18 @@ fn dynamic(value: &Value, path: &str, activities: &mut BTreeSet<String>) -> Resu
 }
 
 impl Layout {
-    pub fn read(path: &Path, files: &mut Files) -> Result<Self> {
-        let document = compose::load(path, files)?;
-        Self::resolve(document.fields, document.lines, files)
+    pub fn read(path: &Path, files: &mut Files, requested: Option<&str>) -> Result<Self> {
+        let (document, profile) = compose::load(path, files, requested)?;
+        Self::resolve(document.fields, document.lines, files, profile)
             .with_context(|| path.display().to_string())
     }
 
-    fn resolve(data: Object, lines: Lines, files: &mut Files) -> Result<Self> {
+    fn resolve(
+        data: Object,
+        lines: Lines,
+        files: &mut Files,
+        profile: Option<String>,
+    ) -> Result<Self> {
         let mut styles = Styles::new(&data, files)?;
         let mut names = vec![];
         let mut activities = BTreeSet::new();
@@ -140,6 +146,7 @@ impl Layout {
             "layout needs at least one visible island"
         );
         Ok(Self {
+            profile,
             styles,
             islands: implicit,
             clock_placed: seen.contains("bar.clock"),

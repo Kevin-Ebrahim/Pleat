@@ -447,6 +447,17 @@ impl Kind {
 pub fn layout_schema() -> Value {
     let mut schema = fragment_schema();
     schema["title"] = json!("Pleat layout");
+    let name = json!({"pattern":"^[a-z0-9][a-z0-9-]*$", "not":{"const":"base"}});
+    schema["properties"]["profiles"] = json!({
+        "description":"Named layout fragments to apply after the main layout.",
+        "type":"object", "propertyNames":name,
+        "additionalProperties":{"type":"string","minLength":1}
+    });
+    schema["properties"]["machines"] = json!({
+        "description":"Select a declared profile by exact hostname.",
+        "type":"object", "propertyNames":{"minLength":1},
+        "additionalProperties":{"type":"string","allOf":[name]}
+    });
     schema["anyOf"] = json!([{"required":["islands"]},{"required":["imports"]}]);
     schema
 }

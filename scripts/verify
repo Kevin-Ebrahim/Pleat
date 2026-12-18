@@ -45,6 +45,9 @@ git ls-files -z -- ui config docs README.md PRODUCT.md AGENTS.md LICENSE |
     for layout in pleat/config/examples/*.yaml; do
         pleat/pleat check --config "$layout"
     done
+    for profile in laptop focus; do
+        pleat/pleat check --config pleat/config/examples/profiles.yaml --profile "$profile"
+    done
 )
 PLEAT_TEST_ROOT="$stage/pleat" python3 -B tests/desktop/run.py
 

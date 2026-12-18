@@ -1,0 +1,9 @@
+imports: [parts/bar.yaml, parts/appearance.yaml]
+
+profiles:
+  laptop: parts/laptop.yaml
+  focus: parts/focus.yaml
+
+# Replace this example hostname with the output of uname -n.
+machines:
+  my-laptop: laptop
