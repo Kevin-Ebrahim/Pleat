@@ -1,4 +1,4 @@
-use crate::{Files, Object, assets, config::Location, xdg};
+use crate::{Files, Object, assets, config::Document, xdg};
 use anyhow::{Context, Result, ensure};
 use std::{
     env, fs,
@@ -134,22 +134,18 @@ fn sources(
     Ok(())
 }
 
-pub fn resolve(
-    name: &str,
-    origins: [(&Object, Location<'_>); 2],
-    files: &mut Files,
-) -> Result<Object> {
+pub fn resolve(name: &str, origins: [&Document; 2], files: &mut Files) -> Result<Object> {
     let mut icons = Object::new();
     for key in ["icon", "active_icon"] {
         let mut choices = Vec::new();
         let mut present = false;
-        for (obj, lines) in origins {
-            if let Some(v) = obj.get(key) {
+        for doc in origins {
+            if let Some(v) = doc.value().get(key) {
                 present = true;
                 let value = v
                     .as_str()
                     .with_context(|| format!("{name}.{key} must be text"))?;
-                let at = lines.child(key);
+                let at = doc.root().child(key);
                 sources(
                     value,
                     at.file,

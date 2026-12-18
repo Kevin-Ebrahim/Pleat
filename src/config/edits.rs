@@ -1,99 +1,146 @@
-// Edits operate only on values supplied by earlier layout files. Widget
-// definitions and style defaults are resolved after composition.
+// Edits apply to earlier layout files, before widget and style defaults.
 use super::{
-    compose::overlay,
-    yaml::{Document, Lines},
+    document::{Document, Located, Node},
+    schema::{ADDITIONS, EditTarget, ISLAND, Section},
 };
-use crate::{Object, fields};
+use crate::fields;
 use anyhow::{Context, Result, bail, ensure};
 use serde_json::Value;
 
 pub(super) fn apply(base: &mut Document, layer: &mut Document) -> Result<()> {
-    if let Some(resets) = layer.fields.shift_remove("reset") {
-        let lines = layer.lines.take("reset");
+    if let Some(resets) = layer.take("reset") {
+        let at = resets.root();
         let paths = resets
+            .value()
             .as_array()
-            .with_context(|| format!("{}: reset needs a list of field paths", lines.root()))?;
+            .with_context(|| format!("{at}: reset needs a list of field paths"))?;
         for (index, path) in paths.iter().enumerate() {
-            let at = lines.root().child(&index.to_string());
+            let at = at.child(&index.to_string());
             let path = path
                 .as_str()
                 .filter(|p| !p.is_empty())
                 .with_context(|| format!("{at}: expected a field path"))?;
-            reset(&mut base.fields, &mut base.lines, path)
+            base.reset(path)
                 .with_context(|| format!("{at}: cannot reset '{path}'"))?;
         }
     }
-    if let Some(edit) = layer.fields.get_mut("islands").filter(|v| v.is_object()) {
-        let mut lines = layer.lines.take("islands");
-        let at = lines.here();
-        let previous = base.fields.shift_remove("islands").unwrap_or_default();
-        *edit = edit_list(
-            previous,
-            base.lines.take("islands"),
-            edit.take(),
-            &mut lines,
-            true,
-        )
-        .with_context(|| format!("{}: islands", at.root()))?;
-        layer.lines.children.insert("islands".into(), lines);
+    if layer.value().get("islands").is_some_and(Value::is_object) {
+        let edit = layer.take("islands").unwrap().into_mapping()?;
+        let result = edit_list(base.take("islands"), edit, List::Islands)?;
+        // Keep the result out of the fragment. Later files may still fill
+        // a list that this edit emptied.
+        base.insert("islands", result);
     }
     Ok(())
 }
 
-fn reset(map: &mut Object, lines: &mut Lines, path: &str) -> Result<()> {
-    let Some((key, rest)) = path.split_once('.') else {
-        ensure!(map.shift_remove(path).is_some(), "no inherited setting");
-        lines.children.remove(path);
-        return Ok(());
-    };
-    let value = map.get_mut(key).context("no inherited setting")?;
-    let mut source = lines.take(key);
-    if let Some(items) = value.as_array_mut() {
-        let (id, field) = rest
-            .split_once('.')
-            .context("expected an island ID and field")?;
-        let index = items
-            .iter()
-            .position(|v| v.get("id").is_some_and(|name| name == id))
-            .with_context(|| format!("no island named '{id}'"))?;
-        let i = index.to_string();
-        let mut item = source.take(&i);
-        reset(
-            items[index].as_object_mut().context("expected an island")?,
-            &mut item,
-            field,
-        )?;
-        source.children.insert(i, item);
-    } else {
-        reset(
-            value.as_object_mut().context("expected a mapping")?,
-            &mut source,
-            rest,
-        )?;
+#[derive(Clone, Copy)]
+enum List {
+    Islands,
+    Members,
+}
+
+impl List {
+    fn additions(self, node: Node, key: &str) -> Result<Vec<Node>> {
+        match self {
+            Self::Members => {
+                ADDITIONS.check_items(&node, key)?;
+                node.into_items()
+            }
+            Self::Islands => {
+                let items = node.into_items()?;
+                for item in &items {
+                    ISLAND.check_item(item, "islands")?;
+                }
+                Ok(items)
+            }
+        }
     }
-    lines.children.insert(key.into(), source);
-    Ok(())
 }
 
-type Item = (Value, Lines);
-
-fn items(value: Value, mut source: Lines) -> Result<Vec<Item>> {
-    let Value::Array(list) = value else {
-        bail!("expected a list")
-    };
-    Ok(list
-        .into_iter()
-        .enumerate()
-        .map(|(i, v)| (v, source.take(&i.to_string())))
-        .collect())
+enum Anchor {
+    Before(Located<String>),
+    After(Located<String>),
 }
 
-fn index(list: &[Item], name: &str) -> Result<usize> {
+struct Insertion {
+    anchor: Anchor,
+    items: Vec<Node>,
+}
+
+struct Edits {
+    remove: Vec<Located<String>>,
+    insert: Vec<Insertion>,
+    append: Vec<Node>,
+    update: Option<Document>,
+}
+
+fn items(ops: &mut Document, key: &str) -> Result<Vec<Node>> {
+    Ok(ops
+        .take(key)
+        .map(Node::into_items)
+        .transpose()?
+        .unwrap_or_default())
+}
+
+impl Edits {
+    fn parse(ops: &mut Document, list: List) -> Result<Self> {
+        ensure!(!ops.value().is_empty(), "empty list edit");
+        fields(
+            ops.value(),
+            "list edit",
+            match list {
+                List::Islands => &["remove", "insert", "append", "update"],
+                List::Members => &["remove", "insert", "append"],
+            },
+        )?;
+        let remove = items(ops, "remove")?
+            .into_iter()
+            .map(Node::into_text)
+            .collect::<Result<_>>()
+            .context("remove needs a list of names")?;
+        let mut insert = Vec::new();
+        for item in items(ops, "insert")? {
+            let mut spec = item
+                .into_mapping()
+                .context("insert needs a list of mappings")?;
+            fields(spec.value(), "insert", &["before", "after", "items"])?;
+            let anchor = match (spec.take("before"), spec.take("after")) {
+                (Some(before), None) => Anchor::Before(before.into_text()?),
+                (None, Some(after)) => Anchor::After(after.into_text()?),
+                _ => bail!(
+                    "{}: insert needs exactly one of before or after",
+                    spec.root()
+                ),
+            };
+            let items =
+                list.additions(spec.take("items").context("insert needs items")?, "items")?;
+            insert.push(Insertion { anchor, items });
+        }
+        let append = ops
+            .take("append")
+            .map(|node| list.additions(node, "append"))
+            .transpose()?
+            .unwrap_or_default();
+        let update = ops
+            .take("update")
+            .map(Node::into_mapping)
+            .transpose()
+            .context("update needs a mapping of island IDs")?;
+        Ok(Self {
+            remove,
+            insert,
+            append,
+            update,
+        })
+    }
+}
+
+fn index(list: &[Node], name: &str) -> Result<usize> {
     let mut matches = list
         .iter()
         .enumerate()
-        .filter(|(_, (item, _))| item.get("id").unwrap_or(item) == name);
+        .filter(|(_, item)| item.value().get("id").unwrap_or(item.value()) == name);
     let (i, _) = matches
         .next()
         .with_context(|| format!("no item named '{name}'"))?;
@@ -101,135 +148,76 @@ fn index(list: &[Item], name: &str) -> Result<usize> {
     Ok(i)
 }
 
-fn edit_list(
-    previous: Value,
-    source: Lines,
-    edit: Value,
-    lines: &mut Lines,
-    islands: bool,
-) -> Result<Value> {
-    let mut list = items(previous, source).context("list edits need an inherited list")?;
-    let Value::Object(mut ops) = edit else {
-        bail!("expected list edits")
-    };
-    ensure!(!ops.is_empty(), "empty list edit");
-    fields(
-        &ops,
-        "list edit",
-        if islands {
-            &["remove", "insert", "append", "update"]
-        } else {
-            &["remove", "insert", "append"]
-        },
-    )?;
-    if let Some(remove) = ops.shift_remove("remove") {
-        for (name, at) in items(remove, lines.take("remove"))? {
-            let name = name
-                .as_str()
-                .with_context(|| format!("{}: remove needs a list of names", at.root()))?;
-            let i = index(&list, name).with_context(|| format!("{}: remove", at.root()))?;
-            list.remove(i);
-        }
+fn edit_list(previous: Option<Node>, mut ops: Document, list: List) -> Result<Node> {
+    let edits = Edits::parse(&mut ops, list).with_context(|| ops.root().to_string())?;
+    let mut list = previous
+        .filter(|old| old.value().is_array())
+        .with_context(|| format!("{}: list edits need an inherited list", ops.root()))?
+        .into_items()?;
+    for item in edits.remove {
+        let i = index(&list, item.value()).with_context(|| format!("{}: remove", item.root()))?;
+        list.remove(i);
     }
-    if let Some(insert) = ops.shift_remove("insert") {
-        for (spec, mut at) in items(insert, lines.take("insert"))? {
-            let Value::Object(mut spec) = spec else {
-                bail!("{}: insert needs a list of mappings", at.root())
-            };
-            fields(&spec, "insert", &["before", "after", "items"])?;
-            let (anchor, offset) = match (spec.get("before"), spec.get("after")) {
-                (Some(before), None) => (before, 0),
-                (None, Some(after)) => (after, 1),
-                _ => bail!("{}: insert needs exactly one of before or after", at.root()),
-            };
-            let i = index(
-                &list,
-                anchor
-                    .as_str()
-                    .context("expected a name for before or after")?,
-            )
-            .with_context(|| format!("{}: insert", at.root()))?;
-            let added = items(
-                spec.shift_remove("items").context("insert needs items")?,
-                at.take("items"),
-            )?;
-            list.splice(i + offset..i + offset, added);
-        }
-    }
-    if let Some(append) = ops.shift_remove("append") {
-        list.extend(items(append, lines.take("append"))?);
-    }
-    if let Some(update) = ops.shift_remove("update") {
-        let mut sources = lines.take("update");
-        let Value::Object(changes) = update else {
-            bail!("update needs a mapping of island IDs")
+    for insertion in edits.insert {
+        let (anchor, offset) = match insertion.anchor {
+            Anchor::Before(node) => (node, 0),
+            Anchor::After(node) => (node, 1),
         };
-        for (id, patch) in changes {
-            let mut origin = sources.take(&id);
-            let i = index(&list, &id).with_context(|| format!("{}: update", origin.root()))?;
-            let (island, location) = &mut list[i];
-            let island = island.as_object_mut().context("expected an island")?;
-            let Value::Object(mut patch) = patch else {
-                bail!("update.{id} needs a mapping")
-            };
+        let i = index(&list, anchor.value())
+            .with_context(|| format!("{}: insert", anchor.root()))?
+            + offset;
+        list.splice(i..i, insertion.items);
+    }
+    list.extend(edits.append);
+    if let Some(changes) = edits.update {
+        for (id, patch) in changes.into_fields() {
+            let i = index(&list, &id).with_context(|| format!("{}: update", patch.root()))?;
+            let patch = patch
+                .into_mapping()
+                .with_context(|| format!("update.{id} needs a mapping"))?;
             ensure!(
-                !patch.contains_key("id"),
-                "update.{id} cannot rename an island"
+                !patch.value().contains_key("id"),
+                "{}: update.{id} cannot rename an island",
+                patch.root().child("id")
             );
-            edit_members(island, location, &mut patch, &mut origin)
+            let island = list.remove(i).into_mapping()?;
+            let updated = update(island, patch, ISLAND, &format!("islands[{i}]"))
                 .with_context(|| format!("update.{id}"))?;
-            overlay(island, location, patch, origin);
+            list.insert(i, updated.into_node());
         }
     }
-    lines.children.clear();
-    let mut values = Vec::with_capacity(list.len());
-    for (i, (value, source)) in list.into_iter().enumerate() {
-        lines.children.insert(i.to_string(), source);
-        values.push(value);
-    }
-    Ok(Value::Array(values))
+    Ok(ops.into_list(list))
 }
 
-// Only named membership lists support edits. A map of left and right
-// activity slots can also replace a flat activity list outright.
-fn edit_members(
-    base: &mut Object,
-    source: &mut Lines,
-    patch: &mut Object,
-    origin: &mut Lines,
-) -> Result<()> {
-    for (key, value) in patch {
-        if !value.is_object() {
-            continue;
-        }
-        let Some(previous) = base.get_mut(key) else {
-            continue;
-        };
-        let mut lines = origin.take(key);
-        let mut old = source.take(key);
-        if matches!(key.as_str(), "dynamic" | "activities") && previous.is_object() {
-            edit_members(
-                previous.as_object_mut().unwrap(),
-                &mut old,
-                value.as_object_mut().unwrap(),
-                &mut lines,
-            )?;
-        } else if previous.is_array()
-            && matches!(
-                key.as_str(),
-                "widgets" | "activities" | "feedback" | "left" | "right"
-            )
-            && !(key == "activities"
-                && (value.get("left").is_some() || value.get("right").is_some()))
+fn update(mut base: Document, patch: Document, section: Section, path: &str) -> Result<Document> {
+    let mut layer = patch.empty();
+    for (key, value) in patch.into_fields() {
+        if let Some(target) = value
+            .value()
+            .as_object()
+            .and_then(|map| section.edit_target(&key, map))
         {
-            let at = lines.here();
-            *value = edit_list(previous.take(), old, value.take(), &mut lines, false)
-                .with_context(|| format!("{}: {key}", at.root()))?;
-            origin.children.insert(key.clone(), lines);
-            continue;
+            let previous = base.take(&key);
+            let changes = value.into_mapping()?;
+            let updated = match target {
+                EditTarget::List => edit_list(previous, changes, List::Members),
+                EditTarget::Nested(child) => {
+                    let nested = match previous {
+                        Some(old) if old.value().is_object() => old.into_mapping()?,
+                        _ => changes.empty(),
+                    };
+                    update(nested, changes, child, &format!("{path}.{key}"))
+                        .map(Document::into_node)
+                }
+            }
+            .with_context(|| key.clone())?;
+            base.insert(&key, updated);
+        } else {
+            layer.insert(&key, value);
         }
-        source.children.insert(key.clone(), old);
-        origin.children.insert(key.clone(), lines);
     }
-    Ok(())
+    // Direct replacements still have to be valid in the file that supplied them.
+    section.fragment(&layer, path)?;
+    base.overlay(layer);
+    Ok(base)
 }

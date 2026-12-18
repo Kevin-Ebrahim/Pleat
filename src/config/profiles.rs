@@ -1,4 +1,4 @@
-use super::{compose::local_path, yaml::Document};
+use super::{compose::local_path, document::Document};
 use crate::{section, widgets::valid_widget_id};
 use anyhow::{Context, Result, ensure};
 use std::{fs, path::PathBuf};
@@ -11,16 +11,16 @@ pub(super) struct Selection {
 // Only the entry file chooses a profile. Imported files and the selected
 // profile are ordinary fragments, so neither can change that decision.
 pub(super) fn select(doc: &mut Document, requested: Option<&str>) -> Result<Option<Selection>> {
-    if !doc.fields.contains_key("profiles")
-        && !doc.fields.contains_key("machines")
+    if !doc.value().contains_key("profiles")
+        && !doc.value().contains_key("machines")
         && requested.is_none()
     {
         return Ok(None);
     }
-    let root = doc.lines.root();
-    let profiles = section(&doc.fields, "profiles", "profiles")
+    let root = doc.root();
+    let profiles = section(doc.value(), "profiles", "profiles")
         .with_context(|| root.child("profiles").to_string())?;
-    let machines = section(&doc.fields, "machines", "machines")
+    let machines = section(doc.value(), "machines", "machines")
         .with_context(|| root.child("machines").to_string())?;
     for (name, value) in profiles {
         let at = root.child("profiles").child(name);
@@ -71,8 +71,7 @@ pub(super) fn select(doc: &mut Document, requested: Option<&str>) -> Result<Opti
         file,
     };
     for key in ["profiles", "machines"] {
-        doc.fields.shift_remove(key);
-        doc.lines.children.remove(key);
+        doc.take(key);
     }
     Ok(Some(selection))
 }

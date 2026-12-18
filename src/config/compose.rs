@@ -1,8 +1,8 @@
 use super::{
+    document::{self, Document},
     schema::LAYOUT,
-    yaml::{self, Document, Lines},
 };
-use crate::{Files, Object, assets};
+use crate::{Files, assets};
 use anyhow::{Context, Result, bail, ensure};
 use serde_json::Value;
 use std::path::{Path, PathBuf};
@@ -25,9 +25,10 @@ pub(super) fn load(
         requested,
         selected: None,
     };
-    let mut layout = None;
+    let mut layout = Document::new(path);
     loader.apply(path, &mut layout)?;
-    Ok((layout.context("missing layout")?, loader.selected))
+    LAYOUT.check(&layout, "")?;
+    Ok((layout, loader.selected))
 }
 
 struct Loader<'a> {
@@ -39,7 +40,7 @@ struct Loader<'a> {
 }
 
 impl Loader<'_> {
-    fn apply(&mut self, path: &Path, layout: &mut Option<Document>) -> Result<()> {
+    fn apply(&mut self, path: &Path, layout: &mut Document) -> Result<()> {
         assets::watch_asset(path, self.files);
         let identity = path
             .canonicalize()
@@ -63,15 +64,16 @@ impl Loader<'_> {
         );
         self.remaining -= 1;
         self.active.push(identity);
-        let mut document = yaml::read(path)?;
+        let mut document = document::read(path)?;
         let profile = if self.active.len() == 1 {
             super::profiles::select(&mut document, self.requested)?
         } else {
             None
         };
-        if let Some(imports) = document.fields.shift_remove("imports") {
-            let at = document.lines.root().child("imports");
+        if let Some(imports) = document.take("imports") {
+            let at = imports.root();
             let list = imports
+                .value()
                 .as_array()
                 .with_context(|| format!("{at}: imports must be a list of paths"))?;
             for (i, entry) in list.iter().enumerate() {
@@ -82,20 +84,10 @@ impl Loader<'_> {
                 self.apply(&target, layout)
                     .with_context(|| format!("{source}: imports[{i}]"))?;
             }
-            document.lines.children.remove("imports");
         }
-        let base = layout.get_or_insert_with(|| Document {
-            fields: Object::new(),
-            lines: document.lines.here(),
-        });
-        super::edits::apply(base, &mut document)?;
-        LAYOUT.check(&document.fields, document.lines.root(), "")?;
-        overlay(
-            &mut base.fields,
-            &mut base.lines,
-            document.fields,
-            document.lines,
-        );
+        super::edits::apply(layout, &mut document)?;
+        LAYOUT.fragment(&document, "")?;
+        layout.overlay(document);
         if let Some(profile) = profile {
             if let Some(file) = profile.file {
                 self.apply(&file, layout)
@@ -106,31 +98,4 @@ impl Loader<'_> {
         self.active.pop();
         Ok(())
     }
-}
-
-// Keep the winning field and its source together, including inside partial
-// overrides such as a popup whose width and QML come from different files.
-pub(super) fn overlay(base: &mut Object, origins: &mut Lines, fields: Object, mut lines: Lines) {
-    // Aliases and YAML merges have a location at the enclosing key.
-    // Save it for inherited children before changing this mapping's origin.
-    for key in base.keys() {
-        if !origins.children.contains_key(key) {
-            origins.children.insert(key.clone(), origins.here());
-        }
-    }
-    for (key, value) in fields {
-        let source = lines.take(&key);
-        if let Some(previous) = base.get_mut(&key).and_then(Value::as_object_mut)
-            && let Value::Object(next) = value
-        {
-            let mut old = origins.take(&key);
-            overlay(previous, &mut old, next, source);
-            origins.children.insert(key, old);
-        } else {
-            origins.children.insert(key.clone(), source);
-            base.insert(key, value);
-        }
-    }
-    origins.file = lines.file;
-    origins.line = lines.line;
 }

@@ -2,7 +2,7 @@ use anyhow::{Context, Result, ensure};
 use rustix::fs::{CWD, RenameFlags, renameat_with};
 use std::{
     env, fs, io,
-    os::unix::process::CommandExt,
+    os::unix::{fs::MetadataExt, process::CommandExt},
     path::{Path, PathBuf},
     process::{Command, ExitCode},
 };
@@ -18,10 +18,13 @@ pub fn create(path: &Path, defaults: &Path, modular: bool) -> Result<bool> {
     let absolute = std::path::absolute(path)?;
     let dir = absolute.parent().context("invalid layout path")?;
     fs::create_dir_all(dir)?;
+    let mut published = Vec::new();
     let mut file = tempfile::NamedTempFile::new_in(dir)?;
     if modular {
         ensure!(
-            !path.is_symlink()
+            !path.as_os_str().as_encoded_bytes().ends_with(b"/")
+                && !path.as_os_str().as_encoded_bytes().ends_with(b"/.")
+                && !path.is_symlink()
                 && !path.try_exists()?
                 && absolute.file_name().is_some_and(|n| n != "parts"),
             "cannot create modular layout at {}",
@@ -36,10 +39,11 @@ pub fn create(path: &Path, defaults: &Path, modular: bool) -> Result<bool> {
         let stage = tempfile::tempdir_in(dir)?;
         let source = stage.path().join("parts");
         fs::create_dir(&source)?;
+        let target = dir.join("parts");
         for name in ["bar.yaml", "appearance.yaml"] {
             fs::copy(examples.join("parts").join(name), source.join(name))?;
+            published.push((target.join(name), source.join(name).metadata()?));
         }
-        let target = dir.join("parts");
         renameat_with(CWD, source, CWD, &target, RenameFlags::NOREPLACE).with_context(|| {
             format!(
                 "could not create {} without overwriting existing files",
@@ -49,8 +53,22 @@ pub fn create(path: &Path, defaults: &Path, modular: bool) -> Result<bool> {
     } else {
         io::copy(&mut fs::File::open(defaults.join("pleat.yaml"))?, &mut file)?;
     }
-    file.persist_noclobber(path)
-        .with_context(|| format!("could not create {}", path.display()))?;
+    if let Err(error) = file.persist_noclobber(path) {
+        // Roll back only our unchanged files. Never recursively remove a shared directory.
+        if !published.is_empty() {
+            for (part, original) in published {
+                if part.symlink_metadata().is_ok_and(|now| {
+                    now.dev() == original.dev()
+                        && now.ino() == original.ino()
+                        && now.modified().ok() == original.modified().ok()
+                }) {
+                    let _ = fs::remove_file(part);
+                }
+            }
+            let _ = fs::remove_dir(dir.join("parts"));
+        }
+        return Err(error).with_context(|| format!("could not create {}", path.display()));
+    }
     Ok(true)
 }
 
