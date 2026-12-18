@@ -230,7 +230,7 @@ Item {
         id: cover
         readonly property IslandPlayer player: end.current?.islandPage.panel as IslandPlayer
         active: !!player && (end.playerOpen || end.coverFold > 0)
-        visible: end.coverFold < 1 && !player?.showingQueue
+        visible: !end.clock.host.moving && end.coverFold < 1 && !player?.showingQueue
         x: -end.x
         width: end.clock.width
         height: end.height

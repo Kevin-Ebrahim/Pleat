@@ -21,6 +21,16 @@ QtObject {
         }
     }
 
+    // Use an existing animation's progress when colour must follow its position.
+    function blendFrom(start, progress) {
+        const a = start.a * (1 - progress)
+        const b = value.a * progress
+        const alpha = a + b
+        if (!alpha) return "transparent"
+        return Qt.rgba((start.r * a + value.r * b) / alpha, (start.g * a + value.g * b) / alpha,
+                       (start.b * a + value.b * b) / alpha, alpha)
+    }
+
     readonly property color value: {
         if (!motionEnabled) return target
         const c = premultiplied

@@ -65,22 +65,13 @@ ShellRoot {
 
         // Keep the focus grab while the outgoing surface folds back to its trigger.
         property PopupHost popup: side
-        component PanelScale: Scale {
-            required property PopupHost surface
-            origin.x: surface.origin - surface.x
-            origin.y: 0
-            xScale: surface.surfaceScale
-            yScale: xScale
-        }
         component Host: PopupHost {
             id: parentHost
-            replacing: panel.popup !== parentHost && panel.popup.visible
-            transform: PanelScale { surface: parentHost }
             onOpenedChanged: {
                 if (!opened) return
                 const previous = panel.popup
                 panel.popup = parentHost
-                if (previous !== parentHost) previous.dismiss(instant || options.duration === 0, true)
+                if (previous !== parentHost) previous.dismiss(instant || options.duration === 0, handoff)
                 if (bar.navigating) {
                     panel.requestKeyboard = false
                     bar.navigating = false
@@ -88,6 +79,7 @@ ShellRoot {
             }
             // When joined, the island paints the surface behind the controls.
             z: joined ? 2 : 0
+            clockFill: bar.clockFill
             clockSpace: bar.clockSpace
             clockMinimum: bar.clockMinimum
             clockWidth: bar.clockWidth
@@ -98,18 +90,17 @@ ShellRoot {
         }
         component Shadow: PopupShadow {
             required property PopupHost surface
-            id: shadow
-            transform: PanelScale { surface: shadow.surface }
             options: surface.options
             anchors.fill: surface.joined ? null : surface
             visible: !Style.reduced && surface.visible && !surface.joined && opacity > 0
-            opacity: surface.joined ? 0 : surface.opacity * Math.max(0, surface.extent * 2 - 1)
+            opacity: surface.joined ? 0 : surface.moving ? (surface.islandSurface ? 0 : surface.fold)
+                : surface.opacity * Math.max(0, surface.extent * 2 - 1)
             radius: surface.joined ? 0 : surface.radius
         }
         Shadow { surface: side }
         Shadow { surface: island }
-        Host { id: side }
-        Host { id: island; islandSurface: true }
+        Host { id: side; peer: island }
+        Host { id: island; islandSurface: true; peer: side }
         HyprlandFocusGrab {
             windows: [panel]
             active: panel.popup.opened && panel.useFocusGrab

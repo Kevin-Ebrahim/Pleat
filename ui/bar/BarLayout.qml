@@ -21,7 +21,7 @@ Item {
         x: preview.open ? root.x + preview.x * root.scale : root.host.x
         y: preview.open ? preview.y * root.scale : root.host.y
         width: preview.open ? preview.width * root.scale
-            : root.host.visible && !root.host.joined && root.host.opacity > 0 ? root.host.width : 0
+            : root.host.visible && (!root.host.joined || root.host.moving) && root.host.opacity > 0 ? root.host.width : 0
         height: preview.open ? preview.height * root.scale : root.host.height
         radius: preview.open ? 0 : root.host.radius
     }
@@ -150,7 +150,7 @@ Item {
             readonly property bool dynamic: group.id === root.plan.dynamic?.surface.id
             extension: dynamic ? clock.extension : 0
             rightExtension: dynamic ? clock.rightExtension : 0
-            drop: dynamic && root.islandHost.joined ? root.islandHost.height : 0
+            drop: dynamic && root.islandHost.joined && !root.islandHost.moving ? root.islandHost.height : 0
             passiveDrop: dynamic ? clock.feedback.completion.height : 0
             region.regions: {
                 const regions = transparent && group.members ? group.members.map(root.memberRegion).filter(Boolean) : []
@@ -159,8 +159,6 @@ Item {
             }
             shoulder: root.shoulder
             opacity: dynamic && root.islandHost.joined ? root.islandHost.opacity : 1
-            transformOrigin: Item.Top
-            scale: dynamic && root.islandHost.joined ? root.islandHost.surfaceScale : 1
         }
     }
 

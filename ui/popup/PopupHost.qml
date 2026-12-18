@@ -5,16 +5,28 @@ import ".."
 Surface {
     id: root
     skin: currentPage?.surfaceSkin ?? options
-    painted: !Style.reduced && !joined
-    color: topFade.value
-    bottomColor: bottomFade.value
+    painted: !Style.reduced && !joined && !(moving && islandSurface)
+    property var clockFill: Style.paper
+    color: topFade.surfaceColor
+    bottomColor: bottomFade.surfaceColor
     component SurfaceFade: ColorFade {
+        required property color clockColor
+        readonly property color surfaceColor: root.moving && !root.islandSurface && root.peer.joined
+            ? blendFrom(clockColor, root.fold) : value
         motionEnabled: root.transfer < 1 && !Style.reduced
         duration: exchange.duration
         easingType: Easing.OutCubic
     }
-    SurfaceFade { id: topFade; target: root.topFill }
-    SurfaceFade { id: bottomFade; target: root.bottomFill }
+    SurfaceFade {
+        id: topFade
+        target: root.topFill
+        clockColor: Array.isArray(root.clockFill) ? root.clockFill[0] : root.clockFill
+    }
+    SurfaceFade {
+        id: bottomFade
+        target: root.bottomFill
+        clockColor: Array.isArray(root.clockFill) ? root.clockFill[1] : root.clockFill
+    }
     readonly property var tones: widget?.tones ?? Style
     required property real barScale
     readonly property real triggerSize: Style.diameter * barScale
@@ -23,11 +35,13 @@ Surface {
     required property real origin
     required property real maxHeight
     property PopupTarget owner: null
-    property bool replacing: false
+    property PopupHost peer: null
     property bool handoff: false
-    // A switch crossfades two full-size surfaces. Only a fold changes geometry.
+    // The side host paints the moving surface. Both pages keep their own
+    // layouts and share its bounds until the island takes over again.
+    readonly property bool moving: handoff && !!peer?.handoff && !Style.reduced
     readonly property real extent: handoff ? 1 : fold
-    readonly property real surfaceScale: handoff ? Style.popupScale(fold) : 1
+    readonly property real pageBlend: moving ? (islandSurface ? 1 - peer.fold : fold) : 1
     property bool islandSurface: false
     readonly property PopupPage currentPage: (islandSurface ? owner?.islandPage : owner?.page) ?? null
     // A second trigger can open the same widget's page from another position.
@@ -107,11 +121,11 @@ Surface {
         if (owner && !instant && target.spec.popup.duration !== 0) {
             startWidth = fullWidth
             startHeight = fullHeight
-            startX = x
+            startX = restingX
             for (const child of content.children) {
                 const page = child as PopupPage
                 if (page.selected) {
-                    page.startX = x
+                    page.startX = restingX
                     page.previousWidth = page.width
                 }
                 // The clock and side buttons have different page layouts.
@@ -131,13 +145,15 @@ Surface {
             dismiss(immediate)
             return
         }
-        instant = immediate
+        // A shared transition must settle for both panels if either disables motion.
+        instant = immediate || (!!peer?.opened && (peer.speed === 0 || target.spec.popup.duration === 0))
         if (owner !== target || trigger !== island) select(target, island)
         pinned = pin
         anchor = source
         if (!opened) {
             // Preserve the current motion when a click reverses a partial fold.
-            if (!fold) handoff = replacing && !Style.reduced
+            if (!fold) handoff = !!peer?.opened && (peer.fold === 1 || peer.handoff)
+                && !Style.reduced && !instant
             travel = 1 - fold
         }
         opened = true
@@ -148,7 +164,7 @@ Surface {
     function dismiss(immediate = false, switching = false) {
         if (!opened) return
         instant = immediate
-        if (fold === 1) handoff = switching && !Style.reduced
+        if (fold === 1) handoff = switching
         travel = fold
         opened = false
     }
@@ -175,20 +191,35 @@ Surface {
     // button then share the selected panel's navigation before dismissal.
     Keys.onEscapePressed: if (!currentPage?.panel?.handleEscape?.()) dismiss(true)
 
-    x: joined ? origin - width / 2 : interpolate(startX, (origin - triggerWidth / 2) * (1 - extent) + targetX * extent)
-    y: Style.top * barScale + (joined ? triggerSize : (triggerSize + 10) * (handoff ? 1 : dock))
-    width: joined ? clockWidth : triggerWidth + (fullWidth - triggerWidth) * extent
-    height: joined ? (switchingPages ? fullHeight : targetHeight) * reveal : triggerSize + (fullHeight - triggerSize) * extent
+    // The moving panel includes the clock row. Keep its endpoint independent
+    // of the shrinking pill so the clock can return to rest as the panel leaves.
+    readonly property real headerInset: moving && joined ? triggerSize : 0
+    readonly property real restingWidth: joined ? (moving ? fullWidth : clockWidth)
+        : triggerWidth + (fullWidth - triggerWidth) * extent
+    readonly property real restingHeight: joined ? (switchingPages ? fullHeight : targetHeight) * reveal + headerInset
+        : triggerSize + (fullHeight - triggerSize) * extent
+    readonly property real restingX: joined ? origin - restingWidth / 2
+        : interpolate(startX, (origin - triggerWidth / 2) * (1 - extent) + targetX * extent)
+    readonly property real restingY: Style.top * barScale + (joined ? triggerSize - headerInset
+        : (triggerSize + 10) * (handoff ? 1 : dock))
+
+    function travelTo(from, to) {
+        return from + (to - from) * fold
+    }
+    x: !moving ? restingX : islandSurface ? peer.x : travelTo(peer.restingX, restingX)
+    y: !moving ? restingY : islandSurface ? peer.y : travelTo(peer.restingY, restingY)
+    width: !moving ? restingWidth : islandSurface ? peer.width : travelTo(peer.restingWidth, restingWidth)
+    height: !moving ? restingHeight : islandSurface ? peer.height : travelTo(peer.restingHeight, restingHeight)
     radius: Math.min(height / 2, 48 * (1 - extent) + (options.radius ?? Style.popupRadius) * extent)
     clip: !Style.reduced
-    opacity: Style.reduced ? (opened ? 1 : 0) : handoff ? fold : 1
+    opacity: Style.reduced ? (opened ? 1 : 0) : handoff && !moving ? fold : 1
     Behavior on opacity {
         enabled: Style.reduced && !root.instant
         NumberAnimation { duration: (root.opened ? Style.navigationMs : Style.dismissMs) * root.speed }
     }
 
-    readonly property int openMs: Math.round((handoff ? Style.popupSwitchMs : foldMs) * speed * Math.sqrt(travel))
-    readonly property int closeMs: Math.round((handoff ? Style.popupSwitchMs : 245) * speed * Math.sqrt(travel))
+    readonly property int openMs: handoff ? Style.popupSwitchMs : Math.round(foldMs * speed * Math.sqrt(travel))
+    readonly property int closeMs: handoff ? Style.popupSwitchMs : Math.round(245 * speed * Math.sqrt(travel))
     states: State {
         name: "open"
         when: root.opened && !Style.reduced
@@ -201,7 +232,7 @@ Surface {
             NumberAnimation {
                 property: "fold"; duration: root.openMs
                 easing.type: Easing.BezierSpline
-                easing.bezierCurve: root.handoff || root.widget instanceof BatteryState ? Style.feedbackEase : root.foldEase
+                easing.bezierCurve: root.handoff ? Style.layoutEase : root.widget instanceof BatteryState ? Style.feedbackEase : root.foldEase
             }
             NumberAnimation {
                 property: "dock"; duration: root.joined || root.handoff ? 0 : Math.round(215 * root.speed * Math.sqrt(root.travel))
@@ -215,7 +246,7 @@ Surface {
             NumberAnimation {
                 property: "fold"; duration: root.closeMs
                 easing.type: Easing.BezierSpline
-                easing.bezierCurve: root.handoff ? Style.feedbackEase : root.foldEase
+                easing.bezierCurve: root.handoff ? Style.layoutEase : root.foldEase
             }
             NumberAnimation {
                 property: "dock"; duration: root.joined || root.handoff ? 0 : root.closeMs
@@ -239,17 +270,19 @@ Surface {
         id: content
         width: root.joined ? root.targetWidth : root.fullWidth
         height: root.joined ? root.targetHeight : root.fullHeight
-        x: (parent.width - width) / 2
-        y: root.joined ? 0 : (parent.height - height) / 2
-        opacity: root.joined ? Math.max(0, (root.reveal - 0.62) / 0.38)
+        x: root.moving && !root.joined ? parent.width - width : (parent.width - width) / 2
+        y: root.joined || root.moving ? root.headerInset : (parent.height - height) / 2
+        opacity: root.moving ? root.pageBlend * root.pageBlend
+               : root.joined ? Math.max(0, (root.reveal - 0.62) / 0.38)
                : root.widget instanceof BatteryState ? root.extent : Math.max(0, (root.extent - 0.38) / 0.62)
-        scale: root.joined ? 1 : root.width / width
+        transformOrigin: root.moving ? (root.joined ? Item.Top : Item.TopRight) : Item.Center
+        scale: root.moving ? Style.popupScale(root.pageBlend) : root.joined ? 1 : root.width / width
         visible: opacity > 0
         enabled: root.opened && opacity * root.opacity >= 0.5
     }
 
     PopupCloseButton {
-        visible: !Style.reduced && !root.joined
+        visible: root.painted
         enabled: root.opened
         tones: root.tones
         title: root.widget?.title ?? ""

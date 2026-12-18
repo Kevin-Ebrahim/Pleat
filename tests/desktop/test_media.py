@@ -57,6 +57,20 @@ class MediaTest(SwayTest):
                 if (action === "startTimer") { bar.findWidget("timer").provider.start(); return "" }
                 if (action === "watchSide") { button.provider.panel = standalone; return "" }
                 if (action === "sideLoads") return String(panel.standaloneLoads)
+                if (action === "reverseTravel") {
+                    button.click("left")
+                    for (let i = 0; i < 30 && side.fold < 0.15; ++i) keys.wait(5)
+                    function frame() {
+                        return [side.x, side.y, side.width, side.height]
+                    }
+                    const before = frame()
+                    const aligned = island.x === side.x && island.y === side.y
+                        && island.width === side.width && island.height === side.height
+                    const painted = side.painted && !island.painted && side.opacity === 1
+                    const pages = side.viewport.opacity > 0 && island.viewport.opacity > 0
+                    keys.mouseClick(bar, bar.width / 2, bar.height / 2)
+                    return JSON.stringify([before, frame(), aligned, painted, pages])
+                }
                 if (action === "handoff") {
                     if (!island.currentPage?.active || !side.currentPage?.active) return "single"
                     if (island.opened === side.opened || !island.joined || side.joined) return "invalid"
@@ -66,8 +80,7 @@ class MediaTest(SwayTest):
                     if (!background || background.opacity !== island.opacity) return "opaque background"
                     if (side.width !== side.targetWidth || side.height !== side.targetHeight
                             || island.height !== island.targetHeight) return "resizing"
-                    const minimum = Style.reduced ? 1 : 0.95
-                    if (background.scale < minimum || side.surfaceScale < minimum) return "shrinking"
+                    if (background.scale !== 1 || side.viewport.scale !== 1) return "shrinking"
                     return popup === island ? "to island" : "to side"
                 }
                 if (action === "opaque") return String(popup.opacity === 1)
@@ -932,16 +945,17 @@ widgets: {media: {popup: {duration: DURATION}}}
         self.wait_for(lambda: self.drive("handoff") == "to side")
         self.wait_for(lambda: self.drive("handoff") == "single")
 
-    def test_island_and_side_crossfade_and_reverse_in_place(self):
+    def test_island_and_side_share_a_moving_surface_and_reverse_in_place(self):
         self.dynamic_layout(duration=800)
         self.player("Music", "Playing")
         self.expect(playing=True)
         self.drive("clock")
         self.wait_for(lambda: self.drive("unfolded") == "true")
-        self.drive("open")
-        self.wait_for(lambda: self.drive("handoff") == "to side")
-        self.drive("clock")
-        self.wait_for(lambda: self.drive("handoff") == "to island")
+        before, after, aligned, painted, pages = json.loads(self.drive("reverseTravel"))
+        self.assertTrue(aligned and painted and pages)
+        self.assertGreater(before[0], 640 - 360 / 2)
+        self.assertLess(before[0], 1280 - 360)
+        self.assertEqual(before, after)
         self.wait_for(lambda: self.drive("unfolded") == "true")
         self.wait_for(lambda: self.drive("handoff") == "single")
         self.assertEqual(self.drive("joined"), "true")
