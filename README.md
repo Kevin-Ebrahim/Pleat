@@ -124,6 +124,7 @@ Pleat follows your Omarchy theme when available. You can also
 - [Configure the layout](docs/configuration.md) to move widgets, change workspace markers or bind clicks.
 - [Style the bar and panels](docs/styling.md) with colours, fonts and rules for live readings.
 - [Write a widget](docs/widgets.md) with a shell command or a custom QML panel.
+- [Share a widget folder](docs/widgets.md#share-a-widget-folder) and use the same definition more than once.
 
 ## Development
 

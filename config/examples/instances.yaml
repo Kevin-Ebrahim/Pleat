@@ -1,0 +1,12 @@
+# Open either side of the clock to add or reset marks on that counter.
+islands:
+  - position: center
+    widgets: [bar.clock]
+    dynamic:
+      activities:
+        left: [sets]
+        right: [reps]
+
+widgets:
+  sets: {use: tally, label: Sets, activity: {shortcut: "+set"}}
+  reps: {use: tally, label: Reps, activity: {shortcut: "+rep"}}

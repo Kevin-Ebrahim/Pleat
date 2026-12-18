@@ -184,6 +184,7 @@ server, put this comment at the top of `pleat.yaml`.
 In `parts/appearance.yaml`, use `# yaml-language-server: $schema=../fragment.schema.json`.
 The fragment schema accepts files that supply just a few settings.
 In `widgets/reading.yaml`, use `# yaml-language-server: $schema=../widget.schema.json`.
+In `widgets/tally/widget.yaml`, use `# yaml-language-server: $schema=../../widget.schema.json`.
 The widget schema offers `source` in the definition. The layout schema leaves
 it out of widget overrides.
 
