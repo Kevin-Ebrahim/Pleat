@@ -88,6 +88,7 @@ QtObject {
         const states = spec.states ?? {}
         const highlight = spec.active_color ?? accent
         const result = {
+            color: widget.statusColor,
             opacity: spec.opacity ?? 1,
             background: spec.background, radius: spec.radius,
             border_width: spec.border_width, border_color: spec.border_color

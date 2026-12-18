@@ -58,14 +58,16 @@ pub fn resolve(options: &Object, files: &mut Files) -> Result<Value> {
         };
         colors.insert(key.into(), color);
     }
-    let mut palette = json!({"red":"#ef7777","orange":"#ffa66a","yellow":"#ffcd75","green":"#93ca8b",
+    let defaults = json!({"red":"#ef7777","orange":"#ffa66a","yellow":"#ffcd75","green":"#93ca8b",
         "cyan":"#73cec9","blue":"#89a4ff","magenta":"#d591dd"});
+    let mut palette = defaults.clone();
     for (name, value) in palette.as_object_mut().unwrap() {
         if hex(&imported[name], true) {
             *value = imported[name].clone();
         }
     }
-    for (name, color) in section(options, "palette", "theme.palette")? {
+    let overrides = section(options, "palette", "theme.palette")?;
+    for (name, color) in overrides {
         ensure!(
             name.starts_with(|c: char| c.is_ascii_lowercase())
                 && name
@@ -77,6 +79,20 @@ pub fn resolve(options: &Object, files: &mut Files) -> Result<Value> {
         );
         ensure!(hex(color, true), "theme.palette.{name} needs a hex color");
         palette[name] = color.clone();
+    }
+    // Monochrome Omarchy themes can map both warning hues to grey.
+    for (name, hue) in [("battery_low", "yellow"), ("battery_critical", "red")] {
+        if overrides.contains_key(name) {
+            continue;
+        }
+        let color = palette[hue].as_str().unwrap();
+        let rgb = color[color.len() - 6..].to_ascii_lowercase();
+        let grey = rgb[..2] == rgb[2..4] && rgb[..2] == rgb[4..];
+        palette[name] = if grey && !overrides.contains_key(hue) {
+            defaults[hue].clone()
+        } else {
+            palette[hue].clone()
+        };
     }
     palette.as_object_mut().unwrap().extend(colors.clone());
     palette["transparent"] = "#00000000".into();

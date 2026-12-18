@@ -69,6 +69,7 @@ AudioPanel 1.0 widgets/audio/AudioPanel.qml
 AudioSelector 1.0 widgets/audio/AudioSelector.qml
 AudioState 1.0 widgets/audio/AudioState.qml
 BatteryDetails 1.0 widgets/battery/BatteryDetails.qml
+singleton BatteryFeedback 1.0 widgets/battery/BatteryFeedback.qml
 BatteryGraph 1.0 widgets/battery/BatteryGraph.qml
 BatteryPanel 1.0 widgets/battery/BatteryPanel.qml
 BatteryState 1.0 widgets/battery/BatteryState.qml

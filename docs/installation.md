@@ -71,7 +71,7 @@ Choose the services you need for the widgets in your layout.
 | Media | An MPRIS-compatible player |
 | Notifications | Omarchy Shell with its notification service running |
 | Network | NetworkManager and `nmcli`. Install `iw` for Wi-Fi frequency and link speed. The settings button opens `nm-connection-editor` or runs `nmtui` via `xdg-terminal-exec`. |
-| Battery | UPower for readings, `powerprofilesctl` for optional profile switching |
+| Battery | UPower for readings, `notify-send` and a desktop notification service for alerts, `powerprofilesctl` for profile switching |
 | Night Light | Omarchy's Night Light commands and Hyprsunset |
 
 ### Outside Omarchy

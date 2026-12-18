@@ -450,6 +450,25 @@ theme: {accent: "#abcdef"}"##,
 }
 
 #[test]
+fn battery_warnings_keep_colour_on_monochrome_themes() {
+    let f = Fixture::new();
+    f.write(
+        "omarchy/current/theme/colors.toml",
+        "yellow = '#cecece'\nred = '#A4a4A4'",
+    );
+    let theme = f.load("islands: []");
+    let palette = &theme["theme"]["palette"];
+    assert_eq!(palette["yellow"], "#cecece");
+    assert_eq!(palette["red"], "#A4a4A4");
+    assert_eq!(palette["battery_low"], "#ffcd75");
+    assert_eq!(palette["battery_critical"], "#ef7777");
+    let custom =
+        f.load("islands: []\ntheme: {palette: {yellow: '#bbbbbb', battery_critical: '#ff2200'}}");
+    assert_eq!(custom["theme"]["palette"]["battery_low"], "#bbbbbb");
+    assert_eq!(custom["theme"]["palette"]["battery_critical"], "#ff2200");
+}
+
+#[test]
 fn invalid_layouts_and_command_strings_are_rejected() {
     let f = Fixture::new();
     f.write(
