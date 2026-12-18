@@ -451,17 +451,57 @@ pub fn layout_schema() -> Value {
     schema
 }
 
+fn list_edits(items: Value) -> Value {
+    json!({
+        "type":"object", "minProperties":1, "additionalProperties":false,
+        "properties":{
+            "remove": Strings.schema(),
+            "insert":{"type":"array", "items":{
+                "type":"object", "additionalProperties":false, "required":["items"],
+                "properties":{"before":Text.schema(),"after":Text.schema(),"items":items},
+                "oneOf":[{"required":["before"]},{"required":["after"]}]
+            }},
+            "append":items
+        }
+    })
+}
+
 pub fn fragment_schema() -> Value {
     let mut schema = LAYOUT.schema();
     schema["$schema"] = json!("http://json-schema.org/draft-07/schema#");
     schema["title"] = json!("Pleat layout fragment");
     schema["properties"]["imports"] = json!({"type":"array","items":{"type":"string","minLength":1},
         "description":"Read these layout files in order before applying this file."});
-    let island = &mut schema["properties"]["islands"]["items"];
-    island["required"] = json!(["widgets"]);
+    schema["properties"]["reset"] = json!({"type":"array","items":{"type":"string","minLength":1},
+        "description":"Discard inherited fields by path before applying this file."});
+
+    let mut island = schema["properties"]["islands"]["items"].take();
     island["properties"]["widgets"]["minItems"] = json!(1);
     island["properties"]["widgets"]["uniqueItems"] = json!(true);
+    let mut update = island.clone();
+    island["required"] = json!(["widgets"]);
     island["properties"]["dynamic"]["required"] = json!(["activities"]);
+
+    let fields = &mut update["properties"];
+    fields.as_object_mut().unwrap().remove("id");
+    let names = json!({"oneOf":[Strings.schema(),{"$ref":"#/definitions/listEdits"}]});
+    fields["widgets"] = names.clone();
+    let dynamic = &mut fields["dynamic"]["properties"];
+    dynamic["feedback"] = names.clone();
+    let sides = &mut dynamic["activities"]["oneOf"][1]["properties"];
+    sides["left"] = names.clone();
+    sides["right"] = names;
+    dynamic["activities"]["oneOf"]
+        .as_array_mut()
+        .unwrap()
+        .push(json!({"$ref":"#/definitions/listEdits"}));
+
+    let islands = json!({"type":"array","items":{"$ref":"#/definitions/island"}});
+    let mut edits = list_edits(islands.clone());
+    edits["properties"]["update"] = json!({"type":"object","additionalProperties":update,
+        "description":"Change inherited islands by their explicit IDs."});
+    schema["definitions"] = json!({"island":island,"listEdits":list_edits(Strings.schema())});
+    schema["properties"]["islands"] = json!({"oneOf":[islands,edits]});
     schema
 }
 

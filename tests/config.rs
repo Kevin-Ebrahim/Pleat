@@ -1450,7 +1450,17 @@ fn schemas_distinguish_definitions_overrides_and_shared_styles() {
         layout["anyOf"],
         json!([{"required":["islands"]},{"required":["imports"]}])
     );
-    assert_eq!(root["islands"]["items"]["required"], json!(["widgets"]));
+    assert_eq!(
+        layout["definitions"]["island"]["required"],
+        json!(["widgets"])
+    );
+    assert_eq!(
+        root["islands"]["oneOf"][1]["properties"]["update"]["type"],
+        "object"
+    );
+    let fragment = schema("fragment");
+    assert!(fragment.get("anyOf").is_none());
+    assert_eq!(fragment["properties"], layout["properties"]);
     assert_eq!(widget["additionalProperties"], false);
     assert_eq!(overrides["additionalProperties"], false);
     assert!(
@@ -1653,5 +1663,159 @@ fn imports_report_cycles_missing_paths_and_the_source_of_bad_settings() {
         "[https://example.org/a.yaml]",
     ] {
         f.invalid(&format!("imports: {invalid}\nislands: []"), "imports");
+    }
+}
+
+#[test]
+fn list_edits_address_named_islands_and_preserve_unedited_fields() {
+    let f = Fixture::new();
+    f.write(
+        "base.yaml",
+        r#"
+defaults: {size: 14}
+widgets: {audio: {size: 21, popup: {radius: 6}}}
+islands:
+  - {id: older, widgets: [timer]}
+  - id: now
+    position: center
+    widgets: [bar.clock]
+    dynamic:
+      activities: {left: [media], right: [timer]}
+      feedback: [audio]
+  - id: system
+    widgets: [network, audio, battery]
+    gap: 12
+    defaults: {size: 17}
+"#,
+    );
+    let result = f.load(
+        r#"
+imports: [base.yaml]
+reset: [widgets.audio.size, islands.system.gap]
+islands:
+  remove: [older]
+  insert:
+    - before: system
+      items: [{id: extra, widgets: [calendar]}]
+  append: [{id: tools, widgets: [clock]}]
+  update:
+    system:
+      widgets:
+        append: [brightness]
+        insert:
+          - {before: audio, items: [bluetooth]}
+          - {after: audio, items: [night-light]}
+        remove: [battery]
+    now:
+      dynamic:
+        activities: {right: {append: [stopwatch]}}
+        feedback: {append: [brightness]}
+"#,
+    );
+    let groups = result["islands"].as_array().unwrap();
+    assert_eq!(
+        groups
+            .iter()
+            .map(|v| v["id"].as_str().unwrap())
+            .collect::<Vec<_>>(),
+        ["bar.workspaces", "now", "extra", "system", "tools"]
+    );
+    assert_eq!(
+        groups[3]["widgets"],
+        json!(["network", "bluetooth", "audio", "night-light", "brightness"])
+    );
+    assert!(groups[3]["style"].get("gap").is_none());
+    assert_eq!(
+        groups[1]["dynamic"]["activities"],
+        json!({"left":["media"],"right":["timer","stopwatch"]})
+    );
+    assert_eq!(
+        groups[1]["dynamic"]["feedback"],
+        json!(["audio", "brightness"])
+    );
+    let audio = &result["widgets"][3];
+    assert_eq!(audio["id"], "audio");
+    assert_eq!(audio["size"], 17);
+    assert_eq!(audio["popup"]["radius"], 6);
+    assert_eq!(f.run("widgets")[3]["settings"], *audio);
+}
+
+#[test]
+fn edits_in_imported_fragments_are_applied_in_order_and_revalidated() {
+    let f = Fixture::new();
+    f.invalid("reset: [defaults.size]", "no inherited setting");
+    f.invalid("islands: {remove: [now]}", "need an inherited list");
+    f.write(
+        "base.yaml",
+        r#"
+islands:
+  - id: now
+    position: center
+    widgets: [bar.clock]
+    dynamic: {activities: [media]}
+  - {id: system, widgets: [audio]}
+"#,
+    );
+    f.write(
+        "extra.yaml",
+        r#"
+islands:
+  update:
+    now: {dynamic: {activities: {append: [timer]}}}
+    system: {widgets: {append: [network]}}
+"#,
+    );
+    let result = f.load(
+        r#"
+imports: [base.yaml, extra.yaml]
+islands:
+  update:
+    system:
+      widgets:
+        insert: [{before: network, items: [brightness]}]
+"#,
+    );
+    assert_eq!(
+        result["islands"][1]["dynamic"]["activities"],
+        json!(["media", "timer"])
+    );
+    assert_eq!(
+        result["islands"][2]["widgets"],
+        json!(["audio", "brightness", "network"])
+    );
+    for (edits, message) in [
+        ("reset: [widgets.a]", "cannot reset"),
+        (
+            "islands: {update: {unknown: {gap: 1}}}",
+            "no item named 'unknown'",
+        ),
+        ("islands: {update: {system: {id: bar}}}", "cannot rename"),
+        ("islands: {update: {system: {gap: 100}}}", "gap"),
+        (
+            "islands: {update: {system: {widgets: {append: [audio]}}}}",
+            "duplicate widget",
+        ),
+        (
+            "islands: {update: {system: {widgets: {remove: [audio]}}}}",
+            "nonempty",
+        ),
+        (
+            "islands: {update: {system: {widgets: {remove: [missing]}}}}",
+            "no item named 'missing'",
+        ),
+        (
+            "islands: {update: {system: {widgets: {insert: [{before: audio, after: audio, items: [timer]}]}}}}",
+            "exactly one",
+        ),
+        (
+            "islands: {update: {system: {widgets: {add: [timer]}}}}",
+            "unknown option",
+        ),
+        (
+            "islands: {append: [{widgets: [timer], bad: true}]}",
+            "unknown option 'bad'",
+        ),
+    ] {
+        f.invalid(&format!("imports: [base.yaml]\n{edits}"), message);
     }
 }

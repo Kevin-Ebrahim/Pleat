@@ -68,24 +68,25 @@ impl Loader<'_> {
             document.lines.children.remove("imports");
         }
         self.active.pop();
+        let base = layout.get_or_insert_with(|| Document {
+            fields: Object::new(),
+            lines: document.lines.here(),
+        });
+        super::edits::apply(base, &mut document)?;
         LAYOUT.check(&document.fields, document.lines.root(), "")?;
-        if let Some(base) = layout {
-            overlay(
-                &mut base.fields,
-                &mut base.lines,
-                document.fields,
-                document.lines,
-            );
-        } else {
-            *layout = Some(document);
-        }
+        overlay(
+            &mut base.fields,
+            &mut base.lines,
+            document.fields,
+            document.lines,
+        );
         Ok(())
     }
 }
 
 // Keep the winning field and its source together, including inside partial
 // overrides such as a popup whose width and QML come from different files.
-fn overlay(base: &mut Object, origins: &mut Lines, fields: Object, mut lines: Lines) {
+pub(super) fn overlay(base: &mut Object, origins: &mut Lines, fields: Object, mut lines: Lines) {
     // Aliases and YAML merges have a location at the enclosing key.
     // Save it for inherited children before changing this mapping's origin.
     for key in base.keys() {
