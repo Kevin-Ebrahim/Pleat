@@ -119,12 +119,9 @@ impl Section {
                 ),
                 Members(names) => names.check(value, &child.at(at))?,
                 Activities => {
-                    let field = child.at(at);
+                    let field = child.at(&at);
                     if let Some(sides) = value.as_object() {
-                        crate::fields(sides, &field.to_string(), &["left", "right"])?;
-                        for (side, ids) in sides {
-                            SIDE.check(ids, &field.child(side))?;
-                        }
+                        SIDES.validate(sides, child, &at, stage)?;
                         ensure!(
                             sides
                                 .values()

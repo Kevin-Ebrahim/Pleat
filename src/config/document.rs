@@ -34,6 +34,16 @@ impl<T> Located<T> {
 }
 
 impl Node {
+    pub(super) fn into_text(self) -> Result<Located<String>> {
+        let Value::String(value) = self.value else {
+            bail!("{}: expected text", self.root())
+        };
+        Ok(Located {
+            value,
+            lines: self.lines,
+        })
+    }
+
     pub(crate) fn into_mapping(self) -> Result<Document> {
         let Value::Object(value) = self.value else {
             bail!("{}: expected a mapping", self.root())

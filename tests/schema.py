@@ -23,7 +23,7 @@ class Conformance(unittest.TestCase):
             for kind in ("layout", "fragment", "widget")
         }
 
-    def check(self, kind, document, valid, *, runtime=None):
+    def check(self, kind, document, valid, *, runtime=None, base=None):
         with self.subTest(kind=kind, document=document), tempfile.TemporaryDirectory() as tmp:
             try:
                 self.validate[kind](document)
@@ -33,7 +33,7 @@ class Conformance(unittest.TestCase):
                 self.assertTrue(valid, "schema accepted invalid input")
 
             root = Path(tmp)
-            (root / "base.yaml").write_text(json.dumps({"islands": [SYSTEM]}))
+            (root / "base.yaml").write_text(json.dumps(base or {"islands": [SYSTEM]}))
             layout = document
             if kind == "fragment":
                 (root / "fragment.yaml").write_text(json.dumps(document))
@@ -109,6 +109,29 @@ class Conformance(unittest.TestCase):
             }
             for kind in ("layout", "fragment"):
                 self.check(kind, {"islands": [clock, SYSTEM]}, valid)
+
+    def test_activity_updates(self):
+        flat = ["timer"]
+        split = {"left": ["timer"], "right": ["stopwatch"]}
+        for original, activities, valid in [
+            (flat, split, True),
+            (split, flat, True),
+            (split, {"left": []}, True),
+            (flat, {"append": ["stopwatch"]}, True),
+            (split, {"right": {"append": ["media"]}}, True),
+            (flat, {"remove": False}, False),
+            (split, {"left": {"update": {}}}, False),
+            (split, {"right": ["timer", "timer"]}, False),
+            (flat, {"left": [], "append": ["media"]}, False),
+        ]:
+            clock = {
+                "id": "now",
+                "position": "center",
+                "widgets": ["bar.clock"],
+                "dynamic": {"activities": original},
+            }
+            patch = {"now": {"dynamic": {"activities": activities}}}
+            self.check("fragment", {"islands": {"update": patch}}, valid, base={"islands": [clock]})
 
     def test_runtime_dependencies(self):
         self.check("fragment", {"islands": {"remove": ["absent"]}}, True, runtime=False)

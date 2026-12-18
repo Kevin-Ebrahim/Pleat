@@ -1,7 +1,7 @@
 // Edits apply to earlier layout files, before widget and style defaults.
 use super::{
-    document::{Document, Node},
-    schema::ISLAND,
+    document::{Document, Located, Node},
+    schema::{EditTarget, ISLAND, Section},
 };
 use crate::fields;
 use anyhow::{Context, Result, bail, ensure};
@@ -39,8 +39,8 @@ enum List {
 }
 
 enum Anchor {
-    Before(Node),
-    After(Node),
+    Before(Located<String>),
+    After(Located<String>),
 }
 
 struct Insertion {
@@ -49,7 +49,7 @@ struct Insertion {
 }
 
 struct Edits {
-    remove: Vec<Node>,
+    remove: Vec<Located<String>>,
     insert: Vec<Insertion>,
     append: Vec<Node>,
     update: Option<Document>,
@@ -74,7 +74,11 @@ impl Edits {
                 List::Members => &["remove", "insert", "append"],
             },
         )?;
-        let remove = items(ops, "remove")?;
+        let remove = items(ops, "remove")?
+            .into_iter()
+            .map(Node::into_text)
+            .collect::<Result<_>>()
+            .context("remove needs a list of names")?;
         let mut insert = Vec::new();
         for item in items(ops, "insert")? {
             let mut spec = item
@@ -82,8 +86,8 @@ impl Edits {
                 .context("insert needs a list of mappings")?;
             fields(spec.value(), "insert", &["before", "after", "items"])?;
             let anchor = match (spec.take("before"), spec.take("after")) {
-                (Some(before), None) => Anchor::Before(before),
-                (None, Some(after)) => Anchor::After(after),
+                (Some(before), None) => Anchor::Before(before.into_text()?),
+                (None, Some(after)) => Anchor::After(after.into_text()?),
                 _ => bail!(
                     "{}: insert needs exactly one of before or after",
                     spec.root()
@@ -137,14 +141,11 @@ fn index(list: &[Node], name: &str) -> Result<usize> {
 fn edit_list(previous: Option<Node>, mut ops: Document, list: List) -> Result<Node> {
     let edits = Edits::parse(&mut ops, list).with_context(|| ops.root().to_string())?;
     let mut list = previous
-        .context("list edits need an inherited list")?
+        .filter(|old| old.value().is_array())
+        .with_context(|| format!("{}: list edits need an inherited list", ops.root()))?
         .into_items()?;
     for item in edits.remove {
-        let name = item
-            .value()
-            .as_str()
-            .with_context(|| format!("{}: remove needs a list of names", item.root()))?;
-        let i = index(&list, name).with_context(|| format!("{}: remove", item.root()))?;
+        let i = index(&list, item.value()).with_context(|| format!("{}: remove", item.root()))?;
         list.remove(i);
     }
     for insertion in edits.insert {
@@ -152,11 +153,9 @@ fn edit_list(previous: Option<Node>, mut ops: Document, list: List) -> Result<No
             Anchor::Before(node) => (node, 0),
             Anchor::After(node) => (node, 1),
         };
-        let name = anchor
-            .value()
-            .as_str()
-            .context("expected a name for before or after")?;
-        let i = index(&list, name).with_context(|| format!("{}: insert", anchor.root()))? + offset;
+        let i = index(&list, anchor.value())
+            .with_context(|| format!("{}: insert", anchor.root()))?
+            + offset;
         list.splice(i..i, insertion.items);
     }
     list.extend(edits.append);
@@ -168,39 +167,38 @@ fn edit_list(previous: Option<Node>, mut ops: Document, list: List) -> Result<No
                 .with_context(|| format!("update.{id} needs a mapping"))?;
             ensure!(
                 !patch.value().contains_key("id"),
-                "update.{id} cannot rename an island"
+                "{}: update.{id} cannot rename an island",
+                patch.root().child("id")
             );
             let island = list.remove(i).into_mapping()?;
-            let updated = update(island, patch).with_context(|| format!("update.{id}"))?;
+            let updated = update(island, patch, ISLAND).with_context(|| format!("update.{id}"))?;
             list.insert(i, updated.into_node());
         }
     }
     Ok(ops.into_list(list))
 }
 
-// A map of left and right slots replaces a flat activity list. A mapping
-// of edits can instead modify the existing list on either side.
-fn update(mut base: Document, patch: Document) -> Result<Document> {
+fn update(mut base: Document, patch: Document, section: Section) -> Result<Document> {
     let mut layer = patch.empty();
     for (key, mut value) in patch.into_fields() {
-        if value.value().is_object()
-            && let Some(old) = base.value().get(&key)
+        if let Some(target) = value
+            .value()
+            .as_object()
+            .and_then(|map| section.edit_target(&key, map))
         {
-            if matches!(key.as_str(), "dynamic" | "activities") && old.is_object() {
-                let nested = base.take(&key).unwrap().into_mapping()?;
-                value = update(nested, value.into_mapping()?)?.into_node();
-            } else if old.is_array()
-                && matches!(
-                    key.as_str(),
-                    "widgets" | "activities" | "feedback" | "left" | "right"
-                )
-                && !(key == "activities"
-                    && (value.value().get("left").is_some()
-                        || value.value().get("right").is_some()))
-            {
-                value = edit_list(base.take(&key), value.into_mapping()?, List::Members)
-                    .with_context(|| key.clone())?;
+            let previous = base.take(&key);
+            let changes = value.into_mapping()?;
+            value = match target {
+                EditTarget::List => edit_list(previous, changes, List::Members),
+                EditTarget::Nested(child) => {
+                    let nested = match previous {
+                        Some(old) if old.value().is_object() => old.into_mapping()?,
+                        _ => changes.empty(),
+                    };
+                    update(nested, changes, child).map(Document::into_node)
+                }
             }
+            .with_context(|| key.clone())?;
         }
         layer.insert(&key, value);
     }

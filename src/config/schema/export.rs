@@ -12,7 +12,9 @@ impl Section {
     fn schema(self, form: Form) -> Value {
         let properties = self
             .fields()
-            .filter(|(key, _)| form == Form::Complete || *key != "id")
+            .filter(|(key, _)| {
+                !(form == Form::Update && self.scope == Some(Island) && *key == "id")
+            })
             .map(|(key, kind)| (key.to_owned(), kind.schema(form)))
             .collect::<Map>();
         let mut schema =
@@ -40,13 +42,12 @@ fn edits_ref() -> Value {
 }
 
 fn activities(form: Form) -> Value {
-    let mut sides = json!({"type":"object","properties":{
-        "left":SIDE.schema(form),"right":SIDE.schema(form)},"additionalProperties":false});
+    let mut sides = SIDES.schema(form);
     if form == Form::Complete {
-        sides["anyOf"] = json!([
-            {"required":["left"], "properties":{"left":{"minItems":1}}},
-            {"required":["right"], "properties":{"right":{"minItems":1}}}
-        ]);
+        sides["anyOf"] = SIDES
+            .fields()
+            .map(|(side, _)| json!({"required":[side], "properties":{(side):{"minItems":1}}}))
+            .collect();
     }
     let mut alternatives = vec![ACTIVITIES.schema(Form::Complete), sides];
     if form == Form::Update {

@@ -86,6 +86,36 @@ const FEEDBACK: Membership = Membership {
     label: "feedback",
     nonempty: false,
 };
+const SIDES: Section = section(&[("left", Members(SIDE)), ("right", Members(SIDE))], None);
+
+pub(super) enum EditTarget {
+    List,
+    Nested(Section),
+}
+
+impl Section {
+    // A split activity mapping is a replacement or partial update. Other
+    // mappings in a membership field describe operations on the list.
+    pub(super) fn edit_target(self, key: &str, patch: &crate::Object) -> Option<EditTarget> {
+        let (_, kind) = self.fields().find(|(name, _)| *name == key)?;
+        match kind {
+            Activities
+                if patch.is_empty() || SIDES.fields().any(|(k, _)| patch.contains_key(k)) =>
+            {
+                Some(EditTarget::Nested(SIDES))
+            }
+            Members(_) | Activities => Some(EditTarget::List),
+            Object(child)
+                if child
+                    .fields()
+                    .any(|(_, k)| matches!(k, Members(_) | Activities)) =>
+            {
+                Some(EditTarget::Nested(child))
+            }
+            _ => None,
+        }
+    }
+}
 
 const INTERACTIONS: Section = section(
     &[
