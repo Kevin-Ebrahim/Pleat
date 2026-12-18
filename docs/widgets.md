@@ -1,5 +1,56 @@
 # Write a widget
 
+## Try a starter
+
+Run these commands in a directory where you want to work. Use `./pleat`
+in place of `pleat` when running from a checkout.
+
+```sh
+pleat widget new reading-note --template popup
+pleat widget check reading-note
+pleat widget preview reading-note
+```
+
+Click the note icon to open the panel. In `reading-note/widget.yaml`,
+change `Time to read` to the text you want on the clipboard and save.
+The open panel updates. Click the copy icon to try it. Edit
+`reading-note/Panel.qml` to change the panel itself.
+
+The preview runs alongside your bar and uses the current Omarchy theme.
+It keeps its own saved widget state. Press Ctrl+C in the preview terminal
+to close it. Commands such as `pleat stop` still target your regular bar.
+
+Choose a starter with `--template`.
+
+| Starter | What you get |
+| --- | --- |
+| `command` (default) | A single `widget.yaml` that calls `notify-send` with a configurable message. |
+| `popup` | A note and a QML panel that uses Pleat's copy button. |
+| `activity` | A counter on the dynamic island. Middle-click to add or click to open its controls. |
+
+The last part of the directory path becomes the widget ID. Pleat creates
+the folder and leaves your layout alone. Choose a fresh name. An existing
+folder or a neighbouring YAML file with the same ID blocks creation.
+
+### Check a widget before running it
+
+Both `widget check` and `widget preview` accept a package directory, its
+`widget.yaml` or a single-file definition such as `widgets/reading.yaml`.
+They use the widget's defaults and ignore personal layouts and profiles.
+Run `pleat check` on the full layout to test overrides and links to other
+widgets.
+
+`pleat widget check` validates the YAML, setting defaults, file references
+and package helper permissions without running the widget. Add `--json`
+for the resolved preview layout or error and the list of watched paths.
+The check cannot catch QML syntax errors or missing programs on `PATH`.
+Review scripts and QML before using `widget preview`. It runs them with
+your permissions.
+
+To use the note on your bar, copy the whole `reading-note` folder into
+`widgets/` beside your layout. Add `reading-note` to an island's
+`widgets` list and save. To share the widget, send that same folder.
+
 ## Add a definition
 
 Create `widgets/reading.yaml` beside your [layout](configuration.md).
