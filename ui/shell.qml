@@ -65,13 +65,15 @@ ShellRoot {
 
         // Keep the focus grab while the outgoing surface folds back to its trigger.
         property PopupHost popup: side
+        PopupTravel { id: travelMotion; sideHost: side; islandHost: island }
         component Host: PopupHost {
+            motion: travelMotion
             id: parentHost
             onOpenedChanged: {
                 if (!opened) return
                 const previous = panel.popup
                 panel.popup = parentHost
-                if (previous !== parentHost) previous.dismiss(instant || options.duration === 0, handoff)
+                if (previous !== parentHost) previous.dismiss(instant, true)
                 if (bar.navigating) {
                     panel.requestKeyboard = false
                     bar.navigating = false
@@ -93,7 +95,7 @@ ShellRoot {
             options: surface.options
             anchors.fill: surface.joined ? null : surface
             visible: !Style.reduced && surface.visible && !surface.joined && opacity > 0
-            opacity: surface.joined ? 0 : surface.moving ? (surface.islandSurface ? 0 : surface.fold)
+            opacity: surface.joined ? 0 : surface.moving ? (surface.islandSurface ? 0 : surface.opacity * travelMotion.sideBlend)
                 : surface.opacity * Math.max(0, surface.extent * 2 - 1)
             radius: surface.joined ? 0 : surface.radius
         }

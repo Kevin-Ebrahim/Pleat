@@ -12,7 +12,7 @@ Surface {
     component SurfaceFade: ColorFade {
         required property color clockColor
         readonly property color surfaceColor: root.moving && !root.islandSurface && root.peer.joined
-            ? blendFrom(clockColor, root.fold) : value
+            ? blendFrom(clockColor, root.motion.sideBlend) : value
         motionEnabled: root.transfer < 1 && !Style.reduced
         duration: exchange.duration
         easingType: Easing.OutCubic
@@ -36,12 +36,10 @@ Surface {
     required property real maxHeight
     property PopupTarget owner: null
     property PopupHost peer: null
-    property bool handoff: false
-    // The side host paints the moving surface. Both pages keep their own
-    // layouts and share its bounds until the island takes over again.
-    readonly property bool moving: handoff && !!peer?.handoff && !Style.reduced
-    readonly property real extent: handoff ? 1 : fold
-    readonly property real pageBlend: moving ? (islandSurface ? 1 - peer.fold : fold) : 1
+    property PopupTravel motion: null
+    readonly property bool moving: !!motion?.active
+    readonly property real extent: moving ? 1 : fold
+    readonly property real pageBlend: !moving ? 1 : islandSurface ? motion.islandBlend : motion.sideBlend
     property bool islandSurface: false
     readonly property PopupPage currentPage: (islandSurface ? owner?.islandPage : owner?.page) ?? null
     // A second trigger can open the same widget's page from another position.
@@ -145,18 +143,15 @@ Surface {
             dismiss(immediate)
             return
         }
-        // A shared transition must settle for both panels if either disables motion.
-        instant = immediate || (!!peer?.opened && (peer.speed === 0 || target.spec.popup.duration === 0))
+        const switching = !!peer?.opened
+        instant = immediate || target.spec.popup.duration === 0
         if (owner !== target || trigger !== island) select(target, island)
         pinned = pin
         anchor = source
-        if (!opened) {
-            // Preserve the current motion when a click reverses a partial fold.
-            if (!fold) handoff = !!peer?.opened && (peer.fold === 1 || peer.handoff)
-                && !Style.reduced && !instant
-            travel = 1 - fold
-        }
+        if (!opened) travel = 1 - fold
+        if (switching && !instant && !Style.reduced) motion.begin(peer, root)
         opened = true
+        if (moving && instant) motion.finish()
         forceActiveFocus()
         widget.refresh()
     }
@@ -164,18 +159,17 @@ Surface {
     function dismiss(immediate = false, switching = false) {
         if (!opened) return
         instant = immediate
-        if (fold === 1) handoff = switching
         travel = fold
         opened = false
+        if (moving && !switching) motion.dismiss(immediate)
     }
 
     function settle() {
-        if (opened || (Style.reduced ? opacity > 0 : fold > 0 || dock > 0)) return
+        if (opened || moving || (Style.reduced ? opacity > 0 : fold > 0 || dock > 0)) return
         exchange.stop()
         transfer = 1
         switchingPages = false
         pinned = false
-        handoff = false
         setPage(null, null, joined)
         anchor = null
     }
@@ -201,25 +195,22 @@ Surface {
     readonly property real restingX: joined ? origin - restingWidth / 2
         : interpolate(startX, (origin - triggerWidth / 2) * (1 - extent) + targetX * extent)
     readonly property real restingY: Style.top * barScale + (joined ? triggerSize - headerInset
-        : (triggerSize + 10) * (handoff ? 1 : dock))
+        : (triggerSize + 10) * (moving ? 1 : dock))
 
-    function travelTo(from, to) {
-        return from + (to - from) * fold
-    }
-    x: !moving ? restingX : islandSurface ? peer.x : travelTo(peer.restingX, restingX)
-    y: !moving ? restingY : islandSurface ? peer.y : travelTo(peer.restingY, restingY)
-    width: !moving ? restingWidth : islandSurface ? peer.width : travelTo(peer.restingWidth, restingWidth)
-    height: !moving ? restingHeight : islandSurface ? peer.height : travelTo(peer.restingHeight, restingHeight)
+    x: moving ? motion.x : restingX
+    y: moving ? motion.y : restingY
+    width: moving ? motion.width : restingWidth
+    height: moving ? motion.height : restingHeight
     radius: Math.min(height / 2, 48 * (1 - extent) + (options.radius ?? Style.popupRadius) * extent)
     clip: !Style.reduced
-    opacity: Style.reduced ? (opened ? 1 : 0) : handoff && !moving ? fold : 1
+    opacity: Style.reduced ? (opened ? 1 : 0) : moving ? motion.opacity : 1
     Behavior on opacity {
         enabled: Style.reduced && !root.instant
         NumberAnimation { duration: (root.opened ? Style.navigationMs : Style.dismissMs) * root.speed }
     }
 
-    readonly property int openMs: handoff ? Style.popupSwitchMs : Math.round(foldMs * speed * Math.sqrt(travel))
-    readonly property int closeMs: handoff ? Style.popupSwitchMs : Math.round(245 * speed * Math.sqrt(travel))
+    readonly property int openMs: Math.round(foldMs * speed * Math.sqrt(travel))
+    readonly property int closeMs: Math.round(245 * speed * Math.sqrt(travel))
     states: State {
         name: "open"
         when: root.opened && !Style.reduced
@@ -228,28 +219,28 @@ Surface {
     transitions: [
         Transition {
             to: "open"
-            enabled: !root.instant
+            enabled: !root.instant && !root.moving
             NumberAnimation {
                 property: "fold"; duration: root.openMs
                 easing.type: Easing.BezierSpline
-                easing.bezierCurve: root.handoff ? Style.layoutEase : root.widget instanceof BatteryState ? Style.feedbackEase : root.foldEase
+                easing.bezierCurve: root.widget instanceof BatteryState ? Style.feedbackEase : root.foldEase
             }
             NumberAnimation {
-                property: "dock"; duration: root.joined || root.handoff ? 0 : Math.round(215 * root.speed * Math.sqrt(root.travel))
+                property: "dock"; duration: root.joined ? 0 : Math.round(215 * root.speed * Math.sqrt(root.travel))
                 easing.type: Easing.BezierSpline
                 easing.bezierCurve: [0.22, 0.75, 0.26, 1, 1, 1]
             }
         },
         Transition {
             from: "open"
-            enabled: !root.instant
+            enabled: !root.instant && !root.moving
             NumberAnimation {
                 property: "fold"; duration: root.closeMs
                 easing.type: Easing.BezierSpline
-                easing.bezierCurve: root.handoff ? Style.layoutEase : root.foldEase
+                easing.bezierCurve: root.foldEase
             }
             NumberAnimation {
-                property: "dock"; duration: root.joined || root.handoff ? 0 : root.closeMs
+                property: "dock"; duration: root.joined ? 0 : root.closeMs
                 easing.type: Easing.BezierSpline
                 easing.bezierCurve: Style.feedbackEase
             }
