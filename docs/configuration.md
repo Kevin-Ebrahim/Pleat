@@ -21,6 +21,18 @@ and the current Omarchy palette.
 `./pleat check --config config/examples/split.yaml` to check another file without
 applying it. Add `--json` to inspect resolved settings and watched paths.
 
+## Write YAML values
+
+Use `true` and `false` for switches. Pleat reads `on`, `off`, `yes`, `no`
+and times such as `12:30` as text. Quote hex colours such as `"#ffb47f"`
+because an unquoted `#` starts a comment.
+
+If you used Pleat 0.2, check switches and style rules when upgrading.
+Replace boolean `yes` or `on` with `true` and `no` or `off` with `false`.
+Leading zeros now keep a number decimal, so `012` means twelve. Use
+`0o12` for octal. Pleat reads `1e3` as a number. Quote numeric labels
+and command arguments to keep them as text.
+
 ## Preview a layout
 
 Stop the running bar with `./pleat stop` before trying another layout.

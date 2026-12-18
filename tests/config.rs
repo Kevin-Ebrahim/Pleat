@@ -1135,32 +1135,56 @@ fn bad_styles_never_publish_a_partial_layout() {
 }
 
 #[test]
-fn yaml_keeps_legacy_booleans_distinct_from_glyphs_and_quoted_text() {
+fn yaml_keeps_words_and_times_as_text_in_both_files() {
     let f = Fixture::new();
+    f.write(
+        "widgets/reading.yaml",
+        r#"
+label: off
+icon: N
+active_icon: Y
+status: [reader, status]
+selection:
+  field: mode
+  options: {on: yes, off: no}
+  set: [reader, mode, "{value}"]
+"#,
+    );
     let config = f.load(
         r#"
-reduced_motion: yes
-islands: [{widgets: [audio]}]
-bar: {clock: {visible: off}}
-defaults: {show_label: ON}
-widgets: {audio: {icon: N, active_icon: Y, label: "no"}}
+islands: [{widgets: [reading]}]
+reduced_motion: true
+bar: {clock: {visible: false}}
+defaults: {show_label: true}
+widgets: {reading: {fallback: 12:30}}
 "#,
     );
     assert_eq!(config["reduced"], true);
     assert_eq!(config["bar"]["clock"]["visible"], false);
-    let audio = &config["widgets"][0];
-    assert_eq!(audio["show_label"], true);
-    assert_eq!(audio["icon"], "N");
-    assert_eq!(audio["active_icon"], "Y");
-    assert_eq!(audio["label"], "no");
-    f.invalid("islands: []\nreduced_motion: 'yes'", "true or false");
+    let reading = &config["widgets"][0];
+    assert_eq!(reading["label"], "off");
+    assert_eq!(reading["fallback"], "12:30");
+    assert_eq!(reading["icon"], "N");
+    assert_eq!(reading["active_icon"], "Y");
+    assert_eq!(
+        reading["selection"]["options"],
+        json!({"on":"yes","off":"no"})
+    );
+    assert_eq!(reading["selection"]["order"], json!(["on", "off"]));
+    assert_eq!(f.run("widgets")[0]["settings"], *reading);
+    for v in ["yes", "off", "NO", "On", "'true'"] {
+        f.invalid(
+            &format!("islands: []\nreduced_motion: {v}"),
+            "true or false",
+        );
+    }
 }
 
 #[test]
 fn yaml_requires_text_keys_and_preserves_merges() {
     let f = Fixture::new();
     for key in [
-        "123", "0xF", "false", "True", "null", "Null", "~", "on", "OFF", "yes", "NO",
+        "123", "0xF", "false", "True", "null", "Null", "~", "1e3", "0o12",
     ] {
         f.invalid(
             &format!("islands: []\nstyles: {{{key}: {{size: 18}}}}"),
@@ -1261,7 +1285,7 @@ fn repeated_merge_directives_apply_in_order_without_masking_duplicates() {
 }
 
 #[test]
-fn yaml_preserves_the_types_of_legacy_numeric_conditions() {
+fn yaml_uses_decimal_padding_explicit_octal_and_scientific_notation() {
     let f = Fixture::new();
     let config = f.load(
         r#"
@@ -1275,8 +1299,8 @@ defaults:
         signed: -1e-3
         decimal: 1.2e+3
         quoted: "1.2e+3"
-        octal: 012
-        code: 0o12
+        padded_decimal: 012
+        octal: 0o12
         padded: 08
         fraction: -.5
         time: 12:30
@@ -1287,9 +1311,9 @@ defaults:
     assert_eq!(
         conditions,
         &json!({
-            "mode": "1e3", "tagged": 1000.0, "rate": "1.2E3", "signed": "-1e-3",
+            "mode": 1000.0, "tagged": 1000.0, "rate": 1200.0, "signed": -0.001,
             "decimal": 1200.0, "quoted": "1.2e+3", "octal": 10,
-            "code": "0o12", "padded": "08", "fraction": "-.5", "time": 750
+            "padded_decimal": 12, "padded": 8, "fraction": -0.5, "time": "12:30"
         })
     );
 }
@@ -1326,7 +1350,7 @@ defaults:
         negative: -1:02:03.4_5
         subminute: 0:01.5
         scaled: 1_0.2_5e+1
-        tagged: !!float 1:10.0_5
+        tagged: !!float 70.05
         unsigned_exponent: 1.0_1e3
         label: "1.0_1"
         timestamp: "12:30.5"
@@ -1336,8 +1360,8 @@ defaults:
 "#;
     let config = f.load(layout);
     let expected = json!({
-        "level":1.01, "elapsed":750.5, "negative":-3723.45,
-        "subminute":1.5, "scaled":102.5, "label":"1.0_1",
+        "level":"1.0_1", "elapsed":"12:30.5", "negative":"-1:02:03.4_5",
+        "subminute":"0:01.5", "scaled":"1_0.2_5e+1", "label":"1.0_1",
         "tagged":70.05, "unsigned_exponent":"1.0_1e3",
         "timestamp":"12:30.5", "invalid":"12:60.5", "name":"cpu_1.0"
     });
@@ -1346,9 +1370,9 @@ defaults:
         f.run("widgets")[0]["settings"]["rules"][0]["when"],
         expected
     );
-    for key in ["1.0_1", "12:30.5"] {
-        f.invalid(&format!("islands: []\nstyles: {{{key}: {{}}}}"), "text key");
-    }
+    let bar = f.load("islands: []\nbar: {gap: 012, edge: 008}");
+    assert_eq!(bar["bar"]["gap"], 12);
+    assert_eq!(bar["bar"]["edge"], 8);
 }
 
 #[test]

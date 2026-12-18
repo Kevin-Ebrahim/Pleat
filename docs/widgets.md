@@ -188,7 +188,8 @@ selection:
 Click a row or press Tab to focus the list. Move with the arrow keys and
 confirm with Enter or Space. Pleat passes the option key as one argument.
 The indicator follows the next status reading. Return `null` to disable
-the selector. Quote keys such as `"on"` and `"off"` so YAML reads them as text.
+the selector. You can use `on` and `off` as option keys. Quote keys such as
+`"true"` and `"false"` to keep them as text.
 
 Give the selection a field distinct from `enabled` and the slider field.
 A selection alone can omit `enabled`. Include the boolean if the widget
