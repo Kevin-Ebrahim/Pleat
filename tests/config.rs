@@ -1825,6 +1825,14 @@ fn imported_style_errors_keep_the_field_location_after_sibling_overrides() {
         &format!("{root}\nbar: {{gap: 10}}"),
         "base.yaml: line 2: bar.background: unknown color",
     );
+    f.write(
+        "base.yaml",
+        "bar:\n  background:\n    - ink\n    - missing-ink",
+    );
+    f.invalid(
+        &format!("{root}\nbar: {{gap: 10}}"),
+        "base.yaml: line 4: bar.background[1]: unknown color",
+    );
     f.write("base.yaml", "widgets:\n  audio:\n    color: missing-ink");
     f.invalid(
         &format!("{root}\nwidgets: {{audio: {{size: 16}}}}"),
@@ -2001,6 +2009,20 @@ islands:
 fn slider_errors_identify_the_range_and_step_across_layers() {
     let f = Fixture::new();
     f.write(
+        "widgets/night-light.yaml",
+        r#"source: night-light
+icon: N
+status: [read]
+action: [toggle]
+slider:
+  field: temperature
+  min: 2500
+  max: 5500
+  step: 100
+  set: [set-temperature, "{value}"]
+"#,
+    );
+    f.write(
         "range.yaml",
         "widgets:\n  night-light:\n    slider:\n      min: 2600",
     );
@@ -2016,7 +2038,7 @@ fn slider_errors_identify_the_range_and_step_across_layers() {
         "{error}"
     );
     assert!(
-        error.contains("night-light.yaml: line 21: night-light.slider.max"),
+        error.contains("night-light.yaml: line 8: night-light.slider.max"),
         "{error}"
     );
     assert!(!error.contains("pleat.yaml"), "{error}");

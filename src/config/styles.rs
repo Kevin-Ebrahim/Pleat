@@ -1,4 +1,4 @@
-use super::{Document, Location, Scope, theme};
+use super::{Document, Scope, document::Node, theme};
 use crate::{Files, Object, mapping, section};
 use anyhow::{Context, Result, ensure};
 use serde_json::Value;
@@ -36,13 +36,13 @@ impl Styles {
                 settings.root()
             );
             let path = format!("styles.{name}");
-            let preset = settings
-                .into_mapping()?
-                .resolve_fields(|fields, at| styles.resolve(fields, &path, at))?;
+            let preset = styles.resolve(settings.into_mapping()?, &path)?;
             styles.presets.insert(name, preset);
         }
         styles.defaults = styles.layer(document.section("defaults")?, "defaults")?;
-        styles.bar = styles.resolve(section(data, "bar", "bar")?, "bar", lines.child("bar"))?;
+        styles.bar = styles
+            .resolve(document.section("bar")?, "bar")?
+            .into_value();
         styles.surface = styles.bar.clone();
         styles.surface.retain(|k, _| {
             matches!(
@@ -58,100 +58,82 @@ impl Styles {
         Ok(styles)
     }
 
-    fn color(&self, v: &Value, path: &str) -> Result<Value> {
-        if theme::hex(v, true) {
-            return Ok(v.clone());
+    fn color(&self, node: Node, path: &str) -> Result<Node> {
+        if theme::hex(node.value(), true) {
+            return Ok(node);
         }
-        let name = v
+        let at = node.root().at(path);
+        let name = node
+            .value()
             .as_str()
-            .with_context(|| format!("{path} needs a color"))?;
-        self.theme["palette"]
+            .with_context(|| at.error("needs a color"))?;
+        let color = self.theme["palette"]
             .get(name)
-            .cloned()
-            .with_context(|| format!("{path}: unknown color '{name}'"))
+            .and_then(Value::as_str)
+            .with_context(|| format!("{at}: unknown color '{name}'"))?;
+        node.replace_text(color)
     }
 
-    fn resolve(&self, source: &Object, path: &str, lines: Location) -> Result<Object> {
-        let mut out = source.clone();
-        for (key, v) in &mut out {
+    fn resolve(&self, source: Document, path: &str) -> Result<Document> {
+        source.map_fields(|key, node| {
             let field = format!("{path}.{key}");
-            let origin = lines.child(key);
-            let at = format!("{origin}: {field}");
-            match key.as_str() {
+            let at = node.root().at(&field);
+            match key {
                 "labels" => {
-                    for (id, label) in mapping(v, &at)? {
-                        let at = format!("{}: {field}.{id}", origin.child(id));
+                    for (id, label) in mapping(node.value(), &at.to_string())? {
+                        let label_at = at.child(id);
                         ensure!(
                             id.parse::<i32>()
                                 .is_ok_and(|n| n > 0 && n.to_string() == *id),
-                            "{at} needs positive workspace numbers"
+                            label_at.error("needs positive workspace numbers")
                         );
                         ensure!(
                             label.as_str().is_some_and(
                                 |s| !s.trim().is_empty() && !s.contains(char::is_control)
                             ),
-                            "{at} needs a single line of text"
+                            label_at.error("needs a single line of text")
                         );
                     }
+                    Ok(node)
                 }
                 "font" => {
                     ensure!(
-                        v.as_str().is_some_and(|s| !s.trim().is_empty()),
-                        "{at} must name a font"
+                        node.value().as_str().is_some_and(|s| !s.trim().is_empty()),
+                        at.error("must name a font")
                     );
-                    if v == "system" {
-                        *v = "monospace".into();
+                    if node.value() == "system" {
+                        node.replace_text("monospace")
+                    } else {
+                        Ok(node)
                     }
                 }
-                "background" if v.is_array() => {
-                    let stops = v.as_array_mut().unwrap();
-                    for stop in stops {
-                        *stop = self.color(stop, &at)?;
-                    }
+                "background" if node.value().is_array() => {
+                    node.map_items(|i, stop| self.color(stop, &format!("{field}[{i}]")))
                 }
                 "background" | "color" | "active_color" | "urgent_color" | "border_color"
-                | "shadow_color" | "accent" | "line" | "muted" => *v = self.color(v, &at)?,
-                "states" => {
-                    let states = mapping(v, &at)?;
-                    let mut result = Object::new();
-                    for (state, settings) in states {
-                        let path = format!("{field}.{state}");
-                        result.insert(
-                            state.clone(),
-                            self.resolve(mapping(settings, &path)?, &path, origin.child(state))?
-                                .into(),
-                        );
-                    }
-                    *v = result.into();
-                }
-                "rules" => {
-                    let rules = v
-                        .as_array_mut()
-                        .with_context(|| format!("{at} must be a list"))?;
-                    for (i, rule) in rules.iter_mut().enumerate() {
-                        let path = format!("{field}[{i}]");
-                        let rule_origin = origin.child(&i.to_string());
-                        let set = format!("{path}.set");
-                        let paint = self.resolve(
-                            mapping(&rule["set"], &set)?,
-                            &set,
-                            rule_origin.child("set"),
-                        )?;
-                        rule["set"] = paint.into();
-                    }
-                }
-                "popup" | "clock" | "workspaces" => {
-                    *v = self.resolve(mapping(v, &at)?, &field, origin)?.into();
-                }
-                _ => {}
+                | "shadow_color" | "accent" | "line" | "muted" => self.color(node, &field),
+                "states" => node
+                    .into_mapping()?
+                    .map_fields(|state, settings| {
+                        self.resolve(settings.into_mapping()?, &format!("{field}.{state}"))
+                            .map(Document::into_node)
+                    })
+                    .map(Document::into_node),
+                "rules" => node.map_items(|i, rule| {
+                    self.resolve(rule.into_mapping()?, &format!("{field}[{i}]"))
+                        .map(Document::into_node)
+                }),
+                "set" | "popup" | "clock" | "workspaces" => self
+                    .resolve(node.into_mapping()?, &field)
+                    .map(Document::into_node),
+                _ => Ok(node),
             }
-        }
-        Ok(out)
+        })
     }
 
     fn layer(&self, mut settings: Document, path: &str) -> Result<Document> {
         let preset = settings.take("style");
-        let direct = settings.resolve_fields(|fields, lines| self.resolve(fields, path, lines))?;
+        let direct = self.resolve(settings, path)?;
         let Some(preset) = preset else {
             return Ok(direct);
         };
@@ -176,9 +158,9 @@ impl Styles {
             self.groups.insert(name.clone(), defaults.clone());
         }
         let mut surface = self.surface.clone();
-        let mut direct = entry.value().clone();
-        direct.retain(|k, _| Scope::Island.allows(k));
-        surface.extend(self.resolve(&direct, path, entry.root())?);
+        let mut direct = entry.clone();
+        direct.retain(|k| Scope::Island.allows(k));
+        surface.extend(self.resolve(direct, path)?.into_value());
         Ok(surface)
     }
 

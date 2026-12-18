@@ -31,9 +31,19 @@ impl<T> Located<T> {
             lines: self.lines,
         }
     }
+    pub(super) fn empty(&self) -> Document {
+        Document {
+            value: Object::new(),
+            lines: self.lines.here(),
+        }
+    }
 }
 
 impl Node {
+    pub(super) fn replace_text(self, text: &str) -> Result<Self> {
+        Ok(self.into_text()?.map(|_| Value::String(text.to_owned())))
+    }
+
     pub(super) fn into_text(self) -> Result<Located<String>> {
         let Value::String(value) = self.value else {
             bail!("{}: expected text", self.root())
@@ -67,16 +77,20 @@ impl Node {
             })
             .collect())
     }
+
+    pub(super) fn map_items(self, mut f: impl FnMut(usize, Node) -> Result<Node>) -> Result<Self> {
+        let list = self.empty();
+        let items = self
+            .into_items()?
+            .into_iter()
+            .enumerate()
+            .map(|(i, item)| f(i, item))
+            .collect::<Result<_>>()?;
+        Ok(list.into_list(items))
+    }
 }
 
 impl Document {
-    pub(super) fn empty(&self) -> Self {
-        Self {
-            value: Object::new(),
-            lines: self.lines.here(),
-        }
-    }
-
     pub(crate) fn take(&mut self, key: &str) -> Option<Node> {
         let value = self.value.shift_remove(key)?;
         Some(Located {
@@ -163,13 +177,12 @@ impl Document {
             .retain(|key, _| self.value.contains_key(key));
     }
 
-    // Colour and font resolution change leaf values while keeping their keys.
-    pub(super) fn resolve_fields(
-        mut self,
-        resolve: impl FnOnce(&Object, Location) -> Result<Object>,
-    ) -> Result<Self> {
-        self.value = resolve(&self.value, self.root())?;
-        Ok(self)
+    pub(super) fn map_fields(self, mut f: impl FnMut(&str, Node) -> Result<Node>) -> Result<Self> {
+        let mut result = self.empty();
+        for (key, field) in self.into_fields() {
+            result.insert(&key, f(&key, field)?);
+        }
+        Ok(result)
     }
 
     pub(crate) fn into_value(self) -> Object {
