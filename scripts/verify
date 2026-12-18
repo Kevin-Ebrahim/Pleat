@@ -2,6 +2,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
+unset PLEAT_PROFILE
 python3 scripts/check-color-fades.py
 
 # Test the checkout launcher against the binary this run builds.

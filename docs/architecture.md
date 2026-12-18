@@ -15,11 +15,12 @@ terms used in both parts.
    inherited fields and edit lists in the layout built so far.
    The validator and the [editor schemas](configuration.md#get-completions-in-your-editor)
    share the field definitions in `src/config/schema/mod.rs`.
-   Each fragment must use valid fields and values. The combined layout
-   must supply all required fields and place each widget at most once.
-   The layout resolver applies theme colours and styles. The catalogue in
-   `src/widgets/` checks provider capabilities after merging definitions
-   and overrides. `src/assets.rs` tracks local images and panels through symlinks.
+   Pleat checks field names, types and ranges in each fragment. After
+   combining the files, it checks required fields, island IDs, widget
+   placement and colour references. The layout resolver applies the theme
+   and styles. The catalogue in `src/widgets/` checks provider capabilities
+   after merging definitions and overrides. `src/assets.rs` tracks local
+   images and panels through symlinks.
 3. The CLI serialises a snapshot with a path, sorted watch list and either
    a configuration or an error. The launch environment holds the first
    valid snapshot and the executable path. Later checks use the same

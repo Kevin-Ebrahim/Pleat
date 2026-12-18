@@ -978,6 +978,36 @@ fn layout_rejects_conflicting_placements() {
 }
 
 #[test]
+fn placement_errors_point_to_the_files_that_supplied_the_conflict() {
+    let f = Fixture::new();
+    f.write("placed.yaml", "islands:\n  - widgets:\n      - bar.clock");
+    let result = f.invalid(
+        "imports: [placed.yaml]\nbar:\n  clock: {visible: false}",
+        "hidden",
+    );
+    let error = result["error"].as_str().unwrap();
+    for site in [
+        "placed.yaml: line 3: islands[0].widgets[0]",
+        "pleat.yaml: line 3: bar.clock.visible",
+    ] {
+        assert!(error.contains(site), "{error}");
+    }
+    f.write(
+        "placed.yaml",
+        "islands:\n  - id: bar.clock\n    widgets: [audio]",
+    );
+    f.invalid(
+        "imports: [placed.yaml]",
+        "placed.yaml: line 2: islands[0].id duplicate island ID",
+    );
+    f.write("placed.yaml", "islands: []");
+    f.invalid(
+        "imports: [placed.yaml]\nbar: {workspaces: {visible: false}, clock: {visible: false}}",
+        "placed.yaml: line 1: islands",
+    );
+}
+
+#[test]
 fn workspace_styles_and_navigation_are_validated() {
     let f = Fixture::new();
     let layout = |fields: &str| format!("islands: []\nbar:\n  workspaces: {{{fields}}}");

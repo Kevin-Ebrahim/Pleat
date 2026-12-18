@@ -44,9 +44,12 @@ class Conformance(unittest.TestCase):
                 layout = {"islands": [{"widgets": ["example"]}]}
             path = root / "pleat.yaml"
             path.write_text(json.dumps(layout))
+            env = os.environ.copy()
+            env.pop("PLEAT_PROFILE", None)
+            env["XDG_STATE_HOME"] = tmp
             result = subprocess.run(
                 [BINARY, "check", "--json", "--config", path],
-                env={**os.environ, "XDG_STATE_HOME": tmp},
+                env=env,
                 capture_output=True, text=True,
             )
             expected = valid if runtime is None else runtime
