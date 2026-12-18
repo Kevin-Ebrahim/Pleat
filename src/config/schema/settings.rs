@@ -1,0 +1,251 @@
+// The definition describes the controls a settings editor can offer. Only
+// the resolved scalar values travel to a running widget.
+use crate::{
+    Object,
+    config::{Document, Field},
+    mapping,
+};
+use anyhow::{Context, Result, ensure};
+use serde_json::{Value, json};
+
+#[derive(Clone, Copy, PartialEq)]
+enum Type {
+    Boolean,
+    Integer,
+    Number,
+    String,
+    Choice,
+}
+
+use Type::*;
+const TYPES: &[(&str, Type)] = &[
+    ("boolean", Boolean),
+    ("integer", Integer),
+    ("number", Number),
+    ("string", String),
+    ("choice", Choice),
+];
+
+impl Type {
+    fn parse(spec: &Value, at: &Field) -> Result<Self> {
+        TYPES
+            .iter()
+            .find_map(|(name, kind)| (spec["type"] == *name).then_some(*kind))
+            .with_context(|| {
+                at.child("type")
+                    .error("expected boolean, integer, number, string or choice")
+            })
+    }
+
+    fn fields(self) -> &'static [&'static str] {
+        match self {
+            Integer => &["min", "max", "step"],
+            Number => &["min", "max"],
+            Choice => &["options"],
+            _ => &[],
+        }
+    }
+
+    fn scalar(self) -> Value {
+        match self {
+            Boolean => json!({"type":"boolean"}),
+            Integer => json!({"type":"integer","minimum":i32::MIN,"maximum":i32::MAX}),
+            Number => json!({"type":"number"}),
+            String | Choice => json!({"type":"string"}),
+        }
+    }
+
+    fn schema(self, tag: &str) -> Value {
+        let mut schema = json!({
+            "type":"object","required":["type","default"],"additionalProperties":false,
+            "properties":{
+                "type":{"const":tag},
+                "label":{"type":"string","pattern":r"\S"},
+                "description":{"type":"string","pattern":r"\S"},
+                "default":self.scalar()
+            }
+        });
+        for &key in self.fields() {
+            schema["properties"][key] = match key {
+                "step" => json!({"type":"integer","minimum":1,"maximum":i32::MAX}),
+                "options" => json!({"type":"object","minProperties":1,
+                    "propertyNames":{"pattern":r"\S"},
+                    "additionalProperties":{"type":"string","pattern":r"\S"}}),
+                _ => self.scalar(),
+            };
+        }
+        if self == Choice {
+            schema["required"] = json!(["type", "default", "options"]);
+        }
+        schema
+    }
+
+    fn check_type(self, value: &Value, at: &Field) -> Result<()> {
+        match self {
+            Boolean => ensure!(value.is_boolean(), at.error("expected true or false")),
+            Integer => ensure!(
+                value.as_i64().is_some_and(|n| i32::try_from(n).is_ok()),
+                at.error("expected a 32-bit integer")
+            ),
+            Number => ensure!(value.is_number(), at.error("expected a number")),
+            String | Choice => ensure!(value.is_string(), at.error("expected text")),
+        }
+        Ok(())
+    }
+
+    fn check_value(self, spec: &Value, value: &Value, at: &Field) -> Result<()> {
+        self.check_type(value, at)?;
+        if let Some(n) = value.as_f64() {
+            if let Some(min) = spec["min"].as_f64() {
+                ensure!(n >= min, at.error(format!("must be at least {min}")));
+            }
+            if let Some(max) = spec["max"].as_f64() {
+                ensure!(n <= max, at.error(format!("must be at most {max}")));
+            }
+            if let Some(step) = spec["step"].as_i64() {
+                let base = spec["min"].as_i64().unwrap_or(0);
+                ensure!(
+                    (n as i64 - base) % step == 0,
+                    at.error(format!("must follow step {step} starting at {base}"))
+                );
+            }
+        }
+        if self == Choice {
+            let options = spec["options"].as_object().unwrap();
+            ensure!(
+                options.contains_key(value.as_str().unwrap()),
+                at.error(format!(
+                    "expected one of {}",
+                    options.keys().cloned().collect::<Vec<_>>().join(", ")
+                ))
+            );
+        }
+        Ok(())
+    }
+
+    fn check_spec(self, spec: &Value, at: &Field) -> Result<()> {
+        let fields = mapping(spec, &at.to_string())?;
+        for (key, value) in fields {
+            let field = at.child(key);
+            match key.as_str() {
+                "type" | "default" => (),
+                "label" | "description" => {
+                    ensure!(nonblank(value), field.error("needs nonempty text"))
+                }
+                k if !self.fields().contains(&k) => {
+                    anyhow::bail!(field.error("unknown option for this setting type"))
+                }
+                "step" => ensure!(
+                    value
+                        .as_i64()
+                        .is_some_and(|v| (1..=i32::MAX as i64).contains(&v)),
+                    field.error("expected a positive integer")
+                ),
+                "min" | "max" => self.check_type(value, &field)?,
+                _ => (),
+            }
+        }
+        if self == Choice {
+            let field = at.child("options");
+            let options = spec["options"]
+                .as_object()
+                .filter(|o| !o.is_empty())
+                .with_context(|| field.error("expected a mapping of choices to labels"))?;
+            for (name, label) in options {
+                ensure!(
+                    !name.trim().is_empty() && nonblank(label),
+                    field.child(name).error("needs a nonempty name and label")
+                );
+            }
+        }
+        if let (Some(min), Some(max)) = (spec["min"].as_f64(), spec["max"].as_f64()) {
+            ensure!(
+                min <= max,
+                at.child("max")
+                    .error("must be at least min")
+                    .related(at.child("min"))
+            );
+        }
+        let default = at.child("default");
+        let value = fields
+            .get("default")
+            .with_context(|| default.error("is required"))?;
+        self.check_value(spec, value, &default)
+    }
+}
+
+fn nonblank(value: &Value) -> bool {
+    value.as_str().is_some_and(|s| !s.trim().is_empty())
+}
+
+pub(super) fn schema(declarations: bool) -> Value {
+    let items = if declarations {
+        let types = TYPES
+            .iter()
+            .map(|(name, kind)| kind.schema(name))
+            .collect::<Vec<_>>();
+        json!({"oneOf":types})
+    } else {
+        json!({"type":["number","string","boolean"]})
+    };
+    json!({"type":"object","propertyNames":{"pattern":"^[a-z][a-z0-9_]*$"},"additionalProperties":items})
+}
+
+pub(super) fn validate(value: &Value, at: &Field, declarations: bool) -> Result<()> {
+    for (key, v) in mapping(value, &at.to_string())? {
+        let field = at.child(key);
+        ensure!(
+            key.starts_with(|c: char| c.is_ascii_lowercase())
+                && key
+                    .bytes()
+                    .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_'),
+            field.error("expected a lowercase setting name, e.g. count_step")
+        );
+        if declarations {
+            ensure!(v.is_object(), field.error("expected a setting declaration"));
+            Type::parse(v, &field)?.check_spec(v, &field)?;
+        } else {
+            ensure!(
+                v.is_boolean() || v.is_number() || v.is_string(),
+                field.error("expected a boolean, number or text")
+            );
+        }
+    }
+    Ok(())
+}
+
+// Resolve after imports, resets and profile selection, while both documents
+// still have the file and line of each value.
+pub(crate) fn resolve(
+    id: &str,
+    definition: &mut Document,
+    overrides: &mut Document,
+) -> Result<(Object, Object)> {
+    let specs = definition
+        .take("settings")
+        .map(|v| v.into_mapping())
+        .transpose()?;
+    let supplied = overrides
+        .take("settings")
+        .map(|v| v.into_mapping())
+        .transpose()?;
+    let mut values = Object::new();
+    if let Some(specs) = &specs {
+        for (key, spec) in specs.value() {
+            values.insert(key.clone(), spec["default"].clone());
+        }
+    }
+    if let Some(supplied) = supplied {
+        let root = supplied.root().at(format!("widgets.{id}.settings"));
+        for (key, value) in supplied.value() {
+            let field = root.child(key);
+            let spec = specs
+                .as_ref()
+                .and_then(|doc| doc.value().get(key))
+                .with_context(|| field.error("unknown widget setting"))?;
+            Type::parse(spec, &field)?.check_value(spec, value, &field)?;
+            values.insert(key.clone(), value.clone());
+        }
+    }
+    Ok((specs.map(Document::into_value).unwrap_or_default(), values))
+}

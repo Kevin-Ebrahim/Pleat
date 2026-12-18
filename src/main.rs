@@ -204,6 +204,7 @@ fn run(args: Args) -> Result<ExitCode> {
                         path,
                         definition_id,
                         metadata,
+                        setting_definitions,
                         ..
                     } => {
                         if definition_id != id {
@@ -215,6 +216,13 @@ fn run(args: Args) -> Result<ExitCode> {
                                     print!("{}  ", text.escape_debug());
                                 }
                             }
+                        }
+                        if !setting_definitions.is_empty() {
+                            let names = setting_definitions
+                                .keys()
+                                .map(String::as_str)
+                                .collect::<Vec<_>>();
+                            print!("settings [{}]  ", names.join(", "));
                         }
                         println!("{}", path.display());
                     }
