@@ -65,6 +65,7 @@ types in the same folder. Quickshell can miss these at runtime even when
 Run `scripts/verify` from the repository root. The script uses Git,
 GNU tar and the pinned Rust toolchain. It needs Qt 6 `qmllint`, Quickshell,
 Python 3.11 or newer, Sway, `swaymsg`, `wtype`, `grim` and the Adwaita fonts.
+The schema tests use the Arch package `python-fastjsonschema`.
 Media tests run simulated players on a private session bus. They require
 `dbus-daemon` and PyGObject (Arch packages `dbus` and `python-gobject`).
 Run it as a regular user. It packs tracked files from the working tree,

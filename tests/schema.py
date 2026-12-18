@@ -1,0 +1,84 @@
+"""Run the same inputs through the editor schemas and the checkout CLI."""
+
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import unittest
+
+import fastjsonschema
+
+
+BINARY = Path(sys.argv.pop(1)).resolve()
+SYSTEM = {"id": "system", "widgets": ["audio"]}
+
+
+class Conformance(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.validate = {
+            kind: fastjsonschema.compile(json.loads(subprocess.check_output([BINARY, "schema", kind])))
+            for kind in ("layout", "fragment", "widget")
+        }
+
+    def check(self, kind, document, valid, *, runtime=None):
+        with self.subTest(kind=kind, document=document), tempfile.TemporaryDirectory() as tmp:
+            try:
+                self.validate[kind](document)
+            except fastjsonschema.JsonSchemaValueException as error:
+                self.assertFalse(valid, str(error))
+            else:
+                self.assertTrue(valid, "schema accepted invalid input")
+
+            root = Path(tmp)
+            (root / "base.yaml").write_text(json.dumps({"islands": [SYSTEM]}))
+            layout = document
+            if kind == "fragment":
+                (root / "fragment.yaml").write_text(json.dumps(document))
+                layout = {"imports": ["base.yaml", "fragment.yaml"]}
+            elif kind == "widget":
+                (root / "widgets").mkdir()
+                (root / "widgets/example.yaml").write_text(json.dumps(document))
+                layout = {"islands": [{"widgets": ["example"]}]}
+            path = root / "pleat.yaml"
+            path.write_text(json.dumps(layout))
+            result = subprocess.run(
+                [BINARY, "check", "--json", "--config", path],
+                env={**os.environ, "XDG_STATE_HOME": tmp},
+                capture_output=True, text=True,
+            )
+            expected = valid if runtime is None else runtime
+            self.assertEqual(result.returncode, 0 if expected else 1, result.stdout + result.stderr)
+            self.assertEqual("config" in json.loads(result.stdout), expected)
+
+    def test_partial_fragments_and_definitions(self):
+        self.check("layout", {"defaults": {"size": 16}}, False)
+        self.check("fragment", {"defaults": {"size": 16}}, True)
+        self.check("fragment", {"bar": {"height": 65}}, False)
+        self.check("fragment", {"defaults": {"popup": {"qml": "Panel.qml"}}}, False)
+        self.check("widget", {"source": "audio"}, True)
+        self.check("widget", {"source": "typo"}, False)
+        self.check("fragment", {"widgets": {"audio": {"source": "audio"}}}, False)
+
+    def test_widget_replacements_and_edits(self):
+        for value, valid in [
+            (["network"], True),
+            ([], False),
+            (["audio", "audio"], False),
+            ({"append": ["network"]}, True),
+            ({"insert": [{"before": "audio", "after": "audio", "items": ["timer"]}]}, False),
+        ]:
+            update = {"islands": {"update": {"system": {"widgets": value}}}}
+            self.check("fragment", update, valid)
+            self.check("layout", {"imports": ["base.yaml"], **update}, valid)
+
+    def test_runtime_dependencies(self):
+        self.check("fragment", {"islands": {"remove": ["absent"]}}, True, runtime=False)
+        self.check("fragment", {"bar": {"background": "missing-ink"}}, True, runtime=False)
+        self.check("widget", {"source": "audio", "format": "hh:mm"}, True, runtime=False)
+
+
+if __name__ == "__main__":
+    unittest.main()

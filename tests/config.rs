@@ -1454,19 +1454,6 @@ fn schemas_distinguish_definitions_overrides_and_shared_styles() {
         layout["definitions"]["island"]["required"],
         json!(["widgets"])
     );
-    assert_eq!(
-        root["islands"]["oneOf"][1]["properties"]["update"]["type"],
-        "object"
-    );
-    let update = &root["islands"]["oneOf"][1]["properties"]["update"]["additionalProperties"];
-    let widgets = &update["properties"]["widgets"]["oneOf"];
-    assert_eq!(
-        widgets[0],
-        layout["definitions"]["island"]["properties"]["widgets"]
-    );
-    assert_eq!(widgets[0]["minItems"], 1);
-    assert_eq!(widgets[0]["uniqueItems"], true);
-    assert_eq!(widgets[1]["$ref"], "#/definitions/listEdits");
     let fragment = schema("fragment");
     assert!(fragment.get("anyOf").is_none());
     assert_eq!(fragment["properties"], layout["properties"]);

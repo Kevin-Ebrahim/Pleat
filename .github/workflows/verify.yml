@@ -17,7 +17,7 @@ jobs:
     steps:
       - name: Install build and desktop tools
         run: |
-          pacman -Syu --noconfirm --needed git rustup cmake python python-gobject dbus qt6-declarative quickshell sway wtype grim ttf-dejavu adwaita-fonts
+          pacman -Syu --noconfirm --needed git rustup cmake python python-fastjsonschema python-gobject dbus qt6-declarative quickshell sway wtype grim ttf-dejavu adwaita-fonts
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
