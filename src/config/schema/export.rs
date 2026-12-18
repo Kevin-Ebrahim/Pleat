@@ -2,12 +2,6 @@ use super::*;
 use crate::Object as Map;
 use serde_json::{Value, json};
 
-#[derive(Clone, Copy, PartialEq)]
-enum Form {
-    Complete,
-    Update,
-}
-
 impl Section {
     fn schema(self, form: Form) -> Value {
         let properties = self
@@ -19,8 +13,9 @@ impl Section {
             .collect::<Map>();
         let mut schema =
             json!({"type":"object","properties":properties,"additionalProperties":false});
-        if form == Form::Complete && !self.required.is_empty() {
-            schema["required"] = json!(self.required);
+        let required = self.required_fields(form);
+        if !required.is_empty() {
+            schema["required"] = json!(required);
         }
         schema
     }
@@ -31,7 +26,7 @@ impl Membership {
         let names = json!({"type":"array", "minItems":usize::from(self.nonempty),
             "items":{"type":"string","pattern":r"\S"}, "uniqueItems":true});
         match form {
-            Form::Complete => names,
+            Form::Complete | Form::Fragment => names,
             Form::Update => json!({"oneOf":[names, edits_ref()]}),
         }
     }
@@ -43,7 +38,7 @@ fn edits_ref() -> Value {
 
 fn activities(form: Form) -> Value {
     let mut sides = SIDES.schema(form);
-    if form == Form::Complete {
+    if form != Form::Update {
         sides["anyOf"] = SIDES
             .fields()
             .map(|(side, _)| json!({"required":[side], "properties":{(side):{"minItems":1}}}))
@@ -82,7 +77,7 @@ impl Kind {
             }),
             Members(names) => names.schema(form),
             Activities => activities(form),
-            Islands(section) => islands(section),
+            Islands(section) => islands(section, form),
             Object(section) => section.schema(form),
             Nonempty(section) => {
                 let mut schema = section.schema(form);
@@ -90,7 +85,7 @@ impl Kind {
                 schema
             }
             Named(section) => {
-                json!({"type":"object","additionalProperties":section.schema(Form::Complete)})
+                json!({"type":"object","additionalProperties":section.schema(form)})
             }
             List(section) => json!({"type":"array","items":section.schema(Form::Complete)}),
         }
@@ -98,8 +93,7 @@ impl Kind {
 }
 
 pub fn layout_schema() -> Value {
-    let mut schema = fragment_schema();
-    schema["title"] = json!("Pleat layout");
+    let mut schema = layout(Form::Complete, "Pleat layout");
     schema["anyOf"] = json!([{"required":["islands"]},{"required":["imports"]}]);
     schema
 }
@@ -120,24 +114,36 @@ fn list_edits(items: Value) -> Value {
 }
 
 pub fn fragment_schema() -> Value {
-    let mut schema = LAYOUT.schema(Form::Complete);
+    layout(Form::Fragment, "Pleat layout fragment")
+}
+
+fn layout(form: Form, title: &str) -> Value {
+    let mut schema = LAYOUT.schema(form);
     schema["$schema"] = json!("http://json-schema.org/draft-07/schema#");
-    schema["title"] = json!("Pleat layout fragment");
+    schema["title"] = json!(title);
     schema["properties"]["imports"] = json!({"type":"array","items":{"type":"string","minLength":1},
         "description":"Read these layout files in order before applying this file."});
     schema["properties"]["reset"] = json!({"type":"array","items":{"type":"string","minLength":1},
         "description":"Discard inherited fields by path before applying this file."});
 
-    schema["definitions"] = json!({"island":ISLAND.schema(Form::Complete),"listEdits":list_edits(ADDITIONS.schema(Form::Complete))});
+    schema["definitions"] = json!({
+        "island": ISLAND.schema(Form::Complete),
+        "listEdits": list_edits(ADDITIONS.schema(Form::Complete))
+    });
     schema
 }
 
-fn islands(section: Section) -> Value {
-    let islands = json!({"type":"array","items":{"$ref":"#/definitions/island"}});
-    let mut edits = list_edits(islands.clone());
+fn islands(section: Section, form: Form) -> Value {
+    let complete = json!({"type":"array","items":{"$ref":"#/definitions/island"}});
+    let declarations = if form == Form::Fragment {
+        json!({"type":"array","items":section.schema(form)})
+    } else {
+        complete.clone()
+    };
+    let mut edits = list_edits(complete);
     edits["properties"]["update"] = json!({"type":"object","additionalProperties":section.schema(Form::Update),
         "description":"Change inherited islands by their explicit IDs."});
-    json!({"oneOf":[islands,edits]})
+    json!({"oneOf":[declarations,edits]})
 }
 
 pub fn widget_schema() -> Value {

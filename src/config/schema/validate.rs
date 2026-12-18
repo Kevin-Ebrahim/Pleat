@@ -7,15 +7,9 @@ use crate::{
 use anyhow::{Context, Result, bail, ensure};
 use serde_json::Value;
 
-#[derive(Clone, Copy, PartialEq)]
-enum Stage {
-    Fragment,
-    Complete,
-}
-
 impl Section {
     pub(crate) fn check(self, doc: &Document, path: &str) -> Result<()> {
-        self.validate(doc.value(), doc.root(), path, Stage::Complete)
+        self.validate(doc.value(), doc.root(), path, Form::Complete)
     }
 
     pub(in crate::config) fn check_item(self, item: &Node, path: &str) -> Result<()> {
@@ -23,14 +17,14 @@ impl Section {
             .value()
             .as_object()
             .with_context(|| item.root().at(path).error("expected a mapping"))?;
-        self.validate(fields, item.root(), path, Stage::Complete)
+        self.validate(fields, item.root(), path, Form::Complete)
     }
 
     pub(in crate::config) fn fragment(self, doc: &Document, path: &str) -> Result<()> {
-        self.validate(doc.value(), doc.root(), path, Stage::Fragment)
+        self.validate(doc.value(), doc.root(), path, Form::Fragment)
     }
 
-    fn validate(self, fields: &Map, lines: Location<'_>, path: &str, stage: Stage) -> Result<()> {
+    fn validate(self, fields: &Map, lines: Location<'_>, path: &str, form: Form) -> Result<()> {
         for (key, value) in fields {
             let child = lines.child(key);
             let Some((_, kind)) = self.fields().find(|(k, _)| k == key) else {
@@ -85,7 +79,7 @@ impl Section {
                         "{} must change a style property",
                         location()
                     );
-                    section.validate(obj, child, &at, stage)?;
+                    section.validate(obj, child, &at, form)?;
                 }
                 Named(section) => {
                     let Some(map) = value.as_object() else {
@@ -96,7 +90,7 @@ impl Section {
                         let Some(obj) = entry.as_object() else {
                             bail!("{pos}: {at}.{name} must be a mapping")
                         };
-                        section.validate(obj, pos, &format!("{at}.{name}"), stage)?;
+                        section.validate(obj, pos, &format!("{at}.{name}"), form)?;
                     }
                 }
                 List(section) | Islands(section) => {
@@ -110,12 +104,12 @@ impl Section {
                         };
                         // An ordinary list (rules) is replaced whole. Its items
                         // cannot inherit missing fields from another fragment.
-                        let item_stage = if matches!(kind, List(_)) {
-                            Stage::Complete
+                        let item_form = if matches!(kind, List(_)) {
+                            Form::Complete
                         } else {
-                            stage
+                            form
                         };
-                        section.validate(obj, pos, &format!("{at}[{i}]"), item_stage)?;
+                        section.validate(obj, pos, &format!("{at}[{i}]"), item_form)?;
                     }
                 }
                 TextMap => ensure!(
@@ -129,7 +123,7 @@ impl Section {
                 Activities => {
                     let field = child.at(&at);
                     if let Some(sides) = value.as_object() {
-                        SIDES.validate(sides, child, &at, stage)?;
+                        SIDES.validate(sides, child, &at, form)?;
                         ensure!(
                             sides
                                 .values()
@@ -176,13 +170,11 @@ impl Section {
                 ),
             }
         }
-        if stage == Stage::Complete {
-            for &name in self.required {
-                ensure!(
-                    fields.contains_key(name),
-                    lines.at(format!("{path}.{name}")).error("is required")
-                );
-            }
+        for &name in self.required_fields(form) {
+            ensure!(
+                fields.contains_key(name),
+                lines.at(format!("{path}.{name}")).error("is required")
+            );
         }
         Ok(())
     }

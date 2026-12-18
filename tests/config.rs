@@ -1480,7 +1480,11 @@ fn schemas_distinguish_definitions_overrides_and_shared_styles() {
     );
     let fragment = schema("fragment");
     assert!(fragment.get("anyOf").is_none());
-    assert_eq!(fragment["properties"], layout["properties"]);
+    for (key, field) in root.as_object().unwrap() {
+        if key != "islands" {
+            assert_eq!(&fragment["properties"][key], field);
+        }
+    }
     assert_eq!(widget["additionalProperties"], false);
     assert_eq!(overrides["additionalProperties"], false);
     assert!(

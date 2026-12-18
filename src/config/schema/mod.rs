@@ -4,6 +4,14 @@ mod validate;
 pub use export::{fragment_schema, layout_schema, widget_schema};
 
 #[derive(Clone, Copy, PartialEq)]
+enum Form {
+    Complete,
+    Fragment,
+    // Update syntax is consumed by the edit parser before validation.
+    Update,
+}
+
+#[derive(Clone, Copy, PartialEq)]
 pub enum Scope {
     Bar,
     Clock,
@@ -61,6 +69,13 @@ impl Section {
     const fn requiring(mut self, required: &'static [&'static str]) -> Self {
         self.required = required;
         self
+    }
+
+    fn required_fields(self, form: Form) -> &'static [&'static str] {
+        match form {
+            Form::Complete => self.required,
+            Form::Fragment | Form::Update => &[],
+        }
     }
 }
 

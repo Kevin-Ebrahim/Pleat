@@ -23,7 +23,7 @@ class Conformance(unittest.TestCase):
             for kind in ("layout", "fragment", "widget")
         }
 
-    def check(self, kind, document, valid, *, runtime=None, base=None):
+    def check(self, kind, document, valid, *, runtime=None, base=None, completion=None):
         with self.subTest(kind=kind, document=document), tempfile.TemporaryDirectory() as tmp:
             try:
                 self.validate[kind](document)
@@ -37,7 +37,7 @@ class Conformance(unittest.TestCase):
             layout = document
             if kind == "fragment":
                 (root / "fragment.yaml").write_text(json.dumps(document))
-                layout = {"imports": ["base.yaml", "fragment.yaml"]}
+                layout = {"imports": ["base.yaml", "fragment.yaml"], **(completion or {})}
             elif kind == "widget":
                 (root / "widgets").mkdir()
                 (root / "widgets/example.yaml").write_text(json.dumps(document))
@@ -63,6 +63,27 @@ class Conformance(unittest.TestCase):
         self.check("widget", {"source": "audio"}, True)
         self.check("widget", {"source": "typo"}, False)
         self.check("fragment", {"widgets": {"audio": {"source": "audio"}}}, False)
+
+    def test_declarations_can_be_completed_by_later_updates(self):
+        for island, patch in [
+            ({"id": "extra"}, {"widgets": ["network"]}),
+            (
+                {"id": "extra", "position": "center", "widgets": ["bar.clock"],
+                 "dynamic": {"feedback_ms": 500}},
+                {"dynamic": {"activities": ["timer"]}},
+            ),
+        ]:
+            declaration = {"islands": [island]}
+            update = {"islands": {"update": {"extra": patch}}}
+            self.check("fragment", declaration, True, completion=update)
+            self.check("fragment", declaration, True, runtime=False)
+            self.check("layout", declaration, False)
+            for edit in [{"append": [island]}, {"insert": [{"before": "system", "items": [island]}]}]:
+                self.check("fragment", {"islands": edit}, False, completion=update)
+                self.check("layout", {"imports": ["base.yaml"], "islands": edit}, False)
+
+        for widgets in [[], ["audio", "audio"], {"append": ["audio"]}]:
+            self.check("fragment", {"islands": [{"id": "extra", "widgets": widgets}]}, False)
 
     def test_widget_replacements_and_edits(self):
         for value, valid in [
