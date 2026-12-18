@@ -14,6 +14,8 @@ from .sway import SwayTest
 
 class BatteryFeedbackTest(SwayTest):
     def test_warnings_and_once_per_discharge_notifications(self):
+        # UPower can send a real low-battery alert before the first simulated reading.
+        self.env["DBUS_SYSTEM_BUS_ADDRESS"] = f"unix:path={self.home}/no-system-bus"
         notify = self.home / "notify-send"
         notify.write_text('#!/bin/sh\necho "$*" >> "$HOME/notices"\n')
         notify.chmod(0o755)
