@@ -128,7 +128,7 @@ pub fn fragment_schema() -> Value {
     schema["properties"]["reset"] = json!({"type":"array","items":{"type":"string","minLength":1},
         "description":"Discard inherited fields by path before applying this file."});
 
-    schema["definitions"] = json!({"island":ISLAND.schema(Form::Complete),"listEdits":list_edits(Strings.schema(Form::Complete))});
+    schema["definitions"] = json!({"island":ISLAND.schema(Form::Complete),"listEdits":list_edits(ADDITIONS.schema(Form::Complete))});
     schema
 }
 

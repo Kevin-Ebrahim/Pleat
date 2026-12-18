@@ -65,7 +65,7 @@ impl Section {
 }
 
 #[derive(Clone, Copy)]
-struct Membership {
+pub(super) struct Membership {
     label: &'static str,
     nonempty: bool,
 }
@@ -73,6 +73,10 @@ struct Membership {
 const WIDGETS: Membership = Membership {
     label: "widget",
     nonempty: true,
+};
+pub(super) const ADDITIONS: Membership = Membership {
+    label: "widget ID",
+    nonempty: false,
 };
 const ACTIVITIES: Membership = Membership {
     label: "activity",

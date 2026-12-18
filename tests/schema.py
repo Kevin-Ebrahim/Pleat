@@ -70,6 +70,8 @@ class Conformance(unittest.TestCase):
             ([], False),
             (["audio", "audio"], False),
             ({"append": ["network"]}, True),
+            ({"append": ["network", "network"]}, False),
+            ({"insert": [{"after": "audio", "items": [" "]}]}, False),
             ({"insert": [{"before": "audio", "after": "audio", "items": ["timer"]}]}, False),
         ]:
             update = {"islands": {"update": {"system": {"widgets": value}}}}

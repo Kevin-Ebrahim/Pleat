@@ -1,7 +1,7 @@
 // Edits apply to earlier layout files, before widget and style defaults.
 use super::{
     document::{Document, Located, Node},
-    schema::{EditTarget, ISLAND, Section},
+    schema::{ADDITIONS, EditTarget, ISLAND, Section},
 };
 use crate::fields;
 use anyhow::{Context, Result, bail, ensure};
@@ -27,7 +27,9 @@ pub(super) fn apply(base: &mut Document, layer: &mut Document) -> Result<()> {
     if layer.value().get("islands").is_some_and(Value::is_object) {
         let edit = layer.take("islands").unwrap().into_mapping()?;
         let result = edit_list(base.take("islands"), edit, List::Islands)?;
-        layer.insert("islands", result);
+        // Keep the result out of the fragment. Later files may still fill
+        // a list that this edit emptied.
+        base.insert("islands", result);
     }
     Ok(())
 }
@@ -36,6 +38,24 @@ pub(super) fn apply(base: &mut Document, layer: &mut Document) -> Result<()> {
 enum List {
     Islands,
     Members,
+}
+
+impl List {
+    fn additions(self, node: Node, key: &str) -> Result<Vec<Node>> {
+        match self {
+            Self::Members => {
+                ADDITIONS.check_items(&node, key)?;
+                node.into_items()
+            }
+            Self::Islands => {
+                let items = node.into_items()?;
+                for item in &items {
+                    ISLAND.check_item(item, "islands")?;
+                }
+                Ok(items)
+            }
+        }
+    }
 }
 
 enum Anchor {
@@ -93,21 +113,15 @@ impl Edits {
                     spec.root()
                 ),
             };
-            let items = spec
-                .take("items")
-                .context("insert needs items")?
-                .into_items()?;
+            let items =
+                list.additions(spec.take("items").context("insert needs items")?, "items")?;
             insert.push(Insertion { anchor, items });
         }
-        let append = items(ops, "append")?;
-        if let List::Islands = list {
-            for item in append
-                .iter()
-                .chain(insert.iter().flat_map(|insertion| &insertion.items))
-            {
-                ISLAND.check_item(item, "islands")?;
-            }
-        }
+        let append = ops
+            .take("append")
+            .map(|node| list.additions(node, "append"))
+            .transpose()?
+            .unwrap_or_default();
         let update = ops
             .take("update")
             .map(Node::into_mapping)
@@ -167,16 +181,17 @@ fn edit_list(previous: Option<Node>, mut ops: Document, list: List) -> Result<No
                 patch.root().child("id")
             );
             let island = list.remove(i).into_mapping()?;
-            let updated = update(island, patch, ISLAND).with_context(|| format!("update.{id}"))?;
+            let updated = update(island, patch, ISLAND, &format!("islands[{i}]"))
+                .with_context(|| format!("update.{id}"))?;
             list.insert(i, updated.into_node());
         }
     }
     Ok(ops.into_list(list))
 }
 
-fn update(mut base: Document, patch: Document, section: Section) -> Result<Document> {
+fn update(mut base: Document, patch: Document, section: Section, path: &str) -> Result<Document> {
     let mut layer = patch.empty();
-    for (key, mut value) in patch.into_fields() {
+    for (key, value) in patch.into_fields() {
         if let Some(target) = value
             .value()
             .as_object()
@@ -184,20 +199,25 @@ fn update(mut base: Document, patch: Document, section: Section) -> Result<Docum
         {
             let previous = base.take(&key);
             let changes = value.into_mapping()?;
-            value = match target {
+            let updated = match target {
                 EditTarget::List => edit_list(previous, changes, List::Members),
                 EditTarget::Nested(child) => {
                     let nested = match previous {
                         Some(old) if old.value().is_object() => old.into_mapping()?,
                         _ => changes.empty(),
                     };
-                    update(nested, changes, child).map(Document::into_node)
+                    update(nested, changes, child, &format!("{path}.{key}"))
+                        .map(Document::into_node)
                 }
             }
             .with_context(|| key.clone())?;
+            base.insert(&key, updated);
+        } else {
+            layer.insert(&key, value);
         }
-        layer.insert(&key, value);
     }
+    // Direct replacements still have to be valid in the file that supplied them.
+    section.fragment(&layer, path)?;
     base.overlay(layer);
     Ok(base)
 }

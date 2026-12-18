@@ -26,8 +26,8 @@ impl Section {
         self.validate(fields, item.root(), path, Stage::Complete)
     }
 
-    pub(in crate::config) fn fragment(self, doc: &Document) -> Result<()> {
-        self.validate(doc.value(), doc.root(), "", Stage::Fragment)
+    pub(in crate::config) fn fragment(self, doc: &Document, path: &str) -> Result<()> {
+        self.validate(doc.value(), doc.root(), path, Stage::Fragment)
     }
 
     fn validate(self, fields: &Map, lines: Location<'_>, path: &str, stage: Stage) -> Result<()> {
@@ -186,6 +186,10 @@ impl Section {
 }
 
 impl Membership {
+    pub(in crate::config) fn check_items(self, node: &Node, key: &str) -> Result<()> {
+        self.check(node.value(), &node.root().at(key))
+    }
+
     fn check(self, value: &Value, field: &Field) -> Result<()> {
         let Some(ids) = value.as_array() else {
             bail!("{field} needs a list of widget IDs")

@@ -2157,6 +2157,96 @@ fn invalid_supplied_fields_cannot_be_hidden_by_an_override() {
 }
 
 #[test]
+fn list_edits_can_leave_membership_incomplete_between_imports() {
+    let f = Fixture::new();
+    f.write("base.yaml", "islands: [{id: system, widgets: [audio]}]");
+    f.write(
+        "remove.yaml",
+        "islands: {update: {system: {widgets: {remove: [audio]}}}}",
+    );
+    let imports = "imports: [base.yaml, remove.yaml]";
+    f.invalid(
+        imports,
+        "remove.yaml: line 1: islands[0].widgets needs a nonempty list",
+    );
+    let refill = "islands: {update: {system: {widgets: {append: [network]}}}}";
+    let config = f.load(&format!("{imports}\n{refill}"));
+    assert_eq!(config["islands"][2]["widgets"], json!(["network"]));
+
+    // A subsequent replacement can also resolve a duplicate introduced by an edit.
+    f.write(
+        "remove.yaml",
+        "islands: {update: {system: {widgets: {append: [audio]}}}}",
+    );
+    f.invalid(imports, "duplicate widget");
+    f.load(&format!("{imports}\nislands: [{{widgets: [network]}}]"));
+}
+
+#[test]
+fn activity_edits_can_move_the_last_member_between_sides_across_files() {
+    let f = Fixture::new();
+    f.write(
+        "clock.yaml",
+        r#"
+islands:
+  - id: now
+    position: center
+    widgets: [bar.clock]
+    dynamic: {activities: {left: [timer], right: []}}
+"#,
+    );
+    let imports = "imports: [clock.yaml, clear.yaml]";
+    let edit = "islands:\n  update:\n    now:\n      dynamic:\n        activities:";
+    for clear in ["{remove: [timer]}", "[]"] {
+        f.write("clear.yaml", &format!("{edit}\n          left: {clear}"));
+        f.invalid(imports, "dynamic.activities needs a nonempty list");
+        let config = f.load(&format!(
+            "{imports}\n{edit}\n          right: {{append: [timer]}}"
+        ));
+        assert_eq!(
+            config["islands"][1]["dynamic"]["activities"],
+            json!({"left": [], "right": ["timer"]})
+        );
+    }
+}
+
+#[test]
+fn later_replacement_cannot_hide_invalid_island_edit_operands() {
+    let f = Fixture::new();
+    f.write("base.yaml", "islands: [{id: system, widgets: [audio]}]");
+    for (patch, error) in [
+        ("widgets: []", "nonempty list"),
+        ("widgets: [audio, audio]", "duplicate widget"),
+        ("widgets: {append: [false]}", "widget IDs"),
+        (
+            "widgets: {insert: [{after: audio, items: [' ']}]}",
+            "widget IDs",
+        ),
+        ("gap: 99", "gap"),
+        ("dynamic: {activities: []}", "nonempty list"),
+        ("dynamic: {activities: {left: [false]}}", "widget IDs"),
+        ("dynamic: {feedback_ms: -1}", "feedback_ms"),
+        ("defaults: {size: false}", "size"),
+    ] {
+        f.write(
+            "bad.yaml",
+            &format!("islands:\n  update:\n    system: {{{patch}}}"),
+        );
+        let result = f.invalid(
+            "imports: [base.yaml, bad.yaml]\nislands: [{widgets: [network]}]",
+            error,
+        );
+        assert!(
+            result["error"]
+                .as_str()
+                .unwrap()
+                .contains("bad.yaml: line 3"),
+            "{result}"
+        );
+    }
+}
+
+#[test]
 fn required_fields_are_checked_after_resets_and_partial_updates() {
     let f = Fixture::new();
     f.write("part.yaml", "islands: [{id: system, widgets: [audio]}]");

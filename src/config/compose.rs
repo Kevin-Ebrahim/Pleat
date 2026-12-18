@@ -71,7 +71,7 @@ impl Loader<'_> {
         self.active.pop();
         let base = layout.get_or_insert_with(|| document.empty());
         super::edits::apply(base, &mut document)?;
-        LAYOUT.fragment(&document)?;
+        LAYOUT.fragment(&document, "")?;
         base.overlay(document);
         Ok(())
     }
