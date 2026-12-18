@@ -67,7 +67,7 @@ PopupTarget {
         id: dates
         ClockState {
             spec: root.spec
-            anchor: calendar ? root.page.host.anchor?.provider ?? null : null
+            anchor: calendar ? (root.islandPage.selected ? root.islandPage : root.page).host.anchor?.provider ?? null : null
         }
     }
     Component { id: timer; TimerState { spec: root.spec } }

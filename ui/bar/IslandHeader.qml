@@ -4,7 +4,7 @@ import ".."
 // The active panel supplies controls. Both ends share the space left by the clock.
 Loader {
     required property var clock
-    readonly property PopupPage page: clock.panelActive && clock.host.joined ? clock.host.owner?.page ?? null : null
+    readonly property PopupPage page: clock.panelActive && clock.host.joined ? clock.host.currentPage : null
     readonly property bool replacesHeading: !!page?.panel?.replacesIslandHeading
     readonly property bool paired: !!clock.model.secondary
     readonly property bool onRight: paired && clock.model.secondary?.provider === page?.widget

@@ -7,6 +7,7 @@ Item {
     required property var dynamic
     required property ActivityModel model
     required property PopupHost host
+    property PopupHost activeHost: host
     readonly property bool panelActive: host.trigger === root
     readonly property Item keyboardTarget: leftEnd.keyTarget.enabled ? leftEnd.keyTarget
         : rightEnd.keyTarget.enabled ? rightEnd.keyTarget : null

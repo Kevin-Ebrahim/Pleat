@@ -4,7 +4,7 @@ import ".."
 
 Surface {
     id: root
-    skin: owner?.page.surfaceSkin ?? options
+    skin: currentPage?.surfaceSkin ?? options
     painted: !Style.reduced && !joined
     color: topFade.value
     bottomColor: bottomFade.value
@@ -23,6 +23,9 @@ Surface {
     required property real origin
     required property real maxHeight
     property PopupTarget owner: null
+    property bool handoff: false
+    property bool islandSurface: false
+    readonly property PopupPage currentPage: (islandSurface ? owner?.islandPage : owner?.page) ?? null
     // A second trigger can open the same widget's page from another position.
     property Item trigger: null
     property bool pinned: false
@@ -61,7 +64,7 @@ Surface {
     property real dock: Style.reduced ? 1 : 0
     readonly property real maxWidth: parent.width - 2 * edge
     readonly property real targetWidth: joined ? joinedWidth : Math.min(requestedWidth, maxWidth)
-    readonly property real targetHeight: owner?.page.height ?? 0
+    readonly property real targetHeight: currentPage?.height ?? 0
     readonly property real targetX: Math.min(parent.width - edge - targetWidth,
                                             Math.max(edge, origin - targetWidth / 2))
     readonly property real fullWidth: interpolate(startWidth, targetWidth)
@@ -134,9 +137,10 @@ Surface {
         widget.refresh()
     }
 
-    function dismiss(immediate = false) {
+    function dismiss(immediate = false, switching = false) {
         if (!opened) return
         instant = immediate
+        if (fold === 1) handoff = switching && !Style.reduced
         travel = fold
         opened = false
     }
@@ -147,6 +151,7 @@ Surface {
         transfer = 1
         switchingPages = false
         pinned = false
+        handoff = false
         setPage(null, null, joined)
         anchor = null
     }
@@ -160,7 +165,7 @@ Surface {
     focus: opened
     // Focused editors and menus get first refusal. The header, body and close
     // button then share the selected panel's navigation before dismissal.
-    Keys.onEscapePressed: if (!owner?.page.panel?.handleEscape?.()) dismiss(true)
+    Keys.onEscapePressed: if (!currentPage?.panel?.handleEscape?.()) dismiss(true)
 
     x: joined ? origin - width / 2 : interpolate(startX, (origin - triggerWidth / 2) * (1 - fold) + targetX * fold)
     y: Style.top * barScale + (joined ? triggerSize : (triggerSize + 10) * dock)
@@ -226,16 +231,20 @@ Surface {
         height: root.joined ? root.targetHeight : root.fullHeight
         x: (parent.width - width) / 2
         y: root.joined ? 0 : (parent.height - height) / 2
-        opacity: root.joined ? Math.max(0, (root.reveal - 0.62) / 0.38)
+        // During a handoff the two panels are in different places. Let their
+        // contents overlap in time instead of leaving two empty backgrounds.
+        opacity: root.handoff ? (root.joined ? root.reveal : root.fold)
+               : root.joined ? Math.max(0, (root.reveal - 0.62) / 0.38)
                : root.widget instanceof BatteryState ? root.fold : Math.max(0, (root.fold - 0.38) / 0.62)
         transformOrigin: root.joined ? Item.Top : Item.Center
-        scale: root.joined ? 1 : root.width / width
+        scale: root.joined && (!root.handoff || root.fold === 1) ? 1 : root.width / width
         visible: opacity > 0
         enabled: root.opened && opacity * root.opacity >= 0.5
     }
 
     PopupCloseButton {
         visible: !Style.reduced && !root.joined
+        enabled: root.opened
         tones: root.tones
         title: root.widget?.title ?? ""
         fold: root.fold

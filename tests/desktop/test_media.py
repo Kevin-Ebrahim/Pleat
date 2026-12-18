@@ -37,6 +37,7 @@ class MediaTest(SwayTest):
                           .replace('target: "pleat"', """
             target: "pleat"
             function drive(action: string): string {
+                const popup = panel.popup
                 const button = bar.findWidget("media")
                 if (action === "shortcutFocused") return String(!!bar.Window.activeFocusItem?.parent?.shortcut)
                 if (action === "keyboard") return String(panel.windowActive && bar.navigating)
@@ -56,6 +57,13 @@ class MediaTest(SwayTest):
                 if (action === "startTimer") { bar.findWidget("timer").provider.start(); return "" }
                 if (action === "watchSide") { button.provider.panel = standalone; return "" }
                 if (action === "sideLoads") return String(panel.standaloneLoads)
+                if (action === "handoff") {
+                    if (!island.currentPage?.active || !side.currentPage?.active) return "single"
+                    if (island.opened === side.opened || !island.joined || side.joined) return "invalid"
+                    if (island.viewport.opacity > 0 && side.viewport.opacity > 0.15 && side.fold < 1)
+                        return popup === island ? "to island" : "to side"
+                    return "waiting"
+                }
                 if (action === "unfolded") return String(popup.fold === 1)
                 if (action === "switched") return String(popup.transfer === 1)
                 if (action === "settled") return String(!popup.owner)
@@ -114,14 +122,14 @@ class MediaTest(SwayTest):
                                     action === "middleRight" ? Qt.MiddleButton : Qt.LeftButton)
                     return ""
                 }
-                if (action === "geometry") return JSON.stringify([popup.width, popup.owner.page.width])
+                if (action === "geometry") return JSON.stringify([popup.width, popup.currentPage.width])
                 if (action === "reverse") {
                     keys.mouseClick(bar, bar.width / 2, bar.height / 2, Qt.MiddleButton)
                     popup.transfer = 0.5
-                    const outgoing = button.page.width
-                    const narrow = popup.owner.page.width
+                    const outgoing = button.islandPage.width
+                    const narrow = popup.currentPage.width
                     keys.mouseClick(bar, bar.width / 2, bar.height / 2)
-                    return JSON.stringify([outgoing, narrow, popup.owner.page.width])
+                    return JSON.stringify([outgoing, narrow, popup.currentPage.width])
                 }
                 if (action === "panelCenter") return String(popup.x + popup.width / 2)
                 if (action === "panelTop") return String(popup.y - bar.height)
@@ -142,14 +150,14 @@ class MediaTest(SwayTest):
                     }
                 }
                 if (action === "art" || action === "scrollArt" || action === "artBounds") {
-                    const tile = find(button.page.item, i => i instanceof MediaTile && i.visible)
-                    const title = find(button.page.item, i => i instanceof RevealText && i.visible && i.text === "Night Drive")
+                    const tile = find(popup.currentPage.item, i => i instanceof MediaTile && i.visible)
+                    const title = find(popup.currentPage.item, i => i instanceof RevealText && i.visible && i.text === "Night Drive")
                     if (!tile || !title) return "waiting"
                     if (action === "artBounds") {
                         const point = tile.mapToItem(panel.contentItem, 0, 0)
                         return JSON.stringify([Math.round(point.x), Math.round(point.y), tile.width])
                     }
-                    const scroll = find(button.page.item, i => i.panelScroll)
+                    const scroll = find(popup.currentPage.item, i => i.panelScroll)
                     if (action === "scrollArt") scroll.contentY = 12
                     const pos = tile.mapToItem(title.parent, tile.width, tile.height / 2)
                     const loaded = !!find(tile, i => i instanceof Image && i.status === Image.Ready)
@@ -166,7 +174,7 @@ class MediaTest(SwayTest):
                     hit.forceActiveFocus()
                     if (action === "spaceActivity") { keys.keyClick(Qt.Key_Space); return "" }
                     keys.keyClick(Qt.Key_Return)
-                    return popup.joined && popup.fold === 1 ? "open" : "opening"
+                    return panel.popup.joined && panel.popup.fold === 1 ? "open" : "opening"
                 }
                 if (action === "escape") { keys.keyClick(Qt.Key_Escape); return String(popup.fold) }
                 if (action === "stack" || action === "stackKey") {
@@ -187,7 +195,7 @@ class MediaTest(SwayTest):
                     return ""
                 }
                 if (action === "previousChoice") { keys.keyClick(Qt.Key_Up); return "" }
-                const page = popup.owner?.page.item
+                const page = popup.currentPage?.item
                 if (action === "calendar zone") {
                     const zone = find(page, i => i.visible && i.label === "Time zone" && i.activated)
                     const copy = find(page, i => i.visible && i instanceof CopyButton)
@@ -904,6 +912,20 @@ widgets: {media: {popup: {duration: DURATION}}}
             return True
 
         self.wait_for(painted)
+
+    def test_island_and_side_fold_together_and_reverse_in_place(self):
+        self.dynamic_layout(duration=800)
+        self.player("Music", "Playing")
+        self.expect(playing=True)
+        self.drive("clock")
+        self.wait_for(lambda: self.drive("unfolded") == "true")
+        self.drive("open")
+        self.wait_for(lambda: self.drive("handoff") == "to side")
+        self.drive("clock")
+        self.wait_for(lambda: self.drive("handoff") == "to island")
+        self.wait_for(lambda: self.drive("unfolded") == "true")
+        self.wait_for(lambda: self.drive("handoff") == "single")
+        self.assertEqual(self.drive("joined"), "true")
 
     def test_joined_width_survives_mid_switch_reversal(self):
         path = self.dynamic_layout(duration=125)
