@@ -1,0 +1,13 @@
+imports:
+  - parts/bar.yaml
+  - parts/appearance.yaml
+
+# Remove this block on a desktop without a backlight or battery.
+islands:
+  update:
+    system:
+      widgets:
+        insert:
+          - before: bluetooth
+            items: [brightness]
+        append: [battery]

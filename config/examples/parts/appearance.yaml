@@ -1,0 +1,9 @@
+theme:
+  source: omarchy
+  font: system
+  icons: system
+
+widgets:
+  night-light:
+    active_color: "#ffb47f"
+    opacity: 1

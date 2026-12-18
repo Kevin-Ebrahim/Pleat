@@ -383,3 +383,41 @@ fn permission_denied_retries_only_unfinished_imports() {
     );
     assert!(!clock.exists());
 }
+
+#[test]
+fn modular_init_matches_the_default_and_preserves_existing_files() {
+    let home = fixture();
+    let root = home.path();
+    let run = |args: &[&str]| {
+        isolated(Path::new(BINARY), root)
+            .args(args)
+            .output()
+            .unwrap()
+    };
+    let config = |args: &[&str]| {
+        let result = run(args);
+        assert!(result.status.success(), "{result:?}");
+        serde_json::from_slice::<Value>(&result.stdout).unwrap()["config"].clone()
+    };
+    let default = config(&["check", "--json"]);
+    let init = ["init", "--modular", "--config", "custom/pleat.yaml"];
+    let result = run(&init);
+    assert!(result.status.success(), "{result:?}");
+    assert_eq!(
+        config(&["check", "--json", "--config", "custom/pleat.yaml"]),
+        default
+    );
+    let entry = root.join("custom/pleat.yaml");
+    let part = root.join("custom/parts/bar.yaml");
+    fs::write(&entry, "islands: []").unwrap();
+    fs::write(&part, "custom").unwrap();
+    assert!(run(&init).status.success());
+    assert_eq!(fs::read_to_string(entry).unwrap(), "islands: []");
+    assert!(
+        !run(&["init", "--modular", "--config", "custom/other.yaml"])
+            .status
+            .success()
+    );
+    assert!(!root.join("custom/other.yaml").exists());
+    assert_eq!(fs::read_to_string(part).unwrap(), "custom");
+}

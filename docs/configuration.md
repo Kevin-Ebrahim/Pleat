@@ -15,11 +15,75 @@ its path. Both commands preserve an existing file.
 
 A bar using the bundled layout picks up your first edit automatically.
 A bar started with `--config` keeps using that file until you restart it.
-Pleat watches the selected file, placed widgets and activity definitions, local assets
-and the current Omarchy palette.
+Pleat watches the selected file, its imports, placed widgets and activity
+definitions, local assets and the current Omarchy palette.
 `./pleat reload` asks it to check that same layout again. Use
 `./pleat check --config config/examples/split.yaml` to check another file without
 applying it. Add `--json` to inspect resolved settings and watched paths.
+
+## Split a layout across files
+
+Try the [modular layout](../config/examples/modular.yaml) in a fresh
+directory without changing your running bar.
+
+```sh
+./pleat init --modular --config demo/pleat.yaml
+./pleat check --config demo/pleat.yaml
+```
+
+The starter puts widget placement in `parts/bar.yaml` and colours and
+fonts in `parts/appearance.yaml`. The main file adds two laptop controls.
+Delete the `islands` block below to use the same files on a desktop.
+
+```yaml
+imports:
+  - parts/bar.yaml
+  - parts/appearance.yaml
+
+islands:
+  update:
+    system:
+      widgets:
+        insert:
+          - before: bluetooth
+            items: [brightness]
+        append: [battery]
+```
+
+If the main file already exists, `init --modular` prints its path and
+leaves it alone. When creating a layout, Pleat stops if `parts/` already
+exists. You can add `imports` to an existing layout by hand.
+
+Pleat reads local files in the order listed, applying each file's own
+imports first. Later files override earlier ones. The main file wins.
+Mappings merge field by field. A plain list replaces the entire earlier
+list, so move your existing `islands` list into the shared file before
+trying the edits above.
+
+Give an island an explicit `id` such as `system` to edit it by name. Pleat
+applies these operations in order, regardless of their order in the file.
+
+| Operation | Example |
+| --- | --- |
+| `remove` | `remove: [battery]` |
+| `insert` | `insert: [{after: audio, items: [media]}]` |
+| `append` | `append: [brightness, battery]` |
+| `update` (islands only) | `update: {system: {gap: 8}}` |
+
+For `islands`, use island IDs as targets and full island definitions as
+new items. Inside an island update, you can edit `widgets`,
+`dynamic.feedback` and `dynamic.activities`. If you split activities into
+`left` and `right`, edit each list separately.
+
+To drop an inherited setting, add `reset: [widgets.audio.size, islands.system.gap]`
+at the top level. Pleat removes those fields before applying the rest of
+the file. Normal style defaults still apply. A missing target is an error.
+
+Keep widget definitions in `widgets/` beside the main file. Relative paths
+for imports, icons and QML start beside the YAML file that names them.
+Review shared files before running them. They can specify commands and QML.
+If a save breaks an import, the bar keeps its last working layout and
+checks again when you fix the file.
 
 ## Write YAML values
 
@@ -42,16 +106,19 @@ use `./pleat`. For an installed copy, use `pleat`.
 
 ```sh
 ./pleat schema layout > layout.schema.json
+./pleat schema fragment > fragment.schema.json
 ./pleat schema widget > widget.schema.json
 ```
 
-Save both files beside `pleat.yaml`. If your editor uses the YAML language
+Save the files beside `pleat.yaml`. If your editor uses the YAML language
 server, put this comment at the top of `pleat.yaml`.
 
 ```yaml
 # yaml-language-server: $schema=./layout.schema.json
 ```
 
+In `parts/appearance.yaml`, use `# yaml-language-server: $schema=../fragment.schema.json`.
+The fragment schema accepts files that supply just a few settings.
 In `widgets/reading.yaml`, use `# yaml-language-server: $schema=../widget.schema.json`.
 The widget schema offers `source` in the definition. The layout schema leaves
 it out of widget overrides.

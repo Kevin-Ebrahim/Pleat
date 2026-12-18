@@ -38,7 +38,11 @@ enum Action {
     /// Remove the installed copy and keep your layout
     Uninstall,
     /// Create a personal layout if needed and print its path
-    Init,
+    Init {
+        /// Split a new layout into reusable files under parts/
+        #[arg(long)]
+        modular: bool,
+    },
     /// Open your layout in VISUAL or EDITOR
     Edit,
     /// Print a JSON Schema for the YAML editor
@@ -156,9 +160,10 @@ fn run(args: Args) -> Result<ExitCode> {
     }
     let defaults = &installation.defaults;
     let personal = layout::personal();
-    if matches!(command, Init | Edit) {
+    if matches!(command, Init { .. } | Edit) {
         let path = args.config.as_deref().unwrap_or(&personal);
-        if layout::create(path, defaults)? && path == personal {
+        let modular = matches!(command, Init { modular: true });
+        if layout::create(path, defaults, modular)? && path == personal {
             installation.refresh_layout();
         }
         if matches!(command, Edit) {
