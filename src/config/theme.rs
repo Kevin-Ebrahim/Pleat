@@ -1,4 +1,4 @@
-use super::Location;
+use super::Document;
 use crate::{Files, Object, section, text, xdg};
 use anyhow::{Context, Result, ensure};
 use serde_json::{Value, json};
@@ -12,7 +12,9 @@ pub fn hex(v: &Value, alpha: bool) -> bool {
         })
 }
 
-pub fn resolve(options: &Object, lines: Location, files: &mut Files) -> Result<Value> {
+pub fn resolve(theme: &Document, files: &mut Files) -> Result<Value> {
+    let options = theme.value();
+    let lines = theme.root();
     let source = text(options, "source", "omarchy")?;
     let mut imported = Value::Null;
     if source == "omarchy" {

@@ -1,10 +1,10 @@
 use super::*;
 use crate::{
     Object as Map,
-    config::{Document, Field, Location},
+    config::{Document, Field, Location, document::Node},
     fields, mapping,
 };
-use anyhow::{Result, bail, ensure};
+use anyhow::{Context, Result, bail, ensure};
 use serde_json::Value;
 
 #[derive(Clone, Copy, PartialEq)]
@@ -14,8 +14,16 @@ enum Stage {
 }
 
 impl Section {
-    pub(crate) fn check(self, fields: &Map, lines: Location<'_>, path: &str) -> Result<()> {
-        self.validate(fields, lines, path, Stage::Complete)
+    pub(crate) fn check(self, doc: &Document, path: &str) -> Result<()> {
+        self.validate(doc.value(), doc.root(), path, Stage::Complete)
+    }
+
+    pub(in crate::config) fn check_item(self, item: &Node, path: &str) -> Result<()> {
+        let fields = item
+            .value()
+            .as_object()
+            .with_context(|| item.root().at(path).error("expected a mapping"))?;
+        self.validate(fields, item.root(), path, Stage::Complete)
     }
 
     pub(in crate::config) fn fragment(self, doc: &Document) -> Result<()> {

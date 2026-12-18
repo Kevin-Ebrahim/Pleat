@@ -15,7 +15,7 @@ pub(super) fn load(path: &Path, files: &mut Files) -> Result<Document> {
     let mut layout = None;
     loader.apply(path, &mut layout)?;
     let document = layout.context("missing layout")?;
-    LAYOUT.check(document.value(), document.root(), "")?;
+    LAYOUT.check(&document, "")?;
     Ok(document)
 }
 

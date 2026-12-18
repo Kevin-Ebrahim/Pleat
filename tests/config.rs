@@ -1433,6 +1433,30 @@ fn bad_time_settings_and_missing_popup_targets_fail_validation() {
 }
 
 #[test]
+fn deferred_popup_checks_point_to_the_referencing_gesture() {
+    let f = Fixture::new();
+    f.write("widgets/plain.yaml", "icon: P\naction: [echo]");
+    for (widget, target, reason) in [
+        ("widgets:\n  audio:", "absent", "no definition"),
+        ("bar:\n  clock:", "plain", "no popup"),
+    ] {
+        f.write(
+            "links.yaml",
+            &format!("{widget}\n    interactions:\n      middle: 'popup:{target}'"),
+        );
+        let result = f.invalid(
+            "imports: [links.yaml]\nislands: [{widgets: [audio]}]\nbar: {clock: {interactions: {right: none}}}\nwidgets: {audio: {interactions: {left: none}}}",
+            reason,
+        );
+        let error = result["error"].as_str().unwrap();
+        assert!(
+            error.contains("links.yaml: line 4:") && error.contains(".interactions.middle"),
+            "{error}"
+        );
+    }
+}
+
+#[test]
 fn schemas_distinguish_definitions_overrides_and_shared_styles() {
     let schema = |kind| {
         let output = Command::new(env!("CARGO_BIN_EXE_pleat"))

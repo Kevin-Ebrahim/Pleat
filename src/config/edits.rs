@@ -105,11 +105,7 @@ impl Edits {
                 .iter()
                 .chain(insert.iter().flat_map(|insertion| &insertion.items))
             {
-                let island = item
-                    .value()
-                    .as_object()
-                    .with_context(|| item.root().at("islands").error("expected an island"))?;
-                ISLAND.check(island, item.root(), "islands")?;
+                ISLAND.check_item(item, "islands")?;
             }
         }
         let update = ops

@@ -15,14 +15,8 @@ pub struct Styles {
 
 impl Styles {
     pub fn new(document: &Document, files: &mut Files) -> Result<Self> {
-        let data = document.value();
-        let lines = document.root();
         let mut styles = Self {
-            theme: theme::resolve(
-                section(data, "theme", "theme")?,
-                lines.child("theme"),
-                files,
-            )?,
+            theme: theme::resolve(&document.section("theme")?, files)?,
             bar: Object::new(),
             surface: Object::new(),
             presets: HashMap::new(),
