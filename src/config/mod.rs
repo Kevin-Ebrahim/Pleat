@@ -54,10 +54,16 @@ pub struct Snapshot<'a> {
 }
 
 pub fn snapshot<'a>(path: &'a Path, defaults: &Path, profile: Option<&str>) -> Snapshot<'a> {
+    load(path, |files| Catalog::open(path, defaults, files, profile))
+}
+
+pub fn widget_snapshot(path: &Path) -> Snapshot<'_> {
+    load(path, |files| Catalog::standalone(path, files))
+}
+
+fn load(path: &Path, open: impl FnOnce(&mut Files) -> anyhow::Result<Catalog>) -> Snapshot<'_> {
     let mut files = Files::from([path.to_owned()]);
-    let outcome = match Catalog::open(path, defaults, &mut files, profile)
-        .and_then(|catalog| catalog.load(&mut files))
-    {
+    let outcome = match open(&mut files).and_then(|catalog| catalog.load(&mut files)) {
         Ok(config) => Outcome::Config(Box::new(config)),
         Err(e) => Outcome::Error(format!("{e:#}")),
     };

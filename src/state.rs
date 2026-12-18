@@ -319,7 +319,14 @@ pub fn save_timer(id: &str, expected: &str, next: &str) -> Result<std::process::
     anyhow::ensure!(pleat::valid_widget_id(id), "invalid timer ID");
     let next_session: Value = serde_json::from_str(next)?;
     anyhow::ensure!(valid_session("timer", &next_session), "invalid timer");
-    let dir = state_home()?.join("pleat/timer");
+    // Follow the entry point's StateDir without moving Omarchy's theme or
+    // redirecting every program started by the widget to a new XDG home.
+    let root = if env::var("PLEAT_WIDGET_PREVIEW").as_deref() == Ok("1") {
+        "pleat-preview"
+    } else {
+        "pleat"
+    };
+    let dir = state_home()?.join(root).join("timer");
     fs::create_dir_all(&dir)?;
     let lock = fs::File::open(&dir)?;
     lock.lock()?;

@@ -1,0 +1,94 @@
+"""Run the standalone widget preview beside a real bar on a private display."""
+
+import json
+import subprocess
+
+from .pleat_cli import ROOT
+from .sway import SwayTest
+
+
+class WidgetTest(SwayTest):
+    def cli(self, *args):
+        return subprocess.check_output([ROOT / "pleat", *args], cwd=self.home, env=self.env,
+                                       text=True, timeout=5)
+
+    def status(self, process):
+        if process.poll() is not None:
+            self.fail((self.home / "test.log").read_text())
+        result = subprocess.run(["qs", "ipc", "--pid", str(process.pid), "call", "pleat", "status"],
+                                env=self.env, capture_output=True, text=True, timeout=3)
+        return json.loads(result.stdout) if result.stdout.startswith("{") else {}
+
+    def open_panel(self, preview, name):
+        subprocess.run(["qs", "ipc", "--pid", str(preview.pid), "call", "pleat", "togglePopup", name],
+                       env=self.env, check=True, timeout=3)
+
+    def test_preview_keeps_ipc_and_osd_on_the_main_bar(self):
+        palette = self.home / ".local/state/omarchy/current/theme/colors.toml"
+        palette.parent.mkdir(parents=True)
+        palette.write_text('accent = "#7766bb"')
+        layout = self.home / "pleat.yaml"
+        layout.write_text("islands: [{widgets: [timer]}]")
+        main = self.start("./pleat", "--config", layout)
+        self.wait_for(lambda: self.status(main).get("widgets"))
+        osd = self.home / ("pleat-osd-" + self.env["WAYLAND_DISPLAY"])
+        owner = self.wait_for(lambda: osd.exists() and osd.read_text())
+        self.cli("widget", "new", "read", "--template", "popup")
+        package = self.home / "read"
+        panel = package / "Panel.qml"
+        panel.write_text(panel.read_text().replace("id: panel", '''id: panel
+    Component.onCompleted: console.log("PANEL", widget.spec.settings.message, widget.tones.accent)'''))
+        self.env["PLEAT_PROFILE"] = "personal"
+        preview = self.start("./pleat", "widget", "preview", package)
+        self.wait_for(lambda: self.status(preview).get("widgets"))
+        self.assertEqual([w["id"] for w in self.status(preview)["widgets"]], ["read"])
+        self.assertEqual(json.loads(self.cli("status"))["config"]["path"], str(layout))
+        self.assertEqual(osd.read_text(), owner)
+        self.open_panel(preview, "read")
+        log = self.home / "test.log"
+        self.wait_for(lambda: "PANEL Time to read #7766bb" in log.read_text())
+        manifest = package / "widget.yaml"
+        source = manifest.read_text()
+        manifest.write_text("label: [")
+        self.wait_for(lambda: "widget.yaml" in self.status(preview)["config"]["error"])
+        self.assertEqual(self.status(preview)["popup"], "read")
+        manifest.write_text(source.replace("Time to read", "One more page"))
+        self.wait_for(lambda: self.status(preview)["config"]["revision"] == 2)
+        self.assertFalse(self.status(preview)["config"]["error"])
+        panel.write_text(panel.read_text().replace("PANEL", "EDIT"))
+        self.wait_for(lambda: "EDIT One more page #7766bb" in log.read_text())
+        self.assertEqual(self.status(main)["config"]["revision"], 1)
+        self.cli("stop")
+        main.wait(5)
+        self.assertIsNone(preview.poll())
+
+    def test_timer_preview_saves_and_restores_only_preview_state(self):
+        path = self.home / "study.yaml"
+        path.write_text("source: timer\npopup: {qml: Start.qml}")
+        (self.home / "Start.qml").write_text("""
+import QtQuick
+Item {
+    required property var widget
+    implicitHeight: 32
+    Component.onCompleted: widget.start()
+}
+""")
+        state = self.home / ".local/state"
+        preview = self.start("./pleat", "widget", "preview", path)
+        self.wait_for(lambda: self.status(preview).get("widgets"))
+        self.open_panel(preview, "study")
+        self.wait_for((state / "pleat-preview/timer/study.ini").exists)
+        self.assertFalse((state / "pleat/timer/study.ini").exists())
+        preview.terminate()
+        preview.wait(5)
+        second = self.start("./pleat", "widget", "preview", path)
+        self.wait_for(lambda: any(w["active"] for w in self.status(second).get("widgets", [])))
+
+    def test_preview_loads_activity_in_the_island(self):
+        self.cli("widget", "new", "counter", "--template", "activity")
+        preview = self.start("./pleat", "widget", "preview", self.home / "counter")
+        self.wait_for(lambda: self.status(preview).get("activities", {}).get("shortcut") == "Add")
+        state = self.status(preview)
+        self.assertEqual(state["activities"]["left"]["current"], "counter")
+        self.assertEqual(state["widgets"], [])
+        self.assertFalse((self.home / ("pleat-osd-" + self.env["WAYLAND_DISPLAY"])).exists())

@@ -3,16 +3,44 @@ use crate::{Files, Object, assets, config::Field};
 use anyhow::{Context, Result, bail, ensure};
 use rustix::fs::{Access, access};
 use serde_json::Value;
-use std::{collections::BTreeSet, fs, path::PathBuf};
+use std::{
+    collections::BTreeSet,
+    fs,
+    path::{Path, PathBuf},
+};
 
 const MANIFEST: &str = "widget.yaml";
 
+#[derive(Clone)]
 pub(super) struct DefinitionFile {
     pub path: PathBuf,
     packaged: bool,
 }
 
 impl DefinitionFile {
+    pub fn standalone(input: &Path, files: &mut Files) -> Result<(String, Self)> {
+        let manifest = input.file_name().is_some_and(|n| n == MANIFEST) && !input.is_dir();
+        let (name, path, packaged) = if manifest {
+            (
+                input.parent().and_then(Path::file_name),
+                input.to_owned(),
+                true,
+            )
+        } else if input.extension().is_some_and(|s| s == "yaml") && !input.is_dir() {
+            (input.file_stem(), input.to_owned(), false)
+        } else {
+            (input.file_name(), input.join(MANIFEST), true)
+        };
+        let id = name
+            .and_then(|s| s.to_str())
+            .filter(|s| super::valid_widget_id(s))
+            .with_context(|| {
+                format!("{}: expected a widget folder or <id>.yaml", input.display())
+            })?;
+        assets::watch_asset(&path, files);
+        Ok((id.to_owned(), Self { path, packaged }))
+    }
+
     pub fn find(dirs: &[PathBuf], id: &str, files: &mut Files) -> Result<Self> {
         ensure!(super::valid_widget_id(id), "invalid widget ID '{id}'");
         for dir in dirs {

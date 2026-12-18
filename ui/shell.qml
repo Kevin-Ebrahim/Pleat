@@ -14,7 +14,7 @@ ShellRoot {
     // An older checkout can hot-reload after a newer bar has taken over.
     FileView {
         readonly property string runtime: Quickshell.env("XDG_RUNTIME_DIR") || ""
-        path: runtime ? runtime + "/pleat-osd-" + encodeURIComponent(Quickshell.env("WAYLAND_DISPLAY")) : ""
+        path: runtime && !LiveConfig.preview ? runtime + "/pleat-osd-" + encodeURIComponent(Quickshell.env("WAYLAND_DISPLAY")) : ""
         printErrors: false
         blockLoading: true
         atomicWrites: true
@@ -30,7 +30,7 @@ ShellRoot {
     PanelWindow { // qmllint disable uncreatable-type
         id: panel
         anchors { top: true; left: true; right: true }
-        WlrLayershell.namespace: "pleat"
+        WlrLayershell.namespace: LiveConfig.preview ? "pleat-preview" : "pleat"
         // Exclusive keyboard focus cancels Hyprland's grab and dismisses the popup.
         // Never request it while the popup grab is active.
         readonly property bool useFocusGrab: !!Quickshell.env("HYPRLAND_INSTANCE_SIGNATURE")
@@ -46,7 +46,7 @@ ShellRoot {
         WlrLayershell.keyboardFocus: !panel.popup.opened && !bar.navigating ? WlrKeyboardFocus.None
             : requestKeyboard ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.OnDemand
         color: "transparent"
-        exclusiveZone: Style.top + Style.diameter + 8
+        exclusiveZone: LiveConfig.preview ? 0 : Style.top + Style.diameter + 8
         // Resizing the layer makes Hyprland scale the entire bar between frames.
         // Animate inside a stable window. Only the bar and open popup take input.
         implicitHeight: screen.height

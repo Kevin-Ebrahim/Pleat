@@ -1,0 +1,5 @@
+icon: "󰎞"
+fallback: N
+settings:
+  message: {type: string, label: Note, default: Time to read}
+popup: {qml: Panel.qml}

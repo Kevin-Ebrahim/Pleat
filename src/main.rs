@@ -6,6 +6,7 @@ mod notifications;
 mod release;
 mod sonora;
 mod state;
+mod widget;
 mod world_zones;
 
 use anyhow::{Result, bail};
@@ -51,6 +52,11 @@ enum Action {
     Check,
     /// List placed and available widgets
     Widgets,
+    /// Create, check or preview a standalone widget
+    Widget {
+        #[command(subcommand)]
+        operation: widget::Operation,
+    },
     /// Focus the dynamic island for keyboard navigation
     FocusIsland,
     /// Raise output volume by one bar step
@@ -97,7 +103,7 @@ struct Args {
     /// Select a named profile or use base to skip machine overrides
     #[arg(long, global = true)]
     profile: Option<String>,
-    /// Machine-readable output for check and widgets
+    /// Machine-readable output for check, widgets and widget check
     #[arg(long, global = true)]
     json: bool,
 }
@@ -105,6 +111,12 @@ struct Args {
 fn run(args: Args) -> Result<ExitCode> {
     use Action::*;
     let command = args.command.unwrap_or(Run);
+    if let Widget { operation } = command {
+        if args.config.is_some() || args.profile.is_some() {
+            bail!("widget commands take a widget path directly, without --config or --profile");
+        }
+        return operation.run(args.json);
+    }
     if args.profile.is_some() && !matches!(command, Run | Start | Check | Widgets) {
         bail!("--profile requires run, start, check or widgets");
     }

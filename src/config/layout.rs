@@ -67,6 +67,33 @@ fn dynamic(
 }
 
 impl Layout {
+    // Use the same layout and style resolution as a saved layout, without
+    // creating a file or inheriting the author's placements and profiles.
+    pub(crate) fn preview(
+        path: &Path,
+        id: &str,
+        activity: bool,
+        files: &mut Files,
+    ) -> Result<Self> {
+        let island = if activity {
+            json!({"position":"center", "widgets":["bar.clock"], "dynamic":{"activities":[id]}})
+        } else {
+            json!({"position":"center", "widgets":[id]})
+        };
+        let fields = [
+            ("islands".into(), json!([island])),
+            (
+                "bar".into(),
+                json!({"workspaces":{"visible":false}, "clock":{"visible":activity}}),
+            ),
+        ]
+        .into_iter()
+        .collect();
+        let document = Document::generated(path, fields);
+        let styles = Styles::new(&document, files)?;
+        Self::resolve(document, styles, None)
+    }
+
     pub fn read(path: &Path, files: &mut Files, requested: Option<&str>) -> Result<Self> {
         let (document, profile) = compose::load(path, files, requested)?;
         let styles = Styles::new(&document, files)?;
