@@ -1458,6 +1458,15 @@ fn schemas_distinguish_definitions_overrides_and_shared_styles() {
         root["islands"]["oneOf"][1]["properties"]["update"]["type"],
         "object"
     );
+    let update = &root["islands"]["oneOf"][1]["properties"]["update"]["additionalProperties"];
+    let widgets = &update["properties"]["widgets"]["oneOf"];
+    assert_eq!(
+        widgets[0],
+        layout["definitions"]["island"]["properties"]["widgets"]
+    );
+    assert_eq!(widgets[0]["minItems"], 1);
+    assert_eq!(widgets[0]["uniqueItems"], true);
+    assert_eq!(widgets[1]["$ref"], "#/definitions/listEdits");
     let fragment = schema("fragment");
     assert!(fragment.get("anyOf").is_none());
     assert_eq!(fragment["properties"], layout["properties"]);
@@ -1818,4 +1827,46 @@ islands:
     ] {
         f.invalid(&format!("imports: [base.yaml]\n{edits}"), message);
     }
+}
+
+#[test]
+fn imported_style_errors_keep_the_field_location_after_sibling_overrides() {
+    let f = Fixture::new();
+    let root = "imports: [base.yaml]\nislands: [{widgets: [audio]}]";
+    f.write("base.yaml", "bar:\n  background: missing-ink");
+    f.invalid(
+        &format!("{root}\nbar: {{gap: 10}}"),
+        "base.yaml: line 2: bar.background: unknown color",
+    );
+    f.write("base.yaml", "widgets:\n  audio:\n    color: missing-ink");
+    f.invalid(
+        &format!("{root}\nwidgets: {{audio: {{size: 16}}}}"),
+        "base.yaml: line 3: widgets.audio.color: unknown color",
+    );
+}
+
+#[test]
+fn reset_disambiguates_dotted_island_ids() {
+    let f = Fixture::new();
+    let dotted = "  - {id: system.defaults, gap: 12, widgets: [network]}";
+    f.write(
+        "base.yaml",
+        &format!("islands:\n  - {{id: system, defaults: {{gap: 19}}, widgets: [audio]}}\n{dotted}"),
+    );
+    let plain = "imports: [base.yaml]\nreset: [islands.system.defaults.gap]";
+    f.invalid(plain, "ambiguous island");
+    let result = f.load(
+        r#"imports: [base.yaml]
+reset: ['islands."system.defaults".gap']"#,
+    );
+    assert_eq!(result["widgets"][0]["gap"], 19);
+    assert!(result["islands"][3]["style"].get("gap").is_none());
+    let result = f.load(
+        r#"imports: [base.yaml]
+reset: ['islands."system".defaults.gap']"#,
+    );
+    assert_ne!(result["widgets"][0]["gap"], 19);
+    assert_eq!(result["islands"][3]["style"]["gap"], 12);
+    f.write("base.yaml", &format!("islands:\n{dotted}"));
+    assert!(f.load(plain)["islands"][2]["style"].get("gap").is_none());
 }

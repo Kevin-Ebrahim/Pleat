@@ -1,4 +1,4 @@
-use super::{Scope, theme};
+use super::{Location, Scope, theme};
 use crate::{Files, Object, fields, mapping, section};
 use anyhow::{Context, Result, ensure};
 use serde_json::Value;
@@ -52,7 +52,7 @@ pub struct Styles {
 }
 
 impl Styles {
-    pub fn new(data: &Object, files: &mut Files) -> Result<Self> {
+    pub fn new(data: &Object, lines: Location, files: &mut Files) -> Result<Self> {
         let mut styles = Self {
             theme: theme::resolve(section(data, "theme", "theme")?, files)?,
             bar: Object::new(),
@@ -69,12 +69,19 @@ impl Styles {
             let path = format!("styles.{name}");
             styles.presets.insert(
                 name.clone(),
-                styles.resolve(mapping(settings, &path)?, &path)?,
+                styles.resolve(
+                    mapping(settings, &path)?,
+                    &path,
+                    lines.child("styles").child(name),
+                )?,
             );
         }
-        styles.defaults =
-            styles.layer(section(data, "defaults", "defaults")?.clone(), "defaults")?;
-        styles.bar = styles.resolve(section(data, "bar", "bar")?, "bar")?;
+        styles.defaults = styles.layer(
+            section(data, "defaults", "defaults")?.clone(),
+            "defaults",
+            lines.child("defaults"),
+        )?;
+        styles.bar = styles.resolve(section(data, "bar", "bar")?, "bar", lines.child("bar"))?;
         styles.surface = styles.bar.clone();
         styles.surface.retain(|k, _| {
             matches!(
@@ -103,10 +110,12 @@ impl Styles {
             .with_context(|| format!("{path}: unknown color '{name}'"))
     }
 
-    fn resolve(&self, source: &Object, path: &str) -> Result<Object> {
+    fn resolve(&self, source: &Object, path: &str, lines: Location) -> Result<Object> {
         let mut out = source.clone();
         for (key, v) in &mut out {
-            let at = format!("{path}.{key}");
+            let field = format!("{path}.{key}");
+            let origin = lines.child(key);
+            let at = format!("{origin}: {field}");
             match key.as_str() {
                 "labels" => {
                     for (id, label) in mapping(v, &at)? {
@@ -145,10 +154,11 @@ impl Styles {
                     let states = mapping(v, &at)?;
                     let mut result = Object::new();
                     for (state, settings) in states {
-                        let path = format!("{at}.{state}");
+                        let path = format!("{field}.{state}");
                         result.insert(
                             state.clone(),
-                            self.resolve(mapping(settings, &path)?, &path)?.into(),
+                            self.resolve(mapping(settings, &path)?, &path, origin.child(state))?
+                                .into(),
                         );
                     }
                     *v = result.into();
@@ -158,17 +168,29 @@ impl Styles {
                         .as_array_mut()
                         .with_context(|| format!("{at} must be a list"))?;
                     for (i, rule) in rules.iter_mut().enumerate() {
-                        let path = format!("{at}[{i}]");
+                        let path = format!("{field}[{i}]");
+                        let rule_origin = origin.child(&i.to_string());
                         mapping(rule, &path)?;
-                        validate_match(&rule["when"], &format!("{path}.when"))?;
+                        validate_match(
+                            &rule["when"],
+                            &format!("{}: {path}.when", rule_origin.child("when")),
+                        )?;
                         let set = format!("{path}.set");
-                        let paint = self.resolve(mapping(&rule["set"], &set)?, &set)?;
-                        ensure!(!paint.is_empty(), "{set} must change a style property");
+                        let paint = self.resolve(
+                            mapping(&rule["set"], &set)?,
+                            &set,
+                            rule_origin.child("set"),
+                        )?;
+                        ensure!(
+                            !paint.is_empty(),
+                            "{}: {set} must change a style property",
+                            rule_origin.child("set")
+                        );
                         rule["set"] = paint.into();
                     }
                 }
                 "popup" | "clock" | "workspaces" => {
-                    *v = self.resolve(mapping(v, &at)?, &at)?.into();
+                    *v = self.resolve(mapping(v, &at)?, &field, origin)?.into();
                 }
                 _ => {}
             }
@@ -176,34 +198,54 @@ impl Styles {
         Ok(out)
     }
 
-    fn layer(&self, mut settings: Object, path: &str) -> Result<Object> {
+    fn layer(&self, mut settings: Object, path: &str, lines: Location) -> Result<Object> {
         let mut result = match settings.shift_remove("style") {
             Some(name) => name
                 .as_str()
                 .and_then(|n| self.presets.get(n))
-                .with_context(|| format!("{path}.style: unknown style {name}"))?
+                .with_context(|| {
+                    format!(
+                        "{}: {path}.style: unknown style {name}",
+                        lines.child("style")
+                    )
+                })?
                 .clone(),
             None => Object::new(),
         };
-        merge(&mut result, &self.resolve(&settings, path)?);
+        merge(&mut result, &self.resolve(&settings, path, lines)?);
         Ok(result)
     }
 
-    pub fn island(&mut self, island: &Object, path: &str, names: &[String]) -> Result<Object> {
+    pub fn island(
+        &mut self,
+        island: &Object,
+        path: &str,
+        lines: Location,
+        names: &[String],
+    ) -> Result<Object> {
         let at = format!("{path}.defaults");
-        let defaults = self.layer(section(island, "defaults", &at)?.clone(), &at)?;
+        let defaults = self.layer(
+            section(island, "defaults", &at)?.clone(),
+            &at,
+            lines.child("defaults"),
+        )?;
         for name in names {
             self.groups.insert(name.clone(), defaults.clone());
         }
         let mut surface = self.surface.clone();
         let mut direct = island.clone();
         direct.retain(|k, _| Scope::Island.allows(k));
-        surface.extend(self.resolve(&direct, path)?);
+        surface.extend(self.resolve(&direct, path, lines)?);
         Ok(surface)
     }
 
-    pub fn widget(&self, name: &str, definition: &Object, overrides: &Object) -> Result<Object> {
-        let extract = |settings: &Object, path: &str| {
+    pub fn widget(
+        &self,
+        name: &str,
+        definition: (&Object, Location),
+        overrides: (&Object, Location),
+    ) -> Result<Object> {
+        let extract = |(settings, lines): (&Object, Location), path: &str| {
             let mut layer = settings.clone();
             layer.retain(|k, _| Scope::Widget.allows(k) || k == "style");
             if let Some(popup) = layer.get_mut("popup") {
@@ -212,7 +254,7 @@ impl Styles {
                     .with_context(|| format!("{path}.popup must be a mapping"))?;
                 obj.retain(|k, _| Scope::Popup.allows(k));
             }
-            self.layer(layer, path)
+            self.layer(layer, path, lines)
         };
         let mut result = extract(definition, name)?;
         merge(&mut result, &self.defaults);

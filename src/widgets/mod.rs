@@ -91,17 +91,23 @@ impl Catalog {
         let overrides =
             section(&self.layout.overrides, name, &at).with_context(|| lines.to_string())?;
         OVERRIDE.check(overrides, lines, &at)?;
-        let mut widget = self.settings(name, &def, overrides).with_context(|| {
-            if overrides.is_empty() {
-                path.display().to_string()
-            } else {
-                format!(
-                    "{} with overrides in {}",
-                    path.display(),
-                    lines.file.display()
-                )
-            }
-        })?;
+        let appearance =
+            self.layout
+                .styles
+                .widget(name, (&def, definition.lines.root()), (overrides, lines))?;
+        let mut widget = self
+            .settings(name, &def, overrides, appearance)
+            .with_context(|| {
+                if overrides.is_empty() {
+                    path.display().to_string()
+                } else {
+                    format!(
+                        "{} with overrides in {}",
+                        path.display(),
+                        lines.file.display()
+                    )
+                }
+            })?;
         let choices = icons::resolve(
             name,
             [(overrides, lines), (&def, definition.lines.root())],
@@ -130,8 +136,13 @@ impl Catalog {
         Ok((path, widget))
     }
 
-    fn settings(&self, name: &str, def: &Object, overrides: &Object) -> Result<Widget> {
-        let mut appearance = self.layout.styles.widget(name, def, overrides)?;
+    fn settings(
+        &self,
+        name: &str,
+        def: &Object,
+        overrides: &Object,
+        mut appearance: Object,
+    ) -> Result<Widget> {
         let popup = appearance.shift_remove("popup");
         let mut w = def.clone();
         w.extend(overrides.clone());

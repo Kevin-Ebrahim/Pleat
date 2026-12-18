@@ -77,7 +77,11 @@ new items. Inside an island update, you can edit `widgets`,
 
 To drop an inherited setting, add `reset: [widgets.audio.size, islands.system.gap]`
 at the top level. Pleat removes those fields before applying the rest of
-the file. Normal style defaults still apply. A missing target is an error.
+the file. Normal style defaults still apply. Pleat rejects missing or ambiguous
+targets. If both `system` and `system.defaults` are island IDs, quote the ID
+inside the path. Use `reset: ['islands."system.defaults".gap']` for the
+second island or `reset: ['islands."system".defaults.gap']` for the first
+island's widget gap.
 
 Keep widget definitions in `widgets/` beside the main file. Relative paths
 for imports, icons and QML start beside the YAML file that names them.

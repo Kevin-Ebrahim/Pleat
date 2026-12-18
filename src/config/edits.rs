@@ -50,13 +50,7 @@ fn reset(map: &mut Object, lines: &mut Lines, path: &str) -> Result<()> {
     let value = map.get_mut(key).context("no inherited setting")?;
     let mut source = lines.take(key);
     if let Some(items) = value.as_array_mut() {
-        let (id, field) = rest
-            .split_once('.')
-            .context("expected an island ID and field")?;
-        let index = items
-            .iter()
-            .position(|v| v.get("id").is_some_and(|name| name == id))
-            .with_context(|| format!("no island named '{id}'"))?;
+        let (index, field) = island_target(items, rest)?;
         let i = index.to_string();
         let mut item = source.take(&i);
         reset(
@@ -74,6 +68,32 @@ fn reset(map: &mut Object, lines: &mut Lines, path: &str) -> Result<()> {
     }
     lines.children.insert(key.into(), source);
     Ok(())
+}
+
+fn island_target<'a>(items: &[Value], path: &'a str) -> Result<(usize, &'a str)> {
+    let literal = path
+        .strip_prefix('"')
+        .map(|rest| {
+            rest.rsplit_once("\".")
+                .context("expected a quoted island ID followed by a field")
+        })
+        .transpose()?;
+    let mut matches = items.iter().enumerate().filter_map(|(index, item)| {
+        let id = item.get("id")?.as_str()?;
+        let field = match literal {
+            Some((name, field)) => (id == name).then_some(field)?,
+            None => path.strip_prefix(id)?.strip_prefix('.')?,
+        };
+        Some((index, field))
+    });
+    let target = matches
+        .next()
+        .context("expected an inherited island ID and field")?;
+    ensure!(
+        matches.next().is_none(),
+        "ambiguous island ID, double-quote the ID in the reset path"
+    );
+    Ok(target)
 }
 
 type Item = (Value, Lines);

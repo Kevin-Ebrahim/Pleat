@@ -74,7 +74,7 @@ impl Layout {
     }
 
     fn resolve(data: Object, lines: Lines, files: &mut Files) -> Result<Self> {
-        let mut styles = Styles::new(&data, files)?;
+        let mut styles = Styles::new(&data, lines.root(), files)?;
         let mut names = vec![];
         let mut activities = BTreeSet::new();
         let mut islands = vec![];
@@ -108,7 +108,12 @@ impl Layout {
                 }
                 members.push(name.to_owned());
             }
-            let style = styles.island(island, &at, &members)?;
+            let style = styles.island(
+                island,
+                &at,
+                lines.root().child("islands").child(&i.to_string()),
+                &members,
+            )?;
             let mut group =
                 json!({"id":id,"position":position,"shape":shape,"widgets":widgets,"style":style});
             if let Some(options) = island.get("dynamic") {

@@ -485,7 +485,7 @@ pub fn fragment_schema() -> Value {
     let fields = &mut update["properties"];
     fields.as_object_mut().unwrap().remove("id");
     let names = json!({"oneOf":[Strings.schema(),{"$ref":"#/definitions/listEdits"}]});
-    fields["widgets"] = names.clone();
+    fields["widgets"] = json!({"oneOf":[fields["widgets"],{"$ref":"#/definitions/listEdits"}]});
     let dynamic = &mut fields["dynamic"]["properties"];
     dynamic["feedback"] = names.clone();
     let sides = &mut dynamic["activities"]["oneOf"][1]["properties"];
