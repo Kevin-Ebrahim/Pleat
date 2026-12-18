@@ -4,9 +4,9 @@ mod layout;
 mod path;
 pub(crate) mod schema;
 pub use schema::{fragment_schema, layout_schema, widget_schema};
+mod document;
 mod styles;
 mod theme;
-mod yaml;
 
 use crate::{
     Files, Object,
@@ -16,10 +16,10 @@ use serde::Serialize;
 use serde_json::Value;
 use std::path::Path;
 pub(crate) use {
+    document::{Location, read},
     layout::Layout,
     schema::Scope,
     theme::hex,
-    yaml::{Location, read},
 };
 
 #[derive(Serialize)]

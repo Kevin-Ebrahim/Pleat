@@ -9,7 +9,8 @@ terms used in both parts.
 1. `src/launcher.rs` looks beside the executable for `config/` and `ui/`.
    For a checkout build in `target/<profile>/` it looks beside `Cargo.toml`.
    Keep `ui/shell.qml` and `ui/qmldir` together.
-2. `src/config/yaml.rs` records the file and line of each field.
+2. `src/config/document/yaml.rs` records the file and line of each field.
+   `Document` keeps each value with its source through merges and list edits.
    `src/config/compose.rs` reads imports in order and merges each field
    with its source location. `src/config/edits.rs` applies resets and list
    edits to the layout built so far. `src/config/schema.rs` uses the same

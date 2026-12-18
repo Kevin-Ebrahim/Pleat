@@ -84,28 +84,24 @@ impl Catalog {
     fn resolve(&self, name: &str, files: &mut Files) -> Result<(PathBuf, Widget)> {
         let path = self.definition(name, files)?;
         let definition = read(&path)?;
-        DEFINITION.check(&definition.fields, definition.lines.root(), name)?;
-        let def = definition.fields;
+        DEFINITION.check(definition.value(), definition.root(), name)?;
+        let def = definition.value();
+        let widgets = section(self.layout.document.value(), "widgets", "widgets")?;
         let at = format!("widgets.{name}");
-        let lines = self.layout.lines.root().child("widgets").child(name);
-        let overrides =
-            section(&self.layout.overrides, name, &at).with_context(|| lines.to_string())?;
+        let lines = self.layout.document.root().child("widgets").child(name);
+        let overrides = section(widgets, name, &at).with_context(|| lines.to_string())?;
         OVERRIDE.check(overrides, lines, &at)?;
         let appearance =
             self.layout
                 .styles
-                .widget(name, (&def, definition.lines.root()), (overrides, lines))?;
+                .widget(name, (def, definition.root()), (overrides, lines))?;
         let origin = controls::Origin {
             path: name.into(),
-            definition: definition.lines.root(),
-            overrides: self.layout.overrides.get(name).map(|v| (v, lines)),
+            definition: definition.root(),
+            overrides: widgets.get(name).map(|v| (v, lines)),
         };
-        let mut widget = self.settings(&origin, &def, overrides, appearance)?;
-        let choices = icons::resolve(
-            name,
-            [(overrides, lines), (&def, definition.lines.root())],
-            files,
-        )?;
+        let mut widget = self.settings(&origin, def, overrides, appearance)?;
+        let choices = icons::resolve(name, [(overrides, lines), (def, definition.root())], files)?;
         if !choices.is_empty() {
             widget.settings.insert("icons".into(), choices.into());
         }
@@ -225,7 +221,7 @@ impl Catalog {
         settings.insert("source".into(), "clock".into());
         let clock = controls::Origin {
             path: "bar.clock".into(),
-            definition: self.layout.lines.root().child("bar").child("clock"),
+            definition: self.layout.document.root().child("bar").child("clock"),
             overrides: None,
         };
         let source = controls::resolve(&clock, &mut settings)?;

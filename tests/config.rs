@@ -1973,3 +1973,26 @@ islands:
         "cannot reset",
     );
 }
+
+#[test]
+fn moving_an_island_preserves_field_origins_through_updates_and_resets() {
+    let f = Fixture::new();
+    f.write("base.yaml", "islands: [{id: original, widgets: [timer]}]");
+    f.write("parts/add.yaml", "islands:\n  append:\n    - id: system\n      widgets: [audio]\n      background: missing-ink");
+    f.write(
+        "move.yaml",
+        r#"
+islands:
+  remove: [original]
+  insert:
+    - before: system
+      items: [{widgets: [network]}, {widgets: [battery]}]
+  update:
+    system: {gap: 11}
+"#,
+    );
+    let imports = "imports: [base.yaml, parts/add.yaml, move.yaml]";
+    f.invalid(imports, "add.yaml: line 5: islands[2].background");
+    let config = f.load(&format!("{imports}\nreset: [islands.system.background]"));
+    assert_eq!(config["islands"][4]["style"]["gap"], 11);
+}

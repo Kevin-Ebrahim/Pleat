@@ -1,0 +1,223 @@
+// Values and their YAML origins move together. Only this module reindexes
+// the source tree or fills in missing locations from aliases and merges.
+mod yaml;
+pub(crate) use yaml::read;
+
+use super::path::{self, Step};
+use crate::Object;
+use anyhow::{Context, Result, bail};
+use serde_json::Value;
+use std::{collections::HashMap, path::Path, rc::Rc};
+
+#[derive(Clone)]
+pub(crate) struct Located<T> {
+    value: T,
+    lines: Lines,
+}
+
+pub(crate) type Document = Located<Object>;
+pub(super) type Node = Located<Value>;
+
+impl<T> Located<T> {
+    pub fn value(&self) -> &T {
+        &self.value
+    }
+    pub fn root(&self) -> Location<'_> {
+        self.lines.root()
+    }
+    fn map<U>(self, f: impl FnOnce(T) -> U) -> Located<U> {
+        Located {
+            value: f(self.value),
+            lines: self.lines,
+        }
+    }
+}
+
+impl Node {
+    pub(super) fn into_mapping(self) -> Result<Document> {
+        let Value::Object(value) = self.value else {
+            bail!("{}: expected a mapping", self.root())
+        };
+        Ok(Located {
+            value,
+            lines: self.lines,
+        })
+    }
+
+    pub(super) fn into_items(mut self) -> Result<Vec<Node>> {
+        let Value::Array(values) = self.value else {
+            bail!("{}: expected a list", self.root())
+        };
+        Ok(values
+            .into_iter()
+            .enumerate()
+            .map(|(i, value)| Located {
+                value,
+                lines: self.lines.take(&i.to_string()),
+            })
+            .collect())
+    }
+}
+
+impl Document {
+    pub(super) fn empty(&self) -> Self {
+        Self {
+            value: Object::new(),
+            lines: self.lines.here(),
+        }
+    }
+
+    pub(super) fn take(&mut self, key: &str) -> Option<Node> {
+        let value = self.value.shift_remove(key)?;
+        Some(Located {
+            value,
+            lines: self.lines.take(key),
+        })
+    }
+
+    pub(super) fn insert(&mut self, key: &str, node: Node) {
+        self.lines.children.insert(key.into(), node.lines);
+        self.value.insert(key.into(), node.value);
+    }
+
+    pub(super) fn into_fields(mut self) -> impl Iterator<Item = (String, Node)> {
+        self.value.into_iter().map(move |(key, value)| {
+            let lines = self.lines.take(&key);
+            (key, Located { value, lines })
+        })
+    }
+
+    pub(super) fn into_node(self) -> Node {
+        self.map(Value::Object)
+    }
+
+    pub(super) fn into_list(self, items: Vec<Node>) -> Node {
+        let mut lines = self.lines.here();
+        let values = items
+            .into_iter()
+            .enumerate()
+            .map(|(i, node)| {
+                lines.children.insert(i.to_string(), node.lines);
+                node.value
+            })
+            .collect();
+        Located {
+            value: Value::Array(values),
+            lines,
+        }
+    }
+
+    pub(super) fn overlay(&mut self, layer: Self) {
+        overlay(&mut self.value, &mut self.lines, layer.value, layer.lines);
+    }
+
+    pub(super) fn reset(&mut self, path: &str) -> Result<()> {
+        let steps = path::resolve(&self.value, path)?;
+        let mut fields = &mut self.value;
+        let mut lines = &mut self.lines;
+        let mut steps = steps.iter().peekable();
+        while let Some(Step::Key(key)) = steps.next() {
+            if steps.peek().is_none() {
+                fields.shift_remove(key);
+                lines.children.remove(key);
+                return Ok(());
+            }
+            let mut value = fields.get_mut(key).context("missing field")?;
+            lines = lines.descend(key);
+            if let Some(Step::Index(i)) = steps.peek() {
+                value = &mut value[*i];
+                lines = lines.descend(&i.to_string());
+                steps.next();
+            }
+            fields = value.as_object_mut().context("expected a mapping")?;
+        }
+        bail!("expected a field")
+    }
+}
+
+// Keep source locations out of the resolved settings. A child of an alias
+// or merge can lack its own entry. In that case report the enclosing field.
+#[derive(Clone)]
+struct Lines {
+    file: Rc<Path>,
+    line: usize,
+    children: HashMap<String, Lines>,
+}
+
+#[derive(Clone, Copy)]
+pub(crate) struct Location<'a> {
+    pub file: &'a Path,
+    pub line: usize,
+    node: Option<&'a Lines>,
+}
+
+impl Lines {
+    fn here(&self) -> Self {
+        Self {
+            file: self.file.clone(),
+            line: self.line,
+            children: HashMap::new(),
+        }
+    }
+
+    fn descend(&mut self, key: &str) -> &mut Self {
+        let fallback = self.here();
+        self.children.entry(key.to_owned()).or_insert(fallback)
+    }
+
+    fn take(&mut self, key: &str) -> Self {
+        self.children.remove(key).unwrap_or_else(|| self.here())
+    }
+
+    pub fn root(&self) -> Location<'_> {
+        Location {
+            file: &self.file,
+            line: self.line,
+            node: Some(self),
+        }
+    }
+}
+
+impl Location<'_> {
+    pub fn child(self, key: &str) -> Self {
+        let node = self.node.and_then(|n| n.children.get(key));
+        Self {
+            file: node.map_or(self.file, |n| &n.file),
+            line: node.map_or(self.line, |n| n.line),
+            node,
+        }
+    }
+}
+
+impl std::fmt::Display for Location<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{}: line {}", self.file.display(), self.line)
+    }
+}
+
+// Keep the winning field and its source together, including inside partial
+// overrides such as a popup whose width and QML come from different files.
+fn overlay(base: &mut Object, origins: &mut Lines, fields: Object, mut lines: Lines) {
+    // Aliases and YAML merges have a location at the enclosing key.
+    // Save it for inherited children before changing this mapping's origin.
+    for key in base.keys() {
+        if !origins.children.contains_key(key) {
+            origins.children.insert(key.clone(), origins.here());
+        }
+    }
+    for (key, value) in fields {
+        let source = lines.take(&key);
+        if let Some(previous) = base.get_mut(&key).and_then(Value::as_object_mut)
+            && let Value::Object(next) = value
+        {
+            let mut old = origins.take(&key);
+            overlay(previous, &mut old, next, source);
+            origins.children.insert(key, old);
+        } else {
+            origins.children.insert(key.clone(), source);
+            base.insert(key, value);
+        }
+    }
+    origins.file = lines.file;
+    origins.line = lines.line;
+}

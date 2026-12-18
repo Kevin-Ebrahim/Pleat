@@ -1,6 +1,6 @@
 // Field descriptions are shared by the YAML reader and editor export.
 // Checks that depend on a provider, a theme or other widgets run after resolution.
-use super::yaml::Location;
+use super::Location;
 use crate::Object as Map;
 use anyhow::{Result, bail, ensure};
 use serde_json::{Value, json};

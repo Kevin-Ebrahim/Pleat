@@ -1,5 +1,5 @@
-use super::{compose, styles::Styles, yaml::Lines};
-use crate::{Files, Object, mapping, section, text};
+use super::{compose, document::Document, styles::Styles};
+use crate::{Files, mapping, section, text};
 use anyhow::{Context, Result, ensure};
 use serde_json::{Value, json};
 use std::{
@@ -13,8 +13,7 @@ pub struct Layout {
     pub names: Vec<String>,
     pub activities: BTreeSet<String>,
     pub clock_placed: bool,
-    pub overrides: Object,
-    pub lines: Lines,
+    pub document: Document,
     pub reduced: bool,
     pub trackpad_speed: f64,
 }
@@ -69,12 +68,12 @@ fn dynamic(value: &Value, path: &str, activities: &mut BTreeSet<String>) -> Resu
 impl Layout {
     pub fn read(path: &Path, files: &mut Files) -> Result<Self> {
         let document = compose::load(path, files)?;
-        let styles = Styles::new(&document.fields, document.lines.root(), files)?;
-        Self::resolve(document.fields, document.lines, styles)
-            .with_context(|| path.display().to_string())
+        let styles = Styles::new(document.value(), document.root(), files)?;
+        Self::resolve(document, styles).with_context(|| path.display().to_string())
     }
 
-    fn resolve(data: Object, lines: Lines, mut styles: Styles) -> Result<Self> {
+    fn resolve(document: Document, mut styles: Styles) -> Result<Self> {
+        let data = document.value();
         let mut names = vec![];
         let mut activities = BTreeSet::new();
         let mut islands = vec![];
@@ -111,7 +110,7 @@ impl Layout {
             let style = styles.island(
                 island,
                 &at,
-                lines.root().child("islands").child(&i.to_string()),
+                document.root().child("islands").child(&i.to_string()),
                 &members,
             )?;
             let mut group =
@@ -144,14 +143,14 @@ impl Layout {
             !implicit.is_empty(),
             "layout needs at least one visible island"
         );
+        section(data, "widgets", "widgets")?;
         Ok(Self {
             styles,
             islands: implicit,
             clock_placed: seen.contains("bar.clock"),
             names,
             activities,
-            overrides: section(&data, "widgets", "widgets")?.clone(),
-            lines,
+
             reduced: data
                 .get("reduced_motion")
                 .and_then(Value::as_bool)
@@ -160,6 +159,7 @@ impl Layout {
                 .get("trackpad_speed")
                 .and_then(Value::as_f64)
                 .unwrap_or(2.0),
+            document,
         })
     }
 }
