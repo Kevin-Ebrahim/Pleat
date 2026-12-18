@@ -67,7 +67,13 @@ class MediaTest(SwayTest):
                         const from = mode === "early" ? island : side
                         if (from === island) clock()
                         else button.click("left")
-                        for (let i = 0; i < 80 && from.fold < 0.35; ++i) keys.wait(5)
+                        for (let i = 0; i < 80 && from.fold < 0.68; ++i) keys.wait(5)
+                        function content() {
+                            const view = from.viewport
+                            const point = view.mapToItem(panel.contentItem, 40, 30)
+                            return [view.scale, point.x, point.y, view.opacity]
+                        }
+                        const initial = content()
                         const before = frame(from)
                         if (from.joined) {
                             before[1] -= from.triggerSize
@@ -75,7 +81,7 @@ class MediaTest(SwayTest):
                         }
                         if (from === island) button.click("left")
                         else clock()
-                        return JSON.stringify([before, frame(side), shared()])
+                        return JSON.stringify([before, frame(side), shared(), initial, content()])
                     }
                     button.click("left")
                     for (let i = 0; i < 40 && side.viewport.opacity < 0.45; ++i) keys.wait(5)
@@ -84,6 +90,24 @@ class MediaTest(SwayTest):
                     const ink = island.viewport.opacity * island.opacity
                     if (mode === "escape") keys.keyClick(Qt.Key_Escape)
                     else button.click("left")
+                    if (mode === "reopen" || mode === "reopenIsland") {
+                        for (let i = 0; i < 20 && side.opacity > 0.75; ++i) keys.wait(5)
+                        const start = side.opacity
+                        if (start <= 0 || start >= 1) return "missed fade"
+                        if (mode === "reopen") button.click("left")
+                        else clock()
+                        if (JSON.stringify(frame(side)) !== before || side.opacity !== start) return "snap"
+                        let last = start
+                        let recovered = false
+                        for (let i = 0; i < 80 && side.moving; ++i) {
+                            if (side.opacity < last) return "still fading"
+                            if (side.opacity > start && side.opacity < 1) recovered = true
+                            last = side.opacity
+                            keys.wait(5)
+                        }
+                        const target = mode === "reopen" ? side : island
+                        return recovered && target.opened && !target.moving && target.opacity === 1 ? "open" : "stuck"
+                    }
                     for (let i = 0; i < 80 && (side.visible || island.visible); ++i) {
                         if (!shared() || JSON.stringify(frame(side)) !== before) return "jump"
                         if (island.viewport.opacity * island.opacity > ink + 0.001) return "reappeared"
@@ -990,18 +1014,33 @@ widgets: {media: {popup: {duration: DURATION}}}
                 self.assertEqual(self.drive("interrupt " + mode), "closed")
                 self.wait_for(lambda: self.drive("settled") == "true")
 
+    def test_reopen_during_travel_dismissal(self):
+        self.dynamic_layout(duration=285)
+        self.player("Music", "Playing")
+        self.expect(playing=True)
+        for mode in ("reopen", "reopenIsland"):
+            with self.subTest(mode=mode):
+                self.drive("clock")
+                self.wait_for(lambda: self.drive("unfolded") == "true")
+                self.assertEqual(self.drive("interrupt " + mode), "open")
+                self.drive("escape")
+                self.wait_for(lambda: self.drive("settled") == "true")
+
     def test_switch_during_initial_fold(self):
-        self.dynamic_layout(duration=600)
+        self.dynamic_layout(duration=285)
         self.player("Music", "Playing")
         self.expect(playing=True)
         for mode in ("early", "earlySide"):
             with self.subTest(mode=mode):
-                before, after, shared = json.loads(self.drive("interrupt " + mode))
+                before, after, shared, initial, current = json.loads(self.drive("interrupt " + mode))
                 self.assertTrue(shared)
                 self.assertEqual(before, after)
                 self.wait_for(lambda: self.drive("handoff") == "single")
                 self.drive("escape")
                 self.wait_for(lambda: self.drive("settled") == "true")
+                self.assertGreater(initial[3], 0)
+                for old, new in zip(initial, current):
+                    self.assertAlmostEqual(old, new, places=4)
 
     def test_only_destination_disables_travel(self):
         path = self.dynamic_layout(duration=285)

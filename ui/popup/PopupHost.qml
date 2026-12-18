@@ -143,7 +143,7 @@ Surface {
             dismiss(immediate)
             return
         }
-        const switching = !!peer?.opened
+        const switching = !!peer?.opened || (moving && !opened)
         instant = immediate || target.spec.popup.duration === 0
         if (owner !== target || trigger !== island) select(target, island)
         pinned = pin
@@ -261,13 +261,21 @@ Surface {
         id: content
         width: root.joined ? root.targetWidth : root.fullWidth
         height: root.joined ? root.targetHeight : root.fullHeight
-        x: root.moving && !root.joined ? parent.width - width : (parent.width - width) / 2
-        y: root.joined || root.moving ? root.headerInset : (parent.height - height) / 2
+        readonly property var initial: !root.moving ? null
+            : root.islandSurface ? root.motion.start.islandFrame : root.motion.start.sideFrame
+        x: initial && !root.joined ? parent.width - width + root.motion.mix(initial.x, 0)
+            : (parent.width - width) / 2
+        y: initial ? root.headerInset + root.motion.mix(initial.y, 0)
+            : root.joined ? 0 : (parent.height - height) / 2
         opacity: root.moving ? root.pageBlend * root.pageBlend
                : root.joined ? Math.max(0, (root.reveal - 0.62) / 0.38)
                : root.widget instanceof BatteryState ? root.extent : Math.max(0, (root.extent - 0.38) / 0.62)
         transformOrigin: root.moving ? (root.joined ? Item.Top : Item.TopRight) : Item.Center
-        scale: root.moving ? Style.popupScale(root.pageBlend) : root.joined ? 1 : root.width / width
+        scale: {
+            if (!initial) return root.joined ? 1 : root.width / width
+            const target = root.motion.destination === root ? 1 : Math.min(initial.scale, Style.popupScale(0))
+            return root.motion.mix(initial.scale, target)
+        }
         visible: opacity > 0
         enabled: root.opened && opacity * root.opacity >= 0.5
     }

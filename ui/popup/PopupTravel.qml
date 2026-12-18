@@ -10,7 +10,8 @@ QtObject {
     property PopupHost destination: null
     readonly property bool active: !!destination
     property real progress: 0
-    property real opacity: 1
+    property real fadeLevel: 1
+    readonly property real opacity: active ? mix(start.opacity, 1) * fadeLevel : 1
     property var start: null
     readonly property real x: active ? mix(start.x, destination.restingX) : 0
     readonly property real y: active ? mix(start.y, destination.restingY) : 0
@@ -24,17 +25,28 @@ QtObject {
         return from + (to - from) * progress
     }
 
+    // During a fold the content scales about its centre. Capture the point
+    // that becomes the travel origin before switching to the top-right pivot.
+    function contentFrame(host, from) {
+        if (!active && host !== from) return {scale: Style.popupScale(0), x: 0, y: 0}
+        const view = host.viewport
+        if (host.joined) return {scale: view.scale, x: 0, y: 0}
+        const corner = view.mapToItem(host, view.width, 0)
+        return {scale: view.scale, x: corner.x - host.width, y: corner.y}
+    }
+
     function begin(from, to) {
         slide.stop()
         fade.stop()
         const header = from.joined && !active ? from.triggerSize : 0
         start = {
             x: from.x, y: from.y - header, width: from.width, height: from.height + header,
+            opacity, islandFrame: contentFrame(islandHost, from), sideFrame: contentFrame(sideHost, from),
             reveal: active ? reveal : islandHost.reveal,
             island: from === islandHost || active ? Math.sqrt(islandHost.viewport.opacity) : 0,
             side: from === sideHost || active ? Math.sqrt(sideHost.viewport.opacity) : 0
         }
-        opacity = 1
+        fadeLevel = 1
         progress = 0
         destination = to
         slide.start()
@@ -62,7 +74,7 @@ QtObject {
         onFinished: root.finish()
     }
     property NumberAnimation fade: NumberAnimation {
-        target: root; property: "opacity"; to: 0
+        target: root; property: "fadeLevel"; to: 0
         duration: Style.dismissMs
         onFinished: root.finish()
     }
