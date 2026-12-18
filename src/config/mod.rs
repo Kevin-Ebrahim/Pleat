@@ -1,6 +1,7 @@
+mod compose;
 mod layout;
 pub(crate) mod schema;
-pub use schema::{layout_schema, widget_schema};
+pub use schema::{fragment_schema, layout_schema, widget_schema};
 mod styles;
 mod theme;
 mod yaml;
@@ -12,7 +13,12 @@ use crate::{
 use serde::Serialize;
 use serde_json::Value;
 use std::path::Path;
-pub(crate) use {layout::Layout, schema::Scope, theme::hex, yaml::read};
+pub(crate) use {
+    layout::Layout,
+    schema::Scope,
+    theme::hex,
+    yaml::{Location, read},
+};
 
 #[derive(Serialize)]
 pub struct Configuration {

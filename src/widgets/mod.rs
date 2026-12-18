@@ -56,16 +56,14 @@ pub fn valid_widget_id(name: &str) -> bool {
             .all(|(i, b)| b.is_ascii_lowercase() || b.is_ascii_digit() || i > 0 && b == b'-')
 }
 
-pub(crate) struct Catalog<'a> {
-    path: &'a Path,
+pub(crate) struct Catalog {
     directories: [PathBuf; 2],
     layout: Layout,
 }
 
-impl<'a> Catalog<'a> {
-    pub fn open(path: &'a Path, defaults: &Path, files: &mut Files) -> Result<Self> {
+impl Catalog {
+    pub fn open(path: &Path, defaults: &Path, files: &mut Files) -> Result<Self> {
         Ok(Self {
-            path,
             directories: [path.with_file_name("widgets"), defaults.join("widgets")],
             layout: Layout::read(path, files)?,
         })
@@ -86,30 +84,32 @@ impl<'a> Catalog<'a> {
     fn resolve(&self, name: &str, files: &mut Files) -> Result<(PathBuf, Widget)> {
         let path = self.definition(name, files)?;
         let definition = read(&path)?;
-        DEFINITION
-            .check(&definition.fields, definition.lines.root(), name)
-            .with_context(|| path.display().to_string())?;
+        DEFINITION.check(&definition.fields, definition.lines.root(), name)?;
         let def = definition.fields;
         let at = format!("widgets.{name}");
         let lines = self.layout.lines.root().child("widgets").child(name);
-        let overrides = section(&self.layout.overrides, name, &at)
-            .with_context(|| self.path.display().to_string())?;
-        OVERRIDE
-            .check(overrides, lines, &at)
-            .with_context(|| self.path.display().to_string())?;
-        let mut widget = self
-            .settings(name, &def, overrides, &path, files)
-            .with_context(|| {
-                if overrides.is_empty() {
-                    path.display().to_string()
-                } else {
-                    format!(
-                        "{} with overrides in {}",
-                        path.display(),
-                        self.path.display()
-                    )
-                }
-            })?;
+        let overrides =
+            section(&self.layout.overrides, name, &at).with_context(|| lines.to_string())?;
+        OVERRIDE.check(overrides, lines, &at)?;
+        let mut widget = self.settings(name, &def, overrides).with_context(|| {
+            if overrides.is_empty() {
+                path.display().to_string()
+            } else {
+                format!(
+                    "{} with overrides in {}",
+                    path.display(),
+                    lines.file.display()
+                )
+            }
+        })?;
+        let choices = icons::resolve(
+            name,
+            [(overrides, lines), (&def, definition.lines.root())],
+            files,
+        )?;
+        if !choices.is_empty() {
+            widget.settings.insert("icons".into(), choices.into());
+        }
         for key in ["popup", "activity"] {
             let Some(section) = widget.settings.get_mut(key) else {
                 continue;
@@ -118,7 +118,7 @@ impl<'a> Catalog<'a> {
                 continue;
             };
             let origin = if overrides.get(key).and_then(|p| p.get("qml")).is_some() {
-                self.path
+                lines.child(key).child("qml").file
             } else {
                 &path
             };
@@ -130,14 +130,7 @@ impl<'a> Catalog<'a> {
         Ok((path, widget))
     }
 
-    fn settings(
-        &self,
-        name: &str,
-        def: &Object,
-        overrides: &Object,
-        path: &Path,
-        files: &mut Files,
-    ) -> Result<Widget> {
+    fn settings(&self, name: &str, def: &Object, overrides: &Object) -> Result<Widget> {
         let mut appearance = self.layout.styles.widget(name, def, overrides)?;
         let popup = appearance.shift_remove("popup");
         let mut w = def.clone();
@@ -163,10 +156,6 @@ impl<'a> Catalog<'a> {
             && let Some(Value::Object(style)) = popup
         {
             panel.extend(style);
-        }
-        let choices = icons::resolve(name, [(overrides, self.path), (def, path)], files)?;
-        if !choices.is_empty() {
-            w.insert("icons".into(), choices.into());
         }
         Ok(Widget {
             id: name.into(),

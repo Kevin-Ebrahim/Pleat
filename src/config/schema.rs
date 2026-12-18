@@ -304,19 +304,18 @@ impl Section {
     pub(crate) fn check(self, fields: &Map, lines: Location<'_>, path: &str) -> Result<()> {
         for (key, value) in fields {
             let child = lines.child(key);
-            let line = child.line;
             let Some((_, kind)) = self.fields().find(|(k, _)| k == key) else {
                 if path.is_empty() {
-                    bail!("line {line}: unknown option '{key}'");
+                    bail!("{child}: unknown option '{key}'");
                 }
-                bail!("line {line}: {path}: unknown option '{key}'");
+                bail!("{child}: {path}: unknown option '{key}'");
             };
             let at = if path.is_empty() {
                 key.clone()
             } else {
                 format!("{path}.{key}")
             };
-            let location = || format!("line {line}: {at}");
+            let location = || format!("{child}: {at}");
             match kind {
                 Flag => ensure!(value.is_boolean(), "{} must be true or false", location()),
                 Text => ensure!(value.is_string(), "{} must be text", location()),
@@ -361,7 +360,7 @@ impl Section {
                     for (name, entry) in map {
                         let pos = child.child(name);
                         let Some(obj) = entry.as_object() else {
-                            bail!("line {}: {at}.{name} must be a mapping", pos.line)
+                            bail!("{pos}: {at}.{name} must be a mapping")
                         };
                         section.check(obj, pos, &format!("{at}.{name}"))?;
                     }
@@ -373,7 +372,7 @@ impl Section {
                     for (i, entry) in list.iter().enumerate() {
                         let pos = child.child(&i.to_string());
                         let Some(obj) = entry.as_object() else {
-                            bail!("line {}: {at}[{i}] must be a mapping", pos.line)
+                            bail!("{pos}: {at}[{i}] must be a mapping")
                         };
                         section.check(obj, pos, &format!("{at}[{i}]"))?;
                     }
@@ -446,10 +445,18 @@ impl Kind {
 }
 
 pub fn layout_schema() -> Value {
+    let mut schema = fragment_schema();
+    schema["title"] = json!("Pleat layout");
+    schema["anyOf"] = json!([{"required":["islands"]},{"required":["imports"]}]);
+    schema
+}
+
+pub fn fragment_schema() -> Value {
     let mut schema = LAYOUT.schema();
     schema["$schema"] = json!("http://json-schema.org/draft-07/schema#");
-    schema["title"] = json!("Pleat layout");
-    schema["required"] = json!(["islands"]);
+    schema["title"] = json!("Pleat layout fragment");
+    schema["properties"]["imports"] = json!({"type":"array","items":{"type":"string","minLength":1},
+        "description":"Read these layout files in order before applying this file."});
     let island = &mut schema["properties"]["islands"]["items"];
     island["required"] = json!(["widgets"]);
     island["properties"]["widgets"]["minItems"] = json!(1);

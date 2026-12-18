@@ -2,7 +2,7 @@ use crate::Object;
 use anyhow::{Context, Result, ensure};
 use serde_json::Value;
 use serde_saphyr::granit_parser::{Event, Parser, ScalarStyle};
-use std::{borrow::Cow, collections::HashMap, fs, path::Path};
+use std::{borrow::Cow, collections::HashMap, fs, path::Path, rc::Rc};
 
 pub(crate) struct Document {
     pub fields: Object,
@@ -11,21 +11,35 @@ pub(crate) struct Document {
 
 // Keep source locations out of the resolved settings. A child of an alias
 // or merge can lack its own entry. In that case report the enclosing field.
-#[derive(Default)]
 pub(crate) struct Lines {
-    line: usize,
-    children: HashMap<String, Lines>,
+    pub(super) file: Rc<Path>,
+    pub(super) line: usize,
+    pub(super) children: HashMap<String, Lines>,
 }
 
 #[derive(Clone, Copy)]
 pub(crate) struct Location<'a> {
+    pub file: &'a Path,
     pub line: usize,
     node: Option<&'a Lines>,
 }
 
 impl Lines {
+    pub(super) fn here(&self) -> Self {
+        Self {
+            file: self.file.clone(),
+            line: self.line,
+            children: HashMap::new(),
+        }
+    }
+
+    pub(super) fn take(&mut self, key: &str) -> Self {
+        self.children.remove(key).unwrap_or_else(|| self.here())
+    }
+
     pub fn root(&self) -> Location<'_> {
         Location {
+            file: &self.file,
             line: self.line,
             node: Some(self),
         }
@@ -36,9 +50,16 @@ impl Location<'_> {
     pub fn child(self, key: &str) -> Self {
         let node = self.node.and_then(|n| n.children.get(key));
         Self {
+            file: node.map_or(self.file, |n| &n.file),
             line: node.map_or(self.line, |n| n.line),
             node,
         }
+    }
+}
+
+impl std::fmt::Display for Location<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{}: line {}", self.file.display(), self.line)
     }
 }
 
@@ -185,7 +206,7 @@ fn normalize<'a>(source: &'a str, lines: &mut Lines) -> Result<Cow<'a, str>> {
         if !key {
             let location = Lines {
                 line,
-                ..Lines::default()
+                ..lines.here()
             };
             let kind = match event {
                 Event::MappingStart(..) => Some(Mapping(None)),
@@ -265,7 +286,11 @@ fn normalize<'a>(source: &'a str, lines: &mut Lines) -> Result<Cow<'a, str>> {
 
 pub(crate) fn read(path: &Path) -> Result<Document> {
     let source = fs::read_to_string(path).with_context(|| path.display().to_string())?;
-    let mut lines = Lines::default();
+    let mut lines = Lines {
+        file: Rc::from(path),
+        line: 1,
+        children: HashMap::new(),
+    };
     let source = normalize(&source, &mut lines).with_context(|| path.display().to_string())?;
     match parse(&source) {
         Err(serde_saphyr::Error::DuplicateMappingKey { key, location, .. }) => {

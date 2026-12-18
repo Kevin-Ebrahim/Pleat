@@ -16,6 +16,7 @@ use std::{path::PathBuf, process::ExitCode};
 #[derive(clap::ValueEnum, Clone)]
 enum SchemaKind {
     Layout,
+    Fragment,
     Widget,
 }
 
@@ -108,6 +109,7 @@ fn run(args: Args) -> Result<ExitCode> {
     if let Schema { kind } = command {
         let schema = match kind {
             SchemaKind::Layout => pleat::layout_schema(),
+            SchemaKind::Fragment => pleat::fragment_schema(),
             SchemaKind::Widget => pleat::widget_schema(),
         };
         println!("{}", serde_json::to_string_pretty(&schema)?);

@@ -109,6 +109,28 @@ class ReloadTest(SwayTest):
         self.layout.write_text("islands: [{widgets: [reading]}]")
         self.expect(5, ["reading"], False)
 
+    def test_nested_imports_reload_and_recover_with_audio_open(self):
+        self.ipc("toggleAudio").check_returncode()
+        self.layout.write_text("imports: [parts/base.yaml]")
+        self.expect(1, ["audio", "network"], True, "base.yaml")
+        base = self.home / "parts/base.yaml"
+        base.parent.mkdir()
+        base.write_text("imports: [style.yaml]\nislands: [{widgets: [network, audio]}]")
+        self.expect(1, ["audio", "network"], True, "style.yaml")
+        style = base.with_name("style.yaml")
+        style.write_text("defaults: {padding: 6}")
+        self.expect(2, ["network", "audio"], True)
+        style.write_text("defaults: {padding: 90}")
+        self.expect(2, ["network", "audio"], True, "style.yaml: line 1")
+        replacement = base.with_name("new.yaml")
+        replacement.write_text("defaults: {padding: 7}")
+        replacement.replace(style)
+        self.expect(3, ["network", "audio"], True)
+        style.write_text("imports: [base.yaml]")
+        self.expect(3, ["network", "audio"], True, "import cycle")
+        style.write_text("defaults: {padding: 7}")
+        self.expect(3, ["network", "audio"], True)
+
     def test_revision_ignores_setting_order_but_preserves_choices_rules_and_islands(self):
         widget = self.home / "widgets/mode.yaml"
         widget.parent.mkdir()

@@ -6,7 +6,7 @@ mod assets;
 mod config;
 mod widgets;
 pub use assets::file_url;
-pub use config::{Outcome, Snapshot, layout_schema, snapshot, widget_schema};
+pub use config::{Outcome, Snapshot, fragment_schema, layout_schema, snapshot, widget_schema};
 pub use widgets::{Definition, Entry, entries, valid_widget_id};
 
 type Object = Map<String, Value>;

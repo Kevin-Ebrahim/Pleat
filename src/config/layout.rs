@@ -1,4 +1,4 @@
-use super::{read, schema::LAYOUT, styles::Styles, yaml::Lines};
+use super::{compose, styles::Styles, yaml::Lines};
 use crate::{Files, Object, mapping, section, text};
 use anyhow::{Context, Result, ensure};
 use serde_json::{Value, json};
@@ -68,10 +68,7 @@ fn dynamic(value: &Value, path: &str, activities: &mut BTreeSet<String>) -> Resu
 
 impl Layout {
     pub fn read(path: &Path, files: &mut Files) -> Result<Self> {
-        let document = read(path)?;
-        LAYOUT
-            .check(&document.fields, document.lines.root(), "")
-            .with_context(|| path.display().to_string())?;
+        let document = compose::load(path, files)?;
         Self::resolve(document.fields, document.lines, files)
             .with_context(|| path.display().to_string())
     }

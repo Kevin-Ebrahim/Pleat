@@ -1446,7 +1446,10 @@ fn schemas_distinguish_definitions_overrides_and_shared_styles() {
     let widget = schema("widget");
     let root = &layout["properties"];
     let overrides = &root["widgets"]["additionalProperties"];
-    assert_eq!(layout["required"], json!(["islands"]));
+    assert_eq!(
+        layout["anyOf"],
+        json!([{"required":["islands"]},{"required":["imports"]}])
+    );
     assert_eq!(root["islands"]["items"]["required"], json!(["widgets"]));
     assert_eq!(widget["additionalProperties"], false);
     assert_eq!(overrides["additionalProperties"], false);
@@ -1533,4 +1536,122 @@ fn yaml_nesting_is_bounded_before_collecting_child_locations() {
             .collect::<String>(),
         "nesting",
     );
+}
+
+#[test]
+fn imports_overlay_mappings_replace_lists_and_keep_style_precedence() {
+    let f = Fixture::new();
+    let shared = f.write(
+        "parts/base.yaml",
+        r#"
+styles: {quiet: {size: 14, popup: {radius: 17}}}
+defaults: {style: quiet}
+widgets:
+  audio: {size: 19, popup: {width: 300}}
+islands: [{widgets: [battery]}]
+"#,
+    );
+    let local = f.write(
+        "parts/local.yaml",
+        "imports: [base.yaml]\nstyles: {quiet: {size: 15}}",
+    );
+    f.write(
+        "next.yaml",
+        "styles: {quiet: {size: 17}}\nwidgets: {audio: {popup: {height: 360}}}",
+    );
+    let result = f.snapshot(
+        r#"
+widgets: {audio: {popup: {width: 280}}}
+islands: [{widgets: [network, audio], defaults: {size: 18}}, {widgets: [battery]}]
+imports: [parts/local.yaml, next.yaml]
+"#,
+    );
+    watched(&result, &shared);
+    watched(&result, &local);
+    let widgets = &result["config"]["widgets"];
+    assert_eq!(widgets[0]["size"], 18, "{result}");
+    assert_eq!(widgets[1]["size"], 19);
+    assert_eq!(
+        widgets[1]["popup"],
+        json!({"radius":17,"width":280,"height":360,"duration":285})
+    );
+    assert_eq!(widgets[2]["size"], 17);
+    assert_eq!(f.run("widgets")[1]["settings"], widgets[1]);
+    assert_eq!(
+        f.load("imports: [parts/base.yaml]")["widgets"][0]["id"],
+        "battery"
+    );
+}
+
+#[test]
+fn imported_assets_keep_their_own_origins_through_partial_overrides() {
+    let f = Fixture::new();
+    f.write("widgets/tally.yaml", "icon: T");
+    f.write(
+        "a/assets.yaml",
+        "widgets: {tally: {icon: one.svg, activity: {qml: Count.qml}}}",
+    );
+    f.write(
+        "b/assets.yaml",
+        "widgets: {tally: {active_icon: two.svg, popup: {qml: Panel.qml}}}",
+    );
+    let icon = f.write("a/one.svg", "");
+    let active = f.write("b/two.svg", "");
+    let count = f.write("a/Count.qml", "");
+    let popup = f.write("b/Panel.qml", "");
+    let result=f.snapshot("imports: [a/assets.yaml, b/assets.yaml]\nislands: [{widgets: [tally]}]\nwidgets: {tally: {activity: {shortcut: Add}, popup: {width: 320}}}");
+    let widget = &result["config"]["widgets"][0];
+    assert_eq!(widget["id"], "tally", "{result}");
+    for (url, asset) in [
+        (&widget["icons"]["icon"][0], icon),
+        (&widget["icons"]["active_icon"][0], active),
+        (&widget["activity"]["qml"], count),
+        (&widget["popup"]["qml"], popup),
+    ] {
+        watched(&result, &asset);
+        assert_eq!(image_path(url), pleat::file_url(&asset));
+    }
+    assert_eq!(f.run("widgets")[0]["settings"], *widget);
+}
+
+#[test]
+fn imports_report_cycles_missing_paths_and_the_source_of_bad_settings() {
+    let f = Fixture::new();
+    let root = "imports: [parts/shared.yaml]\nislands: [{widgets: [audio]}]";
+    let missing = f.invalid(root, "shared.yaml");
+    watched(&missing, &f.path("parts"));
+    f.write("parts/shared.yaml", "imports: [nested.yaml]");
+    let nested = f.invalid(root, "nested.yaml");
+    watched(&nested, &f.path("parts/nested.yaml"));
+    f.write("parts/nested.yaml", "imports: [link.yaml]");
+    symlink("../pleat.yaml", f.path("parts/link.yaml")).unwrap();
+    let cycle = f.invalid(root, "import cycle");
+    assert!(
+        cycle["error"]
+            .as_str()
+            .unwrap()
+            .contains("shared.yaml: line 1")
+    );
+    watched(&cycle, &f.path("parts"));
+    f.write(
+        "parts/nested.yaml",
+        "widgets:\n  audio:\n    popup:\n      width: 12",
+    );
+    f.invalid(
+        &format!("{root}\nwidgets: {{audio: {{popup: {{height: 180}}}}}}"),
+        "nested.yaml: line 4: widgets.audio.popup.width",
+    );
+    f.write("parts/nested.yaml", "bar:\n  typo: 1");
+    f.invalid(root, "nested.yaml: line 2: bar: unknown option");
+    f.write("parts/nested.yaml", "bar: {gap: 10}");
+    assert_eq!(f.load(root)["bar"]["gap"], 10);
+    for invalid in [
+        "other.yaml",
+        "[null]",
+        "[1]",
+        "['']",
+        "[https://example.org/a.yaml]",
+    ] {
+        f.invalid(&format!("imports: {invalid}\nislands: []"), "imports");
+    }
 }
