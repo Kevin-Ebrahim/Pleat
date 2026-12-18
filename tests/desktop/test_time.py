@@ -935,7 +935,13 @@ widgets:
     def test_packaged_activities_keep_separate_counts_through_reload(self):
         examples = ROOT / "config/examples"
         shutil.copytree(examples / "widgets/tally", self.home / "widgets/tally")
-        layout = (examples / "instances.yaml").read_text()
+        shutil.copyfile(examples / "instances.yaml", self.home / "example.yaml")
+        # Keep edits to the example's increment independent of the test inputs.
+        layout = """imports: [example.yaml]
+widgets:
+  sets: {label: Sets}
+  reps: {settings: {increment: 2}}
+"""
         self.layout.write_text(layout)
         self.wait_for(lambda: self.drive("probe:sets") == "0" and self.drive("probe:reps") == "0")
         self.wait_for(lambda: self.drive("activity:ready") == "yes")
