@@ -33,6 +33,31 @@ Leading zeros now keep a number decimal, so `012` means twelve. Use
 `0o12` for octal. Pleat reads `1e3` as a number. Quote numeric labels
 and command arguments to keep them as text.
 
+## Get completions in your editor
+
+Export the JSON schemas from the copy of Pleat you run. From a checkout,
+use `./pleat`. For an installed copy, use `pleat`.
+
+```sh
+./pleat schema layout > layout.schema.json
+./pleat schema widget > widget.schema.json
+```
+
+Save both files beside `pleat.yaml`. If your editor uses the YAML language
+server, put this comment at the top of `pleat.yaml`.
+
+```yaml
+# yaml-language-server: $schema=./layout.schema.json
+```
+
+In `widgets/reading.yaml`, use `# yaml-language-server: $schema=../widget.schema.json`.
+The widget schema offers `source` in the definition. The layout schema leaves
+it out of widget overrides.
+
+Regenerate the files after upgrading Pleat. Run `./pleat check` to catch
+problems that depend on other files or the widget provider, such as
+a missing panel or an unsupported action.
+
 ## Preview a layout
 
 Stop the running bar with `./pleat stop` before trying another layout.

@@ -1,4 +1,4 @@
-use crate::{Files, Object, fields, section, text, xdg};
+use crate::{Files, Object, section, text, xdg};
 use anyhow::{Context, Result, ensure};
 use serde_json::{Value, json};
 use std::fs;
@@ -12,22 +12,7 @@ pub fn hex(v: &Value, alpha: bool) -> bool {
 }
 
 pub fn resolve(options: &Object, files: &mut Files) -> Result<Value> {
-    fields(
-        options,
-        "theme",
-        &[
-            "source", "font", "icons", "palette", "paper", "ink", "muted", "line", "accent",
-        ],
-    )?;
     let source = text(options, "source", "omarchy")?;
-    ensure!(
-        matches!(source, "omarchy" | "custom"),
-        "theme.source must be omarchy or custom"
-    );
-    ensure!(
-        text(options, "icons", "system")? == "system",
-        "theme.icons only supports system"
-    );
     let mut imported = Value::Null;
     if source == "omarchy" {
         let path = xdg("XDG_STATE_HOME", ".local/state").join("omarchy/current/theme/colors.toml");

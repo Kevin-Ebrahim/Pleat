@@ -1431,3 +1431,106 @@ fn bad_time_settings_and_missing_popup_targets_fail_validation() {
     }
     f.invalid("islands: []\nbar: {clock: {format: 5}}", "bar.clock.format");
 }
+
+#[test]
+fn schemas_distinguish_definitions_overrides_and_shared_styles() {
+    let schema = |kind| {
+        let output = Command::new(env!("CARGO_BIN_EXE_pleat"))
+            .args(["schema", kind])
+            .output()
+            .unwrap();
+        assert!(output.status.success());
+        serde_json::from_slice::<Value>(&output.stdout).unwrap()
+    };
+    let layout = schema("layout");
+    let widget = schema("widget");
+    let root = &layout["properties"];
+    let overrides = &root["widgets"]["additionalProperties"];
+    assert_eq!(layout["required"], json!(["islands"]));
+    assert_eq!(root["islands"]["items"]["required"], json!(["widgets"]));
+    assert_eq!(widget["additionalProperties"], false);
+    assert_eq!(overrides["additionalProperties"], false);
+    assert!(
+        widget["properties"]["source"]["enum"]
+            .as_array()
+            .unwrap()
+            .contains(&json!("night-light"))
+    );
+    let mut expected = widget["properties"].clone();
+    expected.as_object_mut().unwrap().remove("source");
+    assert_eq!(overrides["properties"], expected);
+    let popup = &expected["popup"]["properties"];
+    assert_eq!(popup["qml"]["type"], "string");
+    assert_eq!(popup["width"]["minimum"], 240);
+    let shared = &root["defaults"]["properties"]["popup"]["properties"];
+    assert!(shared.get("qml").is_none());
+    assert_eq!(shared["width"], popup["width"]);
+    assert_eq!(root["bar"]["properties"]["height"]["maximum"], 64);
+    assert_eq!(popup["height"]["maximum"], 900);
+    let f = Fixture::new();
+    f.invalid(
+        "islands: [{widgets: [network]}]\nwidgets: {network: {source: audio}}",
+        "unknown option 'source'",
+    );
+    f.invalid("islands: []\ndefaults: {popup: {width: 239}}", "240–800");
+}
+
+#[test]
+fn validation_points_to_the_file_and_line_that_supplied_the_field() {
+    let f = Fixture::new();
+    for (yaml, message) in [
+        ("islands: []\nwrong: true", "line 2: unknown option 'wrong'"),
+        (
+            "islands:\n  - widgets: [audio]\n  - widgets: [network]\n    gap: 60",
+            "line 4: islands[1].gap",
+        ),
+        (
+            "islands: []\nstyles:\n  small:\n    states:\n      hover: {oops: true}",
+            "line 5: styles.small.states.hover: unknown option 'oops'",
+        ),
+        (
+            "islands: [{widgets: [audio]}]\nwidgets:\n  audio:\n    popup:\n      width: 10",
+            "line 5: widgets.audio.popup.width",
+        ),
+        (
+            "islands: []\ndefaults:\n  rules:\n    - when: {active: true}\n      set: {opacity: 2}",
+            "line 5: defaults.rules[0].set.opacity",
+        ),
+    ] {
+        f.invalid(yaml, &format!("pleat.yaml: {message}"));
+    }
+    f.write(
+        "widgets/reading.yaml",
+        "icon: R\naction: [reader]\npopup:\n  width: 42",
+    );
+    let message = "reading.yaml: line 4: reading.popup.width";
+    f.invalid(
+        "islands: [{widgets: [reading]}]\nwidgets: {reading: {label: Custom}}",
+        message,
+    );
+    f.load("islands: []");
+    let listing = f.run("widgets");
+    let reading = listing
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|row| row["id"] == "reading")
+        .unwrap();
+    assert!(reading["error"].as_str().unwrap().contains(message));
+    f.write(
+        "widgets/reading.yaml",
+        "icon: R\naction: [reader]\npopup: {width: 320}",
+    );
+    f.load("islands: [{widgets: [reading]}]");
+}
+
+#[test]
+fn yaml_nesting_is_bounded_before_collecting_child_locations() {
+    let f = Fixture::new();
+    f.invalid(
+        &(0..140)
+            .map(|i| format!("{}level:\n", " ".repeat(i)))
+            .collect::<String>(),
+        "nesting",
+    );
+}

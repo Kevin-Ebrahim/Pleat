@@ -1,8 +1,4 @@
-use crate::{
-    Object,
-    config::{Scope, hex},
-    fields, mapping, section,
-};
+use crate::{Object, config::hex, mapping, section};
 use anyhow::{Context, Result, ensure};
 use rustix::fs::{Access, access};
 use serde_json::{Value, json};
@@ -27,53 +23,28 @@ pub(super) enum Source {
     Notifications,
 }
 
-enum Control {
-    Slider,
-    Selection,
+const SOURCES: &[(&str, Source)] = &[
+    ("command", Source::Command),
+    ("audio", Source::Audio),
+    ("battery", Source::Battery),
+    ("bluetooth", Source::Bluetooth),
+    ("brightness", Source::Brightness),
+    ("clock", Source::Clock),
+    ("calendar", Source::Calendar),
+    ("timer", Source::Timer),
+    ("stopwatch", Source::Stopwatch),
+    ("world-clock", Source::WorldClock),
+    ("media", Source::Media),
+    ("network", Source::Network),
+    ("night-light", Source::NightLight),
+    ("notifications", Source::Notifications),
+];
+
+pub(crate) fn sources() -> Vec<&'static str> {
+    SOURCES.iter().map(|(name, _)| *name).collect()
 }
 
-fn command<'a>(v: &'a Value, key: &str) -> Result<&'a Vec<Value>> {
-    v.as_array()
-        .filter(|args| {
-            !args.is_empty()
-                && args.iter().all(|arg| {
-                    arg.as_str()
-                        .is_some_and(|s| !s.is_empty() && !s.contains('\0'))
-                })
-        })
-        .with_context(|| format!("{key} must be a list of command arguments"))
-}
-
-fn text_fields(obj: &Object, path: &str, keys: &[&str]) -> Result<()> {
-    for k in keys {
-        ensure!(
-            obj.get(*k).is_none_or(Value::is_string),
-            "{path}.{k} must be text"
-        );
-    }
-    Ok(())
-}
-
-fn value_control(v: &Value, key: &str, role: Control) -> Result<()> {
-    let allowed: &[&str] = match role {
-        Control::Slider => &[
-            "field",
-            "label",
-            "unit",
-            "min",
-            "max",
-            "step",
-            "reverse_scroll",
-            "set",
-            "colors",
-            "low_label",
-            "high_label",
-        ],
-        Control::Selection => &["field", "label", "options", "set"],
-    };
-    let settings = mapping(v, key)?;
-    fields(settings, key, allowed)?;
-    text_fields(settings, key, &["field", "label"])?;
+fn value_control(v: &Value, key: &str) -> Result<()> {
     ensure!(
         v["field"].as_str().is_some_and(|s| !s.trim().is_empty()),
         "{key} needs a field from the status response"
@@ -82,17 +53,18 @@ fn value_control(v: &Value, key: &str, role: Control) -> Result<()> {
         v["field"] != "enabled",
         "{key}.field needs a distinct status field, enabled is reserved for the toggle"
     );
-    let args = command(&v["set"], &format!("{key}.set"))?;
+    let args = v["set"]
+        .as_array()
+        .with_context(|| format!("{key}.set must be a list of command arguments"))?;
     ensure!(
-        args[1..].iter().any(|s| s == "{value}"),
+        args.iter().skip(1).any(|s| s == "{value}"),
         "{key}.set needs a standalone {{value}} argument"
     );
     Ok(())
 }
 
 fn slider(v: &Value, key: &str) -> Result<()> {
-    value_control(v, key, Control::Slider)?;
-    text_fields(mapping(v, key)?, key, &["unit", "low_label", "high_label"])?;
+    value_control(v, key)?;
     let int = |n: &Value| n.as_i64().filter(|i| i.unsigned_abs() <= i32::MAX as u64);
     let range = (
         int(&v["min"]),
@@ -102,10 +74,6 @@ fn slider(v: &Value, key: &str) -> Result<()> {
     ensure!(
         matches!(range,(Some(low),Some(high),Some(step)) if low<high && step>0 && (high-low)%step==0),
         "{key} needs integer min < max and a positive step that divides the range"
-    );
-    ensure!(
-        v.get("reverse_scroll").is_none_or(Value::is_boolean),
-        "{key}.reverse_scroll must be boolean"
     );
     if let Some(colors) = v.get("colors") {
         ensure!(
@@ -131,11 +99,6 @@ fn qml_file(settings: &Object, key: &str) -> Result<()> {
 
 fn activity(w: &Object, key: &str) -> Result<()> {
     let settings = section(w, "activity", key)?;
-    fields(
-        settings,
-        key,
-        &["field", "unit", "shortcut", "completion", "qml"],
-    )?;
     for (name, value) in settings {
         ensure!(
             value
@@ -180,26 +143,13 @@ fn has_helper(name: &str) -> bool {
 }
 
 pub(super) fn resolve(name: &str, w: &mut Object) -> Result<Source> {
-    text_fields(w, name, &["label", "icon", "active_icon", "fallback"])?;
     let source = match w.shift_remove("source") {
         None => Source::Command,
-        Some(s) => match s.as_str() {
-            Some("command") => Source::Command,
-            Some("audio") => Source::Audio,
-            Some("battery") => Source::Battery,
-            Some("bluetooth") => Source::Bluetooth,
-            Some("brightness") => Source::Brightness,
-            Some("clock") => Source::Clock,
-            Some("calendar") => Source::Calendar,
-            Some("timer") => Source::Timer,
-            Some("stopwatch") => Source::Stopwatch,
-            Some("world-clock") => Source::WorldClock,
-            Some("media") => Source::Media,
-            Some("network") => Source::Network,
-            Some("night-light") => Source::NightLight,
-            Some("notifications") => Source::Notifications,
-            _ => anyhow::bail!("{name}: unknown source"),
-        },
+        Some(s) => SOURCES
+            .iter()
+            .find(|(k, _)| s == *k)
+            .map(|(_, source)| *source)
+            .with_context(|| format!("{name}: unknown source"))?,
     };
     for key in ["format", "date_format"] {
         if let Some(value) = w.get(key) {
@@ -210,26 +160,15 @@ pub(super) fn resolve(name: &str, w: &mut Object) -> Result<Source> {
             );
         }
     }
-    if let Some(start) = w.get("week_start") {
+    if w.contains_key("week_start") {
         ensure!(
-            source == Source::Calendar && matches!(start.as_str(), Some("monday" | "sunday")),
+            source == Source::Calendar,
             "{name}.week_start needs monday or sunday on a calendar"
         );
     }
-    if let Some(queue) = w.get("queue") {
+    if w.contains_key("queue") {
         let path = format!("{name}.queue");
         ensure!(source == Source::Media, "{path} needs a media widget");
-        let settings = mapping(queue, &path)?;
-        fields(settings, &path, &["swipe_left", "swipe_right"])?;
-        for (key, value) in settings {
-            ensure!(
-                matches!(
-                    value.as_str(),
-                    Some("remove" | "play_next" | "play_last" | "none")
-                ),
-                "{path}.{key} needs remove, play_next, play_last or none"
-            );
-        }
     }
     if let Some(cities) = w.get("cities") {
         let list = cities
@@ -263,9 +202,6 @@ pub(super) fn resolve(name: &str, w: &mut Object) -> Result<Source> {
             );
         }
     }
-    if let Some(speed) = w.get("trackpad_speed") {
-        crate::config::trackpad_speed(speed).with_context(|| name.to_owned())?;
-    }
     if w.contains_key("activity") {
         ensure!(
             source == Source::Command,
@@ -296,16 +232,6 @@ pub(super) fn resolve(name: &str, w: &mut Object) -> Result<Source> {
                     && (w.contains_key("action") || w.contains_key("popup")),
                 "{name} needs an icon and an action or popup"
             );
-            ensure!(
-                w.get("interval")
-                    .is_none_or(|n| matches!(n.as_u64(), Some(1..=86400))),
-                "{name}: invalid interval"
-            );
-            for key in ["action", "status"] {
-                if let Some(v) = w.get(key) {
-                    command(v, &format!("{name}.{key}"))?;
-                }
-            }
         }
         Source::Clock
         | Source::Calendar
@@ -337,7 +263,7 @@ pub(super) fn resolve(name: &str, w: &mut Object) -> Result<Source> {
     if let Some(s) = w.get("selection") {
         let key = format!("{name}.selection");
         ensure!(w.contains_key("status"), "{key} needs a status command");
-        value_control(s, &key, Control::Selection)?;
+        value_control(s, &key)?;
         let options = mapping(&s["options"], &format!("{key}.options"))?;
         ensure!(
             !options.is_empty()
@@ -394,12 +320,6 @@ pub(super) fn resolve(name: &str, w: &mut Object) -> Result<Source> {
         w.entry("popup").or_insert(json!({}));
     }
     let popup = section(w, "popup", &format!("{name}.popup"))?;
-    for key in popup.keys() {
-        ensure!(
-            key == "qml" || Scope::Popup.allows(key),
-            "{name}.popup: unknown option '{key}'"
-        );
-    }
     qml_file(popup, &format!("{name}.popup"))?;
     let action = builtin_action || w.contains_key("action");
     let popup = w.contains_key("popup");
@@ -422,11 +342,6 @@ pub(super) fn resolve(name: &str, w: &mut Object) -> Result<Source> {
         defaults["scroll"] = "adjust".into();
     }
     let bindings = section(w, "interactions", &format!("{name}.interactions"))?;
-    fields(
-        bindings,
-        &format!("{name}.interactions"),
-        &["left", "right", "middle", "scroll"],
-    )?;
     for (gesture, binding) in bindings {
         let allowed = if gesture == "scroll" {
             binding == "adjust" && adjust

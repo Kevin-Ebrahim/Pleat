@@ -3,11 +3,15 @@ mod icons;
 
 use crate::{
     Files, Object, assets,
-    config::{Configuration, Layout, Scope, read},
+    config::{
+        Configuration, Layout, read,
+        schema::{DEFINITION, OVERRIDE},
+    },
     mapping, section,
 };
 use anyhow::{Context, Result, bail, ensure};
 use controls::Source;
+pub(crate) use controls::sources;
 use serde::Serialize;
 use serde_json::Value;
 use std::{
@@ -81,8 +85,18 @@ impl<'a> Catalog<'a> {
 
     fn resolve(&self, name: &str, files: &mut Files) -> Result<(PathBuf, Widget)> {
         let path = self.definition(name, files)?;
-        let def = read(&path)?;
-        let overrides = section(&self.layout.overrides, name, name)?;
+        let definition = read(&path)?;
+        DEFINITION
+            .check(&definition.fields, definition.lines.root(), name)
+            .with_context(|| path.display().to_string())?;
+        let def = definition.fields;
+        let at = format!("widgets.{name}");
+        let lines = self.layout.lines.root().child("widgets").child(name);
+        let overrides = section(&self.layout.overrides, name, &at)
+            .with_context(|| self.path.display().to_string())?;
+        OVERRIDE
+            .check(overrides, lines, &at)
+            .with_context(|| self.path.display().to_string())?;
         let mut widget = self
             .settings(name, &def, overrides, &path, files)
             .with_context(|| {
@@ -124,40 +138,6 @@ impl<'a> Catalog<'a> {
         path: &Path,
         files: &mut Files,
     ) -> Result<Widget> {
-        for k in def.keys().chain(overrides.keys()) {
-            ensure!(
-                Scope::Widget.allows(k)
-                    || matches!(
-                        k.as_str(),
-                        "style"
-                            | "source"
-                            | "label"
-                            | "icon"
-                            | "active_icon"
-                            | "fallback"
-                            | "status"
-                            | "action"
-                            | "interval"
-                            | "interactions"
-                            | "slider"
-                            | "selection"
-                            | "activity"
-                            | "display_device"
-                            | "keyboard_device"
-                            | "trackpad_speed"
-                            | "format"
-                            | "date_format"
-                            | "week_start"
-                            | "cities"
-                            | "queue"
-                    ),
-                "{name}: unknown option '{k}'"
-            );
-        }
-        ensure!(
-            !overrides.contains_key("source"),
-            "{name}: unknown option 'source'"
-        );
         let mut appearance = self.layout.styles.widget(name, def, overrides)?;
         let popup = appearance.shift_remove("popup");
         let mut w = def.clone();
@@ -327,10 +307,7 @@ impl<'a> Catalog<'a> {
             auxiliary,
             widgets,
             trackpad_speed: layout.trackpad_speed,
-            reduced: layout
-                .reduced
-                .as_bool()
-                .context("reduced_motion must be true or false")?,
+            reduced: layout.reduced,
         })
     }
 }

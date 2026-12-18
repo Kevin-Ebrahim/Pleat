@@ -2,12 +2,55 @@ use crate::Object;
 use anyhow::{Context, Result, ensure};
 use serde_json::Value;
 use serde_saphyr::granit_parser::{Event, Parser, ScalarStyle};
-use std::{borrow::Cow, fs, path::Path};
+use std::{borrow::Cow, collections::HashMap, fs, path::Path};
+
+pub(crate) struct Document {
+    pub fields: Object,
+    pub lines: Lines,
+}
+
+// Keep source locations out of the resolved settings. A child of an alias
+// or merge can lack its own entry. In that case report the enclosing field.
+#[derive(Default)]
+pub(crate) struct Lines {
+    line: usize,
+    children: HashMap<String, Lines>,
+}
+
+#[derive(Clone, Copy)]
+pub(crate) struct Location<'a> {
+    pub line: usize,
+    node: Option<&'a Lines>,
+}
+
+impl Lines {
+    pub fn root(&self) -> Location<'_> {
+        Location {
+            line: self.line,
+            node: Some(self),
+        }
+    }
+}
+
+impl Location<'_> {
+    pub fn child(self, key: &str) -> Self {
+        let node = self.node.and_then(|n| n.children.get(key));
+        Self {
+            line: node.map_or(self.line, |n| n.line),
+            node,
+        }
+    }
+}
 
 enum Container {
-    Sequence,
-    Key,
-    Value,
+    Sequence(usize),
+    Mapping(Option<(String, usize)>),
+}
+
+struct Frame {
+    name: String,
+    lines: Lines,
+    kind: Container,
 }
 
 fn parse(source: &str) -> Result<Value, serde_saphyr::Error> {
@@ -86,44 +129,80 @@ fn expand_merges(value: &mut Value) -> Result<()> {
     Ok(())
 }
 
-fn normalize(source: &str) -> Result<Cow<'_, str>> {
+fn normalize<'a>(source: &'a str, lines: &mut Lines) -> Result<Cow<'a, str>> {
     use Container::*;
-    let mut stack = vec![];
+    let mut stack: Vec<Frame> = vec![];
     let mut output = String::new();
     let mut start = 0;
     let mut merges = 0;
-    let mut labels = false;
-    let mut label_depth = None;
     for item in Parser::new_from_str(source) {
         let (event, span) = item?;
-        let key = matches!(stack.last(), Some(Key));
-        if event.is_node()
-            && let Some(parent) = stack.last_mut()
-        {
-            *parent = match parent {
-                Key => Value,
-                Value => Key,
-                Sequence => Sequence,
-            };
+        if matches!(event, Event::MappingEnd | Event::SequenceEnd) {
+            let completed = stack.pop().context("unexpected end of YAML collection")?;
+            if let Some(parent) = stack.last_mut() {
+                parent
+                    .lines
+                    .children
+                    .insert(completed.name, completed.lines);
+            } else {
+                *lines = completed.lines;
+            }
+            continue;
         }
-        // Workspace labels are keyed by ID. Quote plain decimal IDs here
-        // so they share duplicate detection with quoted IDs.
-        let label_map = labels && matches!(event, Event::MappingStart(..));
-        labels = key && matches!(&event, Event::Scalar(name, ..) if name == "labels");
+        if !event.is_node() {
+            continue;
+        }
+        let mut key = false;
+        let mut label = false;
+        let mut name = String::new();
+        let mut line = span.start.line();
+        if matches!(event, Event::MappingStart(..) | Event::SequenceStart(..)) {
+            ensure!(
+                stack.len() < 128,
+                "line {line}: YAML nesting exceeds 128 levels"
+            );
+        }
+        if let Some(parent) = stack.last_mut() {
+            match &mut parent.kind {
+                Mapping(pending) => {
+                    if let Some(field) = pending.take() {
+                        (name, line) = field;
+                    } else {
+                        let Event::Scalar(s, ..) = &event else {
+                            anyhow::bail!("line {line}: expected a text key");
+                        };
+                        key = true;
+                        label = parent.name == "labels";
+                        *pending = Some((s.to_string(), line));
+                    }
+                }
+                Sequence(index) => {
+                    name = index.to_string();
+                    *index += 1;
+                }
+            }
+        }
+        if !key {
+            let location = Lines {
+                line,
+                ..Lines::default()
+            };
+            let kind = match event {
+                Event::MappingStart(..) => Some(Mapping(None)),
+                Event::SequenceStart(..) => Some(Sequence(0)),
+                _ => None,
+            };
+            if let Some(kind) = kind {
+                stack.push(Frame {
+                    name,
+                    lines: location,
+                    kind,
+                });
+            } else if let Some(parent) = stack.last_mut() {
+                parent.lines.children.insert(name, location);
+            }
+        }
         match event {
-            Event::SequenceStart(..) => stack.push(Sequence),
-            Event::MappingStart(..) => {
-                stack.push(Key);
-                if label_map {
-                    label_depth = Some(stack.len());
-                }
-            }
-            Event::SequenceEnd | Event::MappingEnd => {
-                if label_depth == Some(stack.len()) {
-                    label_depth = None;
-                }
-                stack.pop();
-            }
             Event::Scalar(s, _, _, _) if key && s.starts_with(MERGE_PREFIX) => {
                 anyhow::bail!("line {}: reserved YAML key", span.start.line());
             }
@@ -156,11 +235,7 @@ fn normalize(source: &str) -> Result<Cow<'_, str>> {
                 let replacement = if key && s == "<<" {
                     merges += 1;
                     serde_json::to_string(&format!("{MERGE_PREFIX}{merges}"))?
-                } else if key
-                    && label_depth == Some(stack.len())
-                    && !s.is_empty()
-                    && s.bytes().all(|c| c.is_ascii_digit())
-                {
+                } else if label && !s.is_empty() && s.bytes().all(|c| c.is_ascii_digit()) {
                     format!("'{s}'")
                 } else if let Some(number) = padded_integer(&s) {
                     ensure!(!key, "line {}: expected a text key", span.start.line());
@@ -188,9 +263,10 @@ fn normalize(source: &str) -> Result<Cow<'_, str>> {
     Ok(Cow::Owned(output))
 }
 
-pub(crate) fn read(path: &Path) -> Result<Object> {
+pub(crate) fn read(path: &Path) -> Result<Document> {
     let source = fs::read_to_string(path).with_context(|| path.display().to_string())?;
-    let source = normalize(&source).with_context(|| path.display().to_string())?;
+    let mut lines = Lines::default();
+    let source = normalize(&source, &mut lines).with_context(|| path.display().to_string())?;
     match parse(&source) {
         Err(serde_saphyr::Error::DuplicateMappingKey { key, location, .. }) => {
             anyhow::bail!(
@@ -205,7 +281,7 @@ pub(crate) fn read(path: &Path) -> Result<Object> {
                 expand_merges(&mut value).with_context(|| path.display().to_string())?;
             }
             match value {
-                Value::Object(mapping) => Ok(mapping),
+                Value::Object(fields) => Ok(Document { fields, lines }),
                 _ => anyhow::bail!("{} must be a mapping", path.display()),
             }
         }

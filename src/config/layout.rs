@@ -1,7 +1,4 @@
-use super::{
-    read,
-    styles::{Scope, Styles},
-};
+use super::{read, schema::LAYOUT, styles::Styles, yaml::Lines};
 use crate::{Files, Object, mapping, section, text};
 use anyhow::{Context, Result, ensure};
 use serde_json::{Value, json};
@@ -17,7 +14,8 @@ pub struct Layout {
     pub activities: BTreeSet<String>,
     pub clock_placed: bool,
     pub overrides: Object,
-    pub reduced: Value,
+    pub lines: Lines,
+    pub reduced: bool,
     pub trackpad_speed: f64,
 }
 
@@ -42,28 +40,6 @@ fn add_ids(value: &Value, path: &str, label: &str, seen: &mut BTreeSet<String>) 
 
 fn dynamic(value: &Value, path: &str, activities: &mut BTreeSet<String>) -> Result<Value> {
     let options = mapping(value, path)?;
-    crate::fields(
-        options,
-        path,
-        &[
-            "mode",
-            "appearance",
-            "activities",
-            "feedback",
-            "feedback_ms",
-            "completion_ms",
-        ],
-    )?;
-    ensure!(
-        options.get("mode").is_none_or(|mode| mode == "compact"),
-        "{path}.mode must be compact"
-    );
-    ensure!(
-        options
-            .get("appearance")
-            .is_none_or(|appearance| appearance == "joined"),
-        "{path}.appearance must be joined"
-    );
     let at = format!("{path}.activities");
     if let Some(sides) = value["activities"].as_object() {
         crate::fields(sides, &at, &["left", "right"])?;
@@ -85,18 +61,6 @@ fn dynamic(value: &Value, path: &str, activities: &mut BTreeSet<String>) -> Resu
             &mut BTreeSet::new(),
         )?;
     }
-    if let Some(duration) = options.get("feedback_ms") {
-        ensure!(
-            matches!(duration.as_u64(), Some(1..=60000)),
-            "{path}.feedback_ms must be an integer from 1 to 60000"
-        );
-    }
-    if let Some(duration) = options.get("completion_ms") {
-        ensure!(
-            matches!(duration.as_u64(), Some(0..=60000)),
-            "{path}.completion_ms must be an integer from 0 to 60000"
-        );
-    }
     let mut dynamic = value.clone();
     dynamic["mode"] = json!("compact");
     Ok(dynamic)
@@ -104,21 +68,15 @@ fn dynamic(value: &Value, path: &str, activities: &mut BTreeSet<String>) -> Resu
 
 impl Layout {
     pub fn read(path: &Path, files: &mut Files) -> Result<Self> {
-        let data = read(path)?;
-        crate::fields(
-            &data,
-            &path.display().to_string(),
-            &[
-                "theme",
-                "styles",
-                "bar",
-                "islands",
-                "defaults",
-                "widgets",
-                "reduced_motion",
-                "trackpad_speed",
-            ],
-        )?;
+        let document = read(path)?;
+        LAYOUT
+            .check(&document.fields, document.lines.root(), "")
+            .with_context(|| path.display().to_string())?;
+        Self::resolve(document.fields, document.lines, files)
+            .with_context(|| path.display().to_string())
+    }
+
+    fn resolve(data: Object, lines: Lines, files: &mut Files) -> Result<Self> {
         let mut styles = Styles::new(&data, files)?;
         let mut names = vec![];
         let mut activities = BTreeSet::new();
@@ -132,29 +90,12 @@ impl Layout {
         for (i, entry) in options.iter().enumerate() {
             let at = format!("islands[{i}]");
             let island = mapping(entry, &at)?;
-            for k in island.keys() {
-                ensure!(
-                    matches!(
-                        k.as_str(),
-                        "id" | "position" | "shape" | "widgets" | "defaults" | "dynamic"
-                    ) || Scope::Island.allows(k),
-                    "{at}: unknown option '{k}'"
-                );
-            }
             let default_id = format!("island-{}", i + 1);
             let id = text(island, "id", &default_id)
                 .with_context(|| format!("{at}.id must be a nonempty name"))?;
             ensure!(ids.insert(id.to_owned()), "duplicate island ID '{id}'");
             let position = text(island, "position", "right")?;
             let shape = text(island, "shape", "capsule")?;
-            ensure!(
-                matches!(position, "left" | "center" | "right"),
-                "{at}.position needs left, center or right"
-            );
-            ensure!(
-                matches!(shape, "capsule" | "notch"),
-                "{at}.shape needs capsule or notch"
-            );
             let widgets = entry["widgets"]
                 .as_array()
                 .filter(|w| !w.is_empty())
@@ -208,11 +149,14 @@ impl Layout {
             names,
             activities,
             overrides: section(&data, "widgets", "widgets")?.clone(),
-            reduced: data.get("reduced_motion").cloned().unwrap_or(false.into()),
+            lines,
+            reduced: data
+                .get("reduced_motion")
+                .and_then(Value::as_bool)
+                .unwrap_or(false),
             trackpad_speed: data
                 .get("trackpad_speed")
-                .map(super::trackpad_speed)
-                .transpose()?
+                .and_then(Value::as_f64)
                 .unwrap_or(2.0),
         })
     }

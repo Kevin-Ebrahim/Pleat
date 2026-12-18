@@ -13,6 +13,12 @@ use clap::{CommandFactory, Parser, Subcommand, error::ErrorKind};
 use pleat::{Definition, Outcome, entries, snapshot};
 use std::{path::PathBuf, process::ExitCode};
 
+#[derive(clap::ValueEnum, Clone)]
+enum SchemaKind {
+    Layout,
+    Widget,
+}
+
 #[derive(Subcommand)]
 enum Action {
     /// Run in the foreground
@@ -34,6 +40,8 @@ enum Action {
     Init,
     /// Open your layout in VISUAL or EDITOR
     Edit,
+    /// Print a JSON Schema for the YAML editor
+    Schema { kind: SchemaKind },
     /// Validate the layout
     Check,
     /// List placed and available widgets
@@ -96,6 +104,14 @@ fn run(args: Args) -> Result<ExitCode> {
                 "--json requires check or widgets",
             )
             .exit()
+    }
+    if let Schema { kind } = command {
+        let schema = match kind {
+            SchemaKind::Layout => pleat::layout_schema(),
+            SchemaKind::Widget => pleat::widget_schema(),
+        };
+        println!("{}", serde_json::to_string_pretty(&schema)?);
+        return Ok(ExitCode::SUCCESS);
     }
     if let Integration { operation, target } = command {
         if args.config.is_some() {
