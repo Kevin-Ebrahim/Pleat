@@ -34,7 +34,6 @@ fn add_ids(
     for (index, id) in ids.iter().enumerate() {
         let name = id
             .as_str()
-            .filter(|name| !name.trim().is_empty())
             .with_context(|| format!("{path} needs widget IDs"))?;
         ensure!(
             seen.insert(name.to_owned(), path.index(index).site())
@@ -55,17 +54,12 @@ fn dynamic(
     let options = mapping(value, &path.to_string())?;
     let at = path.child("activities");
     if let Some(sides) = value["activities"].as_object() {
-        crate::fields(sides, &at.to_string(), &["left", "right"])?;
         for (side, ids) in sides {
             add_ids(ids, &at.child(side), "activity", activities)?;
         }
     } else {
         add_ids(&value["activities"], &at, "activity", activities)?;
     }
-    ensure!(
-        !activities.is_empty(),
-        "{at} needs a nonempty list of widget IDs"
-    );
     if let Some(ids) = options.get("feedback") {
         add_ids(ids, &path.child("feedback"), "feedback", feedback)?;
     }
@@ -106,9 +100,9 @@ impl Layout {
             );
             let position = text(island, "position", "right")?;
             let shape = text(island, "shape", "capsule")?;
-            let widgets = island["widgets"]
-                .as_array()
-                .filter(|w| !w.is_empty())
+            let widgets = island
+                .get("widgets")
+                .and_then(Value::as_array)
                 .with_context(|| at.child("widgets").error("must be a nonempty list"))?;
             let mut members = Vec::new();
             for (j, w) in widgets.iter().enumerate() {

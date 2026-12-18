@@ -1,0 +1,352 @@
+// All supplied fields share one description across the CLI and the editor.
+mod export;
+mod validate;
+pub use export::{fragment_schema, layout_schema, widget_schema};
+
+#[derive(Clone, Copy, PartialEq)]
+pub enum Scope {
+    Bar,
+    Clock,
+    Workspaces,
+    Island,
+    Widget,
+    Control,
+    Popup,
+    Paint,
+}
+
+#[derive(Clone, Copy)]
+enum Kind {
+    Text,
+    Flag,
+    Integer(i32, i32),
+    Number(i32, i32),
+    Positive,
+    Choices(&'static [&'static str]),
+    Strings,
+    Command,
+    TextMap,
+    Background,
+    Activities,
+    Members(Membership),
+    Islands(Section),
+    Conditions,
+    Source,
+    Overrides,
+    Object(Section),
+    Named(Section),
+    List(Section),
+}
+
+use Kind::*;
+use Scope::*;
+type Fields = &'static [(&'static str, Kind)];
+
+#[derive(Clone, Copy)]
+pub(crate) struct Section {
+    fields: Fields,
+    scope: Option<Scope>,
+    required: &'static [&'static str],
+}
+
+const fn section(fields: Fields, scope: Option<Scope>) -> Section {
+    Section {
+        fields,
+        scope,
+        required: &[],
+    }
+}
+
+impl Section {
+    const fn requiring(mut self, required: &'static [&'static str]) -> Self {
+        self.required = required;
+        self
+    }
+}
+
+#[derive(Clone, Copy)]
+struct Membership {
+    label: &'static str,
+    nonempty: bool,
+}
+
+const WIDGETS: Membership = Membership {
+    label: "widget",
+    nonempty: true,
+};
+const ACTIVITIES: Membership = Membership {
+    label: "activity",
+    nonempty: true,
+};
+const SIDE: Membership = Membership {
+    label: "activity",
+    nonempty: false,
+};
+const FEEDBACK: Membership = Membership {
+    label: "feedback",
+    nonempty: false,
+};
+
+const INTERACTIONS: Section = section(
+    &[
+        ("left", Text),
+        ("right", Text),
+        ("middle", Text),
+        ("scroll", Choices(&["adjust", "none"])),
+    ],
+    None,
+);
+const CLOCK: Kind = Object(section(&[], Some(Clock)));
+const WORKSPACES: Kind = Object(section(&[], Some(Workspaces)));
+const PANEL: Kind = Object(section(&[], Some(Popup)));
+const CONTROL_PANEL: Kind = Object(section(&[("qml", Text)], Some(Popup)));
+const PAINT: Kind = Object(section(&[], Some(Paint)));
+const STATES: Section = section(
+    &[
+        ("active", PAINT),
+        ("open", PAINT),
+        ("hover", PAINT),
+        ("pressed", PAINT),
+        ("failed", PAINT),
+    ],
+    None,
+);
+const RULE: Section =
+    section(&[("when", Conditions), ("set", PAINT)], None).requiring(&["when", "set"]);
+
+const SURFACE: Fields = &[
+    ("background", Background),
+    ("radius", Integer(0, 64)),
+    ("border_color", Text),
+    ("border_width", Integer(0, 6)),
+];
+const TYPOGRAPHY: Fields = &[
+    ("font", Text),
+    ("font_size", Integer(9, 22)),
+    ("font_weight", Integer(1, 1000)),
+    ("letter_spacing", Number(-1, 8)),
+    ("color", Text),
+    ("padding", Integer(0, 48)),
+];
+
+impl Scope {
+    fn fields(self) -> impl Iterator<Item = (&'static str, Kind)> {
+        let typography = if matches!(self, Clock | Workspaces | Widget | Control) {
+            TYPOGRAPHY
+        } else {
+            &[]
+        };
+        let extra: Fields = match self {
+            Bar => &[
+                ("height", Integer(34, 64)),
+                ("gap", Integer(0, 48)),
+                ("edge", Integer(0, 128)),
+                ("top", Integer(0, 128)),
+                ("clock", CLOCK),
+                ("workspaces", WORKSPACES),
+            ],
+            Clock => &[
+                ("visible", Flag),
+                ("format", Text),
+                ("date_format", Text),
+                ("interactions", Object(INTERACTIONS)),
+                ("popup", PANEL),
+            ],
+            Workspaces => &[
+                ("visible", Flag),
+                ("gap", Integer(0, 48)),
+                ("count", Integer(1, 30)),
+                ("active_color", Text),
+                (
+                    "indicator",
+                    Choices(&[
+                        "numbers",
+                        "dots",
+                        "bars",
+                        "pills",
+                        "frame",
+                        "underline",
+                        "aurora",
+                        "kanji",
+                        "roman",
+                        "custom",
+                    ]),
+                ),
+                ("visibility", Choices(&["fixed", "occupied", "dynamic"])),
+                ("preview", Choices(&["windows", "none"])),
+                ("scroll", Flag),
+                ("show_occupancy", Flag),
+                ("labels", TextMap),
+                ("trackpad_speed", Positive),
+                ("urgent_color", Text),
+            ],
+            Island => &[("gap", Integer(0, 48)), ("padding", Integer(0, 48))],
+            Widget | Control => &[
+                ("active_color", Text),
+                ("gap", Integer(0, 48)),
+                ("size", Integer(10, 28)),
+                ("opacity", Number(0, 1)),
+                ("show_label", Flag),
+                ("states", Object(STATES)),
+                ("rules", List(RULE)),
+            ],
+            Popup => &[
+                ("font", Text),
+                ("color", Text),
+                ("accent", Text),
+                ("muted", Text),
+                ("line", Text),
+                ("shadow_color", Text),
+                ("shadow_blur", Integer(0, 48)),
+                ("shadow_offset", Integer(-16, 16)),
+                ("height", Integer(120, 900)),
+                ("width", Integer(240, 800)),
+                ("duration", Integer(0, 1000)),
+            ],
+            Paint => &[("color", Text), ("opacity", Number(0, 1))],
+        };
+        let panel: Fields = match self {
+            Widget => &[("popup", PANEL)],
+            Control => &[("popup", CONTROL_PANEL)],
+            _ => &[],
+        };
+        let controls = if self == Control { WIDGET_FIELDS } else { &[] };
+        SURFACE
+            .iter()
+            .chain(typography)
+            .chain(extra)
+            .chain(panel)
+            .chain(controls)
+            .copied()
+    }
+
+    pub fn allows(self, key: &str) -> bool {
+        self.fields().any(|(k, _)| k == key)
+    }
+}
+
+const SLIDER: Section = section(
+    &[
+        ("field", Text),
+        ("label", Text),
+        ("unit", Text),
+        ("min", Integer(-i32::MAX, i32::MAX)),
+        ("max", Integer(-i32::MAX, i32::MAX)),
+        ("step", Integer(1, i32::MAX)),
+        ("reverse_scroll", Flag),
+        ("set", Command),
+        ("colors", Strings),
+        ("low_label", Text),
+        ("high_label", Text),
+    ],
+    None,
+);
+const SELECTION: Section = section(
+    &[
+        ("field", Text),
+        ("label", Text),
+        ("options", TextMap),
+        ("set", Command),
+    ],
+    None,
+);
+const ACTIVITY: Section = section(
+    &[
+        ("field", Text),
+        ("unit", Text),
+        ("shortcut", Text),
+        ("completion", Text),
+        ("qml", Text),
+    ],
+    None,
+);
+const SWIPE: Kind = Choices(&["remove", "play_next", "play_last", "none"]);
+const QUEUE: Section = section(&[("swipe_left", SWIPE), ("swipe_right", SWIPE)], None);
+const WIDGET_FIELDS: Fields = &[
+    ("style", Text),
+    ("label", Text),
+    ("icon", Text),
+    ("active_icon", Text),
+    ("fallback", Text),
+    ("status", Command),
+    ("action", Command),
+    ("interval", Integer(1, 86400)),
+    ("interactions", Object(INTERACTIONS)),
+    ("slider", Object(SLIDER)),
+    ("selection", Object(SELECTION)),
+    ("activity", Object(ACTIVITY)),
+    ("display_device", Text),
+    ("keyboard_device", Text),
+    ("trackpad_speed", Positive),
+    ("format", Text),
+    ("date_format", Text),
+    ("week_start", Choices(&["monday", "sunday"])),
+    ("cities", Strings),
+    ("queue", Object(QUEUE)),
+];
+
+pub(crate) const OVERRIDE: Section = section(&[], Some(Control));
+pub(crate) const DEFINITION: Section = section(&[("source", Source)], Some(Control));
+
+const THEME: Section = section(
+    &[
+        ("source", Choices(&["omarchy", "custom"])),
+        ("font", Text),
+        ("icons", Choices(&["system"])),
+        ("palette", TextMap),
+        ("paper", Text),
+        ("ink", Text),
+        ("muted", Text),
+        ("line", Text),
+        ("accent", Text),
+    ],
+    None,
+);
+const DYNAMIC: Section = section(
+    &[
+        ("mode", Choices(&["compact"])),
+        ("appearance", Choices(&["joined"])),
+        ("activities", Activities),
+        ("feedback", Members(FEEDBACK)),
+        ("feedback_ms", Integer(1, 60000)),
+        ("completion_ms", Integer(0, 60000)),
+    ],
+    None,
+)
+.requiring(&["activities"]);
+const DEFAULTS: Section = section(&[("style", Text)], Some(Widget));
+const ISLAND: Section = section(
+    &[
+        ("id", Text),
+        ("position", Choices(&["left", "center", "right"])),
+        ("shape", Choices(&["capsule", "notch"])),
+        ("widgets", Members(WIDGETS)),
+        ("dynamic", Object(DYNAMIC)),
+        ("defaults", Object(DEFAULTS)),
+    ],
+    Some(Island),
+)
+.requiring(&["widgets"]);
+
+pub(super) const LAYOUT: Section = section(
+    &[
+        ("theme", Object(THEME)),
+        ("styles", Named(section(&[], Some(Widget)))),
+        ("bar", Object(section(&[], Some(Bar)))),
+        ("islands", Islands(ISLAND)),
+        ("defaults", Object(DEFAULTS)),
+        ("widgets", Overrides),
+        ("reduced_motion", Flag),
+        ("trackpad_speed", Positive),
+    ],
+    None,
+);
+
+impl Section {
+    fn fields(self) -> impl Iterator<Item = (&'static str, Kind)> {
+        self.fields
+            .iter()
+            .copied()
+            .chain(self.scope.into_iter().flat_map(Scope::fields))
+    }
+}

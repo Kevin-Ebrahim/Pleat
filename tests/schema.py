@@ -74,6 +74,32 @@ class Conformance(unittest.TestCase):
             self.check("fragment", update, valid)
             self.check("layout", {"imports": ["base.yaml"], **update}, valid)
 
+    def test_complete_rules(self):
+        when = {"when": {"active": True}}
+        paint = {"set": {"color": "blue"}}
+        for rule, valid in [(when, False), (paint, False), ({**when, **paint}, True)]:
+            settings = {"defaults": {"rules": [rule]}}
+            self.check("fragment", settings, valid)
+            self.check("layout", {"islands": [], **settings}, valid)
+
+    def test_dynamic_membership(self):
+        for activities, feedback, valid in [
+            ([], [], False),
+            (["timer", "timer"], [], False),
+            (["timer"], ["audio", "audio"], False),
+            ({"left": [], "right": []}, [], False),
+            ({"right": ["timer", "timer"]}, [], False),
+            ({"left": [], "right": ["timer"]}, ["audio"], True),
+            (["timer"], [], True),
+        ]:
+            clock = {
+                "position": "center",
+                "widgets": ["bar.clock"],
+                "dynamic": {"activities": activities, "feedback": feedback},
+            }
+            for kind in ("layout", "fragment"):
+                self.check(kind, {"islands": [clock, SYSTEM]}, valid)
+
     def test_runtime_dependencies(self):
         self.check("fragment", {"islands": {"remove": ["absent"]}}, True, runtime=False)
         self.check("fragment", {"bar": {"background": "missing-ink"}}, True, runtime=False)

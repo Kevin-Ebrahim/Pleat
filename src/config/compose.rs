@@ -14,7 +14,9 @@ pub(super) fn load(path: &Path, files: &mut Files) -> Result<Document> {
     };
     let mut layout = None;
     loader.apply(path, &mut layout)?;
-    layout.context("missing layout")
+    let document = layout.context("missing layout")?;
+    LAYOUT.check(document.value(), document.root(), "")?;
+    Ok(document)
 }
 
 struct Loader<'a> {
@@ -69,7 +71,7 @@ impl Loader<'_> {
         self.active.pop();
         let base = layout.get_or_insert_with(|| document.empty());
         super::edits::apply(base, &mut document)?;
-        LAYOUT.check(document.value(), document.root(), "")?;
+        LAYOUT.fragment(&document)?;
         base.overlay(document);
         Ok(())
     }

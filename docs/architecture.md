@@ -13,9 +13,9 @@ terms used in both parts.
    `Document` keeps each value with its source through merges and list edits.
    `src/config/compose.rs` reads imports in order and merges each field
    with its source location. `src/config/edits.rs` applies resets and list
-   edits to the layout built so far. `src/config/schema.rs` uses the same
-   field definitions for structural checks and the
-   [editor schemas](configuration.md#get-completions-in-your-editor).
+   edits to the layout built so far. The validator and the
+   [editor schemas](configuration.md#get-completions-in-your-editor)
+   share the field definitions in `src/config/schema/mod.rs`.
    The layout resolver checks island placement and applies theme colours
    and styles. The catalogue in `src/widgets/` resolves definitions and local
    overrides. It checks control fields after merging. `src/assets.rs` tracks
