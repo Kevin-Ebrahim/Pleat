@@ -11,6 +11,21 @@ use std::{
 
 const MANIFEST: &str = "widget.yaml";
 
+#[derive(Debug)]
+pub(super) struct MissingDefinition(String);
+
+impl std::fmt::Display for MissingDefinition {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let id = &self.0;
+        write!(
+            f,
+            "{id}: no definition at widgets/{id}.yaml or widgets/{id}/{MANIFEST}"
+        )
+    }
+}
+
+impl std::error::Error for MissingDefinition {}
+
 #[derive(Clone)]
 pub(super) struct DefinitionFile {
     pub path: PathBuf,
@@ -71,7 +86,7 @@ impl DefinitionFile {
                 _ => {}
             }
         }
-        bail!("{id}: no definition at widgets/{id}.yaml or widgets/{id}/{MANIFEST}")
+        Err(MissingDefinition(id.to_owned()).into())
     }
 
     pub fn discover(dirs: &[PathBuf], ids: &mut BTreeSet<String>) {

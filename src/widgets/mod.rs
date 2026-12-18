@@ -80,8 +80,16 @@ pub enum Definition {
     },
 }
 
-pub fn entries(path: &Path, defaults: &Path, profile: Option<&str>) -> Result<Vec<Entry>> {
-    Ok(Catalog::open(path, defaults, &mut Files::new(), profile)?.describe())
+pub fn entries(
+    path: &Path,
+    defaults: &Path,
+    profile: Option<&str>,
+    local: &Path,
+) -> Result<Vec<Entry>> {
+    let mut catalog = Catalog::open(path, defaults, &mut Files::new(), profile)?;
+    // Before init, the bundled layout is active but personal packages are available.
+    catalog.library = Library::directories(local, defaults);
+    Ok(catalog.describe())
 }
 
 pub fn valid_widget_id(name: &str) -> bool {
@@ -92,17 +100,83 @@ pub fn valid_widget_id(name: &str) -> bool {
             .all(|(i, b)| b.is_ascii_lowercase() || b.is_ascii_digit() || i > 0 && b == b'-')
 }
 
+#[derive(Clone)]
+pub enum WidgetChange {
+    Install(PathBuf),
+    Update(PathBuf),
+    Remove,
+}
+
+// Resolve the proposed package at the point where normal lookup would find
+// it. Nothing under the live widget ID changes during these checks.
+pub fn validate_widget_change(
+    layout: &Path,
+    defaults: &Path,
+    id: &str,
+    proposal: WidgetChange,
+) -> Result<()> {
+    if !layout.try_exists()? {
+        return Ok(());
+    }
+    let document = read(layout)?;
+    let profiles = section(document.value(), "profiles", "profiles")?;
+    for profile in std::iter::once("base").chain(profiles.keys().map(String::as_str)) {
+        // A shared layout can name a machine-specific file absent on this host.
+        if profile != "base"
+            && let Some(file) = profiles[profile].as_str()
+            && !layout.with_file_name(file).try_exists()?
+        {
+            eprintln!("Skipped unavailable profile '{profile}'");
+            continue;
+        }
+        let mut files = Files::new();
+        let mut catalog = Catalog::open(layout, defaults, &mut files, Some(profile))?;
+        if let Library::Directories { change, .. } = &mut catalog.library {
+            *change = Some((id.to_owned(), proposal.clone()));
+        }
+        let validate = || -> Result<()> {
+            // Even an unplaced named instance appears in the widget catalogue.
+            for (name, settings) in catalog.layout.overrides.value() {
+                let alias = settings.get("use").and_then(Value::as_str);
+                ensure!(
+                    !matches!(proposal, WidgetChange::Install(_))
+                        || name != id
+                        || alias.is_none_or(|other| other == id),
+                    "'{id}' is already a named instance. Choose another ID with --as"
+                );
+                if alias == Some(id) {
+                    catalog.resolve(name, &mut files)?;
+                }
+            }
+            catalog.load(&mut files)?;
+            Ok(())
+        };
+        validate().with_context(|| format!("{} (profile {profile})", layout.display()))?;
+    }
+    Ok(())
+}
+
 pub(crate) struct Catalog {
     library: Library,
     layout: Layout,
 }
 
 enum Library {
-    Directories([PathBuf; 2]),
+    Directories {
+        roots: [PathBuf; 2],
+        change: Option<(String, WidgetChange)>,
+    },
     Single(String, DefinitionFile, Document),
 }
 
 impl Library {
+    fn directories(layout: &Path, defaults: &Path) -> Self {
+        Self::Directories {
+            roots: [layout.with_file_name("widgets"), defaults.join("widgets")],
+            change: None,
+        }
+    }
+
     fn load(&self, id: &str, files: &mut Files) -> Result<(DefinitionFile, Document)> {
         match self {
             Self::Single(only, file, definition) => {
@@ -112,8 +186,16 @@ impl Library {
                 );
                 Ok((file.clone(), definition.clone()))
             }
-            Self::Directories(directories) => {
-                let file = DefinitionFile::find(directories, id, files)?;
+            Self::Directories { roots, change } => {
+                let file = match change.as_ref().filter(|(name, _)| name == id) {
+                    Some((_, WidgetChange::Install(path) | WidgetChange::Update(path))) => {
+                        DefinitionFile::standalone(path, files)?.1
+                    }
+                    Some((_, WidgetChange::Remove)) => {
+                        anyhow::bail!("'{id}' is still in use. Remove its layout references first")
+                    }
+                    None => DefinitionFile::find(roots, id, files)?,
+                };
                 let definition = read(&file.path)?;
                 Ok((file, definition))
             }
@@ -139,10 +221,7 @@ impl Catalog {
         profile: Option<&str>,
     ) -> Result<Self> {
         Ok(Self {
-            library: Library::Directories([
-                path.with_file_name("widgets"),
-                defaults.join("widgets"),
-            ]),
+            library: Library::directories(path, defaults),
             layout: Layout::read(path, files, profile)?,
         })
     }
@@ -236,8 +315,8 @@ impl Catalog {
 
     fn describe(&self) -> Vec<Entry> {
         let mut names: BTreeSet<_> = self.layout.activities.keys().cloned().collect();
-        if let Library::Directories(directories) = &self.library {
-            DefinitionFile::discover(directories, &mut names);
+        if let Library::Directories { roots, .. } = &self.library {
+            DefinitionFile::discover(roots, &mut names);
         }
         for (id, settings) in self.layout.overrides.value() {
             if settings.get("use").is_some() {
@@ -275,11 +354,32 @@ impl Catalog {
             .collect()
     }
 
+    fn resolve_layout(&self, id: &str, files: &mut Files) -> Result<Option<Resolved>> {
+        // A copied layout can refer to several packages that have yet to be
+        // installed. Only a new install may skip those absent definitions.
+        let installing = matches!(
+            self.library,
+            Library::Directories {
+                change: Some((_, WidgetChange::Install(_))),
+                ..
+            }
+        );
+        match self.resolve(id, files) {
+            Err(error) if installing && error.is::<package::MissingDefinition>() => {
+                eprintln!("Still missing a widget: {error:#}");
+                Ok(None)
+            }
+            result => result.map(Some),
+        }
+    }
+
     pub(crate) fn load(mut self, files: &mut Files) -> Result<Configuration> {
         let mut targets = BTreeMap::new();
         let mut widgets = Vec::new();
         for id in &self.layout.names {
-            let found = self.resolve(id, files)?;
+            let Some(found) = self.resolve_layout(id, files)? else {
+                continue;
+            };
             targets.extend(found.targets);
             widgets.push(found.widget);
         }
@@ -318,13 +418,15 @@ impl Catalog {
             .collect::<BTreeSet<_>>()
         {
             if !widgets.iter().chain(&auxiliary).any(|w| w.id == *id) {
-                let found = self.resolve(id, files).map_err(|error| {
+                let found = self.resolve_layout(id, files).map_err(|error| {
                     match self.layout.activities.get(id) {
                         Some(site) => error.context(site.error(format!("activity '{id}'"))),
                         None => error.context(targets[id].error(format!("popup target '{id}'"))),
                     }
                 })?;
-                auxiliary.push(found.widget);
+                if let Some(found) = found {
+                    auxiliary.push(found.widget);
+                }
             }
         }
         for widget in widgets.iter().chain(&auxiliary) {

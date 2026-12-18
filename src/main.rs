@@ -52,7 +52,7 @@ enum Action {
     Check,
     /// List placed and available widgets
     Widgets,
-    /// Create, check or preview a standalone widget
+    /// Create, check, preview and manage widget packages
     Widget {
         #[command(subcommand)]
         operation: widget::Operation,
@@ -103,7 +103,7 @@ struct Args {
     /// Select a named profile or use base to skip machine overrides
     #[arg(long, global = true)]
     profile: Option<String>,
-    /// Machine-readable output for check, widgets and widget check
+    /// Machine-readable output for check, widgets, widget check and widget list
     #[arg(long, global = true)]
     json: bool,
 }
@@ -112,10 +112,10 @@ fn run(args: Args) -> Result<ExitCode> {
     use Action::*;
     let command = args.command.unwrap_or(Run);
     if let Widget { operation } = command {
-        if args.config.is_some() || args.profile.is_some() {
-            bail!("widget commands take a widget path directly, without --config or --profile");
+        if args.profile.is_some() {
+            bail!("widget commands do not take --profile");
         }
-        return operation.run(args.json);
+        return operation.run(args.json, args.config);
     }
     if args.profile.is_some() && !matches!(command, Run | Start | Check | Widgets) {
         bail!("--profile requires run, start, check or widgets");
@@ -196,10 +196,15 @@ fn run(args: Args) -> Result<ExitCode> {
     let path = std::path::absolute(if fallback {
         defaults.join("pleat.yaml")
     } else {
-        args.config.unwrap_or(personal)
+        args.config.unwrap_or_else(|| personal.clone())
     })?;
     if matches!(command, Widgets) {
-        let entries = entries(&path, defaults, profile)?;
+        let entries = entries(
+            &path,
+            defaults,
+            profile,
+            if fallback { &personal } else { &path },
+        )?;
         if args.json {
             println!("{}", serde_json::to_string(&entries)?);
         } else {
