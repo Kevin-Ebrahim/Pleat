@@ -95,19 +95,12 @@ impl Catalog {
             self.layout
                 .styles
                 .widget(name, (&def, definition.lines.root()), (overrides, lines))?;
-        let mut widget = self
-            .settings(name, &def, overrides, appearance)
-            .with_context(|| {
-                if overrides.is_empty() {
-                    path.display().to_string()
-                } else {
-                    format!(
-                        "{} with overrides in {}",
-                        path.display(),
-                        lines.file.display()
-                    )
-                }
-            })?;
+        let origin = controls::Origin {
+            path: name.into(),
+            definition: definition.lines.root(),
+            overrides: self.layout.overrides.get(name).map(|v| (v, lines)),
+        };
+        let mut widget = self.settings(&origin, &def, overrides, appearance)?;
         let choices = icons::resolve(
             name,
             [(overrides, lines), (&def, definition.lines.root())],
@@ -123,14 +116,15 @@ impl Catalog {
             let Some(qml) = section["qml"].as_str() else {
                 continue;
             };
-            let origin = if overrides.get(key).and_then(|p| p.get("qml")).is_some() {
-                lines.child(key).child("qml").file
-            } else {
-                &path
-            };
-            let component = origin.with_file_name(qml).components().collect::<PathBuf>();
+            let field = origin.child(key).child("qml");
+            let component = field
+                .location()
+                .file
+                .with_file_name(qml)
+                .components()
+                .collect::<PathBuf>();
             section["qml"] = assets::versioned_url(&component, files)
-                .with_context(|| format!("{name}: missing {key} {}", component.display()))?
+                .with_context(|| format!("{field}: missing {key} {}", component.display()))?
                 .into();
         }
         Ok((path, widget))
@@ -138,7 +132,7 @@ impl Catalog {
 
     fn settings(
         &self,
-        name: &str,
+        origin: &controls::Origin,
         def: &Object,
         overrides: &Object,
         mut appearance: Object,
@@ -156,20 +150,20 @@ impl Catalog {
             "queue",
         ] {
             if let Some(value) = overrides.get(key) {
-                let at = format!("{name}.{key}");
+                let at = origin.child(key).path;
                 let mut merged = section(def, key, &at)?.clone();
                 merged.extend(mapping(value, &at)?.clone());
                 w.insert(key.into(), merged.into());
             }
         }
-        let source = controls::resolve(name, &mut w)?;
+        let source = controls::resolve(origin, &mut w)?;
         if let Some(Value::Object(panel)) = w.get_mut("popup")
             && let Some(Value::Object(style)) = popup
         {
             panel.extend(style);
         }
         Ok(Widget {
-            id: name.into(),
+            id: origin.path.clone(),
             source,
             settings: w,
         })
@@ -229,7 +223,12 @@ impl Catalog {
             )
         });
         settings.insert("source".into(), "clock".into());
-        let source = controls::resolve("bar.clock", &mut settings)?;
+        let clock = controls::Origin {
+            path: "bar.clock".into(),
+            definition: self.layout.lines.root().child("bar").child("clock"),
+            overrides: None,
+        };
+        let source = controls::resolve(&clock, &mut settings)?;
         if visible {
             // Only replace a clock that the layout added implicitly.
             if !self.layout.clock_placed && widgets.iter().any(|w| w.source == Source::Clock) {

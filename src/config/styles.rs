@@ -54,7 +54,11 @@ pub struct Styles {
 impl Styles {
     pub fn new(data: &Object, lines: Location, files: &mut Files) -> Result<Self> {
         let mut styles = Self {
-            theme: theme::resolve(section(data, "theme", "theme")?, files)?,
+            theme: theme::resolve(
+                section(data, "theme", "theme")?,
+                lines.child("theme"),
+                files,
+            )?,
             bar: Object::new(),
             surface: Object::new(),
             presets: HashMap::new(),
@@ -64,7 +68,8 @@ impl Styles {
         for (name, settings) in section(data, "styles", "styles")? {
             ensure!(
                 !name.trim().is_empty(),
-                "styles needs a nonempty style name"
+                "{}: styles needs a nonempty style name",
+                lines.child("styles").child(name)
             );
             let path = format!("styles.{name}");
             styles.presets.insert(
@@ -119,6 +124,7 @@ impl Styles {
             match key.as_str() {
                 "labels" => {
                     for (id, label) in mapping(v, &at)? {
+                        let at = format!("{}: {field}.{id}", origin.child(id));
                         ensure!(
                             id.parse::<i32>()
                                 .is_ok_and(|n| n > 0 && n.to_string() == *id),
@@ -128,7 +134,7 @@ impl Styles {
                             label.as_str().is_some_and(
                                 |s| !s.trim().is_empty() && !s.contains(char::is_control)
                             ),
-                            "{at}.{id} needs a single line of text"
+                            "{at} needs a single line of text"
                         );
                     }
                 }

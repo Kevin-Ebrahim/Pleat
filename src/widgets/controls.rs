@@ -1,4 +1,8 @@
-use crate::{Object, config::hex, mapping, section};
+use crate::{
+    Object,
+    config::{Location, hex},
+    mapping, section,
+};
 use anyhow::{Context, Result, ensure};
 use rustix::fs::{Access, access};
 use serde_json::{Value, json};
@@ -44,26 +48,64 @@ pub(crate) fn sources() -> Vec<&'static str> {
     SOURCES.iter().map(|(name, _)| *name).collect()
 }
 
-fn value_control(v: &Value, key: &str) -> Result<()> {
+// Control sections merge individual fields. A sibling override must not
+// change the location of a binding inherited from the definition.
+pub(super) struct Origin<'a> {
+    pub path: String,
+    pub definition: Location<'a>,
+    pub overrides: Option<(&'a Value, Location<'a>)>,
+}
+
+impl<'a> Origin<'a> {
+    pub fn location(&self) -> Location<'a> {
+        self.overrides.map_or(self.definition, |(_, lines)| lines)
+    }
+
+    pub fn child(&self, key: &str) -> Self {
+        let overrides = self
+            .overrides
+            .and_then(|(values, lines)| Some((values.get(key)?, lines.child(key))));
+        Self {
+            path: format!("{}.{key}", self.path),
+            definition: self.definition.child(key),
+            overrides,
+        }
+    }
+}
+
+impl std::fmt::Display for Origin<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        if let Some((_, lines)) = self.overrides {
+            write!(f, "{lines}: widgets.{}", self.path)
+        } else {
+            write!(f, "{}: {}", self.definition, self.path)
+        }
+    }
+}
+
+fn value_control(v: &Value, key: &Origin) -> Result<()> {
     ensure!(
         v["field"].as_str().is_some_and(|s| !s.trim().is_empty()),
-        "{key} needs a field from the status response"
+        "{} needs a field from the status response",
+        key.child("field")
     );
     ensure!(
         v["field"] != "enabled",
-        "{key}.field needs a distinct status field, enabled is reserved for the toggle"
+        "{} needs a distinct status field, enabled is reserved for the toggle",
+        key.child("field")
     );
     let args = v["set"]
         .as_array()
-        .with_context(|| format!("{key}.set must be a list of command arguments"))?;
+        .with_context(|| format!("{} must be a list of command arguments", key.child("set")))?;
     ensure!(
         args.iter().skip(1).any(|s| s == "{value}"),
-        "{key}.set needs a standalone {{value}} argument"
+        "{} needs a standalone {{value}} argument",
+        key.child("set")
     );
     Ok(())
 }
 
-fn slider(v: &Value, key: &str) -> Result<()> {
+fn slider(v: &Value, key: &Origin) -> Result<()> {
     value_control(v, key)?;
     let int = |n: &Value| n.as_i64().filter(|i| i.unsigned_abs() <= i32::MAX as u64);
     let range = (
@@ -80,31 +122,34 @@ fn slider(v: &Value, key: &str) -> Result<()> {
             colors
                 .as_array()
                 .is_some_and(|cs| cs.len() == 3 && cs.iter().all(|c| hex(c, false))),
-            "{key}.colors needs three #RRGGBB colors"
+            "{} needs three #RRGGBB colors",
+            key.child("colors")
         );
     }
     Ok(())
 }
 
-fn qml_file(settings: &Object, key: &str) -> Result<()> {
+fn qml_file(settings: &Object, key: &Origin) -> Result<()> {
     if let Some(qml) = settings.get("qml") {
         ensure!(
             qml.as_str()
                 .is_some_and(|s| !s.contains('\0') && s.ends_with(".qml")),
-            "{key}.qml must name a QML file"
+            "{} must name a QML file",
+            key.child("qml")
         );
     }
     Ok(())
 }
 
-fn activity(w: &Object, key: &str) -> Result<()> {
-    let settings = section(w, "activity", key)?;
+fn activity(w: &Object, key: &Origin) -> Result<()> {
+    let settings = section(w, "activity", &key.path)?;
     for (name, value) in settings {
         ensure!(
             value
                 .as_str()
                 .is_some_and(|s| !s.trim().is_empty() && !s.contains(['\n', '\r'])),
-            "{key}.{name} needs nonempty single-line text"
+            "{} needs nonempty single-line text",
+            key.child(name)
         );
     }
     if settings.contains_key("qml") {
@@ -116,7 +161,8 @@ fn activity(w: &Object, key: &str) -> Result<()> {
                 && !["field", "unit", "completion"]
                     .iter()
                     .any(|k| settings.contains_key(*k)),
-            "{key}.qml supplies its own state, actions and completions"
+            "{} supplies its own state, actions and completions",
+            key.child("qml")
         );
     } else {
         ensure!(
@@ -125,11 +171,13 @@ fn activity(w: &Object, key: &str) -> Result<()> {
         );
         ensure!(
             !settings.contains_key("unit") || settings.contains_key("field"),
-            "{key}.unit needs a field"
+            "{} needs a field",
+            key.child("unit")
         );
         ensure!(
             !settings.contains_key("shortcut") || w.contains_key("action"),
-            "{key}.shortcut needs an action"
+            "{} needs an action",
+            key.child("shortcut")
         );
     }
     Ok(())
@@ -142,32 +190,34 @@ fn has_helper(name: &str) -> bool {
     })
 }
 
-pub(super) fn resolve(name: &str, w: &mut Object) -> Result<Source> {
+pub(super) fn resolve(name: &Origin, w: &mut Object) -> Result<Source> {
     let source = match w.shift_remove("source") {
         None => Source::Command,
         Some(s) => SOURCES
             .iter()
             .find(|(k, _)| s == *k)
             .map(|(_, source)| *source)
-            .with_context(|| format!("{name}: unknown source"))?,
+            .with_context(|| format!("{}: unknown source", name.child("source")))?,
     };
     for key in ["format", "date_format"] {
         if let Some(value) = w.get(key) {
             ensure!(
                 matches!(source, Source::Clock | Source::Calendar)
                     && value.as_str().is_some_and(|s| !s.trim().is_empty()),
-                "{name}.{key} needs nonempty text on a clock or calendar"
+                "{} needs nonempty text on a clock or calendar",
+                name.child(key)
             );
         }
     }
     if w.contains_key("week_start") {
         ensure!(
             source == Source::Calendar,
-            "{name}.week_start needs monday or sunday on a calendar"
+            "{} needs monday or sunday on a calendar",
+            name.child("week_start")
         );
     }
     if w.contains_key("queue") {
-        let path = format!("{name}.queue");
+        let path = name.child("queue");
         ensure!(source == Source::Media, "{path} needs a media widget");
     }
     if let Some(cities) = w.get("cities") {
@@ -175,10 +225,13 @@ pub(super) fn resolve(name: &str, w: &mut Object) -> Result<Source> {
             .as_array()
             .filter(|_| source == Source::WorldClock)
             .with_context(|| {
-                format!("{name}.cities needs a list of time zone IDs on a world clock")
+                format!(
+                    "{} needs a list of time zone IDs on a world clock",
+                    name.child("cities")
+                )
             })?;
         let zones = std::fs::read_to_string("/usr/share/zoneinfo/zone.tab")
-            .with_context(|| format!("{name}.cities needs tzdata"))?;
+            .with_context(|| format!("{} needs tzdata", name.child("cities")))?;
         let mut available: std::collections::HashSet<_> = zones
             .lines()
             .filter(|line| !line.starts_with('#'))
@@ -187,7 +240,8 @@ pub(super) fn resolve(name: &str, w: &mut Object) -> Result<Source> {
         for city in list {
             ensure!(
                 city.as_str().is_some_and(|zone| available.remove(zone)),
-                "{name}.cities: unknown or duplicate time zone {city}"
+                "{}: unknown or duplicate time zone {city}",
+                name.child("cities")
             );
         }
     }
@@ -198,16 +252,18 @@ pub(super) fn resolve(name: &str, w: &mut Object) -> Result<Source> {
                     && device.as_str().is_some_and(|s| !s.is_empty()
                         && s.bytes()
                             .all(|b| b.is_ascii_alphanumeric() || b"_.:-".contains(&b))),
-                "{name}.{key} requires an exact brightness device name on a brightness widget"
+                "{} requires an exact brightness device name on a brightness widget",
+                name.child(key)
             );
         }
     }
     if w.contains_key("activity") {
         ensure!(
             source == Source::Command,
-            "{name}.activity needs a command widget"
+            "{} needs a command widget",
+            name.child("activity")
         );
-        activity(w, &format!("{name}.activity"))?;
+        activity(w, &name.child("activity"))?;
         w.entry("popup").or_insert(json!({}));
     }
     let builtin_action = matches!(
@@ -221,16 +277,22 @@ pub(super) fn resolve(name: &str, w: &mut Object) -> Result<Source> {
                     w.contains_key("slider")
                         && w.contains_key("action")
                         && !w.contains_key("selection"),
-                    "{name}: night-light needs a temperature slider and toggle action without a selection"
+                    "{}: night-light needs a temperature slider and toggle action without a selection",
+                    name.child(if w.contains_key("selection") {
+                        "selection"
+                    } else {
+                        "source"
+                    })
                 );
             }
             if source == Source::NightLight || w.contains_key("selection") {
                 w.entry("popup").or_insert(json!({}));
             }
+            let has_icon = w.get("icon").is_some_and(|v| v != "");
             ensure!(
-                w.get("icon").is_some_and(|v| v != "")
-                    && (w.contains_key("action") || w.contains_key("popup")),
-                "{name} needs an icon and an action or popup"
+                has_icon && (w.contains_key("action") || w.contains_key("popup")),
+                "{} needs an icon and an action or popup",
+                name.child(if has_icon { "action" } else { "icon" })
             );
         }
         Source::Clock
@@ -245,37 +307,41 @@ pub(super) fn resolve(name: &str, w: &mut Object) -> Result<Source> {
         | Source::Battery
         | Source::Bluetooth
         | Source::Brightness => {
-            ensure!(
-                !["action", "status", "interval"]
-                    .iter()
-                    .any(|key| w.contains_key(*key)),
-                "{name}: only command widgets take commands"
-            );
+            for key in ["action", "status", "interval"] {
+                ensure!(
+                    !w.contains_key(key),
+                    "{}: only command widgets take commands",
+                    name.child(key)
+                );
+            }
         }
     }
     if let Some(s) = w.get("slider") {
         ensure!(
             w.contains_key("status"),
-            "{name}.slider needs a status command"
+            "{} needs a status command",
+            name.child("slider")
         );
-        slider(s, &format!("{name}.slider"))?;
+        slider(s, &name.child("slider"))?;
     }
     if let Some(s) = w.get("selection") {
-        let key = format!("{name}.selection");
+        let key = name.child("selection");
         ensure!(w.contains_key("status"), "{key} needs a status command");
         value_control(s, &key)?;
-        let options = mapping(&s["options"], &format!("{key}.options"))?;
+        let options = mapping(&s["options"], &key.child("options").to_string())?;
         ensure!(
             !options.is_empty()
                 && options.iter().all(|(k, v)| !k.trim().is_empty()
                     && !k.contains('\0')
                     && v.as_str().is_some_and(|label| !label.trim().is_empty())),
-            "{key}.options must map text values to labels"
+            "{} must map text values to labels",
+            key.child("options")
         );
         ensure!(
             w.get("slider")
                 .is_none_or(|slider| slider["field"] != s["field"]),
-            "{key}.field needs a distinct status field"
+            "{} needs a distinct status field",
+            key.child("field")
         );
         // JavaScript enumerates integer-like keys numerically, regardless of YAML order.
         w["selection"]["order"] = json!(options.keys().collect::<Vec<_>>());
@@ -319,8 +385,9 @@ pub(super) fn resolve(name: &str, w: &mut Object) -> Result<Source> {
     {
         w.entry("popup").or_insert(json!({}));
     }
-    let popup = section(w, "popup", &format!("{name}.popup"))?;
-    qml_file(popup, &format!("{name}.popup"))?;
+    let panel = name.child("popup");
+    let popup = section(w, "popup", &panel.path)?;
+    qml_file(popup, &panel)?;
     let action = builtin_action || w.contains_key("action");
     let popup = w.contains_key("popup");
     let adjust = matches!(source, Source::Audio | Source::Brightness) || w.contains_key("slider");
@@ -341,7 +408,8 @@ pub(super) fn resolve(name: &str, w: &mut Object) -> Result<Source> {
     if adjust {
         defaults["scroll"] = "adjust".into();
     }
-    let bindings = section(w, "interactions", &format!("{name}.interactions"))?;
+    let interactions = name.child("interactions");
+    let bindings = section(w, "interactions", &interactions.path)?;
     for (gesture, binding) in bindings {
         let allowed = if gesture == "scroll" {
             binding == "adjust" && adjust
@@ -354,7 +422,8 @@ pub(super) fn resolve(name: &str, w: &mut Object) -> Result<Source> {
         };
         ensure!(
             binding == "none" || allowed,
-            "{name}.interactions.{gesture}: unsupported binding {binding}"
+            "{}: unsupported binding {binding}",
+            interactions.child(gesture)
         );
         defaults[gesture] = binding.clone();
     }

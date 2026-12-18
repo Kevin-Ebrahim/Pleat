@@ -1846,6 +1846,64 @@ fn imported_style_errors_keep_the_field_location_after_sibling_overrides() {
 }
 
 #[test]
+fn imported_values_keep_their_location_when_siblings_change() {
+    let f = Fixture::new();
+    for (base, sibling, expected) in [
+        (
+            "bar:\n  workspaces:\n    labels:\n      1: ''",
+            "bar: {workspaces: {labels: {2: Code}}}",
+            "line 4: bar.workspaces.labels.1",
+        ),
+        (
+            "theme:\n  accent: bad",
+            "theme: {source: custom}",
+            "line 2: theme.accent",
+        ),
+        (
+            "theme:\n  palette:\n    peach: bad",
+            "theme: {palette: {lime: '#00ff00'}}",
+            "line 3: theme.palette.peach",
+        ),
+        (
+            "widgets:\n  audio:\n    interactions:\n      left: adjust",
+            "widgets: {audio: {interactions: {right: none}}}",
+            "line 4: widgets.audio.interactions.left",
+        ),
+        (
+            "bar:\n  clock:\n    interactions:\n      left: adjust",
+            "bar: {clock: {interactions: {right: none}}}",
+            "line 4: bar.clock.interactions.left",
+        ),
+        (
+            "widgets:\n  audio:\n    format: bad",
+            "widgets: {audio: {size: 16}}",
+            "line 3: widgets.audio.format",
+        ),
+    ] {
+        f.write("base.yaml", base);
+        let layout = format!("imports: [base.yaml]\nislands: [{{widgets: [audio]}}]\n{sibling}");
+        let result = f.invalid(&layout, &format!("base.yaml: {expected}"));
+        assert!(
+            !result["error"].as_str().unwrap().contains("pleat.yaml"),
+            "{result}"
+        );
+    }
+}
+
+#[test]
+fn invalid_inherited_binding_points_to_the_widget_definition() {
+    let f = Fixture::new();
+    f.write(
+        "widgets/audio.yaml",
+        "source: audio\ninteractions:\n  left: adjust",
+    );
+    f.invalid(
+        "islands: [{widgets: [audio]}]\nwidgets: {audio: {interactions: {right: none}}}",
+        "widgets/audio.yaml: line 3: audio.interactions.left",
+    );
+}
+
+#[test]
 fn reset_disambiguates_dotted_island_ids() {
     let f = Fixture::new();
     let dotted = "  - {id: system.defaults, gap: 12, widgets: [network]}";

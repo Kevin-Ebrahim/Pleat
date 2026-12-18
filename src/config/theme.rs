@@ -1,3 +1,4 @@
+use super::Location;
 use crate::{Files, Object, section, text, xdg};
 use anyhow::{Context, Result, ensure};
 use serde_json::{Value, json};
@@ -11,15 +12,17 @@ pub fn hex(v: &Value, alpha: bool) -> bool {
         })
 }
 
-pub fn resolve(options: &Object, files: &mut Files) -> Result<Value> {
+pub fn resolve(options: &Object, lines: Location, files: &mut Files) -> Result<Value> {
     let source = text(options, "source", "omarchy")?;
     let mut imported = Value::Null;
     if source == "omarchy" {
         let path = xdg("XDG_STATE_HOME", ".local/state").join("omarchy/current/theme/colors.toml");
         files.insert(path.clone());
         if path.is_file() {
-            imported = toml::from_str(&fs::read_to_string(&path)?)
-                .with_context(|| path.display().to_string())?;
+            imported = toml::from_str(
+                &fs::read_to_string(&path).with_context(|| path.display().to_string())?,
+            )
+            .with_context(|| path.display().to_string())?;
         }
     }
     let mut colors = Object::new();
@@ -31,7 +34,11 @@ pub fn resolve(options: &Object, files: &mut Files) -> Result<Value> {
         ("accent", "#89a4ff", &["accent", "bright_blue", "color4"]),
     ] {
         let color = if let Some(v) = options.get(key) {
-            ensure!(hex(v, false), "theme.{key} needs a #RRGGBB color");
+            ensure!(
+                hex(v, false),
+                "{}: theme.{key} needs a #RRGGBB color",
+                lines.child(key)
+            );
             v.clone()
         } else {
             tokens
@@ -53,6 +60,7 @@ pub fn resolve(options: &Object, files: &mut Files) -> Result<Value> {
     }
     let overrides = section(options, "palette", "theme.palette")?;
     for (name, color) in overrides {
+        let at = lines.child("palette").child(name);
         ensure!(
             name.starts_with(|c: char| c.is_ascii_lowercase())
                 && name
@@ -60,9 +68,12 @@ pub fn resolve(options: &Object, files: &mut Files) -> Result<Value> {
                     .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b"_-".contains(&b))
                 && !colors.contains_key(name)
                 && name != "transparent",
-            "theme.palette: invalid or reserved name '{name}'"
+            "{at}: theme.palette: invalid or reserved name '{name}'"
         );
-        ensure!(hex(color, true), "theme.palette.{name} needs a hex color");
+        ensure!(
+            hex(color, true),
+            "{at}: theme.palette.{name} needs a hex color"
+        );
         palette[name] = color.clone();
     }
     // Monochrome Omarchy themes can map both warning hues to grey.
@@ -81,7 +92,8 @@ pub fn resolve(options: &Object, files: &mut Files) -> Result<Value> {
     }
     palette.as_object_mut().unwrap().extend(colors.clone());
     palette["transparent"] = "#00000000".into();
-    let font = text(options, "font", "system").context("theme.font must name a font")?;
+    let font = text(options, "font", "system")
+        .with_context(|| format!("{}: theme.font must name a font", lines.child("font")))?;
     colors.insert(
         "font".into(),
         if font == "system" { "monospace" } else { font }.into(),

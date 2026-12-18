@@ -69,12 +69,12 @@ fn dynamic(value: &Value, path: &str, activities: &mut BTreeSet<String>) -> Resu
 impl Layout {
     pub fn read(path: &Path, files: &mut Files) -> Result<Self> {
         let document = compose::load(path, files)?;
-        Self::resolve(document.fields, document.lines, files)
+        let styles = Styles::new(&document.fields, document.lines.root(), files)?;
+        Self::resolve(document.fields, document.lines, styles)
             .with_context(|| path.display().to_string())
     }
 
-    fn resolve(data: Object, lines: Lines, files: &mut Files) -> Result<Self> {
-        let mut styles = Styles::new(&data, lines.root(), files)?;
+    fn resolve(data: Object, lines: Lines, mut styles: Styles) -> Result<Self> {
         let mut names = vec![];
         let mut activities = BTreeSet::new();
         let mut islands = vec![];
