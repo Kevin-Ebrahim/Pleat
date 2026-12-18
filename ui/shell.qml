@@ -65,17 +65,22 @@ ShellRoot {
 
         // Keep the focus grab while the outgoing surface folds back to its trigger.
         property PopupHost popup: side
+        component PanelScale: Scale {
+            required property PopupHost surface
+            origin.x: surface.origin - surface.x
+            origin.y: 0
+            xScale: surface.surfaceScale
+            yScale: xScale
+        }
         component Host: PopupHost {
-            id: surface
+            id: parentHost
+            replacing: panel.popup !== parentHost && panel.popup.visible
+            transform: PanelScale { surface: parentHost }
             onOpenedChanged: {
                 if (!opened) return
                 const previous = panel.popup
-                panel.popup = surface
-                if (previous !== surface && previous.visible) {
-                    // Change the fade only at an endpoint so a reversal keeps its current opacity.
-                    if (!fold) handoff = true
-                    previous.dismiss(instant || options.duration === 0, true)
-                }
+                panel.popup = parentHost
+                if (previous !== parentHost) previous.dismiss(instant || options.duration === 0, true)
                 if (bar.navigating) {
                     panel.requestKeyboard = false
                     bar.navigating = false
@@ -93,10 +98,12 @@ ShellRoot {
         }
         component Shadow: PopupShadow {
             required property PopupHost surface
+            id: shadow
+            transform: PanelScale { surface: shadow.surface }
             options: surface.options
             anchors.fill: surface.joined ? null : surface
             visible: !Style.reduced && surface.visible && !surface.joined && opacity > 0
-            opacity: surface.joined ? 0 : surface.opacity * Math.max(0, surface.fold * 2 - 1)
+            opacity: surface.joined ? 0 : surface.opacity * Math.max(0, surface.extent * 2 - 1)
             radius: surface.joined ? 0 : surface.radius
         }
         Shadow { surface: side }

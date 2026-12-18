@@ -34,8 +34,12 @@ Item {
     readonly property real slotWidth: stretch || shortcut ? contentWidth : clock.contentWidth
     readonly property real inset: (slotWidth - contentWidth) / 2
     readonly property real contentX: (leading ? clock.outer : 0) + inset
+    // When the whole panel fades, bring the resting controls back with it.
+    function restingOpacity(progress) {
+        return 1 - Math.min(1, progress * 3) * clock.host.opacity
+    }
     readonly property real fade: Math.max(0, Math.min(clock.presence, (room - slotWidth + 12) / 12,
-        1 - clock.feedback.progress * 2, shortcut ? 1 - clock.reveal * 3 : 1))
+        1 - clock.feedback.progress * 2, shortcut ? restingOpacity(clock.reveal) : 1))
     x: leading ? clock.extension - width + clock.overlap : clock.extension + clock.restingWidth - clock.overlap
     width: clock.outer + slotWidth
     height: clock.height
@@ -134,7 +138,7 @@ Item {
         x: end.contentX
         width: end.contentWidth
         height: end.iconSize
-        baseOpacity: end.fade * Math.max(0, 1 - end.coverFold * 3) * (end.face.disabled ? 0.45 : 1)
+        baseOpacity: end.fade * end.restingOpacity(end.coverFold) * (end.face.disabled ? 0.45 : 1)
         visible: opacity > 0
         Loader {
             anchors.fill: parent

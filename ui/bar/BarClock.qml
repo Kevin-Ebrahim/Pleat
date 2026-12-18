@@ -75,12 +75,13 @@ Item {
     IslandResize on compact { enabled: root.resizeEnds }
     IslandResize on rightCompact { enabled: root.resizeEnds }
 
-    function extensionFor(rest) {
-        const closed = rest + (meter.displayExtension - rest) * meter.progress
+    readonly property real closedExtension: compact + (meter.displayExtension - compact) * meter.progress
+    readonly property real closedRightExtension: rightCompact + (meter.displayExtension - rightCompact) * meter.progress
+    function extensionFor(closed) {
         return Math.min(room, Math.max(0, closed + (openExtension - closed) * reveal))
     }
-    readonly property real extension: extensionFor(compact)
-    readonly property real rightExtension: extensionFor(rightCompact)
+    readonly property real extension: extensionFor(closedExtension)
+    readonly property real rightExtension: extensionFor(closedRightExtension)
     width: restingWidth + extension + rightExtension
     height: Style.diameter
 
@@ -99,7 +100,7 @@ Item {
     }
 
     function headerOpacity(progress) {
-        return Math.max(0, (progress - 0.65) / 0.35 - meter.progress * 2)
+        return host.opacity * Math.max(0, (progress - 0.65) / 0.35 - meter.progress * 2)
     }
 
     // Give the artwork's place to the player name, whichever side it came from.

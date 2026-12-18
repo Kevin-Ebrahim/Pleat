@@ -35,7 +35,7 @@ Loader {
         : Style.reduced && !selected ? startX - host.x + Style.popupInset
         : parent.width - width - Style.popupInset
     transformOrigin: joined ? Item.Top : Item.TopRight
-    scale: Style.reduced ? 1 : 0.95 + 0.05 * blend
+    scale: Style.popupScale(blend)
 
     property var panel: null
     onPanelChanged: if (panel && "islandPage" in panel) panel.islandPage = page

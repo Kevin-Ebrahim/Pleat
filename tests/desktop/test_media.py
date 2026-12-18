@@ -60,10 +60,17 @@ class MediaTest(SwayTest):
                 if (action === "handoff") {
                     if (!island.currentPage?.active || !side.currentPage?.active) return "single"
                     if (island.opened === side.opened || !island.joined || side.joined) return "invalid"
-                    if (island.viewport.opacity > 0 && side.viewport.opacity > 0.15 && side.fold < 1)
-                        return popup === island ? "to island" : "to side"
-                    return "waiting"
+                    if (island.opacity <= 0 || island.opacity >= 1 || side.opacity <= 0 || side.opacity >= 1)
+                        return "waiting"
+                    const background = find(bar, item => item.dynamic === true && item.drop > 0)
+                    if (!background || background.opacity !== island.opacity) return "opaque background"
+                    if (side.width !== side.targetWidth || side.height !== side.targetHeight
+                            || island.height !== island.targetHeight) return "resizing"
+                    const minimum = Style.reduced ? 1 : 0.95
+                    if (background.scale < minimum || side.surfaceScale < minimum) return "shrinking"
+                    return popup === island ? "to island" : "to side"
                 }
+                if (action === "opaque") return String(popup.opacity === 1)
                 if (action === "unfolded") return String(popup.fold === 1)
                 if (action === "switched") return String(popup.transfer === 1)
                 if (action === "settled") return String(!popup.owner)
@@ -913,7 +920,19 @@ widgets: {media: {popup: {duration: DURATION}}}
 
         self.wait_for(painted)
 
-    def test_island_and_side_fold_together_and_reverse_in_place(self):
+    def test_reduced_motion_fades_the_island_background_with_its_page(self):
+        path = self.dynamic_layout(duration=800)
+        path.write_text(path.read_text() + "reduced_motion: true\n")
+        self.wait_for(lambda: self.expect()["config"]["revision"] == 3)
+        self.player("Music", "Playing")
+        self.expect(playing=True)
+        self.drive("clock")
+        self.wait_for(lambda: self.drive("opaque") == "true")
+        self.drive("open")
+        self.wait_for(lambda: self.drive("handoff") == "to side")
+        self.wait_for(lambda: self.drive("handoff") == "single")
+
+    def test_island_and_side_crossfade_and_reverse_in_place(self):
         self.dynamic_layout(duration=800)
         self.player("Music", "Playing")
         self.expect(playing=True)

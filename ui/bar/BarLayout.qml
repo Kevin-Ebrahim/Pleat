@@ -128,6 +128,16 @@ Item {
         function onConfigChanged() { root.syncWidgets() }
     }
 
+    // Leave the resting clock in place as the expanded surface fades away.
+    Island {
+        bar: root
+        group: root.plan.dynamic?.surface ?? {}
+        visible: !!root.plan.dynamic && root.islandHost.joined && root.islandHost.opacity < 1
+        extension: clock.closedExtension
+        rightExtension: clock.closedRightExtension
+        shoulder: root.shoulder
+    }
+    readonly property real shoulder: plan.surfaces.length === 1 ? 14 : Math.min(14, plan.gap / 2)
     Repeater {
         id: islands
         model: root.plan.surfaces.length
@@ -147,7 +157,10 @@ Item {
                 if (dynamic) regions.push(leftStack.region, rightStack.region)
                 return regions
             }
-            shoulder: root.plan.surfaces.length === 1 ? 14 : Math.min(14, root.plan.gap / 2)
+            shoulder: root.shoulder
+            opacity: dynamic && root.islandHost.joined ? root.islandHost.opacity : 1
+            transformOrigin: Item.Top
+            scale: dynamic && root.islandHost.joined ? root.islandHost.surfaceScale : 1
         }
     }
 
