@@ -1433,6 +1433,30 @@ fn bad_time_settings_and_missing_popup_targets_fail_validation() {
 }
 
 #[test]
+fn deferred_popup_checks_point_to_the_referencing_gesture() {
+    let f = Fixture::new();
+    f.write("widgets/plain.yaml", "icon: P\naction: [echo]");
+    for (widget, target, reason) in [
+        ("widgets:\n  audio:", "absent", "no definition"),
+        ("bar:\n  clock:", "plain", "no popup"),
+    ] {
+        f.write(
+            "links.yaml",
+            &format!("{widget}\n    interactions:\n      middle: 'popup:{target}'"),
+        );
+        let result = f.invalid(
+            "imports: [links.yaml]\nislands: [{widgets: [audio]}]\nbar: {clock: {interactions: {right: none}}}\nwidgets: {audio: {interactions: {left: none}}}",
+            reason,
+        );
+        let error = result["error"].as_str().unwrap();
+        assert!(
+            error.contains("links.yaml: line 4:") && error.contains(".interactions.middle"),
+            "{error}"
+        );
+    }
+}
+
+#[test]
 fn schemas_distinguish_definitions_overrides_and_shared_styles() {
     let schema = |kind| {
         let output = Command::new(env!("CARGO_BIN_EXE_pleat"))
@@ -1454,22 +1478,13 @@ fn schemas_distinguish_definitions_overrides_and_shared_styles() {
         layout["definitions"]["island"]["required"],
         json!(["widgets"])
     );
-    assert_eq!(
-        root["islands"]["oneOf"][1]["properties"]["update"]["type"],
-        "object"
-    );
-    let update = &root["islands"]["oneOf"][1]["properties"]["update"]["additionalProperties"];
-    let widgets = &update["properties"]["widgets"]["oneOf"];
-    assert_eq!(
-        widgets[0],
-        layout["definitions"]["island"]["properties"]["widgets"]
-    );
-    assert_eq!(widgets[0]["minItems"], 1);
-    assert_eq!(widgets[0]["uniqueItems"], true);
-    assert_eq!(widgets[1]["$ref"], "#/definitions/listEdits");
     let fragment = schema("fragment");
     assert!(fragment.get("anyOf").is_none());
-    assert_eq!(fragment["properties"], layout["properties"]);
+    for (key, field) in root.as_object().unwrap() {
+        if key != "islands" {
+            assert_eq!(&fragment["properties"][key], field);
+        }
+    }
     assert_eq!(widget["additionalProperties"], false);
     assert_eq!(overrides["additionalProperties"], false);
     assert!(
@@ -1838,6 +1853,14 @@ fn imported_style_errors_keep_the_field_location_after_sibling_overrides() {
         &format!("{root}\nbar: {{gap: 10}}"),
         "base.yaml: line 2: bar.background: unknown color",
     );
+    f.write(
+        "base.yaml",
+        "bar:\n  background:\n    - ink\n    - missing-ink",
+    );
+    f.invalid(
+        &format!("{root}\nbar: {{gap: 10}}"),
+        "base.yaml: line 4: bar.background[1]: unknown color",
+    );
     f.write("base.yaml", "widgets:\n  audio:\n    color: missing-ink");
     f.invalid(
         &format!("{root}\nwidgets: {{audio: {{size: 16}}}}"),
@@ -1927,4 +1950,401 @@ reset: ['islands."system".defaults.gap']"#,
     assert_eq!(result["islands"][3]["style"]["gap"], 12);
     f.write("base.yaml", &format!("islands:\n{dotted}"));
     assert!(f.load(plain)["islands"][2]["style"].get("gap").is_none());
+}
+
+#[test]
+fn reset_selects_literal_mapping_keys_without_confusing_them_with_paths() {
+    let f = Fixture::new();
+    f.write(
+        "base.yaml",
+        r#"
+styles:
+  system: {popup: {color: red}}
+  system.popup: {color: blue}
+bar: {workspaces: {labels: {1: Code, 2: Chat}}}
+widgets:
+  audio: {style: system}
+  network: {style: system.popup}
+islands: [{widgets: [audio, network]}]
+"#,
+    );
+    f.write("extra.yaml", "imports: [base.yaml]\nbar: {gap: 8}");
+    let layout =
+        |path: &str| format!("imports: [extra.yaml]\nreset: ['{path}', bar.workspaces.labels.1]");
+    f.invalid(&layout("styles.system.popup.color"), "ambiguous");
+    let result = f.load(&layout(r#"styles."system.popup".color"#));
+    assert!(result["widgets"][0]["popup"]["color"].is_string());
+    assert!(result["widgets"][1].get("color").is_none());
+    assert_eq!(result["bar"]["workspaces"]["labels"], json!({"2":"Chat"}));
+    let result = f.load(&layout(r#"styles."system".popup.color"#));
+    assert!(result["widgets"][0]["popup"].get("color").is_none());
+    assert!(result["widgets"][1]["color"].is_string());
+}
+
+#[test]
+fn reset_parses_escaped_names_and_rejects_malformed_selectors() {
+    let f = Fixture::new();
+    f.write(
+        "base.yaml",
+        r#"
+styles:
+  'a."b\c': {size: 21}
+widgets:
+  audio: {style: 'a."b\c'}
+islands:
+  - {id: 'a."b\c', widgets: [audio], gap: 7}
+"#,
+    );
+    let layout = |key: &str| {
+        format!("imports: [base.yaml]\nreset: ['styles.{key}.size', 'islands.{key}.gap']")
+    };
+    let result = f.load(&layout(r#""a.\"b\\c""#));
+    assert!(result["widgets"][0].get("size").is_none());
+    assert!(result["islands"][2]["style"].get("gap").is_none());
+    for key in [r#""a"#, r#""a"x"#, r#""a\z""#, "", "a."] {
+        f.invalid(&layout(key), "cannot reset");
+    }
+    f.invalid(
+        "imports: [base.yaml]\nreset: [islands.0.gap]",
+        "cannot reset",
+    );
+}
+
+#[test]
+fn moving_an_island_preserves_field_origins_through_updates_and_resets() {
+    let f = Fixture::new();
+    f.write("base.yaml", "islands: [{id: original, widgets: [timer]}]");
+    f.write("parts/add.yaml", "islands:\n  append:\n    - id: system\n      widgets: [audio]\n      background: missing-ink");
+    f.write(
+        "move.yaml",
+        r#"
+islands:
+  remove: [original]
+  insert:
+    - before: system
+      items: [{widgets: [network]}, {widgets: [battery]}]
+  update:
+    system: {gap: 11}
+"#,
+    );
+    let imports = "imports: [base.yaml, parts/add.yaml, move.yaml]";
+    f.invalid(imports, "add.yaml: line 5: islands[2].background");
+    let config = f.load(&format!("{imports}\nreset: [islands.system.background]"));
+    assert_eq!(config["islands"][4]["style"]["gap"], 11);
+}
+
+#[test]
+fn missing_widget_fields_keep_their_declaration_after_other_overrides() {
+    let f = Fixture::new();
+    let layout = "islands: [{widgets: [test]}]";
+    f.write("widgets/test.yaml", "icon: T");
+    for extra in [
+        "",
+        "\ndefaults: {size: 15}",
+        "\nwidgets: {test: {label: Test}}",
+    ] {
+        f.invalid(
+            &format!("{layout}{extra}"),
+            "widgets/test.yaml: line 1: test.action",
+        );
+    }
+    f.write(
+        "widgets/test.yaml",
+        r#"icon: T
+status: [read]
+action: [toggle]
+slider:
+  field: level
+  min: 0
+  set: [set-level, "{value}"]"#,
+    );
+    let override_label = "widgets: {test: {slider: {label: Level}}}";
+    for extra in ["", override_label] {
+        f.invalid(
+            &format!("{layout}\n{extra}"),
+            "widgets/test.yaml: line 4: test.slider.max",
+        );
+    }
+    f.write("max.yaml", "widgets:\n  test:\n    slider:\n      max: -1");
+    f.invalid(
+        &format!("imports: [max.yaml]\n{layout}\n{override_label}"),
+        "max.yaml: line 4: widgets.test.slider.max",
+    );
+}
+
+#[test]
+fn dynamic_diagnostics_identify_the_declaration_and_invalid_placement() {
+    let f = Fixture::new();
+    f.write(
+        "clock.yaml",
+        "islands:\n  - id: now\n    widgets: [bar.clock]\n    dynamic: {activities: [timer]}",
+    );
+    let update = "islands: {update: {now: {dynamic: {feedback_ms: 500}}}}";
+    let declaration = "clock.yaml: line 4: islands[0].dynamic requires a center island";
+    f.invalid(&format!("imports: [clock.yaml]\n{update}"), declaration);
+    f.write(
+        "move.yaml",
+        "islands:\n  update:\n    now:\n      position: left\n      widgets: [audio]",
+    );
+    let result = f.invalid(
+        &format!("imports: [clock.yaml, move.yaml]\n{update}"),
+        declaration,
+    );
+    let error = result["error"].as_str().unwrap();
+    assert!(
+        error.contains("move.yaml: line 4: islands[0].position"),
+        "{error}"
+    );
+    assert!(
+        error.contains("move.yaml: line 5: islands[0].widgets"),
+        "{error}"
+    );
+    assert!(!error.contains("pleat.yaml"), "{error}");
+
+    // Resetting a whole mapping lets a later declaration take its place.
+    f.write(
+        "new.yaml",
+        &format!("reset: [islands.now.dynamic]\n{update}"),
+    );
+    f.invalid(
+        "imports: [clock.yaml, new.yaml]\nislands: {update: {now: {dynamic: {mode: compact}}}}",
+        "new.yaml: line 2: islands[0].dynamic.activities is required",
+    );
+}
+
+#[test]
+fn slider_errors_identify_the_range_and_step_across_layers() {
+    let f = Fixture::new();
+    f.write(
+        "widgets/night-light.yaml",
+        r#"source: night-light
+icon: N
+status: [read]
+action: [toggle]
+slider:
+  field: temperature
+  min: 2500
+  max: 5500
+  step: 100
+  set: [set-temperature, "{value}"]
+"#,
+    );
+    f.write(
+        "range.yaml",
+        "widgets:\n  night-light:\n    slider:\n      min: 2600",
+    );
+    f.write(
+        "steps.yaml",
+        "widgets:\n  night-light:\n    slider:\n      step: 77",
+    );
+    let root = "imports: [range.yaml, steps.yaml]\nislands: [{widgets: [night-light]}]\nwidgets: {night-light: {slider: {label: Warmth}}}";
+    let output = f.invalid(root, "steps.yaml: line 4: widgets.night-light.slider.step");
+    let error = output["error"].as_str().unwrap();
+    assert!(
+        error.contains("range.yaml: line 4: widgets.night-light.slider.min"),
+        "{error}"
+    );
+    assert!(
+        error.contains("night-light.yaml: line 8: night-light.slider.max"),
+        "{error}"
+    );
+    assert!(!error.contains("pleat.yaml"), "{error}");
+}
+
+#[test]
+fn dynamic_errors_follow_imported_settings_after_reordering() {
+    let f = Fixture::new();
+    let root =
+        "imports: [part.yaml]\nislands: {insert: [{before: now, items: [{widgets: [audio]}]}]}";
+    let part =
+        "islands:\n  - id: now\n    widgets: [bar.clock]\n    dynamic:\n      activities: [timer]";
+    f.write("part.yaml", part);
+    f.invalid(
+        root,
+        "part.yaml: line 4: islands[1].dynamic requires a center island",
+    );
+    let center = format!("{part}\n    position: center");
+    f.write("part.yaml", &center.replace("timer", "audio"));
+    f.invalid(root, "part.yaml: line 5: islands[1].dynamic.activities[0]");
+    f.write(
+        "part.yaml",
+        &center.replace("[timer]", "{left: [timer], right: [timer]}"),
+    );
+    f.invalid(
+        root,
+        "part.yaml: line 5: islands[1].dynamic.activities.right[0]",
+    );
+    f.write(
+        "part.yaml",
+        &center.replace("timer]", "timer]\n      feedback: [battery]"),
+    );
+    f.invalid(root, "part.yaml: line 6: islands[1].dynamic.feedback[0]");
+}
+
+#[test]
+fn invalid_supplied_fields_cannot_be_hidden_by_an_override() {
+    let f = Fixture::new();
+    for (fragment, replacement, message) in [
+        ("bar: {gap: false}", "bar: {gap: 8}", "bar.gap"),
+        (
+            "bar: {background: [ink]}",
+            "bar: {background: red}",
+            "bar.background",
+        ),
+        (
+            "widgets: {audio: {size: false}}",
+            "widgets: {audio: {size: 16}}",
+            "widgets.audio.size",
+        ),
+        (
+            "widgets: {audio: {size: 99}}",
+            "widgets: {audio: {size: 16}}",
+            "widgets.audio.size",
+        ),
+        (
+            "widgets: {audio: {popup: {typo: 1}}}",
+            "reset: [widgets.audio.popup]",
+            "unknown option 'typo'",
+        ),
+        (
+            "widgets: {unplaced: {size: false}}",
+            "",
+            "widgets.unplaced.size",
+        ),
+        (
+            "defaults: {rules: [{set: {color: blue}}]}",
+            "defaults: {rules: []}",
+            "rules[0].when",
+        ),
+        (
+            "defaults: {rules: [{when: {n: {lt: false}}, set: {color: blue}}]}",
+            "defaults: {rules: []}",
+            "rules[0].when.n.lt",
+        ),
+    ] {
+        f.write("part.yaml", fragment);
+        let output = f.invalid(
+            &format!("imports: [part.yaml]\nislands: [{{widgets: [audio]}}]\n{replacement}"),
+            message,
+        );
+        assert!(
+            output["error"]
+                .as_str()
+                .unwrap()
+                .contains("part.yaml: line 1"),
+            "{output}"
+        );
+    }
+    f.write("part.yaml", "widgets: {audio: {color: later, format: bad}}");
+    f.load("imports: [part.yaml]\nislands: [{widgets: [audio]}]\ntheme: {palette: {later: '#112233'}}\nreset: [widgets.audio.format]");
+}
+
+#[test]
+fn list_edits_can_leave_membership_incomplete_between_imports() {
+    let f = Fixture::new();
+    f.write("base.yaml", "islands: [{id: system, widgets: [audio]}]");
+    f.write(
+        "remove.yaml",
+        "islands: {update: {system: {widgets: {remove: [audio]}}}}",
+    );
+    let imports = "imports: [base.yaml, remove.yaml]";
+    f.invalid(
+        imports,
+        "remove.yaml: line 1: islands[0].widgets needs a nonempty list",
+    );
+    let refill = "islands: {update: {system: {widgets: {append: [network]}}}}";
+    let config = f.load(&format!("{imports}\n{refill}"));
+    assert_eq!(config["islands"][2]["widgets"], json!(["network"]));
+
+    // A subsequent replacement can also resolve a duplicate introduced by an edit.
+    f.write(
+        "remove.yaml",
+        "islands: {update: {system: {widgets: {append: [audio]}}}}",
+    );
+    f.invalid(imports, "duplicate widget");
+    f.load(&format!("{imports}\nislands: [{{widgets: [network]}}]"));
+}
+
+#[test]
+fn activity_edits_can_move_the_last_member_between_sides_across_files() {
+    let f = Fixture::new();
+    f.write(
+        "clock.yaml",
+        r#"
+islands:
+  - id: now
+    position: center
+    widgets: [bar.clock]
+    dynamic: {activities: {left: [timer], right: []}}
+"#,
+    );
+    let imports = "imports: [clock.yaml, clear.yaml]";
+    let edit = "islands:\n  update:\n    now:\n      dynamic:\n        activities:";
+    for clear in ["{remove: [timer]}", "[]"] {
+        f.write("clear.yaml", &format!("{edit}\n          left: {clear}"));
+        let result = f.invalid(imports, "dynamic.activities needs a nonempty list");
+        assert!(
+            result["error"]
+                .as_str()
+                .unwrap()
+                .contains("clear.yaml: line 6: islands[0].dynamic.activities.left"),
+            "{result}"
+        );
+        let config = f.load(&format!(
+            "{imports}\n{edit}\n          right: {{append: [timer]}}"
+        ));
+        assert_eq!(
+            config["islands"][1]["dynamic"]["activities"],
+            json!({"left": [], "right": ["timer"]})
+        );
+    }
+}
+
+#[test]
+fn later_replacement_cannot_hide_invalid_island_edit_operands() {
+    let f = Fixture::new();
+    f.write("base.yaml", "islands: [{id: system, widgets: [audio]}]");
+    for (patch, error) in [
+        ("widgets: []", "nonempty list"),
+        ("widgets: [audio, audio]", "duplicate widget"),
+        ("widgets: {append: [false]}", "widget IDs"),
+        (
+            "widgets: {insert: [{after: audio, items: [' ']}]}",
+            "widget IDs",
+        ),
+        ("gap: 99", "gap"),
+        ("dynamic: {activities: []}", "nonempty list"),
+        ("dynamic: {activities: {left: [false]}}", "widget IDs"),
+        ("dynamic: {feedback_ms: -1}", "feedback_ms"),
+        ("defaults: {size: false}", "size"),
+    ] {
+        f.write(
+            "bad.yaml",
+            &format!("islands:\n  update:\n    system: {{{patch}}}"),
+        );
+        let result = f.invalid(
+            "imports: [base.yaml, bad.yaml]\nislands: [{widgets: [network]}]",
+            error,
+        );
+        assert!(
+            result["error"]
+                .as_str()
+                .unwrap()
+                .contains("bad.yaml: line 3"),
+            "{result}"
+        );
+    }
+}
+
+#[test]
+fn required_fields_are_checked_after_resets_and_partial_updates() {
+    let f = Fixture::new();
+    f.write("part.yaml", "islands: [{id: system, widgets: [audio]}]");
+    let reset = "imports: [part.yaml]\nreset: [islands.system.widgets]";
+    f.invalid(reset, "islands[0].widgets");
+    let result = f.load(&format!(
+        "{reset}\nislands: {{update: {{system: {{widgets: [network]}}}}}}"
+    ));
+    assert_eq!(result["widgets"][0]["id"], "network");
+    f.invalid("imports: [part.yaml]\nislands: {append: [{id: extra, gap: false, widgets: [timer]}], update: {extra: {gap: 8}}}", "gap");
 }

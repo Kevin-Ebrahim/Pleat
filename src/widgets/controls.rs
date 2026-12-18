@@ -1,6 +1,6 @@
 use crate::{
     Object,
-    config::{Location, hex},
+    config::{Field, hex},
     mapping, section,
 };
 use anyhow::{Context, Result, ensure};
@@ -48,42 +48,7 @@ pub(crate) fn sources() -> Vec<&'static str> {
     SOURCES.iter().map(|(name, _)| *name).collect()
 }
 
-// Control sections merge individual fields. A sibling override must not
-// change the location of a binding inherited from the definition.
-pub(super) struct Origin<'a> {
-    pub path: String,
-    pub definition: Location<'a>,
-    pub overrides: Option<(&'a Value, Location<'a>)>,
-}
-
-impl<'a> Origin<'a> {
-    pub fn location(&self) -> Location<'a> {
-        self.overrides.map_or(self.definition, |(_, lines)| lines)
-    }
-
-    pub fn child(&self, key: &str) -> Self {
-        let overrides = self
-            .overrides
-            .and_then(|(values, lines)| Some((values.get(key)?, lines.child(key))));
-        Self {
-            path: format!("{}.{key}", self.path),
-            definition: self.definition.child(key),
-            overrides,
-        }
-    }
-}
-
-impl std::fmt::Display for Origin<'_> {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        if let Some((_, lines)) = self.overrides {
-            write!(f, "{lines}: widgets.{}", self.path)
-        } else {
-            write!(f, "{}: {}", self.definition, self.path)
-        }
-    }
-}
-
-fn value_control(v: &Value, key: &Origin) -> Result<()> {
+fn value_control(v: &Value, key: &Field) -> Result<()> {
     ensure!(
         v["field"].as_str().is_some_and(|s| !s.trim().is_empty()),
         "{} needs a field from the status response",
@@ -105,17 +70,27 @@ fn value_control(v: &Value, key: &Origin) -> Result<()> {
     Ok(())
 }
 
-fn slider(v: &Value, key: &Origin) -> Result<()> {
+fn slider(v: &Value, key: &Field) -> Result<()> {
     value_control(v, key)?;
-    let int = |n: &Value| n.as_i64().filter(|i| i.unsigned_abs() <= i32::MAX as u64);
-    let range = (
-        int(&v["min"]),
-        int(&v["max"]),
-        int(v.get("step").unwrap_or(&json!(1))),
+    let bound = |name: &str| {
+        v[name]
+            .as_i64()
+            .with_context(|| key.child(name).error("must be an integer"))
+    };
+    let (min, max) = (bound("min")?, bound("max")?);
+    let step = v["step"].as_i64().unwrap_or(1);
+    ensure!(
+        min < max,
+        key.child("min")
+            .error("needs min < max")
+            .related(key.child("max"))
     );
     ensure!(
-        matches!(range,(Some(low),Some(high),Some(step)) if low<high && step>0 && (high-low)%step==0),
-        "{key} needs integer min < max and a positive step that divides the range"
+        (max - min) % step == 0,
+        key.child("step")
+            .error("needs a positive step that divides the range")
+            .related(key.child("min"))
+            .related(key.child("max"))
     );
     if let Some(colors) = v.get("colors") {
         ensure!(
@@ -129,7 +104,7 @@ fn slider(v: &Value, key: &Origin) -> Result<()> {
     Ok(())
 }
 
-fn qml_file(settings: &Object, key: &Origin) -> Result<()> {
+fn qml_file(settings: &Object, key: &Field) -> Result<()> {
     if let Some(qml) = settings.get("qml") {
         ensure!(
             qml.as_str()
@@ -141,7 +116,7 @@ fn qml_file(settings: &Object, key: &Origin) -> Result<()> {
     Ok(())
 }
 
-fn activity(w: &Object, key: &Origin) -> Result<()> {
+fn activity(w: &Object, key: &Field) -> Result<()> {
     let settings = section(w, "activity", &key.path)?;
     for (name, value) in settings {
         ensure!(
@@ -190,7 +165,7 @@ fn has_helper(name: &str) -> bool {
     })
 }
 
-pub(super) fn resolve(name: &Origin, w: &mut Object) -> Result<Source> {
+pub(super) fn resolve(name: &Field, w: &mut Object) -> Result<Source> {
     let source = match w.shift_remove("source") {
         None => Source::Command,
         Some(s) => SOURCES
@@ -422,8 +397,9 @@ pub(super) fn resolve(name: &Origin, w: &mut Object) -> Result<Source> {
         };
         ensure!(
             binding == "none" || allowed,
-            "{}: unsupported binding {binding}",
-            interactions.child(gesture)
+            interactions
+                .child(gesture)
+                .error(format!("unsupported binding {binding}"))
         );
         defaults[gesture] = binding.clone();
     }

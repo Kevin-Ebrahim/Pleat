@@ -400,6 +400,14 @@ fn modular_init_matches_the_default_and_preserves_existing_files() {
         serde_json::from_slice::<Value>(&result.stdout).unwrap()["config"].clone()
     };
     let default = config(&["check", "--json"]);
+    for invalid in ["custom/pleat.yaml/", "custom/pleat.yaml/."] {
+        assert!(
+            !run(&["init", "--modular", "--config", invalid])
+                .status
+                .success()
+        );
+        assert!(!root.join("custom/parts").exists());
+    }
     let init = ["init", "--modular", "--config", "custom/pleat.yaml"];
     let result = run(&init);
     assert!(result.status.success(), "{result:?}");

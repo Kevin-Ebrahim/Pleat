@@ -1,9 +1,9 @@
-use super::{compose, styles::Styles, yaml::Lines};
-use crate::{Files, Object, mapping, section, text};
+use super::{Document, Field, Site, compose, styles::Styles};
+use crate::{Files, mapping, text};
 use anyhow::{Context, Result, ensure};
 use serde_json::{Value, json};
 use std::{
-    collections::{BTreeSet, HashSet},
+    collections::{BTreeMap, HashSet},
     path::Path,
 };
 
@@ -11,55 +11,57 @@ pub struct Layout {
     pub styles: Styles,
     pub islands: Vec<Value>,
     pub names: Vec<String>,
-    pub activities: BTreeSet<String>,
+    pub activities: BTreeMap<String, Site>,
+    pub feedback: BTreeMap<String, Site>,
     pub clock_placed: bool,
-    pub overrides: Object,
-    pub lines: Lines,
+    pub overrides: Document,
+    pub clock: Document,
     pub reduced: bool,
     pub trackpad_speed: f64,
 }
 
 const ELEMENTS: [(&str, &str); 2] = [("bar.workspaces", "left"), ("bar.clock", "center")];
 
-fn add_ids(value: &Value, path: &str, label: &str, seen: &mut BTreeSet<String>) -> Result<()> {
+fn add_ids(
+    value: &Value,
+    path: &Field,
+    label: &str,
+    seen: &mut BTreeMap<String, Site>,
+) -> Result<()> {
     let ids = value
         .as_array()
         .with_context(|| format!("{path} needs a list of widget IDs"))?;
-    for id in ids {
+    for (index, id) in ids.iter().enumerate() {
         let name = id
             .as_str()
-            .filter(|name| !name.trim().is_empty())
             .with_context(|| format!("{path} needs widget IDs"))?;
         ensure!(
-            seen.insert(name.to_owned()),
-            "{path}: duplicate {label} '{name}'"
+            seen.insert(name.to_owned(), path.index(index).site())
+                .is_none(),
+            path.index(index)
+                .error(format!("duplicate {label} '{name}'"))
         );
     }
     Ok(())
 }
 
-fn dynamic(value: &Value, path: &str, activities: &mut BTreeSet<String>) -> Result<Value> {
-    let options = mapping(value, path)?;
-    let at = format!("{path}.activities");
+fn dynamic(
+    value: &Value,
+    path: &Field,
+    activities: &mut BTreeMap<String, Site>,
+    feedback: &mut BTreeMap<String, Site>,
+) -> Result<Value> {
+    let options = mapping(value, &path.to_string())?;
+    let at = path.child("activities");
     if let Some(sides) = value["activities"].as_object() {
-        crate::fields(sides, &at, &["left", "right"])?;
         for (side, ids) in sides {
-            add_ids(ids, &format!("{at}.{side}"), "activity", activities)?;
+            add_ids(ids, &at.child(side), "activity", activities)?;
         }
     } else {
         add_ids(&value["activities"], &at, "activity", activities)?;
     }
-    ensure!(
-        !activities.is_empty(),
-        "{at} needs a nonempty list of widget IDs"
-    );
-    if let Some(feedback) = options.get("feedback") {
-        add_ids(
-            feedback,
-            &format!("{path}.feedback"),
-            "feedback",
-            &mut BTreeSet::new(),
-        )?;
+    if let Some(ids) = options.get("feedback") {
+        add_ids(ids, &path.child("feedback"), "feedback", feedback)?;
     }
     let mut dynamic = value.clone();
     dynamic["mode"] = json!("compact");
@@ -69,59 +71,72 @@ fn dynamic(value: &Value, path: &str, activities: &mut BTreeSet<String>) -> Resu
 impl Layout {
     pub fn read(path: &Path, files: &mut Files) -> Result<Self> {
         let document = compose::load(path, files)?;
-        let styles = Styles::new(&document.fields, document.lines.root(), files)?;
-        Self::resolve(document.fields, document.lines, styles)
-            .with_context(|| path.display().to_string())
+        let styles = Styles::new(&document, files)?;
+        Self::resolve(document, styles)
     }
 
-    fn resolve(data: Object, lines: Lines, mut styles: Styles) -> Result<Self> {
+    fn resolve(mut document: Document, mut styles: Styles) -> Result<Self> {
         let mut names = vec![];
-        let mut activities = BTreeSet::new();
+        let mut activities = BTreeMap::new();
+        let mut feedback = BTreeMap::new();
         let mut islands = vec![];
         let mut seen = HashSet::new();
         let mut ids = HashSet::new();
-        let options = data
-            .get("islands")
-            .and_then(Value::as_array)
-            .context("islands must be a list")?;
-        for (i, entry) in options.iter().enumerate() {
-            let at = format!("islands[{i}]");
-            let island = mapping(entry, &at)?;
+        let entries = document
+            .take("islands")
+            .with_context(|| document.root().at("islands").error("must be a list"))?
+            .into_items()?;
+        let data = document.value();
+        for (i, entry) in entries.into_iter().enumerate() {
+            let entry = entry.into_mapping()?;
+            let at = entry.root().at(format!("islands[{i}]"));
+            let island = entry.value();
             let default_id = format!("island-{}", i + 1);
             let id = text(island, "id", &default_id)
-                .with_context(|| format!("{at}.id must be a nonempty name"))?;
-            ensure!(ids.insert(id.to_owned()), "duplicate island ID '{id}'");
+                .with_context(|| at.child("id").error("must be a nonempty name"))?;
+            ensure!(
+                ids.insert(id.to_owned()),
+                at.child("id").error(format!("duplicate island ID '{id}'"))
+            );
             let position = text(island, "position", "right")?;
             let shape = text(island, "shape", "capsule")?;
-            let widgets = entry["widgets"]
-                .as_array()
-                .filter(|w| !w.is_empty())
-                .with_context(|| format!("{at}.widgets must be a nonempty list"))?;
+            let widgets = island
+                .get("widgets")
+                .and_then(Value::as_array)
+                .with_context(|| at.child("widgets").error("must be a nonempty list"))?;
             let mut members = Vec::new();
-            for w in widgets {
+            for (j, w) in widgets.iter().enumerate() {
                 let name = w
                     .as_str()
                     .with_context(|| format!("invalid widget ID {w}"))?;
-                ensure!(seen.insert(name), "{at}: duplicate widget {name}");
+                ensure!(
+                    seen.insert(name.to_owned()),
+                    at.child("widgets")
+                        .index(j)
+                        .error(format!("duplicate widget {name}"))
+                );
                 if !ELEMENTS.iter().any(|(id, _)| *id == name) {
                     names.push(name.to_owned());
                 }
                 members.push(name.to_owned());
             }
-            let style = styles.island(
-                island,
-                &at,
-                lines.root().child("islands").child(&i.to_string()),
-                &members,
-            )?;
+            let style = styles.island(&entry, &at.path, &members)?;
             let mut group =
                 json!({"id":id,"position":position,"shape":shape,"widgets":widgets,"style":style});
             if let Some(options) = island.get("dynamic") {
-                ensure!(
-                    position == "center" && members == ["bar.clock"],
-                    "{at}.dynamic requires a center island containing only bar.clock"
-                );
-                group["dynamic"] = dynamic(options, &format!("{at}.dynamic"), &mut activities)?;
+                let field = at.child("dynamic");
+                if position != "center" || members != ["bar.clock"] {
+                    let mut error =
+                        field.error("requires a center island containing only bar.clock");
+                    if position != "center" && island.contains_key("position") {
+                        error = error.related(at.child("position"));
+                    }
+                    if members != ["bar.clock"] {
+                        error = error.related(at.child("widgets"));
+                    }
+                    return Err(error.into());
+                }
+                group["dynamic"] = dynamic(options, &field, &mut activities, &mut feedback)?;
             }
             islands.push(group);
         }
@@ -144,14 +159,14 @@ impl Layout {
             !implicit.is_empty(),
             "layout needs at least one visible island"
         );
+
         Ok(Self {
             styles,
             islands: implicit,
             clock_placed: seen.contains("bar.clock"),
             names,
             activities,
-            overrides: section(&data, "widgets", "widgets")?.clone(),
-            lines,
+            feedback,
             reduced: data
                 .get("reduced_motion")
                 .and_then(Value::as_bool)
@@ -160,6 +175,8 @@ impl Layout {
                 .get("trackpad_speed")
                 .and_then(Value::as_f64)
                 .unwrap_or(2.0),
+            overrides: document.section("widgets")?,
+            clock: document.section("bar")?.section("clock")?,
         })
     }
 }

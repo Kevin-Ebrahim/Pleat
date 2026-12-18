@@ -1,11 +1,13 @@
 mod compose;
+mod diagnostic;
 mod edits;
 mod layout;
+mod path;
 pub(crate) mod schema;
 pub use schema::{fragment_schema, layout_schema, widget_schema};
+mod document;
 mod styles;
 mod theme;
-mod yaml;
 
 use crate::{
     Files, Object,
@@ -15,10 +17,11 @@ use serde::Serialize;
 use serde_json::Value;
 use std::path::Path;
 pub(crate) use {
+    diagnostic::{Field, Site},
+    document::{Document, Location, read},
     layout::Layout,
     schema::Scope,
     theme::hex,
-    yaml::{Location, read},
 };
 
 #[derive(Serialize)]

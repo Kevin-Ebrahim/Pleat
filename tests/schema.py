@@ -1,0 +1,166 @@
+"""Run the same inputs through the editor schemas and the checkout CLI."""
+
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import unittest
+
+import fastjsonschema
+
+
+BINARY = Path(sys.argv.pop(1)).resolve()
+SYSTEM = {"id": "system", "widgets": ["audio"]}
+
+
+class Conformance(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.validate = {
+            kind: fastjsonschema.compile(json.loads(subprocess.check_output([BINARY, "schema", kind])))
+            for kind in ("layout", "fragment", "widget")
+        }
+
+    def check(self, kind, document, valid, *, runtime=None, base=None, completion=None):
+        with self.subTest(kind=kind, document=document), tempfile.TemporaryDirectory() as tmp:
+            try:
+                self.validate[kind](document)
+            except fastjsonschema.JsonSchemaValueException as error:
+                self.assertFalse(valid, str(error))
+            else:
+                self.assertTrue(valid, "schema accepted invalid input")
+
+            root = Path(tmp)
+            (root / "base.yaml").write_text(json.dumps(base or {"islands": [SYSTEM]}))
+            layout = document
+            if kind == "fragment":
+                (root / "fragment.yaml").write_text(json.dumps(document))
+                layout = {"imports": ["base.yaml", "fragment.yaml"], **(completion or {})}
+            elif kind == "widget":
+                (root / "widgets").mkdir()
+                (root / "widgets/example.yaml").write_text(json.dumps(document))
+                layout = {"islands": [{"widgets": ["example"]}]}
+            path = root / "pleat.yaml"
+            path.write_text(json.dumps(layout))
+            result = subprocess.run(
+                [BINARY, "check", "--json", "--config", path],
+                env={**os.environ, "XDG_STATE_HOME": tmp},
+                capture_output=True, text=True,
+            )
+            expected = valid if runtime is None else runtime
+            self.assertEqual(result.returncode, 0 if expected else 1, result.stdout + result.stderr)
+            self.assertEqual("config" in json.loads(result.stdout), expected)
+
+    def test_partial_fragments_and_definitions(self):
+        self.check("layout", {"defaults": {"size": 16}}, False)
+        self.check("fragment", {"defaults": {"size": 16}}, True)
+        self.check("fragment", {"bar": {"height": 65}}, False)
+        self.check("fragment", {"widgets": {"unplaced": {"size": False}}}, False)
+        self.check("fragment", {"bar": {"background": ["red"]}}, False)
+        self.check("fragment", {"defaults": {"popup": {"qml": "Panel.qml"}}}, False)
+        self.check("widget", {"source": "audio"}, True)
+        self.check("widget", {"source": "typo"}, False)
+        self.check("fragment", {"widgets": {"audio": {"source": "audio"}}}, False)
+
+    def test_declarations_can_be_completed_by_later_updates(self):
+        for island, patch in [
+            ({"id": "extra"}, {"widgets": ["network"]}),
+            (
+                {"id": "extra", "position": "center", "widgets": ["bar.clock"],
+                 "dynamic": {"feedback_ms": 500}},
+                {"dynamic": {"activities": ["timer"]}},
+            ),
+        ]:
+            declaration = {"islands": [island]}
+            update = {"islands": {"update": {"extra": patch}}}
+            self.check("fragment", declaration, True, completion=update)
+            self.check("fragment", declaration, True, runtime=False)
+            self.check("layout", declaration, False)
+            for edit in [{"append": [island]}, {"insert": [{"before": "system", "items": [island]}]}]:
+                self.check("fragment", {"islands": edit}, False, completion=update)
+                self.check("layout", {"imports": ["base.yaml"], "islands": edit}, False)
+
+        for widgets in [[], ["audio", "audio"], {"append": ["audio"]}]:
+            self.check("fragment", {"islands": [{"id": "extra", "widgets": widgets}]}, False)
+
+    def test_widget_replacements_and_edits(self):
+        for value, valid in [
+            (["network"], True),
+            ([], False),
+            (["audio", "audio"], False),
+            ({"append": ["network"]}, True),
+            ({"append": ["network", "network"]}, False),
+            ({"insert": [{"after": "audio", "items": [" "]}]}, False),
+            ({"insert": [{"before": "audio", "after": "audio", "items": ["timer"]}]}, False),
+        ]:
+            update = {"islands": {"update": {"system": {"widgets": value}}}}
+            self.check("fragment", update, valid)
+            self.check("layout", {"imports": ["base.yaml"], **update}, valid)
+
+    def test_complete_rules(self):
+        when = {"when": {"active": True}}
+        paint = {"set": {"color": "blue"}}
+        for rule, valid in [
+            (when, False),
+            (paint, False),
+            ({**when, **paint}, True),
+            ({**when, "set": {}}, False),
+            ({"when": {"n": {"gt": True}}, **paint}, False),
+            ({"when": {"n": {"bad": 1}}, **paint}, False),
+            ({"when": {"n": {"gte": 1}}, **paint}, True),
+        ]:
+            settings = {"defaults": {"rules": [rule]}}
+            self.check("fragment", settings, valid)
+            self.check("layout", {"islands": [], **settings}, valid)
+
+    def test_dynamic_membership(self):
+        for activities, feedback, valid in [
+            ([], [], False),
+            (["timer", "timer"], [], False),
+            (["timer"], ["audio", "audio"], False),
+            ({"left": [], "right": []}, [], False),
+            ({"right": ["timer", "timer"]}, [], False),
+            ({"left": [], "right": ["timer"]}, ["audio"], True),
+            (["timer"], [], True),
+        ]:
+            clock = {
+                "position": "center",
+                "widgets": ["bar.clock"],
+                "dynamic": {"activities": activities, "feedback": feedback},
+            }
+            for kind in ("layout", "fragment"):
+                self.check(kind, {"islands": [clock, SYSTEM]}, valid)
+
+    def test_activity_updates(self):
+        flat = ["timer"]
+        split = {"left": ["timer"], "right": ["stopwatch"]}
+        for original, activities, valid in [
+            (flat, split, True),
+            (split, flat, True),
+            (split, {"left": []}, True),
+            (flat, {"append": ["stopwatch"]}, True),
+            (split, {"right": {"append": ["media"]}}, True),
+            (flat, {"remove": False}, False),
+            (split, {"left": {"update": {}}}, False),
+            (split, {"right": ["timer", "timer"]}, False),
+            (flat, {"left": [], "append": ["media"]}, False),
+        ]:
+            clock = {
+                "id": "now",
+                "position": "center",
+                "widgets": ["bar.clock"],
+                "dynamic": {"activities": original},
+            }
+            patch = {"now": {"dynamic": {"activities": activities}}}
+            self.check("fragment", {"islands": {"update": patch}}, valid, base={"islands": [clock]})
+
+    def test_runtime_dependencies(self):
+        self.check("fragment", {"islands": {"remove": ["absent"]}}, True, runtime=False)
+        self.check("fragment", {"bar": {"background": "missing-ink"}}, True, runtime=False)
+        self.check("widget", {"source": "audio", "format": "hh:mm"}, True, runtime=False)
+
+
+if __name__ == "__main__":
+    unittest.main()
