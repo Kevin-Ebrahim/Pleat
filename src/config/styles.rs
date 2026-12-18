@@ -1,4 +1,4 @@
-use super::{Location, Scope, theme};
+use super::{Document, Location, Scope, theme};
 use crate::{Files, Object, fields, mapping, section};
 use anyhow::{Context, Result, ensure};
 use serde_json::Value;
@@ -29,30 +29,19 @@ fn validate_match(v: &Value, path: &str) -> Result<()> {
     Ok(())
 }
 
-// States and panel settings inherit individual fields. Lists are replaced wholesale.
-fn merge(base: &mut Object, layer: &Object) {
-    for (key, v) in layer {
-        if let Some(existing) = base.get_mut(key).and_then(Value::as_object_mut)
-            && let Some(extra) = v.as_object()
-        {
-            merge(existing, extra);
-        } else {
-            base.insert(key.clone(), v.clone());
-        }
-    }
-}
-
 pub struct Styles {
     pub theme: Value,
     pub bar: Object,
     surface: Object,
-    presets: HashMap<String, Object>,
-    defaults: Object,
-    groups: HashMap<String, Object>,
+    presets: HashMap<String, Document>,
+    defaults: Document,
+    groups: HashMap<String, Document>,
 }
 
 impl Styles {
-    pub fn new(data: &Object, lines: Location, files: &mut Files) -> Result<Self> {
+    pub fn new(document: &Document, files: &mut Files) -> Result<Self> {
+        let data = document.value();
+        let lines = document.root();
         let mut styles = Self {
             theme: theme::resolve(
                 section(data, "theme", "theme")?,
@@ -62,30 +51,22 @@ impl Styles {
             bar: Object::new(),
             surface: Object::new(),
             presets: HashMap::new(),
-            defaults: Object::new(),
+            defaults: document.empty(),
             groups: HashMap::new(),
         };
-        for (name, settings) in section(data, "styles", "styles")? {
+        for (name, settings) in document.section("styles")?.into_fields() {
             ensure!(
                 !name.trim().is_empty(),
                 "{}: styles needs a nonempty style name",
-                lines.child("styles").child(name)
+                settings.root()
             );
             let path = format!("styles.{name}");
-            styles.presets.insert(
-                name.clone(),
-                styles.resolve(
-                    mapping(settings, &path)?,
-                    &path,
-                    lines.child("styles").child(name),
-                )?,
-            );
+            let preset = settings
+                .into_mapping()?
+                .resolve_fields(|fields, at| styles.resolve(fields, &path, at))?;
+            styles.presets.insert(name, preset);
         }
-        styles.defaults = styles.layer(
-            section(data, "defaults", "defaults")?.clone(),
-            "defaults",
-            lines.child("defaults"),
-        )?;
+        styles.defaults = styles.layer(document.section("defaults")?, "defaults")?;
         styles.bar = styles.resolve(section(data, "bar", "bar")?, "bar", lines.child("bar"))?;
         styles.surface = styles.bar.clone();
         styles.surface.retain(|k, _| {
@@ -204,73 +185,61 @@ impl Styles {
         Ok(out)
     }
 
-    fn layer(&self, mut settings: Object, path: &str, lines: Location) -> Result<Object> {
-        let mut result = match settings.shift_remove("style") {
-            Some(name) => name
-                .as_str()
-                .and_then(|n| self.presets.get(n))
-                .with_context(|| {
-                    format!(
-                        "{}: {path}.style: unknown style {name}",
-                        lines.child("style")
-                    )
-                })?
-                .clone(),
-            None => Object::new(),
+    fn layer(&self, mut settings: Document, path: &str) -> Result<Document> {
+        let preset = settings.take("style");
+        let direct = settings.resolve_fields(|fields, lines| self.resolve(fields, path, lines))?;
+        let Some(preset) = preset else {
+            return Ok(direct);
         };
-        merge(&mut result, &self.resolve(&settings, path, lines)?);
+        let mut result = preset
+            .value()
+            .as_str()
+            .and_then(|name| self.presets.get(name))
+            .with_context(|| {
+                preset
+                    .root()
+                    .at(format!("{path}.style"))
+                    .error(format!("unknown style {}", preset.value()))
+            })?
+            .clone();
+        result.overlay(direct);
         Ok(result)
     }
 
-    pub fn island(
-        &mut self,
-        island: &Object,
-        path: &str,
-        lines: Location,
-        names: &[String],
-    ) -> Result<Object> {
-        let at = format!("{path}.defaults");
-        let defaults = self.layer(
-            section(island, "defaults", &at)?.clone(),
-            &at,
-            lines.child("defaults"),
-        )?;
+    pub fn island(&mut self, entry: &Document, path: &str, names: &[String]) -> Result<Object> {
+        let defaults = self.layer(entry.section("defaults")?, &format!("{path}.defaults"))?;
         for name in names {
             self.groups.insert(name.clone(), defaults.clone());
         }
         let mut surface = self.surface.clone();
-        let mut direct = island.clone();
+        let mut direct = entry.value().clone();
         direct.retain(|k, _| Scope::Island.allows(k));
-        surface.extend(self.resolve(&direct, path, lines)?);
+        surface.extend(self.resolve(&direct, path, entry.root())?);
         Ok(surface)
     }
 
     pub fn widget(
         &self,
         name: &str,
-        definition: (&Object, Location),
-        overrides: (&Object, Location),
-    ) -> Result<Object> {
-        let extract = |(settings, lines): (&Object, Location), path: &str| {
+        definition: &Document,
+        overrides: &Document,
+    ) -> Result<Document> {
+        let extract = |settings: &Document, path: &str| {
             let mut layer = settings.clone();
-            layer.retain(|k, _| Scope::Widget.allows(k) || k == "style");
-            if let Some(popup) = layer.get_mut("popup") {
-                let obj = popup
-                    .as_object_mut()
-                    .with_context(|| format!("{path}.popup must be a mapping"))?;
-                obj.retain(|k, _| Scope::Popup.allows(k));
+            layer.retain(|key| Scope::Widget.allows(key) || key == "style");
+            if let Some(popup) = layer.take("popup") {
+                let mut popup = popup.into_mapping()?;
+                popup.retain(|key| Scope::Popup.allows(key));
+                layer.insert("popup", popup.into_node());
             }
-            self.layer(layer, path, lines)
+            self.layer(layer, path)
         };
         let mut result = extract(definition, name)?;
-        merge(&mut result, &self.defaults);
+        result.overlay(self.defaults.clone());
         if let Some(group) = self.groups.get(name) {
-            merge(&mut result, group);
+            result.overlay(group.clone());
         }
-        merge(
-            &mut result,
-            &extract(overrides, &format!("widgets.{name}"))?,
-        );
+        result.overlay(extract(overrides, &format!("widgets.{name}"))?);
         Ok(result)
     }
 }

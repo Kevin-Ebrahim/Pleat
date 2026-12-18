@@ -34,7 +34,7 @@ impl<T> Located<T> {
 }
 
 impl Node {
-    pub(super) fn into_mapping(self) -> Result<Document> {
+    pub(crate) fn into_mapping(self) -> Result<Document> {
         let Value::Object(value) = self.value else {
             bail!("{}: expected a mapping", self.root())
         };
@@ -67,7 +67,7 @@ impl Document {
         }
     }
 
-    pub(super) fn take(&mut self, key: &str) -> Option<Node> {
+    pub(crate) fn take(&mut self, key: &str) -> Option<Node> {
         let value = self.value.shift_remove(key)?;
         Some(Located {
             value,
@@ -107,8 +107,63 @@ impl Document {
         }
     }
 
-    pub(super) fn overlay(&mut self, layer: Self) {
-        overlay(&mut self.value, &mut self.lines, layer.value, layer.lines);
+    pub(crate) fn overlay(&mut self, layer: Self) {
+        overlay(
+            &mut self.value,
+            &mut self.lines,
+            layer.value,
+            layer.lines,
+            usize::MAX,
+        );
+    }
+
+    // Widget controls inherit one level of fields. In particular, selection
+    // options replace the definition's entire option map.
+    pub(crate) fn apply_overrides(&mut self, layer: Self) {
+        if layer.value.is_empty() {
+            return;
+        }
+        overlay(
+            &mut self.value,
+            &mut self.lines,
+            layer.value,
+            layer.lines,
+            1,
+        );
+    }
+
+    pub(crate) fn section(&self, key: &str) -> Result<Self> {
+        let at = self.root().child(key);
+        let value = crate::section(&self.value, key, key).with_context(|| at.to_string())?;
+        Ok(Self {
+            value: value.clone(),
+            lines: self
+                .lines
+                .children
+                .get(key)
+                .cloned()
+                .unwrap_or_else(|| self.lines.here()),
+        })
+    }
+
+    pub(super) fn retain(&mut self, keep: impl Fn(&str) -> bool) {
+        self.value.retain(|key, _| keep(key));
+        self.lines
+            .children
+            .retain(|key, _| self.value.contains_key(key));
+    }
+
+    // Colour and font resolution change leaf values while keeping their keys.
+    pub(super) fn resolve_fields(
+        mut self,
+        resolve: impl FnOnce(&Object, Location) -> Result<Object>,
+    ) -> Result<Self> {
+        self.value = resolve(&self.value, self.root())?;
+        Ok(self)
+    }
+
+    pub(crate) fn into_value(self) -> Object {
+        self.value
     }
 
     pub(super) fn reset(&mut self, path: &str) -> Result<()> {
@@ -197,7 +252,7 @@ impl std::fmt::Display for Location<'_> {
 
 // Keep the winning field and its source together, including inside partial
 // overrides such as a popup whose width and QML come from different files.
-fn overlay(base: &mut Object, origins: &mut Lines, fields: Object, mut lines: Lines) {
+fn overlay(base: &mut Object, origins: &mut Lines, fields: Object, mut lines: Lines, depth: usize) {
     // Aliases and YAML merges have a location at the enclosing key.
     // Save it for inherited children before changing this mapping's origin.
     for key in base.keys() {
@@ -207,11 +262,12 @@ fn overlay(base: &mut Object, origins: &mut Lines, fields: Object, mut lines: Li
     }
     for (key, value) in fields {
         let source = lines.take(&key);
-        if let Some(previous) = base.get_mut(&key).and_then(Value::as_object_mut)
+        if depth > 0
+            && let Some(previous) = base.get_mut(&key).and_then(Value::as_object_mut)
             && let Value::Object(next) = value
         {
             let mut old = origins.take(&key);
-            overlay(previous, &mut old, next, source);
+            overlay(previous, &mut old, next, source, depth - 1);
             origins.children.insert(key, old);
         } else {
             origins.children.insert(key.clone(), source);

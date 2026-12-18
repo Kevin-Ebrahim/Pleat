@@ -7,7 +7,7 @@ use crate::{
         Configuration, Layout, read,
         schema::{DEFINITION, OVERRIDE},
     },
-    mapping, section,
+    section,
 };
 use anyhow::{Context, Result, bail, ensure};
 use controls::Source;
@@ -85,23 +85,44 @@ impl Catalog {
         let path = self.definition(name, files)?;
         let definition = read(&path)?;
         DEFINITION.check(definition.value(), definition.root(), name)?;
-        let def = definition.value();
-        let widgets = section(self.layout.document.value(), "widgets", "widgets")?;
-        let at = format!("widgets.{name}");
-        let lines = self.layout.document.root().child("widgets").child(name);
-        let overrides = section(widgets, name, &at).with_context(|| lines.to_string())?;
-        OVERRIDE.check(overrides, lines, &at)?;
-        let appearance =
-            self.layout
-                .styles
-                .widget(name, (def, definition.root()), (overrides, lines))?;
-        let origin = controls::Origin {
-            path: name.into(),
-            definition: definition.root(),
-            overrides: widgets.get(name).map(|v| (v, lines)),
+        let overrides = self.layout.overrides.section(name)?;
+        OVERRIDE.check(
+            overrides.value(),
+            overrides.root(),
+            &format!("widgets.{name}"),
+        )?;
+        let mut appearance = self.layout.styles.widget(name, &definition, &overrides)?;
+        let choices = icons::resolve(
+            name,
+            [
+                (overrides.value(), overrides.root()),
+                (definition.value(), definition.root()),
+            ],
+            files,
+        )?;
+
+        let mut effective = definition;
+        effective.apply_overrides(overrides);
+        // A shared popup style must never create a popup on its own.
+        let implicit_style = if effective.value().contains_key("popup") {
+            None
+        } else {
+            appearance.take("popup")
         };
-        let mut widget = self.settings(&origin, def, overrides, appearance)?;
-        let choices = icons::resolve(name, [(overrides, lines), (def, definition.root())], files)?;
+        effective.overlay(appearance);
+        let origin = effective.root().at(name).widget(&path);
+        let mut settings = effective.value().clone();
+        let source = controls::resolve(&origin, &mut settings)?;
+        if let Some(Value::Object(panel)) = settings.get_mut("popup")
+            && let Some(style) = implicit_style
+        {
+            panel.extend(style.into_mapping()?.into_value());
+        }
+        let mut widget = Widget {
+            id: name.into(),
+            source,
+            settings,
+        };
         if !choices.is_empty() {
             widget.settings.insert("icons".into(), choices.into());
         }
@@ -114,7 +135,7 @@ impl Catalog {
             };
             let field = origin.child(key).child("qml");
             let component = field
-                .location()
+                .location
                 .file
                 .with_file_name(qml)
                 .components()
@@ -126,47 +147,8 @@ impl Catalog {
         Ok((path, widget))
     }
 
-    fn settings(
-        &self,
-        origin: &controls::Origin,
-        def: &Object,
-        overrides: &Object,
-        mut appearance: Object,
-    ) -> Result<Widget> {
-        let popup = appearance.shift_remove("popup");
-        let mut w = def.clone();
-        w.extend(overrides.clone());
-        w.extend(appearance);
-        for key in [
-            "popup",
-            "activity",
-            "slider",
-            "selection",
-            "interactions",
-            "queue",
-        ] {
-            if let Some(value) = overrides.get(key) {
-                let at = origin.child(key).path;
-                let mut merged = section(def, key, &at)?.clone();
-                merged.extend(mapping(value, &at)?.clone());
-                w.insert(key.into(), merged.into());
-            }
-        }
-        let source = controls::resolve(origin, &mut w)?;
-        if let Some(Value::Object(panel)) = w.get_mut("popup")
-            && let Some(Value::Object(style)) = popup
-        {
-            panel.extend(style);
-        }
-        Ok(Widget {
-            id: origin.path.clone(),
-            source,
-            settings: w,
-        })
-    }
-
     fn describe(&self) -> Vec<Entry> {
-        let mut names = self.layout.activities.clone();
+        let mut names: BTreeSet<_> = self.layout.activities.keys().cloned().collect();
         for dir in &self.directories {
             for entry in fs::read_dir(dir).into_iter().flatten().flatten() {
                 if let Some(filename) = entry.file_name().to_str()
@@ -195,7 +177,7 @@ impl Catalog {
                 Entry {
                     id: id.clone(),
                     placed: index < placed.len(),
-                    activity: self.layout.activities.contains(id),
+                    activity: self.layout.activities.contains_key(id),
                     definition,
                 }
             })
@@ -219,11 +201,7 @@ impl Catalog {
             )
         });
         settings.insert("source".into(), "clock".into());
-        let clock = controls::Origin {
-            path: "bar.clock".into(),
-            definition: self.layout.document.root().child("bar").child("clock"),
-            overrides: None,
-        };
+        let clock = self.layout.clock.root().at("bar.clock");
         let source = controls::resolve(&clock, &mut settings)?;
         if visible {
             // Only replace a clock that the layout added implicitly.
@@ -250,20 +228,30 @@ impl Catalog {
             .map(str::to_owned)
             .collect::<BTreeSet<_>>();
         // A bar button, a popup shortcut and an activity share one provider by ID.
-        for id in targets.union(&self.layout.activities) {
+        for id in targets
+            .iter()
+            .chain(self.layout.activities.keys())
+            .collect::<BTreeSet<_>>()
+        {
             if !widgets.iter().chain(&auxiliary).any(|w| w.id == *id) {
-                auxiliary.push(self.resolve(id, files)?.1);
+                let widget = self.resolve(id, files).map_err(|error| {
+                    match self.layout.activities.get(id) {
+                        Some(site) => error.context(site.error(format!("activity '{id}'"))),
+                        None => error,
+                    }
+                })?;
+                auxiliary.push(widget.1);
             }
         }
         for widget in widgets.iter().chain(&auxiliary) {
             let id = &widget.id;
-            if self.layout.activities.contains(id) {
+            if let Some(site) = self.layout.activities.get(id) {
                 ensure!(
                     matches!(
                         widget.source,
                         Source::Media | Source::Timer | Source::Stopwatch
                     ) || widget.settings.contains_key("activity"),
-                    "dynamic activity '{id}' needs media, timer, stopwatch or a custom activity definition"
+                    site.error(format!("dynamic activity '{id}' needs media, timer, stopwatch or a custom activity definition"))
                 );
             }
             if targets.contains(id) {
@@ -280,20 +268,12 @@ impl Catalog {
             "only one audio control is supported"
         );
         let layout = self.layout;
-        for island in &layout.islands {
-            if let Some(ids) = island["dynamic"]["feedback"].as_array() {
-                for id in ids {
-                    ensure!(
-                        widgets.iter().any(|w| w.id == *id
-                            && matches!(
-                                w.source,
-                                Source::Audio | Source::Brightness | Source::NightLight
-                            )),
-                        "island {}: dynamic feedback {id} must reference a placed audio, brightness or night-light widget",
-                        island["id"]
-                    );
-                }
-            }
+        for (id, site) in &layout.feedback {
+            ensure!(
+                widgets.iter().any(|w| w.id == *id
+                    && matches!(w.source, Source::Audio | Source::Brightness | Source::NightLight)),
+                site.error(format!("dynamic feedback {id} must reference a placed audio, brightness or night-light widget"))
+            );
         }
         Ok(Configuration {
             theme: layout.styles.theme,

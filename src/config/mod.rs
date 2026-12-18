@@ -1,4 +1,5 @@
 mod compose;
+mod diagnostic;
 mod edits;
 mod layout;
 mod path;
@@ -16,7 +17,8 @@ use serde::Serialize;
 use serde_json::Value;
 use std::path::Path;
 pub(crate) use {
-    document::{Location, read},
+    diagnostic::{Field, Site},
+    document::{Document, Location, read},
     layout::Layout,
     schema::Scope,
     theme::hex,

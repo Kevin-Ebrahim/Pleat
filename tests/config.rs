@@ -1996,3 +1996,52 @@ islands:
     let config = f.load(&format!("{imports}\nreset: [islands.system.background]"));
     assert_eq!(config["islands"][4]["style"]["gap"], 11);
 }
+
+#[test]
+fn slider_errors_identify_the_range_and_step_across_layers() {
+    let f = Fixture::new();
+    f.write(
+        "range.yaml",
+        "widgets:\n  night-light:\n    slider:\n      min: 2600",
+    );
+    f.write(
+        "steps.yaml",
+        "widgets:\n  night-light:\n    slider:\n      step: 77",
+    );
+    let root = "imports: [range.yaml, steps.yaml]\nislands: [{widgets: [night-light]}]\nwidgets: {night-light: {slider: {label: Warmth}}}";
+    let output = f.invalid(root, "steps.yaml: line 4: widgets.night-light.slider.step");
+    let error = output["error"].as_str().unwrap();
+    assert!(
+        error.contains("range.yaml: line 4: widgets.night-light.slider.min"),
+        "{error}"
+    );
+    assert!(
+        error.contains("night-light.yaml: line 21: night-light.slider.max"),
+        "{error}"
+    );
+    assert!(!error.contains("pleat.yaml"), "{error}");
+}
+
+#[test]
+fn dynamic_errors_follow_imported_settings_after_reordering() {
+    let f = Fixture::new();
+    let root =
+        "imports: [part.yaml]\nislands: {insert: [{before: now, items: [{widgets: [audio]}]}]}";
+    let part =
+        "islands:\n  - id: now\n    widgets: [bar.clock]\n    dynamic:\n      activities: [timer]";
+    f.write("part.yaml", part);
+    f.invalid(
+        root,
+        "part.yaml: line 4: islands[1].dynamic requires a center island",
+    );
+    let center = format!("{part}\n    position: center");
+    f.write("part.yaml", &center.replace("timer", "audio"));
+    f.invalid(root, "part.yaml: line 5: islands[1].dynamic.activities[0]");
+    f.write("part.yaml", &center.replace("timer", "timer, timer"));
+    f.invalid(root, "part.yaml: line 5: islands[1].dynamic.activities[1]");
+    f.write(
+        "part.yaml",
+        &center.replace("timer]", "timer]\n      feedback: [battery]"),
+    );
+    f.invalid(root, "part.yaml: line 6: islands[1].dynamic.feedback[0]");
+}
