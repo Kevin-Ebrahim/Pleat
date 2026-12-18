@@ -31,7 +31,9 @@ If you used Pleat 0.2, check switches and style rules when upgrading.
 Replace boolean `yes` or `on` with `true` and `no` or `off` with `false`.
 Leading zeros now keep a number decimal, so `012` means twelve. Use
 `0o12` for octal. Pleat reads `1e3` as a number. Quote numeric labels
-and command arguments to keep them as text.
+and command arguments to keep them as text. In style rules, write decimal
+fractions without separators, such as `1.01`. If a command reports elapsed
+seconds as a number, match `750.5` instead of `12:30.5`.
 
 ## Get completions in your editor
 

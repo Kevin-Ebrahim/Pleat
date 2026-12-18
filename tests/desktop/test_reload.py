@@ -770,7 +770,7 @@ popup: {duration: 0}
 status: [sh, -c, 'echo probe >> "$HOME/calls" && cat "$HOME/reading"']
 """)
         reading = self.home / "reading"
-        reading.write_text('{"enabled":true,"level":20,"ratio":1.01,"elapsed":750.5}')
+        reading.write_text('{"enabled":true,"level":20,"ratio":1.01,"time":"12:30.5","mode":"off"}')
         palette = self.home / ".local/state/omarchy/current/theme/colors.toml"
         palette.parent.mkdir(parents=True)
         palette.write_text('accent = "#28bda5"')
@@ -781,7 +781,7 @@ defaults:
   states:
     open: {background: "#dd33ff"}
   rules:
-    - when: {enabled: true, level: {gte: 0, lte: 20}, ratio: 1.0_1, elapsed: 12:30.5}
+    - when: {enabled: true, level: {gte: 0, lte: 20}, ratio: 1.01, time: 12:30.5, mode: off}
       set: {background: "#be3301"}
   popup: {background: accent, radius: 10}
 """
