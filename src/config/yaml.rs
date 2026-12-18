@@ -33,6 +33,11 @@ impl Lines {
         }
     }
 
+    pub(super) fn descend(&mut self, key: &str) -> &mut Self {
+        let fallback = self.here();
+        self.children.entry(key.to_owned()).or_insert(fallback)
+    }
+
     pub(super) fn take(&mut self, key: &str) -> Self {
         self.children.remove(key).unwrap_or_else(|| self.here())
     }

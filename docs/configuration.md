@@ -83,6 +83,11 @@ inside the path. Use `reset: ['islands."system.defaults".gap']` for the
 second island or `reset: ['islands."system".defaults.gap']` for the first
 island's widget gap.
 
+The same quoting works for mapping keys. For a preset called `small.laptop`,
+use `reset: ['styles."small.laptop".size']`. Inside a double-quoted name,
+write `\"` for a quote and `\\` for a backslash. Island selectors use explicit
+IDs. A number in a mapping such as `bar.workspaces.labels.1` is a key.
+
 Keep widget definitions in `widgets/` beside the main file. Relative paths
 for imports, icons and QML start beside the YAML file that names them.
 Review shared files before running them. They can specify commands and QML.

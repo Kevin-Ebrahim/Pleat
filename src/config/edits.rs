@@ -2,6 +2,7 @@
 // definitions and style defaults are resolved after composition.
 use super::{
     compose::overlay,
+    path::{self, Step},
     yaml::{Document, Lines},
 };
 use crate::{Object, fields};
@@ -20,8 +21,7 @@ pub(super) fn apply(base: &mut Document, layer: &mut Document) -> Result<()> {
                 .as_str()
                 .filter(|p| !p.is_empty())
                 .with_context(|| format!("{at}: expected a field path"))?;
-            reset(&mut base.fields, &mut base.lines, path)
-                .with_context(|| format!("{at}: cannot reset '{path}'"))?;
+            reset(base, path).with_context(|| format!("{at}: cannot reset '{path}'"))?;
         }
     }
     if let Some(edit) = layer.fields.get_mut("islands").filter(|v| v.is_object()) {
@@ -41,59 +41,27 @@ pub(super) fn apply(base: &mut Document, layer: &mut Document) -> Result<()> {
     Ok(())
 }
 
-fn reset(map: &mut Object, lines: &mut Lines, path: &str) -> Result<()> {
-    let Some((key, rest)) = path.split_once('.') else {
-        ensure!(map.shift_remove(path).is_some(), "no inherited setting");
-        lines.children.remove(path);
-        return Ok(());
-    };
-    let value = map.get_mut(key).context("no inherited setting")?;
-    let mut source = lines.take(key);
-    if let Some(items) = value.as_array_mut() {
-        let (index, field) = island_target(items, rest)?;
-        let i = index.to_string();
-        let mut item = source.take(&i);
-        reset(
-            items[index].as_object_mut().context("expected an island")?,
-            &mut item,
-            field,
-        )?;
-        source.children.insert(i, item);
-    } else {
-        reset(
-            value.as_object_mut().context("expected a mapping")?,
-            &mut source,
-            rest,
-        )?;
+fn reset(base: &mut Document, path: &str) -> Result<()> {
+    let steps = path::resolve(&base.fields, path)?;
+    let mut fields = &mut base.fields;
+    let mut lines = &mut base.lines;
+    let mut steps = steps.iter().peekable();
+    while let Some(Step::Key(key)) = steps.next() {
+        if steps.peek().is_none() {
+            fields.shift_remove(key);
+            lines.children.remove(key);
+            return Ok(());
+        }
+        let mut value = fields.get_mut(key).context("missing field")?;
+        lines = lines.descend(key);
+        if let Some(Step::Index(i)) = steps.peek() {
+            value = &mut value[*i];
+            lines = lines.descend(&i.to_string());
+            steps.next();
+        }
+        fields = value.as_object_mut().context("expected a mapping")?;
     }
-    lines.children.insert(key.into(), source);
-    Ok(())
-}
-
-fn island_target<'a>(items: &[Value], path: &'a str) -> Result<(usize, &'a str)> {
-    let literal = path
-        .strip_prefix('"')
-        .map(|rest| {
-            rest.rsplit_once("\".")
-                .context("expected a quoted island ID followed by a field")
-        })
-        .transpose()?;
-    let mut matches = items.iter().enumerate().filter_map(|(index, item)| {
-        let id = item.get("id")?.as_str()?;
-        let field = match literal {
-            Some((name, field)) => (id == name).then_some(field)?,
-            None => path.strip_prefix(id)?.strip_prefix('.')?,
-        };
-        Some((index, field))
-    });
-    let target = matches
-        .next()
-        .context("expected an inherited island ID and field")?;
-    ensure!(
-        matches.next().is_none(),
-        "ambiguous island ID, double-quote the ID in the reset path"
-    );
-    Ok(target)
+    bail!("expected a field")
 }
 
 type Item = (Value, Lines);

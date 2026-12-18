@@ -1915,3 +1915,61 @@ reset: ['islands."system".defaults.gap']"#,
     f.write("base.yaml", &format!("islands:\n{dotted}"));
     assert!(f.load(plain)["islands"][2]["style"].get("gap").is_none());
 }
+
+#[test]
+fn reset_selects_literal_mapping_keys_without_confusing_them_with_paths() {
+    let f = Fixture::new();
+    f.write(
+        "base.yaml",
+        r#"
+styles:
+  system: {popup: {color: red}}
+  system.popup: {color: blue}
+bar: {workspaces: {labels: {1: Code, 2: Chat}}}
+widgets:
+  audio: {style: system}
+  network: {style: system.popup}
+islands: [{widgets: [audio, network]}]
+"#,
+    );
+    f.write("extra.yaml", "imports: [base.yaml]\nbar: {gap: 8}");
+    let layout =
+        |path: &str| format!("imports: [extra.yaml]\nreset: ['{path}', bar.workspaces.labels.1]");
+    f.invalid(&layout("styles.system.popup.color"), "ambiguous");
+    let result = f.load(&layout(r#"styles."system.popup".color"#));
+    assert!(result["widgets"][0]["popup"]["color"].is_string());
+    assert!(result["widgets"][1].get("color").is_none());
+    assert_eq!(result["bar"]["workspaces"]["labels"], json!({"2":"Chat"}));
+    let result = f.load(&layout(r#"styles."system".popup.color"#));
+    assert!(result["widgets"][0]["popup"].get("color").is_none());
+    assert!(result["widgets"][1]["color"].is_string());
+}
+
+#[test]
+fn reset_parses_escaped_names_and_rejects_malformed_selectors() {
+    let f = Fixture::new();
+    f.write(
+        "base.yaml",
+        r#"
+styles:
+  'a."b\c': {size: 21}
+widgets:
+  audio: {style: 'a."b\c'}
+islands:
+  - {id: 'a."b\c', widgets: [audio], gap: 7}
+"#,
+    );
+    let layout = |key: &str| {
+        format!("imports: [base.yaml]\nreset: ['styles.{key}.size', 'islands.{key}.gap']")
+    };
+    let result = f.load(&layout(r#""a.\"b\\c""#));
+    assert!(result["widgets"][0].get("size").is_none());
+    assert!(result["islands"][2]["style"].get("gap").is_none());
+    for key in [r#""a"#, r#""a"x"#, r#""a\z""#, "", "a."] {
+        f.invalid(&layout(key), "cannot reset");
+    }
+    f.invalid(
+        "imports: [base.yaml]\nreset: [islands.0.gap]",
+        "cannot reset",
+    );
+}
