@@ -57,6 +57,8 @@ class Conformance(unittest.TestCase):
         self.check("layout", {"defaults": {"size": 16}}, False)
         self.check("fragment", {"defaults": {"size": 16}}, True)
         self.check("fragment", {"bar": {"height": 65}}, False)
+        self.check("fragment", {"widgets": {"unplaced": {"size": False}}}, False)
+        self.check("fragment", {"bar": {"background": ["red"]}}, False)
         self.check("fragment", {"defaults": {"popup": {"qml": "Panel.qml"}}}, False)
         self.check("widget", {"source": "audio"}, True)
         self.check("widget", {"source": "typo"}, False)
@@ -77,7 +79,15 @@ class Conformance(unittest.TestCase):
     def test_complete_rules(self):
         when = {"when": {"active": True}}
         paint = {"set": {"color": "blue"}}
-        for rule, valid in [(when, False), (paint, False), ({**when, **paint}, True)]:
+        for rule, valid in [
+            (when, False),
+            (paint, False),
+            ({**when, **paint}, True),
+            ({**when, "set": {}}, False),
+            ({"when": {"n": {"gt": True}}, **paint}, False),
+            ({"when": {"n": {"bad": 1}}, **paint}, False),
+            ({"when": {"n": {"gte": 1}}, **paint}, True),
+        ]:
             settings = {"defaults": {"rules": [rule]}}
             self.check("fragment", settings, valid)
             self.check("layout", {"islands": [], **settings}, valid)

@@ -11,15 +11,15 @@ terms used in both parts.
    Keep `ui/shell.qml` and `ui/qmldir` together.
 2. `src/config/document/yaml.rs` records the file and line of each field.
    `Document` keeps each value with its source through merges and list edits.
-   `src/config/compose.rs` reads imports in order and merges each field
-   with its source location. `src/config/edits.rs` applies resets and list
-   edits to the layout built so far. The validator and the
-   [editor schemas](configuration.md#get-completions-in-your-editor)
+   `src/config/compose.rs` reads imports in order. Each file can reset
+   inherited fields and edit lists in the layout built so far.
+   The validator and the [editor schemas](configuration.md#get-completions-in-your-editor)
    share the field definitions in `src/config/schema/mod.rs`.
-   The layout resolver checks island placement and applies theme colours
-   and styles. The catalogue in `src/widgets/` resolves definitions and local
-   overrides. It checks control fields after merging. `src/assets.rs` tracks
-   local images and panel files through symlinks.
+   Each fragment must use valid fields and values. The combined layout
+   must supply all required fields and place each widget at most once.
+   The layout resolver applies theme colours and styles. The catalogue in
+   `src/widgets/` checks provider capabilities after merging definitions
+   and overrides. `src/assets.rs` tracks local images and panels through symlinks.
 3. The CLI serialises a snapshot with a path, sorted watch list and either
    a configuration or an error. The launch environment holds the first
    valid snapshot and the executable path. Later checks use the same

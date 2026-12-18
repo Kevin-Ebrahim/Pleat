@@ -3,10 +3,7 @@ mod icons;
 
 use crate::{
     Files, Object, assets,
-    config::{
-        Configuration, Layout, read,
-        schema::{DEFINITION, OVERRIDE},
-    },
+    config::{Configuration, Layout, read, schema::DEFINITION},
     section,
 };
 use anyhow::{Context, Result, bail, ensure};
@@ -86,11 +83,6 @@ impl Catalog {
         let definition = read(&path)?;
         DEFINITION.check(definition.value(), definition.root(), name)?;
         let overrides = self.layout.overrides.section(name)?;
-        OVERRIDE.check(
-            overrides.value(),
-            overrides.root(),
-            &format!("widgets.{name}"),
-        )?;
         let mut appearance = self.layout.styles.widget(name, &definition, &overrides)?;
         let choices = icons::resolve(
             name,

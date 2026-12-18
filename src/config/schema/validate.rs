@@ -1,5 +1,9 @@
 use super::*;
-use crate::{Object as Map, config::Location};
+use crate::{
+    Object as Map,
+    config::{Document, Field, Location},
+    fields, mapping,
+};
 use anyhow::{Result, bail, ensure};
 use serde_json::Value;
 
@@ -14,7 +18,7 @@ impl Section {
         self.validate(fields, lines, path, Stage::Complete)
     }
 
-    pub(in crate::config) fn fragment(self, doc: &crate::config::Document) -> Result<()> {
+    pub(in crate::config) fn fragment(self, doc: &Document) -> Result<()> {
         self.validate(doc.value(), doc.root(), "", Stage::Fragment)
     }
 
@@ -64,10 +68,15 @@ impl Section {
                     location(),
                     names.join(", ")
                 ),
-                Object(section) => {
+                Object(section) | Nonempty(section) => {
                     let Some(obj) = value.as_object() else {
                         bail!("{} must be a mapping", location())
                     };
+                    ensure!(
+                        !matches!(kind, Nonempty(_)) || !obj.is_empty(),
+                        "{} must change a style property",
+                        location()
+                    );
                     section.validate(obj, child, &at, stage)?;
                 }
                 Named(section) => {
@@ -91,7 +100,14 @@ impl Section {
                         let Some(obj) = entry.as_object() else {
                             bail!("{pos}: {at}[{i}] must be a mapping")
                         };
-                        section.validate(obj, pos, &format!("{at}[{i}]"), stage)?;
+                        // An ordinary list (rules) is replaced whole. Its items
+                        // cannot inherit missing fields from another fragment.
+                        let item_stage = if matches!(kind, List(_)) {
+                            Stage::Complete
+                        } else {
+                            stage
+                        };
+                        section.validate(obj, pos, &format!("{at}[{i}]"), item_stage)?;
                     }
                 }
                 TextMap => ensure!(
@@ -101,8 +117,7 @@ impl Section {
                     "{} must map text keys to text values",
                     location()
                 ),
-                Members(names) if stage == Stage::Complete => names.check(value, &child.at(at))?,
-                Activities if stage == Stage::Fragment => {}
+                Members(names) => names.check(value, &child.at(at))?,
                 Activities => {
                     let field = child.at(at);
                     if let Some(sides) = value.as_object() {
@@ -120,7 +135,7 @@ impl Section {
                         ACTIVITIES.check(value, &field)?;
                     }
                 }
-                Strings | Members(_) => ensure!(
+                Strings => ensure!(
                     value
                         .as_array()
                         .is_some_and(|a| a.iter().all(Value::is_string)),
@@ -135,9 +150,22 @@ impl Section {
                     "{} must be a list of command arguments",
                     location()
                 ),
-                // Overrides are checked when the widget is resolved. These
-                // fields have specialised checks in the corresponding resolver.
-                Overrides | Background | Conditions | Source => {}
+                Background => ensure!(
+                    value.is_string()
+                        || value.as_array().is_some_and(
+                            |stops| stops.len() == 2 && stops.iter().all(Value::is_string)
+                        ),
+                    "{} needs a color or two gradient colors",
+                    location()
+                ),
+                Conditions => validate_match(value, &child.at(at))?,
+                Source => ensure!(
+                    value
+                        .as_str()
+                        .is_some_and(|name| crate::widgets::sources().contains(&name)),
+                    "{}: unknown source",
+                    location()
+                ),
             }
         }
         if stage == Stage::Complete {
@@ -153,7 +181,7 @@ impl Section {
 }
 
 impl Membership {
-    fn check(self, value: &Value, field: &crate::config::Field) -> Result<()> {
+    fn check(self, value: &Value, field: &Field) -> Result<()> {
         let Some(ids) = value.as_array() else {
             bail!("{field} needs a list of widget IDs")
         };
@@ -175,4 +203,30 @@ impl Membership {
         }
         Ok(())
     }
+}
+
+fn validate_match(v: &Value, path: &Field) -> Result<()> {
+    let conditions = mapping(v, &path.to_string())?;
+    ensure!(
+        !conditions.is_empty(),
+        "{path} must have at least one condition"
+    );
+    let number = |v: &Value| v.is_f64() || v.as_i64().is_some_and(|x| x.unsigned_abs() < 1 << 53);
+    for (name, test) in conditions {
+        ensure!(!name.trim().is_empty(), "{path} needs a field name");
+        if let Some(ops) = test.as_object() {
+            let field = path.child(name);
+            fields(ops, &field.to_string(), COMPARISONS)?;
+            ensure!(!ops.is_empty(), "{path}.{name} needs a comparison");
+            for (op, value) in ops {
+                ensure!(number(value), field.child(op).error("needs a number"));
+            }
+        } else {
+            ensure!(
+                test.is_string() || test.is_boolean() || number(test),
+                "{path}.{name} needs a string, boolean, number or comparison"
+            );
+        }
+    }
+    Ok(())
 }

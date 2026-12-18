@@ -1,5 +1,8 @@
 // Edits apply to earlier layout files, before widget and style defaults.
-use super::document::{Document, Node};
+use super::{
+    document::{Document, Node},
+    schema::ISLAND,
+};
 use crate::fields;
 use anyhow::{Context, Result, bail, ensure};
 use serde_json::Value;
@@ -93,6 +96,18 @@ impl Edits {
             insert.push(Insertion { anchor, items });
         }
         let append = items(ops, "append")?;
+        if let List::Islands = list {
+            for item in append
+                .iter()
+                .chain(insert.iter().flat_map(|insertion| &insertion.items))
+            {
+                let island = item
+                    .value()
+                    .as_object()
+                    .with_context(|| item.root().at("islands").error("expected an island"))?;
+                ISLAND.check(island, item.root(), "islands")?;
+            }
+        }
         let update = ops
             .take("update")
             .map(Node::into_mapping)

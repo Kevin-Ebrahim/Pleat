@@ -71,16 +71,27 @@ impl Kind {
             Background => {
                 json!({"oneOf":[Text.schema(Form::Complete),{"type":"array","items":Text.schema(Form::Complete),"minItems":2,"maxItems":2}]})
             }
-            Conditions => json!({"type":"object","minProperties":1}),
+            Conditions => json!({
+                "type":"object", "minProperties":1, "propertyNames":{"pattern":r"\S"},
+                "additionalProperties":{"oneOf":[
+                    {"type":["string","boolean","number"]},
+                    {"type":"object","minProperties":1,"propertyNames":{"enum":COMPARISONS},
+                        "additionalProperties":{"type":"number"}}
+                ]}
+            }),
             Members(names) => names.schema(form),
             Activities => activities(form),
             Islands(section) => islands(section),
             Object(section) => section.schema(form),
+            Nonempty(section) => {
+                let mut schema = section.schema(form);
+                schema["minProperties"] = json!(1);
+                schema
+            }
             Named(section) => {
                 json!({"type":"object","additionalProperties":section.schema(Form::Complete)})
             }
             List(section) => json!({"type":"array","items":section.schema(Form::Complete)}),
-            Overrides => Named(OVERRIDE).schema(Form::Complete),
         }
     }
 }

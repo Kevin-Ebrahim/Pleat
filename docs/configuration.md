@@ -60,6 +60,16 @@ Mappings merge field by field. A plain list replaces the entire earlier
 list, so move your existing `islands` list into the shared file before
 trying the edits above.
 
+Each fragment can supply part of the layout. Pleat checks the field names,
+types and ranges in every file it reads, including overrides for unplaced
+widgets. If an old fragment sets `widgets.audio.size` to `false`, remove it
+or give it a size from 10 to 28. Setting a valid size in a later file no
+longer hides the error.
+
+Pleat checks placement and colour references after combining the files.
+You can use a colour from a palette that the main layout supplies.
+`pleat check` loads widget definitions only when the layout uses them.
+
 Give an island an explicit `id` such as `system` to edit it by name. Pleat
 applies these operations in order, regardless of their order in the file.
 

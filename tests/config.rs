@@ -2037,11 +2037,88 @@ fn dynamic_errors_follow_imported_settings_after_reordering() {
     let center = format!("{part}\n    position: center");
     f.write("part.yaml", &center.replace("timer", "audio"));
     f.invalid(root, "part.yaml: line 5: islands[1].dynamic.activities[0]");
-    f.write("part.yaml", &center.replace("timer", "timer, timer"));
-    f.invalid(root, "part.yaml: line 5: islands[1].dynamic.activities[1]");
+    f.write(
+        "part.yaml",
+        &center.replace("[timer]", "{left: [timer], right: [timer]}"),
+    );
+    f.invalid(
+        root,
+        "part.yaml: line 5: islands[1].dynamic.activities.right[0]",
+    );
     f.write(
         "part.yaml",
         &center.replace("timer]", "timer]\n      feedback: [battery]"),
     );
     f.invalid(root, "part.yaml: line 6: islands[1].dynamic.feedback[0]");
+}
+
+#[test]
+fn invalid_supplied_fields_cannot_be_hidden_by_an_override() {
+    let f = Fixture::new();
+    for (fragment, replacement, message) in [
+        ("bar: {gap: false}", "bar: {gap: 8}", "bar.gap"),
+        (
+            "bar: {background: [ink]}",
+            "bar: {background: red}",
+            "bar.background",
+        ),
+        (
+            "widgets: {audio: {size: false}}",
+            "widgets: {audio: {size: 16}}",
+            "widgets.audio.size",
+        ),
+        (
+            "widgets: {audio: {size: 99}}",
+            "widgets: {audio: {size: 16}}",
+            "widgets.audio.size",
+        ),
+        (
+            "widgets: {audio: {popup: {typo: 1}}}",
+            "reset: [widgets.audio.popup]",
+            "unknown option 'typo'",
+        ),
+        (
+            "widgets: {unplaced: {size: false}}",
+            "",
+            "widgets.unplaced.size",
+        ),
+        (
+            "defaults: {rules: [{set: {color: blue}}]}",
+            "defaults: {rules: []}",
+            "rules[0].when",
+        ),
+        (
+            "defaults: {rules: [{when: {n: {lt: false}}, set: {color: blue}}]}",
+            "defaults: {rules: []}",
+            "rules[0].when.n.lt",
+        ),
+    ] {
+        f.write("part.yaml", fragment);
+        let output = f.invalid(
+            &format!("imports: [part.yaml]\nislands: [{{widgets: [audio]}}]\n{replacement}"),
+            message,
+        );
+        assert!(
+            output["error"]
+                .as_str()
+                .unwrap()
+                .contains("part.yaml: line 1"),
+            "{output}"
+        );
+    }
+    f.write("part.yaml", "widgets: {audio: {color: later, format: bad}}");
+    f.load("imports: [part.yaml]\nislands: [{widgets: [audio]}]\ntheme: {palette: {later: '#112233'}}\nreset: [widgets.audio.format]");
+}
+
+#[test]
+fn required_fields_are_checked_after_resets_and_partial_updates() {
+    let f = Fixture::new();
+    f.write("part.yaml", "islands: [{id: system, widgets: [audio]}]");
+    let reset = "imports: [part.yaml]\nreset: [islands.system.widgets]";
+    f.invalid(reset, "islands[0].widgets");
+    let result = f.load(&format!(
+        "{reset}\nislands: {{update: {{system: {{widgets: [network]}}}}}}"
+    ));
+    assert_eq!(result["widgets"][0]["id"], "network");
+    f.invalid("imports: [part.yaml]\nislands: {append: [{id: extra, gap: false, widgets: [timer]}], update: {extra: {gap: 8}}}", "gap");
 }

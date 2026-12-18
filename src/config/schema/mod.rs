@@ -32,8 +32,8 @@ enum Kind {
     Islands(Section),
     Conditions,
     Source,
-    Overrides,
     Object(Section),
+    Nonempty(Section),
     Named(Section),
     List(Section),
 }
@@ -100,7 +100,9 @@ const CLOCK: Kind = Object(section(&[], Some(Clock)));
 const WORKSPACES: Kind = Object(section(&[], Some(Workspaces)));
 const PANEL: Kind = Object(section(&[], Some(Popup)));
 const CONTROL_PANEL: Kind = Object(section(&[("qml", Text)], Some(Popup)));
-const PAINT: Kind = Object(section(&[], Some(Paint)));
+const PAINT_FIELDS: Section = section(&[], Some(Paint));
+const PAINT: Kind = Object(PAINT_FIELDS);
+const COMPARISONS: &[&str] = &["lt", "lte", "gt", "gte"];
 const STATES: Section = section(
     &[
         ("active", PAINT),
@@ -111,8 +113,11 @@ const STATES: Section = section(
     ],
     None,
 );
-const RULE: Section =
-    section(&[("when", Conditions), ("set", PAINT)], None).requiring(&["when", "set"]);
+const RULE: Section = section(
+    &[("when", Conditions), ("set", Nonempty(PAINT_FIELDS))],
+    None,
+)
+.requiring(&["when", "set"]);
 
 const SURFACE: Fields = &[
     ("background", Background),
@@ -285,7 +290,7 @@ const WIDGET_FIELDS: Fields = &[
     ("queue", Object(QUEUE)),
 ];
 
-pub(crate) const OVERRIDE: Section = section(&[], Some(Control));
+const OVERRIDE: Section = section(&[], Some(Control));
 pub(crate) const DEFINITION: Section = section(&[("source", Source)], Some(Control));
 
 const THEME: Section = section(
@@ -315,7 +320,7 @@ const DYNAMIC: Section = section(
 )
 .requiring(&["activities"]);
 const DEFAULTS: Section = section(&[("style", Text)], Some(Widget));
-const ISLAND: Section = section(
+pub(super) const ISLAND: Section = section(
     &[
         ("id", Text),
         ("position", Choices(&["left", "center", "right"])),
@@ -335,7 +340,7 @@ pub(super) const LAYOUT: Section = section(
         ("bar", Object(section(&[], Some(Bar)))),
         ("islands", Islands(ISLAND)),
         ("defaults", Object(DEFAULTS)),
-        ("widgets", Overrides),
+        ("widgets", Named(OVERRIDE)),
         ("reduced_motion", Flag),
         ("trackpad_speed", Positive),
     ],

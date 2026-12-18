@@ -1,33 +1,8 @@
 use super::{Document, Location, Scope, theme};
-use crate::{Files, Object, fields, mapping, section};
+use crate::{Files, Object, mapping, section};
 use anyhow::{Context, Result, ensure};
 use serde_json::Value;
 use std::collections::HashMap;
-
-fn validate_match(v: &Value, path: &str) -> Result<()> {
-    let conditions = mapping(v, path)?;
-    ensure!(
-        !conditions.is_empty(),
-        "{path} must have at least one condition"
-    );
-    let number = |v: &Value| v.is_f64() || v.as_i64().is_some_and(|x| x.unsigned_abs() < 1 << 53);
-    for (name, test) in conditions {
-        ensure!(!name.trim().is_empty(), "{path} needs a field name");
-        if let Some(ops) = test.as_object() {
-            fields(ops, &format!("{path}.{name}"), &["lt", "lte", "gt", "gte"])?;
-            ensure!(!ops.is_empty(), "{path}.{name} needs a comparison");
-            for (op, value) in ops {
-                ensure!(number(value), "{path}.{name}.{op} needs a number");
-            }
-        } else {
-            ensure!(
-                test.is_string() || test.is_boolean() || number(test),
-                "{path}.{name} needs a string, boolean, number or comparison"
-            );
-        }
-    }
-    Ok(())
-}
 
 pub struct Styles {
     pub theme: Value,
@@ -130,7 +105,6 @@ impl Styles {
                 }
                 "background" if v.is_array() => {
                     let stops = v.as_array_mut().unwrap();
-                    ensure!(stops.len() == 2, "{at} needs two gradient colors");
                     for stop in stops {
                         *stop = self.color(stop, &at)?;
                     }
@@ -157,22 +131,12 @@ impl Styles {
                     for (i, rule) in rules.iter_mut().enumerate() {
                         let path = format!("{field}[{i}]");
                         let rule_origin = origin.child(&i.to_string());
-                        mapping(rule, &path)?;
-                        validate_match(
-                            &rule["when"],
-                            &format!("{}: {path}.when", rule_origin.child("when")),
-                        )?;
                         let set = format!("{path}.set");
                         let paint = self.resolve(
                             mapping(&rule["set"], &set)?,
                             &set,
                             rule_origin.child("set"),
                         )?;
-                        ensure!(
-                            !paint.is_empty(),
-                            "{}: {set} must change a style property",
-                            rule_origin.child("set")
-                        );
                         rule["set"] = paint.into();
                     }
                 }
