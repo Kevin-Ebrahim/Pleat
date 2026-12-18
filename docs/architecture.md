@@ -18,9 +18,12 @@ terms used in both parts.
    Pleat checks field names, types and ranges in each fragment. After
    combining the files, it checks required fields, island IDs, widget
    placement and colour references. The layout resolver applies the theme
-   and styles. The catalogue in `src/widgets/` checks provider capabilities
-   after merging definitions and overrides. `src/assets.rs` tracks local
-   images and panels through symlinks.
+   and styles. The catalogue in `src/widgets/` resolves each instance's
+   [custom settings](widgets.md#configure-a-widgets-settings) against its
+   definition and expands command arguments before checking provider
+   capabilities. Only the catalogue needs the declarations. The running
+   widget receives the values. `src/assets.rs` tracks local images and
+   panels through symlinks.
 3. The CLI serialises a snapshot with a path, sorted watch list and either
    a configuration or an error. The launch environment holds the first
    valid snapshot and the executable path. Later checks use the same

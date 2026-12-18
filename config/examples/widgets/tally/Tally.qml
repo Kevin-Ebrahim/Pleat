@@ -6,10 +6,12 @@ QtObject {
     id: tally
     required property var widget
     property int count: 0
+    readonly property int increment: widget.spec.settings.increment
+    readonly property string unit: widget.spec.settings.unit
     readonly property bool active: true
     readonly property string text: String(count)
 
-    function trigger() { count++ }
+    function trigger() { count += increment }
 
     readonly property Component indicator: Component {
         Row {
@@ -34,7 +36,7 @@ QtObject {
                 anchors.verticalCenter: parent.verticalCenter
                 width: Math.max(0, actions.x - 8)
                 elide: Text.ElideRight
-                text: tally.count + (tally.count === 1 ? " mark" : " marks")
+                text: tally.count + " " + tally.unit + (tally.count === 1 ? "" : "s")
                 color: tally.widget.tones.ink
                 font.family: tally.widget.tones.family
                 font.pixelSize: 18
@@ -53,7 +55,7 @@ QtObject {
                 }
                 PanelButton {
                     tones: tally.widget.tones
-                    label: "Add"
+                    label: tally.increment === 1 ? "Add" : "Add " + tally.increment
                     primary: true
                     onActivated: tally.trigger()
                 }

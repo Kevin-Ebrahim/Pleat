@@ -924,7 +924,7 @@ islands:
 widgets:
   tally: {popup: {qml: Standalone.qml, width: 376}}
 """)
-        self.wait_for(lambda: self.drive("island:+1") == "yes")
+        self.wait_for(lambda: self.drive("island:Add") == "yes")
         self.drive("activity:left")
         self.wait_for(lambda: self.drive("text:0 marks") == "yes")
         self.drive("activity:left")
@@ -940,20 +940,29 @@ widgets:
         self.wait_for(lambda: self.drive("probe:sets") == "0" and self.drive("probe:reps") == "0")
         self.wait_for(lambda: self.drive("activity:ready") == "yes")
         self.drive("activity:left")
-        self.wait_for(lambda: self.drive("text:0 marks") == "yes")
+        self.wait_for(lambda: self.drive("text:0 sets") == "yes")
         self.assertEqual(self.drive("popup"), "sets@bar.clock")
         self.drive("Add")
         self.assertEqual(self.drive("probe:sets"), "1")
         self.assertEqual(self.drive("probe:reps"), "0")
-        self.layout.write_text(layout.replace("label: Sets", "label: Rounds"))
+        layout = layout.replace("label: Sets", "label: Rounds")
+        self.layout.write_text(layout)
         self.wait_for(lambda: json.loads(self.ipc("status").stdout)["config"]["revision"] == 3)
         self.assertEqual(self.drive("probe:sets"), "1")
         self.drive("activity:right")
-        self.wait_for(lambda: self.drive("text:0 marks") == "yes")
+        self.wait_for(lambda: self.drive("text:0 reps") == "yes")
         self.assertEqual(self.drive("popup"), "reps@bar.clock")
-        self.drive("Add")
-        self.drive("Add")
+        self.drive("Add 2")
         self.assertEqual(self.drive("probe:reps"), "2")
+        self.layout.write_text(layout.replace("increment: 2", "increment: 0"))
+        self.wait_for(lambda: "widgets.reps.settings.increment" in
+                      (json.loads(self.ipc("status").stdout)["config"]["error"] or ""))
+        self.assertEqual(self.drive("text:2 reps"), "yes")
+        self.layout.write_text(layout.replace("increment: 2", "increment: 3"))
+        self.wait_for(lambda: self.drive("text:Add 3") == "yes")
+        self.assertFalse(json.loads(self.ipc("status").stdout)["config"]["error"])
+        self.drive("Add 3")
+        self.assertEqual(self.drive("probe:reps"), "5")
         self.assertEqual(self.drive("probe:sets"), "1")
 
     def test_clock_instances_persist_independent_zones(self):
@@ -981,7 +990,7 @@ islands:
     dynamic: {activities: [tally]}
 """
         self.layout.write_text(layout)
-        self.wait_for(lambda: self.drive("island:+1") == "yes")
+        self.wait_for(lambda: self.drive("island:Add") == "yes")
         self.drive("activity:right:enter")
         self.assertEqual(self.drive("probe:tally"), "1")
         self.layout.write_text(layout + "widgets: {tally: {label: Counter}}")
