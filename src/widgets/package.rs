@@ -114,6 +114,7 @@ impl DefinitionFile {
         values: &Object,
         files: &mut Files,
     ) -> Result<()> {
+        let mut helpers = Object::new();
         for key in ["status", "action", "slider", "selection"] {
             let Some(value) = settings.get_mut(key) else {
                 continue;
@@ -146,16 +147,21 @@ impl DefinitionFile {
                 .with_file_name(&*program)
                 .components()
                 .collect::<PathBuf>();
-            assets::watch_asset(&path, files);
-            ensure!(
-                path.is_file() && access(&path, Access::EXEC_OK).is_ok(),
-                "{field}: expected an executable at {}",
-                path.display()
-            );
+            let version = assets::versioned_url(&path, files)
+                .filter(|_| access(&path, Access::EXEC_OK).is_ok())
+                .with_context(|| {
+                    format!("{field}: expected an executable at {}", path.display())
+                })?;
+            // Replacing a helper changes the command's behaviour even if argv
+            // stays identical. Keep the version out of the actual executable path.
+            helpers.insert(key.into(), version.into());
             *program = path
                 .to_str()
                 .context("package command path must be UTF-8")?
                 .to_owned();
+        }
+        if !helpers.is_empty() {
+            settings.insert("helper_versions".into(), helpers.into());
         }
         Ok(())
     }
