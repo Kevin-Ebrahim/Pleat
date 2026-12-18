@@ -67,6 +67,21 @@ class Conformance(unittest.TestCase):
         self.check("widget", {"source": "typo"}, False)
         self.check("fragment", {"widgets": {"audio": {"source": "audio"}}}, False)
 
+    def test_widget_metadata_and_instances(self):
+        for metadata, valid in [
+            ({"name": "Tally", "version": "1.0"}, True),
+            ({"name": " "}, False),
+            ({"author": "Alice"}, False),
+            ({"name": "Tally", "version": 1}, False),
+            ({"name": "Tally", "unexpected": True}, False),
+        ]:
+            self.check("widget", {"metadata": metadata, "source": "timer"}, valid)
+        self.check("widget", {"use": "timer"}, False)
+        self.check("fragment", {"widgets": {"study": {"metadata": {"name": "Study"}}}}, False)
+        for ref, valid in [("timer", True), ("", False), ("../timer", False), (False, False)]:
+            self.check("layout", {"islands": [{"widgets": ["study"]}],
+                                  "widgets": {"study": {"use": ref}}}, valid)
+
     def test_declarations_can_be_completed_by_later_updates(self):
         for island, patch in [
             ({"id": "extra"}, {"widgets": ["network"]}),

@@ -197,6 +197,26 @@ selection:
         save()
         self.expect(5, ["audio", "mode"], True)
 
+    def test_missing_package_recovers_and_executes_its_own_status_command(self):
+        self.layout.write_text("islands: [{widgets: [lamp]}]\nwidgets: {lamp: {use: light}}")
+        self.expect(1, ["audio", "network"], False, "no definition")
+        package = self.home / "widgets/light"
+        package.mkdir(parents=True)
+        manifest = package / "widget.yaml"
+        manifest.write_text('icon: L\naction: ["true"]\nstatus: [./read]\n')
+        self.expect(1, ["audio", "network"], False, "expected an executable")
+        helper = package / "read"
+        helper.write_text("""#!/bin/sh
+echo '{"enabled":true}'
+""")
+        helper.chmod(0o755)
+        self.expect(2, ["lamp"], False)
+        self.wait_for(lambda: self.status()["widgets"][0]["active"])
+        manifest.write_text("icon: [")
+        self.expect(2, ["lamp"], False, "widget.yaml")
+        manifest.write_text('icon: B\naction: ["true"]\n')
+        self.expect(3, ["lamp"], False)
+
     def test_reordering_and_styling_do_not_restart_a_provider(self):
         widget = self.home / "widgets/reading.yaml"
         widget.parent.mkdir()

@@ -1535,7 +1535,17 @@ fn schemas_distinguish_definitions_overrides_and_shared_styles() {
     );
     let mut expected = widget["properties"].clone();
     expected.as_object_mut().unwrap().remove("source");
-    assert_eq!(overrides["properties"], expected);
+    assert_eq!(
+        expected
+            .as_object_mut()
+            .unwrap()
+            .remove("metadata")
+            .unwrap()["required"],
+        json!(["name"])
+    );
+    let mut instance = overrides["properties"].clone();
+    assert!(instance.as_object_mut().unwrap().remove("use").is_some());
+    assert_eq!(instance, expected);
     let popup = &expected["popup"]["properties"];
     assert_eq!(popup["qml"]["type"], "string");
     assert_eq!(popup["width"]["minimum"], 240);
@@ -2485,4 +2495,156 @@ fn required_fields_are_checked_after_resets_and_partial_updates() {
     ));
     assert_eq!(result["widgets"][0]["id"], "network");
     f.invalid("imports: [part.yaml]\nislands: {append: [{id: extra, gap: false, widgets: [timer]}], update: {extra: {gap: 8}}}", "gap");
+}
+
+#[test]
+fn package_catalogue_reports_metadata_without_running_the_package() {
+    let f = Fixture::new();
+    let marker = f.path("ran");
+    let manifest = f.write(
+        "widgets/read/widget.yaml",
+        &format!(
+            r#"
+metadata:
+  name: Reader
+  description: Open my reading list.
+  version: "1.2"
+  author: A. Reader
+  license: MIT
+  homepage: https://example.com
+icon: R
+status: [touch, "{}"]
+action: [echo]
+"#,
+            marker.display()
+        ),
+    );
+    f.write("widgets/assets/data.yaml", "not a definition");
+    f.write("widgets/unused/widget.yaml", "metadata: {name: false}");
+    let config =
+        f.load("islands: [{widgets: [books]}]\nwidgets: {books: {use: read}, spare: {use: read}}");
+    let instance = &config["widgets"][0];
+    assert_eq!(instance["id"], "books");
+    assert!(instance.get("use").is_none() && instance.get("metadata").is_none());
+    let rows = f.run("widgets");
+    let rows = rows.as_array().unwrap();
+    let entry = |id: &str| rows.iter().find(|row| row["id"] == id).unwrap();
+    assert_eq!(rows[0]["settings"], *instance);
+    for id in ["books", "spare", "read"] {
+        let row = entry(id);
+        assert_eq!(row["definition_id"], "read");
+        assert_eq!(row["path"], json!(manifest));
+        assert_eq!(row["metadata"]["name"], "Reader");
+        assert_eq!(row["metadata"]["version"], "1.2");
+        assert_eq!(row["placed"], id == "books");
+    }
+    assert!(
+        entry("unused")["error"]
+            .as_str()
+            .unwrap()
+            .contains("metadata.name")
+    );
+    assert!(rows.iter().all(|row| row["id"] != "assets"));
+    assert!(!marker.exists());
+}
+
+#[test]
+fn package_assets_follow_their_definition_and_overrides_follow_their_own_files() {
+    let f = Fixture::new();
+    let manifest = f.write(
+        "widgets/display/widget.yaml",
+        r#"
+icon: ./light.svg
+status: [./helper, status]
+action: [./helper, toggle]
+slider: {field: power, min: 0, max: 100, set: [./helper, power, "{value}"]}
+selection: {field: mode, options: {eco: Eco, normal: Normal}, set: [./helper, mode, "{value}"]}
+popup: {qml: Panel.qml}
+"#,
+    );
+    let icon = f.write("widgets/display/light.svg", "<svg/>");
+    let panel = f.write("widgets/display/Panel.qml", "Item {}");
+    f.write(
+        "parts/work.yaml",
+        "widgets: {desk: {use: display, icon: ./new.svg, action: [./local]}}",
+    );
+    let replacement = f.write("parts/new.svg", "<svg/>");
+    let layout = "imports: [parts/work.yaml]\nislands: [{widgets: [desk, projector]}]\nwidgets: {projector: {use: display}}";
+    let helper = f.path("widgets/display/helper");
+    watched(&f.invalid(layout, "expected an executable"), &helper);
+    symlink("/bin/echo", &helper).unwrap();
+    let snapshot = f.snapshot(layout);
+    assert!(snapshot.get("config").is_some(), "{snapshot}");
+    for file in [manifest, icon, panel, replacement, helper.clone()] {
+        watched(&snapshot, &file);
+    }
+    let widgets = &snapshot["config"]["widgets"];
+    assert_eq!(widgets[0]["action"], json!(["./local"]));
+    assert_eq!(widgets[1]["action"], json!([helper, "toggle"]));
+    assert!(
+        widgets[0]["icons"]["icon"][0]
+            .as_str()
+            .unwrap()
+            .contains("/parts/new.svg?")
+    );
+    for w in widgets.as_array().unwrap() {
+        assert_eq!(w["status"], json!([helper, "status"]));
+        assert_eq!(w["slider"]["set"], json!([helper, "power", "{value}"]));
+        assert_eq!(w["selection"]["set"], json!([helper, "mode", "{value}"]));
+        assert!(
+            w["popup"]["qml"]
+                .as_str()
+                .unwrap()
+                .contains("/widgets/display/Panel.qml?")
+        );
+    }
+}
+
+#[test]
+fn instances_resolve_directly_and_share_existing_placement_rules() {
+    let f = Fixture::new();
+    f.write("widgets/reading.yaml", "icon: R\naction: [echo]");
+    let result = f.load(
+        r#"
+islands: [{widgets: [book, magazine]}]
+widgets:
+  reading: {size: 20}
+  book: {use: reading, size: 15}
+  magazine: {use: reading, size: 22}
+"#,
+    );
+    assert_eq!(result["widgets"][0]["size"], 15);
+    assert_eq!(result["widgets"][1]["size"], 22);
+    f.invalid(
+        "islands: [{widgets: [audio, speaker]}]\nwidgets: {speaker: {use: audio}}",
+        "only one audio",
+    );
+    f.invalid(
+        "islands: [{widgets: [first]}]\nwidgets: {first: {use: second}, second: {use: timer}}",
+        "second: no definition",
+    );
+    f.invalid(
+        "islands: []\nwidgets: {first: {use: ../unsafe}}",
+        "widgets.first.use",
+    );
+    f.write("parts/mine.yaml", "widgets:\n  report:\n    use: missing");
+    f.invalid(
+        "imports: [parts/mine.yaml]\nislands: [{widgets: [report]}]",
+        "mine.yaml: line 3: widgets.report.use",
+    );
+    let result = f.load("bar: {clock: {interactions: {left: 'popup:study'}}}\nislands: []\nwidgets: {study: {use: timer, label: Study}}");
+    assert_eq!(result["auxiliary"][1]["id"], "study");
+    assert_eq!(result["auxiliary"][1]["source"], "timer");
+}
+
+#[test]
+fn local_package_wins_over_bundled_and_conflicting_local_files_are_reported() {
+    let f = Fixture::new();
+    let layout = "islands: [{widgets: [study]}]\nwidgets: {study: {use: timer}}";
+    let manifest = f.write("widgets/timer/widget.yaml", "source: stopwatch");
+    assert_eq!(f.load(layout)["widgets"][0]["source"], "stopwatch");
+    let flat = f.write("widgets/timer.yaml", "source: timer");
+    let error = f.invalid(layout, "ambiguous widget 'timer'");
+    watched(&error, &manifest);
+    watched(&error, &flat);
 }
