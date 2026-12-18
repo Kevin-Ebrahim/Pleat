@@ -13,6 +13,13 @@ use clap::{CommandFactory, Parser, Subcommand, error::ErrorKind};
 use pleat::{Definition, Outcome, entries, snapshot};
 use std::{path::PathBuf, process::ExitCode};
 
+#[derive(clap::ValueEnum, Clone)]
+enum SchemaKind {
+    Layout,
+    Fragment,
+    Widget,
+}
+
 #[derive(Subcommand)]
 enum Action {
     /// Run in the foreground
@@ -31,9 +38,15 @@ enum Action {
     /// Remove the installed copy and keep your layout
     Uninstall,
     /// Create a personal layout if needed and print its path
-    Init,
+    Init {
+        /// Split a new layout into reusable files under parts/
+        #[arg(long)]
+        modular: bool,
+    },
     /// Open your layout in VISUAL or EDITOR
     Edit,
+    /// Print a JSON Schema for the YAML editor
+    Schema { kind: SchemaKind },
     /// Validate the layout
     Check,
     /// List placed and available widgets
@@ -97,6 +110,15 @@ fn run(args: Args) -> Result<ExitCode> {
             )
             .exit()
     }
+    if let Schema { kind } = command {
+        let schema = match kind {
+            SchemaKind::Layout => pleat::layout_schema(),
+            SchemaKind::Fragment => pleat::fragment_schema(),
+            SchemaKind::Widget => pleat::widget_schema(),
+        };
+        println!("{}", serde_json::to_string_pretty(&schema)?);
+        return Ok(ExitCode::SUCCESS);
+    }
     if let Integration { operation, target } = command {
         if args.config.is_some() {
             bail!("--config cannot be used to manage integrations");
@@ -138,9 +160,10 @@ fn run(args: Args) -> Result<ExitCode> {
     }
     let defaults = &installation.defaults;
     let personal = layout::personal();
-    if matches!(command, Init | Edit) {
+    if matches!(command, Init { .. } | Edit) {
         let path = args.config.as_deref().unwrap_or(&personal);
-        if layout::create(path, defaults)? && path == personal {
+        let modular = matches!(command, Init { modular: true });
+        if layout::create(path, defaults, modular)? && path == personal {
             installation.refresh_layout();
         }
         if matches!(command, Edit) {

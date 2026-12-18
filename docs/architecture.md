@@ -9,8 +9,14 @@ terms used in both parts.
 1. `src/launcher.rs` looks beside the executable for `config/` and `ui/`.
    For a checkout build in `target/<profile>/` it looks beside `Cargo.toml`.
    Keep `ui/shell.qml` and `ui/qmldir` together.
-2. `src/config/` reads YAML, resolves the theme and styles and checks island
-   placement. The catalogue in `src/widgets/` resolves definitions and local
+2. `src/config/yaml.rs` records the file and line of each field.
+   `src/config/compose.rs` reads imports in order and merges each field
+   with its source location. `src/config/edits.rs` applies resets and list
+   edits to the layout built so far. `src/config/schema.rs` uses the same
+   field definitions for structural checks and the
+   [editor schemas](configuration.md#get-completions-in-your-editor).
+   The layout resolver checks island placement and applies theme colours
+   and styles. The catalogue in `src/widgets/` resolves definitions and local
    overrides. It checks control fields after merging. `src/assets.rs` tracks
    local images and panel files through symlinks.
 3. The CLI serialises a snapshot with a path, sorted watch list and either

@@ -26,13 +26,15 @@ is a laptop with limited horizontal space.
 ## Stack
 
 Rust validates YAML and launches Quickshell. Qt Quick draws the bar.
+Layouts can [import shared settings](docs/configuration.md#split-a-layout-across-files)
+and change individual widgets by name.
 The [architecture notes](docs/architecture.md) explain this choice.
 
 ## Future work
 
 We want a graphical editor that previews the same settings people write
-in YAML. Larger layouts could use imports, machine-specific overrides and
-switchable profiles. A shared control centre could reuse widget providers.
+in YAML. Machine-specific overrides and switchable profiles could help
+people share layouts. A shared control centre could reuse widget providers.
 An update command should preview compatibility problems and support
 rollback. These are plans. The [user guides](README.md#guides) cover
 what works today.

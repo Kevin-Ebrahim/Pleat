@@ -109,6 +109,28 @@ class ReloadTest(SwayTest):
         self.layout.write_text("islands: [{widgets: [reading]}]")
         self.expect(5, ["reading"], False)
 
+    def test_nested_imports_reload_and_recover_with_audio_open(self):
+        self.ipc("toggleAudio").check_returncode()
+        self.layout.write_text("imports: [parts/base.yaml]")
+        self.expect(1, ["audio", "network"], True, "base.yaml")
+        base = self.home / "parts/base.yaml"
+        base.parent.mkdir()
+        base.write_text("imports: [style.yaml]\nislands: [{widgets: [network, audio]}]")
+        self.expect(1, ["audio", "network"], True, "style.yaml")
+        style = base.with_name("style.yaml")
+        style.write_text("defaults: {padding: 6}")
+        self.expect(2, ["network", "audio"], True)
+        style.write_text("defaults: {padding: 90}")
+        self.expect(2, ["network", "audio"], True, "style.yaml: line 1")
+        replacement = base.with_name("new.yaml")
+        replacement.write_text("defaults: {padding: 7}")
+        replacement.replace(style)
+        self.expect(3, ["network", "audio"], True)
+        style.write_text("imports: [base.yaml]")
+        self.expect(3, ["network", "audio"], True, "import cycle")
+        style.write_text("defaults: {padding: 7}")
+        self.expect(3, ["network", "audio"], True)
+
     def test_revision_ignores_setting_order_but_preserves_choices_rules_and_islands(self):
         widget = self.home / "widgets/mode.yaml"
         widget.parent.mkdir()
@@ -770,7 +792,7 @@ popup: {duration: 0}
 status: [sh, -c, 'echo probe >> "$HOME/calls" && cat "$HOME/reading"']
 """)
         reading = self.home / "reading"
-        reading.write_text('{"enabled":true,"level":20,"ratio":1.01,"elapsed":750.5}')
+        reading.write_text('{"enabled":true,"level":20,"ratio":1.01,"time":"12:30.5","mode":"off"}')
         palette = self.home / ".local/state/omarchy/current/theme/colors.toml"
         palette.parent.mkdir(parents=True)
         palette.write_text('accent = "#28bda5"')
@@ -781,7 +803,7 @@ defaults:
   states:
     open: {background: "#dd33ff"}
   rules:
-    - when: {enabled: true, level: {gte: 0, lte: 20}, ratio: 1.0_1, elapsed: 12:30.5}
+    - when: {enabled: true, level: {gte: 0, lte: 20}, ratio: 1.01, time: 12:30.5, mode: off}
       set: {background: "#be3301"}
   popup: {background: accent, radius: 10}
 """

@@ -1135,32 +1135,56 @@ fn bad_styles_never_publish_a_partial_layout() {
 }
 
 #[test]
-fn yaml_keeps_legacy_booleans_distinct_from_glyphs_and_quoted_text() {
+fn yaml_keeps_words_and_times_as_text_in_both_files() {
     let f = Fixture::new();
+    f.write(
+        "widgets/reading.yaml",
+        r#"
+label: off
+icon: N
+active_icon: Y
+status: [reader, status]
+selection:
+  field: mode
+  options: {on: yes, off: no}
+  set: [reader, mode, "{value}"]
+"#,
+    );
     let config = f.load(
         r#"
-reduced_motion: yes
-islands: [{widgets: [audio]}]
-bar: {clock: {visible: off}}
-defaults: {show_label: ON}
-widgets: {audio: {icon: N, active_icon: Y, label: "no"}}
+islands: [{widgets: [reading]}]
+reduced_motion: true
+bar: {clock: {visible: false}}
+defaults: {show_label: true}
+widgets: {reading: {fallback: 12:30}}
 "#,
     );
     assert_eq!(config["reduced"], true);
     assert_eq!(config["bar"]["clock"]["visible"], false);
-    let audio = &config["widgets"][0];
-    assert_eq!(audio["show_label"], true);
-    assert_eq!(audio["icon"], "N");
-    assert_eq!(audio["active_icon"], "Y");
-    assert_eq!(audio["label"], "no");
-    f.invalid("islands: []\nreduced_motion: 'yes'", "true or false");
+    let reading = &config["widgets"][0];
+    assert_eq!(reading["label"], "off");
+    assert_eq!(reading["fallback"], "12:30");
+    assert_eq!(reading["icon"], "N");
+    assert_eq!(reading["active_icon"], "Y");
+    assert_eq!(
+        reading["selection"]["options"],
+        json!({"on":"yes","off":"no"})
+    );
+    assert_eq!(reading["selection"]["order"], json!(["on", "off"]));
+    assert_eq!(f.run("widgets")[0]["settings"], *reading);
+    for v in ["yes", "off", "NO", "On", "'true'"] {
+        f.invalid(
+            &format!("islands: []\nreduced_motion: {v}"),
+            "true or false",
+        );
+    }
 }
 
 #[test]
 fn yaml_requires_text_keys_and_preserves_merges() {
     let f = Fixture::new();
     for key in [
-        "123", "0xF", "false", "True", "null", "Null", "~", "on", "OFF", "yes", "NO",
+        "123", "0xF", "false", "True", "null", "Null", "~", "1e3", "0o12",
     ] {
         f.invalid(
             &format!("islands: []\nstyles: {{{key}: {{size: 18}}}}"),
@@ -1261,7 +1285,7 @@ fn repeated_merge_directives_apply_in_order_without_masking_duplicates() {
 }
 
 #[test]
-fn yaml_preserves_the_types_of_legacy_numeric_conditions() {
+fn yaml_uses_decimal_padding_explicit_octal_and_scientific_notation() {
     let f = Fixture::new();
     let config = f.load(
         r#"
@@ -1275,8 +1299,8 @@ defaults:
         signed: -1e-3
         decimal: 1.2e+3
         quoted: "1.2e+3"
-        octal: 012
-        code: 0o12
+        padded_decimal: 012
+        octal: 0o12
         padded: 08
         fraction: -.5
         time: 12:30
@@ -1287,9 +1311,9 @@ defaults:
     assert_eq!(
         conditions,
         &json!({
-            "mode": "1e3", "tagged": 1000.0, "rate": "1.2E3", "signed": "-1e-3",
+            "mode": 1000.0, "tagged": 1000.0, "rate": 1200.0, "signed": -0.001,
             "decimal": 1200.0, "quoted": "1.2e+3", "octal": 10,
-            "code": "0o12", "padded": "08", "fraction": "-.5", "time": 750
+            "padded_decimal": 12, "padded": 8, "fraction": -0.5, "time": "12:30"
         })
     );
 }
@@ -1326,7 +1350,7 @@ defaults:
         negative: -1:02:03.4_5
         subminute: 0:01.5
         scaled: 1_0.2_5e+1
-        tagged: !!float 1:10.0_5
+        tagged: !!float 70.05
         unsigned_exponent: 1.0_1e3
         label: "1.0_1"
         timestamp: "12:30.5"
@@ -1336,8 +1360,8 @@ defaults:
 "#;
     let config = f.load(layout);
     let expected = json!({
-        "level":1.01, "elapsed":750.5, "negative":-3723.45,
-        "subminute":1.5, "scaled":102.5, "label":"1.0_1",
+        "level":"1.0_1", "elapsed":"12:30.5", "negative":"-1:02:03.4_5",
+        "subminute":"0:01.5", "scaled":"1_0.2_5e+1", "label":"1.0_1",
         "tagged":70.05, "unsigned_exponent":"1.0_1e3",
         "timestamp":"12:30.5", "invalid":"12:60.5", "name":"cpu_1.0"
     });
@@ -1346,9 +1370,9 @@ defaults:
         f.run("widgets")[0]["settings"]["rules"][0]["when"],
         expected
     );
-    for key in ["1.0_1", "12:30.5"] {
-        f.invalid(&format!("islands: []\nstyles: {{{key}: {{}}}}"), "text key");
-    }
+    let bar = f.load("islands: []\nbar: {gap: 012, edge: 008}");
+    assert_eq!(bar["bar"]["gap"], 12);
+    assert_eq!(bar["bar"]["edge"], 8);
 }
 
 #[test]
@@ -1406,4 +1430,501 @@ fn bad_time_settings_and_missing_popup_targets_fail_validation() {
         );
     }
     f.invalid("islands: []\nbar: {clock: {format: 5}}", "bar.clock.format");
+}
+
+#[test]
+fn schemas_distinguish_definitions_overrides_and_shared_styles() {
+    let schema = |kind| {
+        let output = Command::new(env!("CARGO_BIN_EXE_pleat"))
+            .args(["schema", kind])
+            .output()
+            .unwrap();
+        assert!(output.status.success());
+        serde_json::from_slice::<Value>(&output.stdout).unwrap()
+    };
+    let layout = schema("layout");
+    let widget = schema("widget");
+    let root = &layout["properties"];
+    let overrides = &root["widgets"]["additionalProperties"];
+    assert_eq!(
+        layout["anyOf"],
+        json!([{"required":["islands"]},{"required":["imports"]}])
+    );
+    assert_eq!(
+        layout["definitions"]["island"]["required"],
+        json!(["widgets"])
+    );
+    assert_eq!(
+        root["islands"]["oneOf"][1]["properties"]["update"]["type"],
+        "object"
+    );
+    let update = &root["islands"]["oneOf"][1]["properties"]["update"]["additionalProperties"];
+    let widgets = &update["properties"]["widgets"]["oneOf"];
+    assert_eq!(
+        widgets[0],
+        layout["definitions"]["island"]["properties"]["widgets"]
+    );
+    assert_eq!(widgets[0]["minItems"], 1);
+    assert_eq!(widgets[0]["uniqueItems"], true);
+    assert_eq!(widgets[1]["$ref"], "#/definitions/listEdits");
+    let fragment = schema("fragment");
+    assert!(fragment.get("anyOf").is_none());
+    assert_eq!(fragment["properties"], layout["properties"]);
+    assert_eq!(widget["additionalProperties"], false);
+    assert_eq!(overrides["additionalProperties"], false);
+    assert!(
+        widget["properties"]["source"]["enum"]
+            .as_array()
+            .unwrap()
+            .contains(&json!("night-light"))
+    );
+    let mut expected = widget["properties"].clone();
+    expected.as_object_mut().unwrap().remove("source");
+    assert_eq!(overrides["properties"], expected);
+    let popup = &expected["popup"]["properties"];
+    assert_eq!(popup["qml"]["type"], "string");
+    assert_eq!(popup["width"]["minimum"], 240);
+    let shared = &root["defaults"]["properties"]["popup"]["properties"];
+    assert!(shared.get("qml").is_none());
+    assert_eq!(shared["width"], popup["width"]);
+    assert_eq!(root["bar"]["properties"]["height"]["maximum"], 64);
+    assert_eq!(popup["height"]["maximum"], 900);
+    let f = Fixture::new();
+    f.invalid(
+        "islands: [{widgets: [network]}]\nwidgets: {network: {source: audio}}",
+        "unknown option 'source'",
+    );
+    f.invalid("islands: []\ndefaults: {popup: {width: 239}}", "240–800");
+}
+
+#[test]
+fn validation_points_to_the_file_and_line_that_supplied_the_field() {
+    let f = Fixture::new();
+    for (yaml, message) in [
+        ("islands: []\nwrong: true", "line 2: unknown option 'wrong'"),
+        (
+            "islands:\n  - widgets: [audio]\n  - widgets: [network]\n    gap: 60",
+            "line 4: islands[1].gap",
+        ),
+        (
+            "islands: []\nstyles:\n  small:\n    states:\n      hover: {oops: true}",
+            "line 5: styles.small.states.hover: unknown option 'oops'",
+        ),
+        (
+            "islands: [{widgets: [audio]}]\nwidgets:\n  audio:\n    popup:\n      width: 10",
+            "line 5: widgets.audio.popup.width",
+        ),
+        (
+            "islands: []\ndefaults:\n  rules:\n    - when: {active: true}\n      set: {opacity: 2}",
+            "line 5: defaults.rules[0].set.opacity",
+        ),
+    ] {
+        f.invalid(yaml, &format!("pleat.yaml: {message}"));
+    }
+    f.write(
+        "widgets/reading.yaml",
+        "icon: R\naction: [reader]\npopup:\n  width: 42",
+    );
+    let message = "reading.yaml: line 4: reading.popup.width";
+    f.invalid(
+        "islands: [{widgets: [reading]}]\nwidgets: {reading: {label: Custom}}",
+        message,
+    );
+    f.load("islands: []");
+    let listing = f.run("widgets");
+    let reading = listing
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|row| row["id"] == "reading")
+        .unwrap();
+    assert!(reading["error"].as_str().unwrap().contains(message));
+    f.write(
+        "widgets/reading.yaml",
+        "icon: R\naction: [reader]\npopup: {width: 320}",
+    );
+    f.load("islands: [{widgets: [reading]}]");
+}
+
+#[test]
+fn yaml_nesting_is_bounded_before_collecting_child_locations() {
+    let f = Fixture::new();
+    f.invalid(
+        &(0..140)
+            .map(|i| format!("{}level:\n", " ".repeat(i)))
+            .collect::<String>(),
+        "nesting",
+    );
+}
+
+#[test]
+fn imports_overlay_mappings_replace_lists_and_keep_style_precedence() {
+    let f = Fixture::new();
+    let shared = f.write(
+        "parts/base.yaml",
+        r#"
+styles: {quiet: {size: 14, popup: {radius: 17}}}
+defaults: {style: quiet}
+widgets:
+  audio: {size: 19, popup: {width: 300}}
+islands: [{widgets: [battery]}]
+"#,
+    );
+    let local = f.write(
+        "parts/local.yaml",
+        "imports: [base.yaml]\nstyles: {quiet: {size: 15}}",
+    );
+    f.write(
+        "next.yaml",
+        "styles: {quiet: {size: 17}}\nwidgets: {audio: {popup: {height: 360}}}",
+    );
+    let result = f.snapshot(
+        r#"
+widgets: {audio: {popup: {width: 280}}}
+islands: [{widgets: [network, audio], defaults: {size: 18}}, {widgets: [battery]}]
+imports: [parts/local.yaml, next.yaml]
+"#,
+    );
+    watched(&result, &shared);
+    watched(&result, &local);
+    let widgets = &result["config"]["widgets"];
+    assert_eq!(widgets[0]["size"], 18, "{result}");
+    assert_eq!(widgets[1]["size"], 19);
+    assert_eq!(
+        widgets[1]["popup"],
+        json!({"radius":17,"width":280,"height":360,"duration":285})
+    );
+    assert_eq!(widgets[2]["size"], 17);
+    assert_eq!(f.run("widgets")[1]["settings"], widgets[1]);
+    assert_eq!(
+        f.load("imports: [parts/base.yaml]")["widgets"][0]["id"],
+        "battery"
+    );
+}
+
+#[test]
+fn imported_assets_keep_their_own_origins_through_partial_overrides() {
+    let f = Fixture::new();
+    f.write("widgets/tally.yaml", "icon: T");
+    f.write(
+        "a/assets.yaml",
+        "widgets: {tally: {icon: one.svg, activity: {qml: Count.qml}}}",
+    );
+    f.write(
+        "b/assets.yaml",
+        "widgets: {tally: {active_icon: two.svg, popup: {qml: Panel.qml}}}",
+    );
+    let icon = f.write("a/one.svg", "");
+    let active = f.write("b/two.svg", "");
+    let count = f.write("a/Count.qml", "");
+    let popup = f.write("b/Panel.qml", "");
+    let result=f.snapshot("imports: [a/assets.yaml, b/assets.yaml]\nislands: [{widgets: [tally]}]\nwidgets: {tally: {activity: {shortcut: Add}, popup: {width: 320}}}");
+    let widget = &result["config"]["widgets"][0];
+    assert_eq!(widget["id"], "tally", "{result}");
+    for (url, asset) in [
+        (&widget["icons"]["icon"][0], icon),
+        (&widget["icons"]["active_icon"][0], active),
+        (&widget["activity"]["qml"], count),
+        (&widget["popup"]["qml"], popup),
+    ] {
+        watched(&result, &asset);
+        assert_eq!(image_path(url), pleat::file_url(&asset));
+    }
+    assert_eq!(f.run("widgets")[0]["settings"], *widget);
+}
+
+#[test]
+fn imports_report_cycles_missing_paths_and_the_source_of_bad_settings() {
+    let f = Fixture::new();
+    let root = "imports: [parts/shared.yaml]\nislands: [{widgets: [audio]}]";
+    let missing = f.invalid(root, "shared.yaml");
+    watched(&missing, &f.path("parts"));
+    f.write("parts/shared.yaml", "imports: [nested.yaml]");
+    let nested = f.invalid(root, "nested.yaml");
+    watched(&nested, &f.path("parts/nested.yaml"));
+    f.write("parts/nested.yaml", "imports: [link.yaml]");
+    symlink("../pleat.yaml", f.path("parts/link.yaml")).unwrap();
+    let cycle = f.invalid(root, "import cycle");
+    assert!(
+        cycle["error"]
+            .as_str()
+            .unwrap()
+            .contains("shared.yaml: line 1")
+    );
+    watched(&cycle, &f.path("parts"));
+    f.write(
+        "parts/nested.yaml",
+        "widgets:\n  audio:\n    popup:\n      width: 12",
+    );
+    f.invalid(
+        &format!("{root}\nwidgets: {{audio: {{popup: {{height: 180}}}}}}"),
+        "nested.yaml: line 4: widgets.audio.popup.width",
+    );
+    f.write("parts/nested.yaml", "bar:\n  typo: 1");
+    f.invalid(root, "nested.yaml: line 2: bar: unknown option");
+    f.write("parts/nested.yaml", "bar: {gap: 10}");
+    assert_eq!(f.load(root)["bar"]["gap"], 10);
+    for invalid in [
+        "other.yaml",
+        "[null]",
+        "[1]",
+        "['']",
+        "[https://example.org/a.yaml]",
+    ] {
+        f.invalid(&format!("imports: {invalid}\nislands: []"), "imports");
+    }
+}
+
+#[test]
+fn list_edits_address_named_islands_and_preserve_unedited_fields() {
+    let f = Fixture::new();
+    f.write(
+        "base.yaml",
+        r#"
+defaults: {size: 14}
+widgets: {audio: {size: 21, popup: {radius: 6}}}
+islands:
+  - {id: older, widgets: [timer]}
+  - id: now
+    position: center
+    widgets: [bar.clock]
+    dynamic:
+      activities: {left: [media], right: [timer]}
+      feedback: [audio]
+  - id: system
+    widgets: [network, audio, battery]
+    gap: 12
+    defaults: {size: 17}
+"#,
+    );
+    let result = f.load(
+        r#"
+imports: [base.yaml]
+reset: [widgets.audio.size, islands.system.gap]
+islands:
+  remove: [older]
+  insert:
+    - before: system
+      items: [{id: extra, widgets: [calendar]}]
+  append: [{id: tools, widgets: [clock]}]
+  update:
+    system:
+      widgets:
+        append: [brightness]
+        insert:
+          - {before: audio, items: [bluetooth]}
+          - {after: audio, items: [night-light]}
+        remove: [battery]
+    now:
+      dynamic:
+        activities: {right: {append: [stopwatch]}}
+        feedback: {append: [brightness]}
+"#,
+    );
+    let groups = result["islands"].as_array().unwrap();
+    assert_eq!(
+        groups
+            .iter()
+            .map(|v| v["id"].as_str().unwrap())
+            .collect::<Vec<_>>(),
+        ["bar.workspaces", "now", "extra", "system", "tools"]
+    );
+    assert_eq!(
+        groups[3]["widgets"],
+        json!(["network", "bluetooth", "audio", "night-light", "brightness"])
+    );
+    assert!(groups[3]["style"].get("gap").is_none());
+    assert_eq!(
+        groups[1]["dynamic"]["activities"],
+        json!({"left":["media"],"right":["timer","stopwatch"]})
+    );
+    assert_eq!(
+        groups[1]["dynamic"]["feedback"],
+        json!(["audio", "brightness"])
+    );
+    let audio = &result["widgets"][3];
+    assert_eq!(audio["id"], "audio");
+    assert_eq!(audio["size"], 17);
+    assert_eq!(audio["popup"]["radius"], 6);
+    assert_eq!(f.run("widgets")[3]["settings"], *audio);
+}
+
+#[test]
+fn edits_in_imported_fragments_are_applied_in_order_and_revalidated() {
+    let f = Fixture::new();
+    f.invalid("reset: [defaults.size]", "no inherited setting");
+    f.invalid("islands: {remove: [now]}", "need an inherited list");
+    f.write(
+        "base.yaml",
+        r#"
+islands:
+  - id: now
+    position: center
+    widgets: [bar.clock]
+    dynamic: {activities: [media]}
+  - {id: system, widgets: [audio]}
+"#,
+    );
+    f.write(
+        "extra.yaml",
+        r#"
+islands:
+  update:
+    now: {dynamic: {activities: {append: [timer]}}}
+    system: {widgets: {append: [network]}}
+"#,
+    );
+    let result = f.load(
+        r#"
+imports: [base.yaml, extra.yaml]
+islands:
+  update:
+    system:
+      widgets:
+        insert: [{before: network, items: [brightness]}]
+"#,
+    );
+    assert_eq!(
+        result["islands"][1]["dynamic"]["activities"],
+        json!(["media", "timer"])
+    );
+    assert_eq!(
+        result["islands"][2]["widgets"],
+        json!(["audio", "brightness", "network"])
+    );
+    for (edits, message) in [
+        ("reset: [widgets.a]", "cannot reset"),
+        (
+            "islands: {update: {unknown: {gap: 1}}}",
+            "no item named 'unknown'",
+        ),
+        ("islands: {update: {system: {id: bar}}}", "cannot rename"),
+        ("islands: {update: {system: {gap: 100}}}", "gap"),
+        (
+            "islands: {update: {system: {widgets: {append: [audio]}}}}",
+            "duplicate widget",
+        ),
+        (
+            "islands: {update: {system: {widgets: {remove: [audio]}}}}",
+            "nonempty",
+        ),
+        (
+            "islands: {update: {system: {widgets: {remove: [missing]}}}}",
+            "no item named 'missing'",
+        ),
+        (
+            "islands: {update: {system: {widgets: {insert: [{before: audio, after: audio, items: [timer]}]}}}}",
+            "exactly one",
+        ),
+        (
+            "islands: {update: {system: {widgets: {add: [timer]}}}}",
+            "unknown option",
+        ),
+        (
+            "islands: {append: [{widgets: [timer], bad: true}]}",
+            "unknown option 'bad'",
+        ),
+    ] {
+        f.invalid(&format!("imports: [base.yaml]\n{edits}"), message);
+    }
+}
+
+#[test]
+fn imported_style_errors_keep_the_field_location_after_sibling_overrides() {
+    let f = Fixture::new();
+    let root = "imports: [base.yaml]\nislands: [{widgets: [audio]}]";
+    f.write("base.yaml", "bar:\n  background: missing-ink");
+    f.invalid(
+        &format!("{root}\nbar: {{gap: 10}}"),
+        "base.yaml: line 2: bar.background: unknown color",
+    );
+    f.write("base.yaml", "widgets:\n  audio:\n    color: missing-ink");
+    f.invalid(
+        &format!("{root}\nwidgets: {{audio: {{size: 16}}}}"),
+        "base.yaml: line 3: widgets.audio.color: unknown color",
+    );
+}
+
+#[test]
+fn imported_values_keep_their_location_when_siblings_change() {
+    let f = Fixture::new();
+    for (base, sibling, expected) in [
+        (
+            "bar:\n  workspaces:\n    labels:\n      1: ''",
+            "bar: {workspaces: {labels: {2: Code}}}",
+            "line 4: bar.workspaces.labels.1",
+        ),
+        (
+            "theme:\n  accent: bad",
+            "theme: {source: custom}",
+            "line 2: theme.accent",
+        ),
+        (
+            "theme:\n  palette:\n    peach: bad",
+            "theme: {palette: {lime: '#00ff00'}}",
+            "line 3: theme.palette.peach",
+        ),
+        (
+            "widgets:\n  audio:\n    interactions:\n      left: adjust",
+            "widgets: {audio: {interactions: {right: none}}}",
+            "line 4: widgets.audio.interactions.left",
+        ),
+        (
+            "bar:\n  clock:\n    interactions:\n      left: adjust",
+            "bar: {clock: {interactions: {right: none}}}",
+            "line 4: bar.clock.interactions.left",
+        ),
+        (
+            "widgets:\n  audio:\n    format: bad",
+            "widgets: {audio: {size: 16}}",
+            "line 3: widgets.audio.format",
+        ),
+    ] {
+        f.write("base.yaml", base);
+        let layout = format!("imports: [base.yaml]\nislands: [{{widgets: [audio]}}]\n{sibling}");
+        let result = f.invalid(&layout, &format!("base.yaml: {expected}"));
+        assert!(
+            !result["error"].as_str().unwrap().contains("pleat.yaml"),
+            "{result}"
+        );
+    }
+}
+
+#[test]
+fn invalid_inherited_binding_points_to_the_widget_definition() {
+    let f = Fixture::new();
+    f.write(
+        "widgets/audio.yaml",
+        "source: audio\ninteractions:\n  left: adjust",
+    );
+    f.invalid(
+        "islands: [{widgets: [audio]}]\nwidgets: {audio: {interactions: {right: none}}}",
+        "widgets/audio.yaml: line 3: audio.interactions.left",
+    );
+}
+
+#[test]
+fn reset_disambiguates_dotted_island_ids() {
+    let f = Fixture::new();
+    let dotted = "  - {id: system.defaults, gap: 12, widgets: [network]}";
+    f.write(
+        "base.yaml",
+        &format!("islands:\n  - {{id: system, defaults: {{gap: 19}}, widgets: [audio]}}\n{dotted}"),
+    );
+    let plain = "imports: [base.yaml]\nreset: [islands.system.defaults.gap]";
+    f.invalid(plain, "ambiguous island");
+    let result = f.load(
+        r#"imports: [base.yaml]
+reset: ['islands."system.defaults".gap']"#,
+    );
+    assert_eq!(result["widgets"][0]["gap"], 19);
+    assert!(result["islands"][3]["style"].get("gap").is_none());
+    let result = f.load(
+        r#"imports: [base.yaml]
+reset: ['islands."system".defaults.gap']"#,
+    );
+    assert_ne!(result["widgets"][0]["gap"], 19);
+    assert_eq!(result["islands"][3]["style"]["gap"], 12);
+    f.write("base.yaml", &format!("islands:\n{dotted}"));
+    assert!(f.load(plain)["islands"][2]["style"].get("gap").is_none());
 }

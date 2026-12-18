@@ -1,4 +1,8 @@
+mod compose;
+mod edits;
 mod layout;
+pub(crate) mod schema;
+pub use schema::{fragment_schema, layout_schema, widget_schema};
 mod styles;
 mod theme;
 mod yaml;
@@ -7,11 +11,15 @@ use crate::{
     Files, Object,
     widgets::{Catalog, Widget},
 };
-use anyhow::{Context, Result};
 use serde::Serialize;
 use serde_json::Value;
 use std::path::Path;
-pub(crate) use {layout::Layout, styles::Scope, theme::hex, yaml::read};
+pub(crate) use {
+    layout::Layout,
+    schema::Scope,
+    theme::hex,
+    yaml::{Location, read},
+};
 
 #[derive(Serialize)]
 pub struct Configuration {
@@ -22,13 +30,6 @@ pub struct Configuration {
     pub(crate) auxiliary: Vec<Widget>,
     pub(crate) reduced: bool,
     pub(crate) trackpad_speed: f64,
-}
-
-pub(crate) fn trackpad_speed(value: &Value) -> Result<f64> {
-    value
-        .as_f64()
-        .filter(|speed| *speed > 0.0)
-        .context("trackpad_speed must be a positive number")
 }
 
 #[derive(Serialize)]

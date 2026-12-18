@@ -20,7 +20,7 @@ pub fn file_url(path: &Path) -> String {
 
 // File watches follow symlinks. Watch the parent of each link as well so
 // swapping a link (including a directory link) invalidates the asset.
-fn watch_asset(path: &Path, files: &mut Files) {
+pub(crate) fn watch_asset(path: &Path, files: &mut Files) {
     files.insert(path.to_owned());
     let mut current = PathBuf::new();
     let mut pending = path

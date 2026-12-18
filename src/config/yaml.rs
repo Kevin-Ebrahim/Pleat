@@ -2,120 +2,108 @@ use crate::Object;
 use anyhow::{Context, Result, ensure};
 use serde_json::Value;
 use serde_saphyr::granit_parser::{Event, Parser, ScalarStyle};
-use std::{borrow::Cow, fs, path::Path};
+use std::{borrow::Cow, collections::HashMap, fs, path::Path, rc::Rc};
 
-enum Container {
-    Sequence,
-    Key,
-    Value,
+pub(crate) struct Document {
+    pub fields: Object,
+    pub lines: Lines,
 }
 
-// Ordinary setting names need no second parser. Let the YAML reader
-// decide ambiguous scalars, including legacy booleans and numeric keys.
+// Keep source locations out of the resolved settings. A child of an alias
+// or merge can lack its own entry. In that case report the enclosing field.
+pub(crate) struct Lines {
+    pub(super) file: Rc<Path>,
+    pub(super) line: usize,
+    pub(super) children: HashMap<String, Lines>,
+}
+
+#[derive(Clone, Copy)]
+pub(crate) struct Location<'a> {
+    pub file: &'a Path,
+    pub line: usize,
+    node: Option<&'a Lines>,
+}
+
+impl Lines {
+    pub(super) fn here(&self) -> Self {
+        Self {
+            file: self.file.clone(),
+            line: self.line,
+            children: HashMap::new(),
+        }
+    }
+
+    pub(super) fn take(&mut self, key: &str) -> Self {
+        self.children.remove(key).unwrap_or_else(|| self.here())
+    }
+
+    pub fn root(&self) -> Location<'_> {
+        Location {
+            file: &self.file,
+            line: self.line,
+            node: Some(self),
+        }
+    }
+}
+
+impl Location<'_> {
+    pub fn child(self, key: &str) -> Self {
+        let node = self.node.and_then(|n| n.children.get(key));
+        Self {
+            file: node.map_or(self.file, |n| &n.file),
+            line: node.map_or(self.line, |n| n.line),
+            node,
+        }
+    }
+}
+
+impl std::fmt::Display for Location<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{}: line {}", self.file.display(), self.line)
+    }
+}
+
+enum Container {
+    Sequence(usize),
+    Mapping(Option<(String, usize)>),
+}
+
+struct Frame {
+    name: String,
+    lines: Lines,
+    kind: Container,
+}
+
+fn parse(source: &str) -> Result<Value, serde_saphyr::Error> {
+    let options = serde_saphyr::options! {
+        with_snippet: false, strict_booleans: true, legacy_octal_numbers: false
+    };
+    serde_saphyr::from_str_with_options(source, options)
+}
+
+// Most keys are unambiguous names. Check the rest using the same scalar
+// rules as values before deserialising into a JSON map would stringify them.
 fn text_key(key: &str) -> bool {
     if key.starts_with(|c: char| c.is_ascii_alphabetic())
         && key
             .bytes()
             .all(|c| c.is_ascii_alphanumeric() || matches!(c, b'_' | b'-'))
-        && !["true", "false", "yes", "no", "on", "off", "null"]
+    {
+        return !["true", "false", "null"]
             .iter()
-            .any(|word| key.eq_ignore_ascii_case(word))
-    {
-        return true;
+            .any(|word| key.eq_ignore_ascii_case(word));
     }
-    serde_saphyr::from_str::<Value>(key).is_ok_and(|v| v.is_string())
+    parse(key).is_ok_and(|v| v.is_string())
 }
 
-// The original loader only recognised exponents on decimal fractions
-// with a signed exponent. It also predates the 0o octal prefix.
-fn legacy_text(s: &str) -> bool {
-    if matches!(s, "n" | "N" | "y" | "Y") {
-        return true;
+// serde-saphyr falls back to float for padded decimal integers. Keep
+// them usable for settings such as padding that require an integer.
+fn padded_integer(s: &str) -> Option<String> {
+    let digits = s.strip_prefix(['-', '+']).unwrap_or(s);
+    if digits.len() > 1 && digits.starts_with('0') && digits.bytes().all(|b| b.is_ascii_digit()) {
+        return s.parse::<i64>().ok().map(|n| n.to_string());
     }
-    let unsigned = s.strip_prefix(['+', '-']).unwrap_or(s);
-    if let Some(octal) = unsigned.strip_prefix("0o") {
-        return octal.bytes().all(|c| c.is_ascii_digit() || c == b'_');
-    }
-    if !unsigned.starts_with(|c: char| c.is_ascii_digit() || c == '.') {
-        return false;
-    }
-    if s != unsigned && unsigned.starts_with('.') && s.parse::<f64>().is_ok() {
-        return true;
-    }
-    if unsigned.starts_with('0') && unsigned.bytes().all(|b| b.is_ascii_digit()) {
-        return unsigned.contains(['8', '9']);
-    }
-    let Some((mantissa, exponent)) = unsigned.split_once(['e', 'E']) else {
-        return false;
-    };
-    (!mantissa.contains('.') || !exponent.starts_with(['+', '-'])) && s.parse::<f64>().is_ok()
-}
-
-fn decimal_digits(s: &str) -> bool {
-    s.bytes().all(|b| b.is_ascii_digit() || b == b'_')
-}
-
-fn starts_with_digit(s: &str) -> bool {
-    s.starts_with(|c: char| c.is_ascii_digit())
-}
-
-// Strip separators only inside a YAML decimal. An exponent, if present,
-// needs a sign in the original loader and cannot contain separators.
-fn decimal_with_separators(s: &str) -> Option<String> {
-    if !s.contains('_') {
-        return None;
-    }
-    let (whole, tail) = s.split_once('.')?;
-    let fraction = if let Some((fraction, exponent)) = tail.split_once(['e', 'E']) {
-        let power = exponent.strip_prefix(['+', '-'])?;
-        if power.is_empty() || !power.bytes().all(|b| b.is_ascii_digit()) {
-            return None;
-        }
-        fraction
-    } else {
-        tail
-    };
-    let digits = whole.strip_prefix(['+', '-']).unwrap_or(whole);
-    let valid_start = if whole.is_empty() {
-        starts_with_digit(fraction)
-    } else {
-        starts_with_digit(digits) && decimal_digits(digits)
-    };
-    (valid_start && decimal_digits(fraction)).then(|| s.replace('_', ""))
-}
-
-// YAML 1.1 treats 12:30 as 750 and 12:30.5 as 750.5. Only the final
-// component may have a fraction. Keep the sign even when the first is zero.
-fn sexagesimal(s: &str) -> Option<String> {
-    let (first, rest) = s.split_once(':')?;
-    let leading = first.strip_prefix(['+', '-']).unwrap_or(first);
-    let (parts, fraction) = rest
-        .split_once('.')
-        .map_or((rest, None), |(n, f)| (n, Some(f)));
-    if !starts_with_digit(leading)
-        || !decimal_digits(leading)
-        || (fraction.is_none() && leading.starts_with('0'))
-    {
-        return None;
-    }
-    let mut value = leading.replace('_', "").parse::<i64>().ok()?;
-    for part in parts.split(':') {
-        if part.len() > 2 || !part.bytes().all(|b| b.is_ascii_digit()) {
-            return None;
-        }
-        let next = part.parse::<i64>().ok().filter(|n| *n < 60)?;
-        value = value.checked_mul(60)?.checked_add(next)?;
-    }
-    let sign = if s.starts_with('-') { "-" } else { "" };
-    let mut result = format!("{sign}{value}");
-    if let Some(fraction) = fraction {
-        if !decimal_digits(fraction) {
-            return None;
-        }
-        result.push('.');
-        result.push_str(&fraction.replace('_', ""));
-    }
-    Some(result)
+    None
 }
 
 // Give each plain << its own key until expansion. Quoted "<<" is literal.
@@ -162,59 +150,92 @@ fn expand_merges(value: &mut Value) -> Result<()> {
     Ok(())
 }
 
-// The JSON deserializer coerces all mapping keys to strings. Check them
-// while YAML still distinguishes plain keys from quoted text. Keep the
-// old loader's single-letter glyphs without losing yes/no and on/off.
-fn normalize(source: &str) -> Result<Cow<'_, str>> {
+fn normalize<'a>(source: &'a str, lines: &mut Lines) -> Result<Cow<'a, str>> {
     use Container::*;
-    let mut stack = vec![];
+    let mut stack: Vec<Frame> = vec![];
     let mut output = String::new();
     let mut start = 0;
     let mut merges = 0;
-    let mut labels = false;
-    let mut label_depth = None;
     for item in Parser::new_from_str(source) {
         let (event, span) = item?;
-        let key = matches!(stack.last(), Some(Key));
-        if event.is_node()
-            && let Some(parent) = stack.last_mut()
-        {
-            *parent = match parent {
-                Key => Value,
-                Value => Key,
-                Sequence => Sequence,
-            };
+        if matches!(event, Event::MappingEnd | Event::SequenceEnd) {
+            let completed = stack.pop().context("unexpected end of YAML collection")?;
+            if let Some(parent) = stack.last_mut() {
+                parent
+                    .lines
+                    .children
+                    .insert(completed.name, completed.lines);
+            } else {
+                *lines = completed.lines;
+            }
+            continue;
         }
-        // Workspace labels are keyed by ID. Quote plain decimal IDs here
-        // so they share duplicate detection with quoted IDs.
-        let label_map = labels && matches!(event, Event::MappingStart(..));
-        labels = key && matches!(&event, Event::Scalar(name, ..) if name == "labels");
+        if !event.is_node() {
+            continue;
+        }
+        let mut key = false;
+        let mut label = false;
+        let mut name = String::new();
+        let mut line = span.start.line();
+        if matches!(event, Event::MappingStart(..) | Event::SequenceStart(..)) {
+            ensure!(
+                stack.len() < 128,
+                "line {line}: YAML nesting exceeds 128 levels"
+            );
+        }
+        if let Some(parent) = stack.last_mut() {
+            match &mut parent.kind {
+                Mapping(pending) => {
+                    if let Some(field) = pending.take() {
+                        (name, line) = field;
+                    } else {
+                        let Event::Scalar(s, ..) = &event else {
+                            anyhow::bail!("line {line}: expected a text key");
+                        };
+                        key = true;
+                        label = parent.name == "labels";
+                        *pending = Some((s.to_string(), line));
+                    }
+                }
+                Sequence(index) => {
+                    name = index.to_string();
+                    *index += 1;
+                }
+            }
+        }
+        if !key {
+            let location = Lines {
+                line,
+                ..lines.here()
+            };
+            let kind = match event {
+                Event::MappingStart(..) => Some(Mapping(None)),
+                Event::SequenceStart(..) => Some(Sequence(0)),
+                _ => None,
+            };
+            if let Some(kind) = kind {
+                stack.push(Frame {
+                    name,
+                    lines: location,
+                    kind,
+                });
+            } else if let Some(parent) = stack.last_mut() {
+                parent.lines.children.insert(name, location);
+            }
+        }
         match event {
-            Event::SequenceStart(..) => stack.push(Sequence),
-            Event::MappingStart(..) => {
-                stack.push(Key);
-                if label_map {
-                    label_depth = Some(stack.len());
-                }
-            }
-            Event::SequenceEnd | Event::MappingEnd => {
-                if label_depth == Some(stack.len()) {
-                    label_depth = None;
-                }
-                stack.pop();
-            }
             Event::Scalar(s, _, _, _) if key && s.starts_with(MERGE_PREFIX) => {
                 anyhow::bail!("line {}: reserved YAML key", span.start.line());
             }
             // Deserializing into a JSON value rejects explicit numeric
-            // tags. Keep !!float 1e3 numeric even though bare 1e3 is text.
+            // tags. Preserve explicit finite floats.
             Event::Scalar(s, _, _, Some(tag))
                 if tag.handle == "tag:yaml.org,2002:"
                     && tag.original_handle == "!!"
                     && tag.suffix == "float" =>
             {
                 ensure!(!key, "line {}: expected a text key", span.start.line());
-                let decimal = sexagesimal(&s).unwrap_or_else(|| s.replace('_', ""));
+                let decimal = s.replace('_', "");
                 let number = decimal.parse::<f64>().context("invalid !!float")?;
                 ensure!(number.is_finite(), "expected a finite !!float");
                 let tag = span
@@ -235,14 +256,9 @@ fn normalize(source: &str) -> Result<Cow<'_, str>> {
                 let replacement = if key && s == "<<" {
                     merges += 1;
                     serde_json::to_string(&format!("{MERGE_PREFIX}{merges}"))?
-                } else if legacy_text(&s)
-                    || (key
-                        && label_depth == Some(stack.len())
-                        && s.bytes().all(|c| c.is_ascii_digit()))
-                {
+                } else if label && !s.is_empty() && s.bytes().all(|c| c.is_ascii_digit()) {
                     format!("'{s}'")
-                } else if let Some(number) = sexagesimal(&s).or_else(|| decimal_with_separators(&s))
-                {
+                } else if let Some(number) = padded_integer(&s) {
                     ensure!(!key, "line {}: expected a text key", span.start.line());
                     number
                 } else {
@@ -268,11 +284,15 @@ fn normalize(source: &str) -> Result<Cow<'_, str>> {
     Ok(Cow::Owned(output))
 }
 
-pub(crate) fn read(path: &Path) -> Result<Object> {
+pub(crate) fn read(path: &Path) -> Result<Document> {
     let source = fs::read_to_string(path).with_context(|| path.display().to_string())?;
-    let source = normalize(&source).with_context(|| path.display().to_string())?;
-    let options = serde_saphyr::options! { with_snippet: false, legacy_octal_numbers: true };
-    match serde_saphyr::from_str_with_options(&source, options) {
+    let mut lines = Lines {
+        file: Rc::from(path),
+        line: 1,
+        children: HashMap::new(),
+    };
+    let source = normalize(&source, &mut lines).with_context(|| path.display().to_string())?;
+    match parse(&source) {
         Err(serde_saphyr::Error::DuplicateMappingKey { key, location, .. }) => {
             anyhow::bail!(
                 "{}: line {}: duplicate key '{}'",
@@ -286,7 +306,7 @@ pub(crate) fn read(path: &Path) -> Result<Object> {
                 expand_merges(&mut value).with_context(|| path.display().to_string())?;
             }
             match value {
-                Value::Object(mapping) => Ok(mapping),
+                Value::Object(fields) => Ok(Document { fields, lines }),
                 _ => anyhow::bail!("{} must be a mapping", path.display()),
             }
         }
