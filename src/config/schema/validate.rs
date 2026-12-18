@@ -134,7 +134,10 @@ impl Section {
                             sides
                                 .values()
                                 .any(|ids| ids.as_array().is_some_and(|ids| !ids.is_empty())),
-                            field.error("needs a nonempty list of widget IDs")
+                            sides.keys().fold(
+                                field.error("needs a nonempty list of widget IDs"),
+                                |error, side| { error.related(field.child(side)) }
+                            )
                         );
                     } else {
                         ACTIVITIES.check(value, &field)?;

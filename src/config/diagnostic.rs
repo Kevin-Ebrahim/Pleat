@@ -86,7 +86,20 @@ impl Site {
         Diagnostic {
             site: self.clone(),
             message: message.into(),
+            related: Vec::new(),
         }
+    }
+}
+
+impl fmt::Display for Site {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(
+            f,
+            "{}: line {}: {}",
+            self.file.display(),
+            self.line,
+            self.path
+        )
     }
 }
 
@@ -94,18 +107,27 @@ impl Site {
 pub(crate) struct Diagnostic {
     site: Site,
     message: String,
+    related: Vec<Site>,
+}
+
+impl Diagnostic {
+    pub fn related(mut self, field: Field<'_>) -> Self {
+        self.related.push(field.site());
+        self
+    }
 }
 
 impl fmt::Display for Diagnostic {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(
-            f,
-            "{}: line {}: {} {}",
-            self.site.file.display(),
-            self.site.line,
-            self.site.path,
-            self.message
-        )
+        write!(f, "{} {}", self.site, self.message)?;
+        if let Some((first, rest)) = self.related.split_first() {
+            write!(f, " (see {first}")?;
+            for site in rest {
+                write!(f, ", {site}")?;
+            }
+            write!(f, ")")?;
+        }
+        Ok(())
     }
 }
 

@@ -3,7 +3,7 @@ use crate::Object;
 use anyhow::{Context, Result, ensure};
 use serde_json::Value;
 use serde_saphyr::granit_parser::{Event, Parser, ScalarStyle};
-use std::{borrow::Cow, collections::HashMap, fs, path::Path, rc::Rc};
+use std::{borrow::Cow, fs, path::Path};
 
 enum Container {
     Sequence(usize),
@@ -228,12 +228,9 @@ fn normalize<'a>(source: &'a str, lines: &mut Lines) -> Result<Cow<'a, str>> {
 
 pub(crate) fn read(path: &Path) -> Result<Document> {
     let source = fs::read_to_string(path).with_context(|| path.display().to_string())?;
-    let mut lines = Lines {
-        file: Rc::from(path),
-        line: 1,
-        children: HashMap::new(),
-    };
-    let source = normalize(&source, &mut lines).with_context(|| path.display().to_string())?;
+    let mut document = Document::new(path);
+    let source =
+        normalize(&source, &mut document.lines).with_context(|| path.display().to_string())?;
     match parse(&source) {
         Err(serde_saphyr::Error::DuplicateMappingKey { key, location, .. }) => {
             anyhow::bail!(
@@ -248,10 +245,10 @@ pub(crate) fn read(path: &Path) -> Result<Document> {
                 expand_merges(&mut value).with_context(|| path.display().to_string())?;
             }
             match value {
-                Value::Object(fields) => Ok(Document {
-                    value: fields,
-                    lines,
-                }),
+                Value::Object(fields) => {
+                    document.value = fields;
+                    Ok(document)
+                }
                 _ => anyhow::bail!("{} must be a mapping", path.display()),
             }
         }

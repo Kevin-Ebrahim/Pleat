@@ -12,11 +12,10 @@ pub(super) fn load(path: &Path, files: &mut Files) -> Result<Document> {
         active: Vec::new(),
         remaining: 256,
     };
-    let mut layout = None;
+    let mut layout = Document::new(path);
     loader.apply(path, &mut layout)?;
-    let document = layout.context("missing layout")?;
-    LAYOUT.check(&document, "")?;
-    Ok(document)
+    LAYOUT.check(&layout, "")?;
+    Ok(layout)
 }
 
 struct Loader<'a> {
@@ -26,7 +25,7 @@ struct Loader<'a> {
 }
 
 impl Loader<'_> {
-    fn apply(&mut self, path: &Path, layout: &mut Option<Document>) -> Result<()> {
+    fn apply(&mut self, path: &Path, layout: &mut Document) -> Result<()> {
         assets::watch_asset(path, self.files);
         let identity = path
             .canonicalize()
@@ -69,10 +68,9 @@ impl Loader<'_> {
             }
         }
         self.active.pop();
-        let base = layout.get_or_insert_with(|| document.empty());
-        super::edits::apply(base, &mut document)?;
+        super::edits::apply(layout, &mut document)?;
         LAYOUT.fragment(&document, "")?;
-        base.overlay(document);
+        layout.overlay(document);
         Ok(())
     }
 }

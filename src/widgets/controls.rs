@@ -82,15 +82,15 @@ fn slider(v: &Value, key: &Field) -> Result<()> {
     ensure!(
         min < max,
         key.child("min")
-            .error(format!("needs min < max (see {})", key.child("max")))
+            .error("needs min < max")
+            .related(key.child("max"))
     );
     ensure!(
         (max - min) % step == 0,
-        key.child("step").error(format!(
-            "needs a positive step that divides the range ({} to {})",
-            key.child("min"),
-            key.child("max")
-        ))
+        key.child("step")
+            .error("needs a positive step that divides the range")
+            .related(key.child("min"))
+            .related(key.child("max"))
     );
     if let Some(colors) = v.get("colors") {
         ensure!(

@@ -2030,6 +2030,85 @@ islands:
 }
 
 #[test]
+fn missing_widget_fields_keep_their_declaration_after_other_overrides() {
+    let f = Fixture::new();
+    let layout = "islands: [{widgets: [test]}]";
+    f.write("widgets/test.yaml", "icon: T");
+    for extra in [
+        "",
+        "\ndefaults: {size: 15}",
+        "\nwidgets: {test: {label: Test}}",
+    ] {
+        f.invalid(
+            &format!("{layout}{extra}"),
+            "widgets/test.yaml: line 1: test.action",
+        );
+    }
+    f.write(
+        "widgets/test.yaml",
+        r#"icon: T
+status: [read]
+action: [toggle]
+slider:
+  field: level
+  min: 0
+  set: [set-level, "{value}"]"#,
+    );
+    let override_label = "widgets: {test: {slider: {label: Level}}}";
+    for extra in ["", override_label] {
+        f.invalid(
+            &format!("{layout}\n{extra}"),
+            "widgets/test.yaml: line 4: test.slider.max",
+        );
+    }
+    f.write("max.yaml", "widgets:\n  test:\n    slider:\n      max: -1");
+    f.invalid(
+        &format!("imports: [max.yaml]\n{layout}\n{override_label}"),
+        "max.yaml: line 4: widgets.test.slider.max",
+    );
+}
+
+#[test]
+fn dynamic_diagnostics_identify_the_declaration_and_invalid_placement() {
+    let f = Fixture::new();
+    f.write(
+        "clock.yaml",
+        "islands:\n  - id: now\n    widgets: [bar.clock]\n    dynamic: {activities: [timer]}",
+    );
+    let update = "islands: {update: {now: {dynamic: {feedback_ms: 500}}}}";
+    let declaration = "clock.yaml: line 4: islands[0].dynamic requires a center island";
+    f.invalid(&format!("imports: [clock.yaml]\n{update}"), declaration);
+    f.write(
+        "move.yaml",
+        "islands:\n  update:\n    now:\n      position: left\n      widgets: [audio]",
+    );
+    let result = f.invalid(
+        &format!("imports: [clock.yaml, move.yaml]\n{update}"),
+        declaration,
+    );
+    let error = result["error"].as_str().unwrap();
+    assert!(
+        error.contains("move.yaml: line 4: islands[0].position"),
+        "{error}"
+    );
+    assert!(
+        error.contains("move.yaml: line 5: islands[0].widgets"),
+        "{error}"
+    );
+    assert!(!error.contains("pleat.yaml"), "{error}");
+
+    // Resetting a whole mapping lets a later declaration take its place.
+    f.write(
+        "new.yaml",
+        &format!("reset: [islands.now.dynamic]\n{update}"),
+    );
+    f.invalid(
+        "imports: [clock.yaml, new.yaml]\nislands: {update: {now: {dynamic: {mode: compact}}}}",
+        "new.yaml: line 2: islands[0].dynamic.activities is required",
+    );
+}
+
+#[test]
 fn slider_errors_identify_the_range_and_step_across_layers() {
     let f = Fixture::new();
     f.write(
@@ -2199,7 +2278,14 @@ islands:
     let edit = "islands:\n  update:\n    now:\n      dynamic:\n        activities:";
     for clear in ["{remove: [timer]}", "[]"] {
         f.write("clear.yaml", &format!("{edit}\n          left: {clear}"));
-        f.invalid(imports, "dynamic.activities needs a nonempty list");
+        let result = f.invalid(imports, "dynamic.activities needs a nonempty list");
+        assert!(
+            result["error"]
+                .as_str()
+                .unwrap()
+                .contains("clear.yaml: line 6: islands[0].dynamic.activities.left"),
+            "{result}"
+        );
         let config = f.load(&format!(
             "{imports}\n{edit}\n          right: {{append: [timer]}}"
         ));

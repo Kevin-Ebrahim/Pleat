@@ -91,6 +91,17 @@ impl Node {
 }
 
 impl Document {
+    pub(super) fn new(path: &Path) -> Self {
+        Self {
+            value: Object::new(),
+            lines: Lines {
+                file: Rc::from(path),
+                line: 1,
+                children: HashMap::new(),
+            },
+        }
+    }
+
     pub(crate) fn take(&mut self, key: &str) -> Option<Node> {
         let value = self.value.shift_remove(key)?;
         Some(Located {
@@ -273,16 +284,9 @@ impl std::fmt::Display for Location<'_> {
     }
 }
 
-// Keep the winning field and its source together, including inside partial
-// overrides such as a popup whose width and QML come from different files.
+// A merged mapping keeps its declaration site for missing children. Only
+// replacement values (including whole mappings) get a new source.
 fn overlay(base: &mut Object, origins: &mut Lines, fields: Object, mut lines: Lines, depth: usize) {
-    // Aliases and YAML merges have a location at the enclosing key.
-    // Save it for inherited children before changing this mapping's origin.
-    for key in base.keys() {
-        if !origins.children.contains_key(key) {
-            origins.children.insert(key.clone(), origins.here());
-        }
-    }
     for (key, value) in fields {
         let source = lines.take(&key);
         if depth > 0
@@ -297,6 +301,4 @@ fn overlay(base: &mut Object, origins: &mut Lines, fields: Object, mut lines: Li
             base.insert(key, value);
         }
     }
-    origins.file = lines.file;
-    origins.line = lines.line;
 }

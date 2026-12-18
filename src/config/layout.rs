@@ -125,10 +125,17 @@ impl Layout {
                 json!({"id":id,"position":position,"shape":shape,"widgets":widgets,"style":style});
             if let Some(options) = island.get("dynamic") {
                 let field = at.child("dynamic");
-                ensure!(
-                    position == "center" && members == ["bar.clock"],
-                    field.error("requires a center island containing only bar.clock")
-                );
+                if position != "center" || members != ["bar.clock"] {
+                    let mut error =
+                        field.error("requires a center island containing only bar.clock");
+                    if position != "center" && island.contains_key("position") {
+                        error = error.related(at.child("position"));
+                    }
+                    if members != ["bar.clock"] {
+                        error = error.related(at.child("widgets"));
+                    }
+                    return Err(error.into());
+                }
                 group["dynamic"] = dynamic(options, &field, &mut activities, &mut feedback)?;
             }
             islands.push(group);
