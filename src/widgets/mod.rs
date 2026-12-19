@@ -88,7 +88,7 @@ pub fn entries(
 ) -> Result<Vec<Entry>> {
     let mut catalog = Catalog::open(path, defaults, &mut Files::new(), profile)?;
     // Before init, the bundled layout is active but personal packages are available.
-    catalog.library = Library::directories(local, defaults);
+    catalog.library = Library::directories(local, defaults, None);
     Ok(catalog.describe())
 }
 
@@ -115,7 +115,26 @@ pub fn validate_widget_change(
     id: &str,
     proposal: WidgetChange,
 ) -> Result<()> {
-    if !layout.try_exists()? {
+    let has_layout = layout.try_exists()?;
+    let library =
+        || Library::directories(layout, defaults, Some((id.to_owned(), proposal.clone())));
+    if let WidgetChange::Install(path) | WidgetChange::Update(path) = &proposal {
+        let validate = || -> Result<()> {
+            let mut files = Files::new();
+            let mut preview = Catalog::standalone(path, "custom", &mut files)?;
+            if has_layout {
+                // Check defaults even if no instance is placed. The actual
+                // layout resolves popup links, including named instances.
+                preview.resolve(id, &mut files)?;
+            } else {
+                preview.library = library();
+                preview.load(&mut files)?;
+            }
+            Ok(())
+        };
+        validate().with_context(|| format!("invalid package '{id}'"))?;
+    }
+    if !has_layout {
         return Ok(());
     }
     let document = read(layout)?;
@@ -130,12 +149,12 @@ pub fn validate_widget_change(
             continue;
         }
         let mut files = Files::new();
-        let mut catalog = Catalog::open(layout, defaults, &mut files, Some(profile))?;
-        if let Library::Directories { change, .. } = &mut catalog.library {
-            *change = Some((id.to_owned(), proposal.clone()));
-        }
+        let catalog = Catalog {
+            library: library(),
+            layout: Layout::read(layout, &mut files, Some(profile))?,
+        };
         let validate = || -> Result<()> {
-            // Even an unplaced named instance appears in the widget catalogue.
+            // Unplaced definitions and named instances both appear in the catalogue.
             for (name, settings) in catalog.layout.overrides.value() {
                 let alias = settings.get("use").and_then(Value::as_str);
                 ensure!(
@@ -144,7 +163,7 @@ pub fn validate_widget_change(
                         || alias.is_none_or(|other| other == id),
                     "'{id}' is already a named instance. Choose another ID with --as"
                 );
-                if alias == Some(id) {
+                if alias.unwrap_or(name) == id {
                     catalog.resolve(name, &mut files)?;
                 }
             }
@@ -170,10 +189,10 @@ enum Library {
 }
 
 impl Library {
-    fn directories(layout: &Path, defaults: &Path) -> Self {
+    fn directories(layout: &Path, defaults: &Path, change: Option<(String, WidgetChange)>) -> Self {
         Self::Directories {
             roots: [layout.with_file_name("widgets"), defaults.join("widgets")],
-            change: None,
+            change,
         }
     }
 
@@ -220,7 +239,7 @@ impl Catalog {
         profile: Option<&str>,
     ) -> Result<Self> {
         Ok(Self {
-            library: Library::directories(path, defaults),
+            library: Library::directories(path, defaults, None),
             layout: Layout::read(path, files, profile)?,
         })
     }
@@ -400,6 +419,7 @@ impl Catalog {
         let mut widgets = Vec::new();
         for id in &self.layout.names {
             let Some(found) = self.resolve_layout(id, files)? else {
+                self.layout.feedback.remove(id);
                 continue;
             };
             targets.extend(found.targets);

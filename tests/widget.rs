@@ -240,6 +240,119 @@ fn managed_packages_are_copied_and_available_before_init() {
 }
 
 #[test]
+fn package_popup_targets_use_the_destination_catalogue() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path();
+    let manifest = root.join("shortcut/widget.yaml");
+    let shortcut = |id: &str| {
+        fs::write(
+            &manifest,
+            format!("icon: S\naction: [echo]\ninteractions: {{left: 'popup:{id}'}}"),
+        )
+        .unwrap()
+    };
+    fs::create_dir(root.join("shortcut")).unwrap();
+    shortcut("timer");
+    run(root, &["install", "shortcut", "--dry-run"], true);
+    assert!(!root.join(".config").exists());
+    shortcut("plain");
+    let personal = root.join(".config/pleat/widgets");
+    fs::create_dir_all(&personal).unwrap();
+    fs::write(personal.join("plain.yaml"), "icon: P\naction: [echo]").unwrap();
+    reject(root, &["install", "shortcut"], "plain has no popup");
+    shortcut("timer");
+    fs::write(
+        root.join("pleat.yaml"),
+        "islands: [{widgets: [shortcut]}]\nwidgets: {countdown: {use: timer}}",
+    )
+    .unwrap();
+    run(
+        root,
+        &["install", "shortcut", "--config", "pleat.yaml"],
+        true,
+    );
+    let update = ["update", "shortcut", "--config", "pleat.yaml"];
+    shortcut("countdown");
+    run(root, &update, true);
+    fs::write(root.join("widgets/plain.yaml"), "icon: P\naction: [echo]").unwrap();
+    shortcut("plain");
+    reject(root, &update, "plain has no popup");
+    shortcut("missing");
+    reject(root, &update, "no definition");
+}
+
+#[test]
+fn feedback_waits_only_for_missing_placed_packages() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path();
+    let layout = root.join("pleat.yaml");
+    let setup = "islands:
+  - {position: center, widgets: [bar.clock], dynamic: {activities: [timer], feedback: [sound, light]}}
+  - {widgets: [sound, light]}";
+    fs::write(&layout, setup).unwrap();
+    fs::create_dir(root.join("sound")).unwrap();
+    fs::create_dir(root.join("light")).unwrap();
+    fs::write(root.join("sound/widget.yaml"), "source: audio").unwrap();
+    run(root, &["install", "sound", "--config", "pleat.yaml"], true);
+    let install = ["install", "light", "--config", "pleat.yaml"];
+    fs::write(root.join("light/widget.yaml"), "source: timer").unwrap();
+    reject(root, &install, "dynamic feedback light");
+    fs::write(root.join("light/widget.yaml"), "source: brightness").unwrap();
+    fs::write(
+        &layout,
+        setup.replace("widgets: [sound, light]", "widgets: [sound]"),
+    )
+    .unwrap();
+    reject(root, &install, "dynamic feedback light");
+    fs::write(&layout, setup).unwrap();
+    run(root, &install, true);
+}
+
+#[test]
+fn updates_preserve_direct_settings_for_unplaced_widgets() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path();
+    run(root, &["new", "counter", "--template", "activity"], true);
+    fs::write(
+        root.join("pleat.yaml"),
+        "islands: []\nwidgets: {counter: {settings: {increment: 7}}}",
+    )
+    .unwrap();
+    run(
+        root,
+        &["install", "counter", "--config", "pleat.yaml"],
+        true,
+    );
+    let source = root.join("counter/widget.yaml");
+    let original = fs::read_to_string(&source).unwrap();
+    fs::write(&source, original.replace("max: 10", "max: 6")).unwrap();
+    reject(
+        root,
+        &["update", "counter", "--config", "pleat.yaml"],
+        "widgets.counter.settings.increment",
+    );
+    assert_eq!(
+        fs::read_to_string(root.join("widgets/counter/widget.yaml")).unwrap(),
+        original
+    );
+}
+
+#[test]
+fn nested_destinations_are_rejected_before_staging() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path();
+    run(root, &["new", "reading"], true);
+    symlink("reading", root.join("linked")).unwrap();
+    for config in ["reading/pleat.yaml", "linked/subdir/pleat.yaml"] {
+        let args = ["install", "reading", "--config", config, "--dry-run"];
+        reject(root, &args, "inside its source folder");
+        reject(root, &args[..4], "inside its source folder");
+        assert!(!root.join("reading/widgets").exists());
+        assert!(!root.join("reading/subdir").exists());
+    }
+}
+
+#[test]
 fn a_shared_layout_can_be_restored_one_package_at_a_time() {
     let temp = tempfile::tempdir().unwrap();
     let root = temp.path();

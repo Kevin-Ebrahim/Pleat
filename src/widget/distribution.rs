@@ -5,7 +5,7 @@ use super::{
 };
 use crate::launcher::Installation;
 use anyhow::{Context, Result, ensure};
-use pleat::{Outcome, WidgetChange, valid_widget_id, validate_widget_change, widget_snapshot};
+use pleat::{WidgetChange, valid_widget_id, validate_widget_change};
 use rustix::fs::{CWD, RenameFlags, renameat_with};
 use serde::{Deserialize, Serialize};
 use std::{fs, path::Path, process::ExitCode};
@@ -176,6 +176,9 @@ impl Change<'_> {
         let defaults = Installation::locate()?.defaults;
         let target = dir.join(id);
         let flat = target.with_extension("yaml");
+        if let Some(origin) = &origin {
+            origin.check_destination(dir)?;
+        }
         if old.is_none() {
             let bundled = defaults.join("widgets").join(id);
             ensure!(
@@ -283,9 +286,6 @@ impl Change<'_> {
         let source = origin.fetch(stage)?;
         fs::create_dir(candidate.parent().unwrap())?;
         tree::copy(&source, candidate)?;
-        if let Outcome::Error(message) = widget_snapshot(candidate).outcome {
-            anyhow::bail!("invalid package '{}': {message}", self.id);
-        }
         Ok(Receipt {
             id: self.id.to_owned(),
             origin,

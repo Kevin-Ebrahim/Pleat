@@ -51,6 +51,23 @@ impl Source {
         }
     }
 
+    pub fn check_destination(&self, dir: &Path) -> Result<()> {
+        let source = Path::new(&self.source);
+        if source.is_absolute() {
+            // The layout and widgets directory may not exist yet. Resolve
+            // symlinks in the existing part before creating anything.
+            let mut parent = dir;
+            while !parent.try_exists()? {
+                parent = parent.parent().context("missing destination parent")?;
+            }
+            ensure!(
+                !parent.canonicalize()?.starts_with(source.canonicalize()?),
+                "cannot install a widget inside its source folder"
+            );
+        }
+        Ok(())
+    }
+
     pub fn fetch(&mut self, stage: &Path) -> Result<PathBuf> {
         let Some(url) = self.source.strip_prefix("https://") else {
             ensure!(
