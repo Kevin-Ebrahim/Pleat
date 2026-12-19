@@ -48,22 +48,7 @@ struct Resolved {
     metadata: Option<Object>,
     definition_id: String,
     setting_definitions: Object,
-    targets: Vec<(String, Site)>,
-}
-
-fn popup_targets(settings: &Object, origin: &Field) -> Vec<(String, Site)> {
-    let mut targets = vec![];
-    if let Some(bindings) = settings.get("interactions").and_then(Value::as_object) {
-        for (gesture, binding) in bindings {
-            if let Some(id) = binding.as_str().and_then(|s| s.strip_prefix("popup:")) {
-                targets.push((
-                    id.to_owned(),
-                    origin.child("interactions").child(gesture).site(),
-                ));
-            }
-        }
-    }
-    targets
+    targets: Vec<Reference>,
 }
 
 #[derive(Serialize)]
@@ -170,10 +155,15 @@ pub fn validate_widget_change(
     for (profile, catalog) in catalogs {
         catalog
             .validate_unplaced(id, &proposal, &unplaced, &mut files)
-            .and_then(|()| catalog.load(&mut files))
+            .and_then(|()| catalog.analyze(&mut files).config)
             .with_context(|| format!("{} (profile {profile})", layout.display()))?;
     }
     Ok(())
+}
+
+pub(crate) struct Analysis {
+    pub inspection: Inspection,
+    pub config: Result<Configuration>,
 }
 
 pub(crate) struct Catalog {
@@ -190,9 +180,13 @@ enum Library {
 }
 
 impl Library {
+    fn roots(layout: &Path, defaults: &Path) -> [PathBuf; 2] {
+        [layout.with_file_name("widgets"), defaults.join("widgets")]
+    }
+
     fn directories(layout: &Path, defaults: &Path, change: Option<(String, WidgetChange)>) -> Self {
         Self::Directories {
-            roots: [layout.with_file_name("widgets"), defaults.join("widgets")],
+            roots: Self::roots(layout, defaults),
             change,
         }
     }
@@ -328,7 +322,7 @@ impl Catalog {
                 .with_context(|| format!("{field}: missing {key} {}", component.display()))?
                 .into();
         }
-        let targets = popup_targets(&widget.settings, &origin);
+        let targets = self.popup_targets(name, &widget.settings, &origin);
         Ok(Resolved {
             path: file.path,
             definition_id: id.to_owned(),
@@ -340,11 +334,10 @@ impl Catalog {
     }
 
     fn definition_names(&self) -> BTreeSet<String> {
-        let mut names = BTreeSet::new();
-        if let Library::Directories { roots, .. } = &self.library {
-            DefinitionFile::discover(roots, &mut names);
+        match &self.library {
+            Library::Directories { roots, .. } => DefinitionFile::discover(roots),
+            Library::Single(..) => BTreeSet::new(),
         }
-        names
     }
 
     fn describe(mut self) -> Vec<Entry> {
@@ -443,8 +436,10 @@ impl Catalog {
                 Err(_) if !changed => continue,
                 result => result?,
             };
-            for (target, site) in found.targets {
-                if !changed && self.definition_id(&target) != id {
+            for reference in found.targets {
+                let target = reference.instance;
+                let site = reference.site;
+                if !changed && reference.definition != id {
                     continue;
                 }
                 if let Some(found) = self
@@ -477,15 +472,16 @@ impl Catalog {
         }
     }
 
+    // Always return the facts collected before a validation error.
+    pub(crate) fn analyze(self, files: &mut Files) -> Analysis {
+        let mut inspection = self.layout_references();
+        let config = self.configuration(files, &mut inspection);
+        Analysis { inspection, config }
+    }
+
     // Resolve the providers the bar actually loads. Record every incoming
     // gesture, but only follow shortcuts from buttons and the visible clock.
-    fn active(
-        &self,
-        files: &mut Files,
-        report: &mut Inspection,
-    ) -> Result<(Vec<Widget>, Vec<Widget>)> {
-        *report = self.placements();
-        let mut targets = BTreeMap::<String, Site>::new();
+    fn configuration(self, files: &mut Files, report: &mut Inspection) -> Result<Configuration> {
         let mut widgets = Vec::new();
         let mut first_error = None;
         let mut resolve = |id: &str, report: &mut Inspection, site: Option<&Site>| match self
@@ -515,8 +511,7 @@ impl Catalog {
         };
         for id in &self.layout.names {
             if let Some(found) = resolve(id, report, None) {
-                self.shortcuts(report, id, &found.targets);
-                targets.extend(found.targets);
+                report.references.extend(found.targets);
                 widgets.push(found.widget);
             }
         }
@@ -535,9 +530,9 @@ impl Catalog {
         let replaced =
             !self.layout.clock_placed && widgets.iter().any(|w| w.source == Source::Clock);
         if visible && !replaced {
-            let shortcuts = popup_targets(&settings, &clock);
-            self.shortcuts(report, "bar.clock", &shortcuts);
-            targets.extend(shortcuts);
+            report
+                .references
+                .extend(self.popup_targets("bar.clock", &settings, &clock));
             auxiliary.push(Widget {
                 id: "bar.clock".into(),
                 source,
@@ -545,6 +540,12 @@ impl Catalog {
             });
         }
 
+        let targets: BTreeMap<_, _> = report
+            .references
+            .iter()
+            .filter(|r| matches!(r.kind, ReferenceKind::Popup { .. }))
+            .map(|r| (r.instance.clone(), r.site.clone()))
+            .collect();
         for id in targets
             .keys()
             .chain(self.layout.activities.keys())
@@ -552,7 +553,9 @@ impl Catalog {
         {
             // Workspaces have a placement without a provider. The implicit
             // clock has a provider without an explicit placement.
-            if !widgets.iter().chain(&auxiliary).any(|w| w.id == *id) {
+            if !widgets.iter().chain(&auxiliary).any(|w| w.id == *id)
+                && !report.errors.contains_key(id)
+            {
                 let site = self.layout.activities.get(id).or_else(|| targets.get(id));
                 if let Some(found) = resolve(id, report, site) {
                     auxiliary.push(found.widget);
@@ -586,21 +589,8 @@ impl Catalog {
                 <= 1,
             "only one audio control is supported"
         );
-        Ok((widgets, auxiliary))
-    }
-
-    pub(crate) fn load(self, files: &mut Files) -> Result<Configuration> {
-        self.load_with_report(files, &mut Inspection::default())
-    }
-
-    pub(crate) fn load_with_report(
-        self,
-        files: &mut Files,
-        report: &mut Inspection,
-    ) -> Result<Configuration> {
-        let (widgets, auxiliary) = self.active(files, report)?;
         let mut layout = self.layout;
-        if !layout.clock_placed && widgets.iter().any(|w| w.source == Source::Clock) {
+        if replaced && visible {
             layout.islands.retain(|island| island["id"] != "bar.clock");
         }
         for (id, site) in &layout.feedback {

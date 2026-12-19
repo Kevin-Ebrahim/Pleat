@@ -60,6 +60,18 @@ pub fn constraints(spec: &serde_json::Value) -> String {
     desc
 }
 
+pub fn reference(r: &pleat::Reference) -> String {
+    use pleat::ReferenceKind::*;
+    match &r.kind {
+        Button { position } => format!("{position} island"),
+        Activity { side: None } => "dynamic island".into(),
+        Activity { side: Some(side) } => format!("{side} of clock"),
+        Feedback => "feedback".into(),
+        DefinitionUse => format!("uses {}", r.definition),
+        Popup { from, gesture } => format!("{from}.{gesture} opens popup"),
+    }
+}
+
 pub fn check(layout: &Path, report: &pleat::Inspection, origin: &str) {
     println!("{}", heading("Layout valid"));
     println!("Config       {}", path(layout));
@@ -75,17 +87,11 @@ pub fn check(layout: &Path, report: &pleat::Inspection, origin: &str) {
         count(report.activities, "activity", "activities")
     );
     let mut groups = std::collections::BTreeMap::new();
-    let mut seen = std::collections::BTreeSet::new();
-    for r in &report.references {
-        if !seen.insert(&r.instance) {
-            continue;
-        }
-        if let Some(instance) = report.instances.get(&r.instance) {
-            groups
-                .entry(&instance.definition)
-                .or_insert_with(Vec::new)
-                .push((&r.instance, instance));
-        }
+    for (id, instance) in report.active_instances() {
+        groups
+            .entry(&instance.definition)
+            .or_insert_with(Vec::new)
+            .push((id, instance));
     }
     for (id, instances) in groups {
         if instances.len() < 2 {
@@ -99,7 +105,12 @@ pub fn check(layout: &Path, report: &pleat::Inspection, origin: &str) {
                 .map(|(k, v)| format!("{k} {}", value(v)))
                 .collect::<Vec<_>>()
                 .join(", ");
-            println!("  {name:<12} {:<20} {settings}", report.placements(name));
+            let places = report
+                .placements_of(name)
+                .map(reference)
+                .collect::<Vec<_>>()
+                .join(", ");
+            println!("  {name:<12} {places:<20} {settings}");
         }
     }
 }

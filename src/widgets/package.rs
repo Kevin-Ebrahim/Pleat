@@ -99,7 +99,8 @@ impl DefinitionFile {
         Err(MissingDefinition(id.to_owned()).into())
     }
 
-    pub fn discover(dirs: &[PathBuf], ids: &mut BTreeSet<String>) {
+    pub fn discover(dirs: &[PathBuf]) -> BTreeSet<String> {
+        let mut ids = BTreeSet::new();
         for dir in dirs {
             for entry in fs::read_dir(dir).into_iter().flatten().flatten() {
                 let filename = entry.file_name();
@@ -113,6 +114,7 @@ impl DefinitionFile {
                 }
             }
         }
+        ids
     }
 
     // Expand settings in argv before Quickshell compares provider identities.

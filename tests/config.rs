@@ -3072,6 +3072,63 @@ fn human_check_explains_shared_activities_and_profile_source() {
 }
 
 #[test]
+fn check_warns_about_unplaced_aliases_without_loading_them() {
+    let f = Fixture::new();
+    let path = f.write("pleat.yaml", "islands: []\nprofiles: {desk: desk.yaml}");
+    f.write(
+        "desk.yaml",
+        "widgets:\n  lost:\n    use: timee\n  spare: {use: timer}",
+    );
+    let check = |profile: &str| {
+        Command::new(env!("CARGO_BIN_EXE_pleat"))
+            .arg("check")
+            .arg("--config")
+            .arg(&path)
+            .args(["--profile", profile])
+            .output()
+            .unwrap()
+    };
+    assert!(check("base").stderr.is_empty());
+    let output = check("desk");
+    assert!(output.status.success(), "{output:?}");
+    let warning = String::from_utf8(output.stderr).unwrap();
+    for detail in [
+        "desk.yaml:3",
+        "lost",
+        "timee",
+        "Did you mean 'timer'?",
+        "pleat widgets",
+    ] {
+        assert!(warning.contains(detail), "{warning}");
+    }
+    assert!(!warning.contains("spare"));
+    let json = f.with_profile("check", Some("desk"));
+    assert_eq!(json["config"]["widgets"], json!([]));
+    assert!(json.get("inspection").is_none());
+    assert!(
+        !json["watch"]
+            .as_array()
+            .unwrap()
+            .contains(&json!(f.path("widgets")))
+    );
+    f.write(
+        "desk.yaml",
+        "islands: [{widgets: [lost]}]\nwidgets: {lost: {use: timee}}",
+    );
+    let output = check("desk");
+    assert!(!output.status.success());
+    let error = String::from_utf8(output.stderr).unwrap();
+    assert!(
+        error.contains("Missing definition 'timee'") && !error.contains("Unplaced"),
+        "{error}"
+    );
+
+    f.write("desk.yaml", "widgets: {lost: {use: timee}}");
+    f.write("widgets/timee.yaml", "invalid: [");
+    assert!(check("desk").stderr.is_empty());
+}
+
+#[test]
 fn check_uses_runtime_dependencies_in_both_formats() {
     let f = Fixture::new();
     let check = || {

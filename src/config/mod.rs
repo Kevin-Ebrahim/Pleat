@@ -70,17 +70,23 @@ pub fn widget_snapshot(path: &Path) -> Snapshot<'_> {
 
 pub fn validate_starter(path: &Path) -> anyhow::Result<()> {
     let mut files = Files::new();
-    Catalog::standalone(path, "custom", &mut files)?.load(&mut files)?;
+    Catalog::standalone(path, "custom", &mut files)?
+        .analyze(&mut files)
+        .config?;
     Ok(())
 }
 
 fn load(path: &Path, open: impl FnOnce(&mut Files) -> anyhow::Result<Catalog>) -> Snapshot<'_> {
     let mut files = Files::from([path.to_owned()]);
     let mut rejected = None;
-    let mut inspection = Inspection::default();
-    let outcome = match open(&mut files)
-        .and_then(|catalog| catalog.load_with_report(&mut files, &mut inspection))
-    {
+    let (inspection, config) = match open(&mut files) {
+        Ok(catalog) => {
+            let analysis = catalog.analyze(&mut files);
+            (analysis.inspection, analysis.config)
+        }
+        Err(error) => (Inspection::default(), Err(error)),
+    };
+    let outcome = match config {
         Ok(config) => Outcome::Config(Box::new(config)),
         Err(e) => {
             rejected = e.downcast_ref::<RejectedSetting>().cloned();

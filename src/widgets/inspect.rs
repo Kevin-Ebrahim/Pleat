@@ -13,10 +13,18 @@ pub struct Instance {
     pub origins: BTreeMap<String, Origin>,
 }
 
+pub enum ReferenceKind {
+    Button { position: String },
+    Activity { side: Option<String> },
+    Feedback,
+    DefinitionUse,
+    Popup { from: String, gesture: String },
+}
+
 pub struct Reference {
     pub instance: String,
     pub definition: String,
-    pub placement: String,
+    pub kind: ReferenceKind,
     pub site: Site,
 }
 
@@ -33,23 +41,61 @@ pub struct Inspection {
 }
 
 impl Inspection {
-    pub fn placements(&self, id: &str) -> String {
+    pub fn active_instances(&self) -> impl Iterator<Item = (&str, &Instance)> {
+        let mut seen = BTreeSet::new();
+        self.references.iter().filter_map(move |r| {
+            if matches!(r.kind, ReferenceKind::DefinitionUse) || !seen.insert(&r.instance) {
+                return None;
+            }
+            Some((r.instance.as_str(), self.instances.get(&r.instance)?))
+        })
+    }
+
+    pub fn placements_of(&self, id: &str) -> impl Iterator<Item = &Reference> {
         self.references
             .iter()
-            .filter(|r| r.instance == id && !r.placement.starts_with("uses "))
-            .map(|r| r.placement.as_str())
-            .collect::<Vec<_>>()
-            .join(", ")
+            .filter(move |r| r.instance == id && !matches!(r.kind, ReferenceKind::DefinitionUse))
+    }
+
+    pub fn references_to(&self, definition: &str) -> impl Iterator<Item = &Reference> {
+        self.references
+            .iter()
+            .filter(move |r| r.definition == definition)
+    }
+
+    // Human checks can probe saved aliases without loading their providers or
+    // adding dormant definitions to the running shell's watch list.
+    pub fn missing_unplaced(&self, layout: &Path, defaults: &Path) -> Vec<(&Reference, String)> {
+        let roots = Library::roots(layout, defaults);
+        let mut names = None;
+        let mut warnings = Vec::new();
+        for alias in &self.references {
+            if !matches!(alias.kind, ReferenceKind::DefinitionUse)
+                || self.placements_of(&alias.instance).next().is_some()
+                || self.missing.contains(&alias.definition)
+            {
+                continue;
+            }
+            if let Err(error) = DefinitionFile::find(&roots, &alias.definition, &mut Files::new())
+                && error.is::<package::MissingDefinition>()
+            {
+                let available = names.get_or_insert_with(|| DefinitionFile::discover(&roots));
+                let hint = crate::config::suggestion(
+                    &alias.definition,
+                    available.iter().map(String::as_str),
+                );
+                warnings.push((alias, hint));
+            }
+        }
+        warnings
     }
 }
 
+// Detail views can still inspect valid instances when another provider failed.
 pub fn inspect(path: &Path, defaults: &Path, profile: Option<&str>) -> Result<Inspection> {
     let mut files = Files::new();
     let catalog = Catalog::open(path, defaults, &mut files, profile)?;
-    let mut report = Inspection::default();
-    // A catalogue can describe the remaining instances even if one is invalid.
-    let _ = catalog.active(&mut files, &mut report);
-    Ok(report)
+    Ok(catalog.analyze(&mut files).inspection)
 }
 
 impl Catalog {
@@ -85,7 +131,7 @@ impl Catalog {
         Origin::Default
     }
 
-    pub(super) fn placements(&self) -> Inspection {
+    pub(super) fn layout_references(&self) -> Inspection {
         let layout = &self.layout;
         let mut report = Inspection {
             profile: layout.profile.clone(),
@@ -94,14 +140,14 @@ impl Catalog {
             activities: layout.activities.len(),
             ..Default::default()
         };
-        let mut record = |id: &str, placement: String, site: &Site| {
+        let mut record = |id: &str, kind: ReferenceKind, site: &Site| {
             if id.starts_with("bar.") {
                 return;
             }
             report.references.push(Reference {
                 instance: id.into(),
                 definition: self.definition_id(id).into(),
-                placement,
+                kind,
                 site: site.clone(),
             });
         };
@@ -114,14 +160,20 @@ impl Catalog {
                 .filter_map(Value::as_str)
             {
                 if let Some(site) = layout.placements.get(id) {
-                    record(id, format!("{position} island"), site);
+                    record(
+                        id,
+                        ReferenceKind::Button {
+                            position: position.into(),
+                        },
+                        site,
+                    );
                 }
             }
             let activities = &group["dynamic"]["activities"];
-            for (list, place) in [
-                (activities, "dynamic island"),
-                (&activities["left"], "left of clock"),
-                (&activities["right"], "right of clock"),
+            for (list, side) in [
+                (activities, None),
+                (&activities["left"], Some("left")),
+                (&activities["right"], Some("right")),
             ] {
                 for id in list
                     .as_array()
@@ -129,25 +181,57 @@ impl Catalog {
                     .flatten()
                     .filter_map(Value::as_str)
                 {
-                    record(id, place.into(), &layout.activities[id]);
+                    record(
+                        id,
+                        ReferenceKind::Activity {
+                            side: side.map(str::to_owned),
+                        },
+                        &layout.activities[id],
+                    );
                 }
             }
         }
         for (id, site) in &layout.feedback {
-            record(id, "feedback".into(), site);
+            record(id, ReferenceKind::Feedback, site);
+        }
+        for (id, value) in layout.overrides.value() {
+            if value.get("use").is_some() {
+                let site = layout
+                    .overrides
+                    .root()
+                    .child(id)
+                    .child("use")
+                    .at(format!("widgets.{id}.use"))
+                    .site();
+                record(id, ReferenceKind::DefinitionUse, &site);
+            }
         }
         report
     }
 
-    pub(super) fn shortcuts(&self, report: &mut Inspection, id: &str, targets: &[(String, Site)]) {
-        for (target, site) in targets {
-            report.references.push(Reference {
-                definition: self.definition_id(target).into(),
-                placement: shortcut(id, site),
-                instance: target.clone(),
-                site: site.clone(),
-            });
+    pub(super) fn popup_targets(
+        &self,
+        from: &str,
+        settings: &Object,
+        origin: &Field,
+    ) -> Vec<Reference> {
+        let mut targets = Vec::new();
+        if let Some(bindings) = settings.get("interactions").and_then(Value::as_object) {
+            for (gesture, binding) in bindings {
+                if let Some(id) = binding.as_str().and_then(|s| s.strip_prefix("popup:")) {
+                    targets.push(Reference {
+                        instance: id.into(),
+                        definition: self.definition_id(id).into(),
+                        kind: ReferenceKind::Popup {
+                            from: from.into(),
+                            gesture: gesture.clone(),
+                        },
+                        site: origin.child("interactions").child(gesture).site(),
+                    });
+                }
+            }
         }
+        targets
     }
 
     pub(super) fn instance(&self, found: &Resolved) -> Instance {
@@ -181,11 +265,4 @@ impl Catalog {
             overrides,
         }
     }
-}
-
-fn shortcut(id: &str, site: &Site) -> String {
-    format!(
-        "{id}.{} opens popup",
-        site.path.rsplit('.').next().unwrap_or("interaction")
-    )
 }
