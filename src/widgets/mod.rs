@@ -33,11 +33,15 @@ pub struct Widget {
 }
 
 impl Widget {
-    fn require_popup(&self, site: &Site) -> Result<()> {
-        ensure!(
-            self.settings.contains_key("popup"),
-            site.error(format!("{} has no popup", self.id))
-        );
+    fn require_popup(&self, sites: &[Site]) -> Result<()> {
+        if let Some((first, rest)) = sites.split_first() {
+            ensure!(
+                self.settings.contains_key("popup"),
+                first
+                    .error(format!("{} has no popup", self.id))
+                    .with_related(rest)
+            );
+        }
         Ok(())
     }
 }
@@ -492,7 +496,7 @@ impl Catalog {
                     .allow_missing(self.resolve(&target, files).provider)
                     .with_context(|| site.error(format!("popup target '{target}'")))?
                 {
-                    found.widget.require_popup(&site)?;
+                    found.widget.require_popup(&[site])?;
                 }
             }
         }
@@ -618,12 +622,15 @@ impl Catalog {
             .activities()
             .map(|r| (&r.instance, &r.site))
             .collect();
-        let targets: BTreeMap<_, _> = report
-            .references
-            .iter()
-            .filter(|r| matches!(r.kind, ReferenceKind::Popup { .. }))
-            .map(|r| (r.instance.clone(), r.site.clone()))
-            .collect();
+        let mut targets = BTreeMap::<String, Vec<Site>>::new();
+        for r in &report.references {
+            if matches!(r.kind, ReferenceKind::Popup { .. }) {
+                targets
+                    .entry(r.instance.clone())
+                    .or_default()
+                    .push(r.site.clone());
+            }
+        }
         for id in targets
             .keys()
             .chain(activities.keys().copied())
@@ -635,7 +642,12 @@ impl Catalog {
                 let site = activities
                     .get(id)
                     .map(|&site| ("activity", site))
-                    .or_else(|| targets.get(id).map(|site| ("popup target", site)));
+                    .or_else(|| {
+                        targets
+                            .get(id)
+                            .and_then(|sites| sites.first())
+                            .map(|site| ("popup target", site))
+                    });
                 if let Some(widget) = self.provider(id, self.resolve(id, files), report, site) {
                     auxiliary.push(widget);
                 }
@@ -654,8 +666,8 @@ impl Catalog {
             {
                 report.record(Failure::Activity(id.clone()), site.error(format!("dynamic activity '{id}' needs media, timer, stopwatch or a custom activity definition")));
             }
-            if let Some(site) = targets.get(id)
-                && let Err(error) = widget.require_popup(site)
+            if let Some(sites) = targets.get(id)
+                && let Err(error) = widget.require_popup(sites)
             {
                 report.record(Failure::Popup(id.clone()), error);
             }

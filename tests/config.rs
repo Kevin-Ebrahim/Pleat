@@ -3585,3 +3585,71 @@ widgets:
         "{errors}"
     );
 }
+
+#[test]
+fn invalid_popup_reports_every_gesture_together() {
+    let f = Fixture::new();
+    f.write("widgets/plain.yaml", "icon: P\naction: [echo]");
+    f.write("links.yaml", "widgets:\n  timer:\n    interactions:\n      left: 'popup:plain'\n      middle: 'popup:plain'");
+    f.invalid("imports: [links.yaml]\nislands: [{widgets: [timer, audio]}]\nwidgets: {audio: {interactions: {right: 'popup:plain'}}}", "plain has no popup");
+    let report = pleat::inspect(&f.path("pleat.yaml"), Path::new("config"), None).unwrap();
+    assert_eq!(report.incoming_shortcuts("plain").count(), 3);
+    assert_eq!(report.errors.len(), 1);
+    let errors = f.check_errors();
+    assert_eq!(errors.matches("plain has no popup").count(), 1, "{errors}");
+    for site in [
+        "links.yaml: line 4: widgets.timer.interactions.left",
+        "links.yaml: line 5: widgets.timer.interactions.middle",
+        "pleat.yaml: line 3: widgets.audio.interactions.right",
+    ] {
+        assert!(errors.contains(site), "{errors}");
+    }
+    assert_eq!(report.errors[0].site().unwrap().line, 4);
+}
+
+#[test]
+fn only_human_diagnostics_shorten_home_paths() {
+    let f = Fixture::new();
+    let home = f.path("my home");
+    let layout = f.write(
+        "my home/lab/bad file.yaml",
+        "islands: [{widgets: [timer]}]\nwidgets: {timer: {interactions: {left: 'popup:absent'}}}",
+    );
+    let run = |config: &Path, args: &[&str]| {
+        let out = Command::new(env!("CARGO_BIN_EXE_pleat"))
+            .env_remove("PLEAT_PROFILE")
+            .env("HOME", &home)
+            .args(args)
+            .arg("--config")
+            .arg(config)
+            .output()
+            .unwrap();
+        assert_eq!(out.status.code(), Some(1), "{out:?}");
+        String::from_utf8([out.stdout, out.stderr].concat()).unwrap()
+    };
+    let errors = run(&layout, &["check"]);
+    assert!(
+        errors.contains("~/lab/bad file.yaml:2") && errors.contains("~/lab/bad file.yaml: line 2"),
+        "{errors}"
+    );
+    assert!(
+        errors.contains("--config ~/'lab/bad file.yaml'"),
+        "{errors}"
+    );
+    assert!(!errors.contains(home.to_str().unwrap()), "{errors}");
+    let result: Value = serde_json::from_str(&run(&layout, &["check", "--json"])).unwrap();
+    assert!(
+        result["error"]
+            .as_str()
+            .unwrap()
+            .contains(layout.to_str().unwrap())
+    );
+    assert_eq!(result["path"], json!(layout));
+
+    f.write("my home/lab/widgets/plain.yaml", "icon: P");
+    let listing = run(&layout, &["widgets"]);
+    assert!(listing.contains("~/lab/widgets/plain.yaml"), "{listing}");
+    assert!(!listing.contains(home.to_str().unwrap()), "{listing}");
+    let sibling = f.write("my home-extra/bad.yaml", "islands: wrong");
+    assert!(run(&sibling, &["check"]).contains(sibling.to_str().unwrap()));
+}

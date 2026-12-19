@@ -4,10 +4,16 @@ use std::{
     path::Path,
 };
 
+fn home() -> Option<std::path::PathBuf> {
+    env::home_dir().filter(|p| p.is_absolute() && p.parent().is_some())
+}
+
+fn under_home(path: &Path) -> Option<&Path> {
+    path.strip_prefix(home()?).ok()
+}
+
 pub fn path(path: &Path) -> String {
-    if let Some(home) = env::home_dir()
-        && let Ok(rest) = path.strip_prefix(home)
-    {
+    if let Some(rest) = under_home(path) {
         return Path::new("~").join(rest).display().to_string();
     }
     path.display().to_string()
@@ -21,13 +27,39 @@ pub fn heading(message: &str) -> String {
     }
 }
 
+// Error chains can include several files. Only shorten whole path
+// prefixes, leaving quoted values, URLs and similarly named paths alone.
+pub fn diagnostic(message: &str) -> String {
+    let Some(home) = home() else {
+        return message.to_owned();
+    };
+    let home = home.to_string_lossy();
+    let home = home.trim_end_matches('/');
+    let mut text = String::new();
+    let mut start = 0;
+    for (at, _) in message.match_indices(home) {
+        let end = at + home.len();
+        let before = &message[..at];
+        let after = &message[end..];
+        if (before.is_empty() || before.ends_with(char::is_whitespace) || before.ends_with('('))
+            && (after.is_empty() || after.starts_with(['/', ':']))
+        {
+            text.push_str(&message[start..at]);
+            text.push('~');
+            start = end;
+        }
+    }
+    text.push_str(&message[start..]);
+    text
+}
+
 pub fn error(message: &str) {
     let label = if io::stderr().is_terminal() && env::var_os("NO_COLOR").is_none() {
         "\x1b[31mpleat:\x1b[0m"
     } else {
         "pleat:"
     };
-    eprintln!("{label} {message}");
+    eprintln!("{label} {}", diagnostic(message));
 }
 
 pub fn value(v: &serde_json::Value) -> String {
@@ -169,7 +201,15 @@ pub fn check(layout: &Path, report: &pleat::Inspection, origin: &str) {
         }
     }
 }
-pub fn quote(file: &Path) -> String {
+fn quote(file: &Path) -> String {
+    // Keep the tilde outside quotes so the shell can expand it.
+    match under_home(file) {
+        Some(rest) => format!("~/{}", shell_word(rest)),
+        None => shell_word(file),
+    }
+}
+
+fn shell_word(file: &Path) -> String {
     let s = file.to_string_lossy();
     if s.bytes()
         .all(|b| b.is_ascii_alphanumeric() || b"./_-".contains(&b))

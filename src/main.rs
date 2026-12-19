@@ -251,7 +251,7 @@ fn run(args: Args) -> Result<ExitCode> {
                         }
                         println!("{}", terminal::path(path));
                     }
-                    Definition::Invalid { error } => println!("{error}"),
+                    Definition::Invalid { error } => println!("{}", terminal::diagnostic(error)),
                 }
             }
         }

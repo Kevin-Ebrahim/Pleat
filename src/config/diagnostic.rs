@@ -111,6 +111,11 @@ pub(crate) struct Diagnostic {
 }
 
 impl Diagnostic {
+    pub(crate) fn with_related(mut self, sites: &[Site]) -> Self {
+        self.related.extend_from_slice(sites);
+        self
+    }
+
     pub fn related(mut self, field: Field<'_>) -> Self {
         self.related.push(field.site());
         self
