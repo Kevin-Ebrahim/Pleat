@@ -79,11 +79,14 @@ Surface {
     property real fold: Style.reduced ? 1 : 0
     property real dock: Style.reduced ? 1 : 0
     readonly property real maxWidth: parent.width - 2 * edge
-    readonly property real targetWidth: joined ? joinedWidth : Math.min(requestedWidth, maxWidth)
+    readonly property real targetWidth: joined ? joinedWidth
+        : Math.min(currentPage?.trayPanel?.destinationWidth ?? requestedWidth, maxWidth)
     readonly property real targetHeight: currentPage?.height ?? 0
-    readonly property real targetX: Math.min(parent.width - edge - targetWidth,
-                                            Math.max(edge, origin - targetWidth / 2))
-    readonly property real fullWidth: interpolate(startWidth, targetWidth)
+    // The tray page lays out at its destination while the surface clips it.
+    readonly property real surfaceWidth: currentPage?.trayPanel?.surfaceWidth ?? targetWidth
+    readonly property real targetX: Math.min(parent.width - edge - surfaceWidth,
+                                            Math.max(edge, origin - surfaceWidth / 2))
+    readonly property real fullWidth: interpolate(startWidth, surfaceWidth)
     readonly property real fullHeight: interpolate(startHeight, targetHeight)
     property real startWidth: 0
     property real startHeight: 0
@@ -158,10 +161,10 @@ Surface {
 
     function dismiss(immediate = false, switching = false) {
         if (!opened) return
-        instant = immediate
+        instant = immediate || (widget instanceof TrayState && !widget.available)
         travel = fold
         opened = false
-        if (moving && !switching) motion.dismiss(immediate)
+        if (moving && !switching) motion.dismiss(instant)
     }
 
     function settle() {
@@ -179,7 +182,9 @@ Surface {
     onDockChanged: if (!dock) Qt.callLater(settle)
     onOpacityChanged: if (!opacity) Qt.callLater(settle)
     onOwnerChanged: if (!owner) opened = false
-    visible: !!owner
+    // An empty tray has already left the bar layout. Its former anchor
+    // can no longer supply a position, even during an interrupted close.
+    visible: !!owner && (!(widget instanceof TrayState) || widget.available)
     focus: opened
     // Focused editors and menus get first refusal. The header, body and close
     // button then share the selected panel's navigation before dismissal.
@@ -223,7 +228,8 @@ Surface {
             NumberAnimation {
                 property: "fold"; duration: root.openMs
                 easing.type: Easing.BezierSpline
-                easing.bezierCurve: root.widget instanceof BatteryState ? Style.feedbackEase : root.foldEase
+                easing.bezierCurve: root.widget instanceof BatteryState || root.currentPage?.headerless
+                    ? Style.feedbackEase : root.foldEase
             }
             NumberAnimation {
                 property: "dock"; duration: root.joined ? 0 : Math.round(215 * root.speed * Math.sqrt(root.travel))
@@ -259,7 +265,7 @@ Surface {
 
     Item {
         id: content
-        width: root.joined ? root.targetWidth : root.fullWidth
+        width: root.joined || root.currentPage?.trayPanel ? root.targetWidth : root.fullWidth
         height: root.joined ? root.targetHeight : root.fullHeight
         readonly property var initial: !root.moving ? null
             : root.islandSurface ? root.motion.start.islandFrame : root.motion.start.sideFrame
@@ -270,8 +276,14 @@ Surface {
         opacity: root.moving ? root.pageBlend * root.pageBlend
                : root.joined ? Math.max(0, (root.reveal - 0.62) / 0.38)
                : root.widget instanceof BatteryState ? root.extent : Math.max(0, (root.extent - 0.38) / 0.62)
-        transformOrigin: root.moving ? (root.joined ? Item.Top : Item.TopRight) : Item.Center
+        transformOrigin: {
+            if (root.moving) return root.joined ? Item.Top : Item.TopRight
+            if (!root.currentPage?.headerless) return Item.Center
+            const anchor = root.origin - root.targetX
+            return anchor < width / 4 ? Item.TopLeft : anchor > 3 * width / 4 ? Item.TopRight : Item.Top
+        }
         scale: {
+            if (!initial && root.currentPage?.headerless) return Style.popupScale(opacity)
             if (!initial) return root.joined ? 1 : root.width / width
             const target = root.motion.destination === root ? 1 : Math.min(initial.scale, Style.popupScale(0))
             return root.motion.mix(initial.scale, target)
@@ -281,7 +293,7 @@ Surface {
     }
 
     PopupCloseButton {
-        visible: root.painted
+        visible: root.painted && !root.currentPage?.headerless
         enabled: root.opened
         tones: root.tones
         title: root.widget?.title ?? ""

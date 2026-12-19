@@ -6,6 +6,7 @@ Item {
     required property var tones
     required property real contentHeight
     property real progress: 1
+    property bool animateLateResize: false
     readonly property real slide: Style.reduced ? 0 : (navigation.forward ? 6 : -6) * (1 - progress)
 
     // Start before switching views so the height change follows the same input.
@@ -38,7 +39,7 @@ Item {
     // Keep resize interruptible even when the new view lays out a frame later.
     onContentHeightChanged: {
         resize.stop()
-        if (navigation.running && !Style.reduced) {
+        if ((navigation.running || animateLateResize) && navigation.duration && !Style.reduced) {
             resize.to = contentHeight
             resize.start()
         } else implicitHeight = contentHeight
@@ -47,6 +48,7 @@ Item {
         id: resize
         target: root; property: "implicitHeight"
         duration: Style.navigationMs
-        easing.type: Easing.OutCubic
+        easing.type: Easing.BezierSpline
+        easing.bezierCurve: Style.feedbackEase
     }
 }
