@@ -559,3 +559,20 @@ ListView {
     }
 }
 ```
+
+## Inspect a widget
+
+Run `./pleat widgets` to see placements and the available local and bundled
+definitions. Use `./pleat widget list` for packages installed by Pleat.
+
+Try the two counters in the example layout.
+
+```sh
+./pleat widget show tally --config config/examples/instances.yaml
+./pleat widget show reps --config config/examples/instances.yaml
+```
+
+The first command shows the allowed settings and both counters. The
+second shows which file set the increment for Reps. Add `--profile` to
+inspect a named profile. If an instance shares its ID with a definition,
+Pleat shows the instance first. `./pleat widgets show` works too.
