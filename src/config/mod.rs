@@ -12,13 +12,13 @@ mod theme;
 
 use crate::{
     Files, Object,
-    widgets::{Catalog, Inspection, Widget},
+    widgets::{Analysis, Catalog, Failure, Inspection, Widget},
 };
 use serde::Serialize;
 use serde_json::Value;
 use std::path::Path;
 pub(crate) use {
-    diagnostic::{Field, suggestion},
+    diagnostic::{Diagnostic, Field, suggestion},
     document::{Document, Location, read},
     layout::Layout,
     schema::Scope,
@@ -72,27 +72,31 @@ pub fn validate_starter(path: &Path) -> anyhow::Result<()> {
     let mut files = Files::new();
     Catalog::standalone(path, "custom", &mut files)?
         .analyze(&mut files)
-        .config?;
-    Ok(())
+        .inspection
+        .validate()
 }
 
 fn load(path: &Path, open: impl FnOnce(&mut Files) -> anyhow::Result<Catalog>) -> Snapshot<'_> {
     let mut files = Files::from([path.to_owned()]);
-    let mut rejected = None;
-    let (inspection, config) = match open(&mut files) {
-        Ok(catalog) => {
-            let analysis = catalog.analyze(&mut files);
-            (analysis.inspection, analysis.config)
+    let Analysis {
+        inspection,
+        outcome,
+    } = match open(&mut files) {
+        Ok(catalog) => catalog.analyze(&mut files),
+        Err(error) => {
+            let mut inspection = Inspection::default();
+            inspection.record(Failure::Layout, error);
+            Analysis {
+                outcome: Outcome::Error(inspection.errors[0].to_string()),
+                inspection,
+            }
         }
-        Err(error) => (Inspection::default(), Err(error)),
     };
-    let outcome = match config {
-        Ok(config) => Outcome::Config(Box::new(config)),
-        Err(e) => {
-            rejected = e.downcast_ref::<RejectedSetting>().cloned();
-            Outcome::Error(format!("{e:#}"))
-        }
-    };
+    let rejected = inspection
+        .errors
+        .first()
+        .and_then(|error| error.rejected_setting())
+        .cloned();
     // FileView can watch a missing file only if its parent exists.
     let watch = files
         .into_iter()

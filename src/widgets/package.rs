@@ -15,7 +15,7 @@ use std::{
 const MANIFEST: &str = "widget.yaml";
 
 #[derive(Debug)]
-pub(super) struct MissingDefinition(String);
+pub(super) struct MissingDefinition(pub(super) String);
 
 impl std::fmt::Display for MissingDefinition {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {

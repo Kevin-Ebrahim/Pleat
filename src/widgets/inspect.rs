@@ -24,6 +24,48 @@ pub struct Reference {
     pub site: Site,
 }
 
+#[derive(Debug)]
+pub enum Failure {
+    Layout,
+    Provider(String),
+    Activity(String),
+    Popup(String),
+    Feedback(String),
+    MultipleAudio(Vec<String>),
+}
+
+// Keep the complete cause, including the validator's location and any
+// structured setting rejection. Only the terminal groups related failures.
+#[derive(Debug)]
+pub struct LayoutError {
+    pub failure: Failure,
+    pub(super) cause: anyhow::Error,
+}
+
+impl LayoutError {
+    pub fn missing_definition(&self) -> Option<&str> {
+        self.cause
+            .downcast_ref::<package::MissingDefinition>()
+            .map(|missing| missing.0.as_str())
+    }
+
+    pub fn rejected_setting(&self) -> Option<&settings::RejectedSetting> {
+        self.cause.downcast_ref()
+    }
+
+    pub fn site(&self) -> Option<&Site> {
+        self.cause
+            .downcast_ref::<crate::config::Diagnostic>()
+            .map(|diagnostic| &diagnostic.site)
+    }
+}
+
+impl std::fmt::Display for LayoutError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{:#}", self.cause)
+    }
+}
+
 #[derive(Default)]
 pub struct Inspection {
     pub profile: Option<String>,
@@ -32,11 +74,31 @@ pub struct Inspection {
     pub activities: usize,
     pub references: Vec<Reference>,
     pub instances: BTreeMap<String, Instance>,
-    pub missing: BTreeSet<String>,
-    pub errors: BTreeMap<String, String>,
+    pub errors: Vec<LayoutError>,
 }
 
 impl Inspection {
+    pub(crate) fn record(&mut self, failure: Failure, cause: impl Into<anyhow::Error>) {
+        self.errors.push(LayoutError {
+            failure,
+            cause: cause.into(),
+        });
+    }
+
+    pub fn missing_definitions(&self) -> BTreeSet<&str> {
+        self.errors
+            .iter()
+            .filter_map(LayoutError::missing_definition)
+            .collect()
+    }
+
+    pub(crate) fn validate(self) -> Result<()> {
+        match self.errors.into_iter().next() {
+            Some(problem) => Err(problem.cause),
+            None => Ok(()),
+        }
+    }
+
     pub fn active_instances(&self) -> impl Iterator<Item = (&str, &Instance)> {
         let mut seen = BTreeSet::new();
         self.references.iter().filter_map(move |r| {
@@ -65,10 +127,11 @@ impl Inspection {
         let roots = Library::roots(layout, defaults);
         let mut names = None;
         let mut warnings = Vec::new();
+        let missing = self.missing_definitions();
         for alias in &self.references {
             if !matches!(alias.kind, ReferenceKind::DefinitionUse)
                 || self.placements_of(&alias.instance).next().is_some()
-                || self.missing.contains(&alias.definition)
+                || missing.contains(alias.definition.as_str())
             {
                 continue;
             }

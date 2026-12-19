@@ -65,6 +65,18 @@ impl Fixture {
         data
     }
 
+    fn check_errors(&self) -> String {
+        let output = Command::new(env!("CARGO_BIN_EXE_pleat"))
+            .env_remove("PLEAT_PROFILE")
+            .args(["check", "--config"])
+            .arg(self.path("pleat.yaml"))
+            .output()
+            .unwrap();
+        assert_eq!(output.status.code(), Some(1), "{output:?}");
+        assert!(output.stdout.is_empty());
+        String::from_utf8(output.stderr).unwrap()
+    }
+
     fn snapshot(&self, yaml: &str) -> Value {
         self.write("pleat.yaml", yaml);
         self.run("check")
@@ -3021,7 +3033,7 @@ fn partial_inspection_keeps_every_reference_and_reset() {
     let path = f.write("pleat.yaml","imports: [base.yaml]\nprofiles: {desk: desk.yaml}\nislands: [{widgets: [demo, missing, other]}]\nbar: {clock: {interactions: {left: 'popup:missing', right: 'popup:missing'}}}");
     let report = inspect(&path, Path::new("config"), Some("desk")).unwrap();
     assert_eq!(
-        report.missing.into_iter().collect::<Vec<_>>(),
+        report.missing_definitions().into_iter().collect::<Vec<_>>(),
         ["missing", "other"]
     );
     assert_eq!(
@@ -3163,5 +3175,102 @@ fn check_uses_runtime_dependencies_in_both_formats() {
             error.contains(&format!("Missing definition '{name}'")),
             "{error}"
         );
+    }
+}
+
+#[test]
+fn missing_definitions_do_not_hide_rejected_settings() {
+    let f = Fixture::new();
+    f.write(
+        "widgets/tally.yaml",
+        "source: timer\nsettings: {increment: {type: integer, default: 1, min: 1, max: 10}}",
+    );
+    for (order, primary) in [
+        ("tally, lost", "must be at most 10"),
+        ("lost, tally", "Unknown definition 'lost'"),
+    ] {
+        let yaml = format!(
+            "islands: [{{widgets: [{order}]}}]\nwidgets: {{tally: {{settings: {{increment: 11}}}}}}"
+        );
+        let snapshot = f.invalid(&yaml, primary);
+        assert!(snapshot.get("errors").is_none());
+        let report = pleat::inspect(&f.path("pleat.yaml"), Path::new("config"), None).unwrap();
+        assert_eq!(report.errors.len(), 2);
+        assert_eq!(snapshot["error"], report.errors[0].to_string());
+        let setting = report
+            .errors
+            .iter()
+            .find_map(pleat::LayoutError::rejected_setting)
+            .unwrap();
+        assert_eq!(setting.received, 11);
+        assert_eq!(setting.site.line, 2);
+        let errors = f.check_errors();
+        assert!(errors.contains("Missing definition 'lost'"), "{errors}");
+        assert!(
+            errors.contains("increment") && errors.contains("11"),
+            "{errors}"
+        );
+        assert!(!errors.contains("Install each missing package"), "{errors}");
+    }
+}
+
+#[test]
+fn inspection_keeps_failed_relationships_and_successful_providers() {
+    let f = Fixture::new();
+    f.write("widgets/plain.yaml", "icon: P\naction: [echo]");
+    for (yaml, message) in [
+        (
+            "islands: [{position: center, widgets: [bar.clock], dynamic: {activities: [battery]}}]",
+            "dynamic activity 'battery'",
+        ),
+        (
+            "islands: [{widgets: [timer]}]\nwidgets: {timer: {interactions: {right: 'popup:plain'}}}",
+            "plain has no popup",
+        ),
+        (
+            "islands: [{widgets: [audio, other]}]\nwidgets: {other: {use: audio}}",
+            "only one audio",
+        ),
+        (
+            "islands: [{position: center, widgets: [bar.clock], dynamic: {activities: [timer], feedback: [timer]}}]",
+            "dynamic feedback timer",
+        ),
+    ] {
+        f.invalid(yaml, message);
+        let report = pleat::inspect(&f.path("pleat.yaml"), Path::new("config"), None).unwrap();
+        assert!(!report.instances.is_empty());
+        assert_eq!(report.errors.len(), 1, "{yaml}");
+        let problem = &report.errors[0];
+        assert!(problem.to_string().contains(message), "{problem}");
+        match &problem.failure {
+            pleat::Failure::MultipleAudio(ids) => assert_eq!(ids, &["audio", "other"]),
+            _ => assert!(problem.site().unwrap().file.ends_with("pleat.yaml")),
+        }
+    }
+}
+
+#[test]
+fn independent_role_errors_survive_missing_providers() {
+    let f = Fixture::new();
+    f.write("widgets/plain.yaml", "icon: P\naction: [echo]");
+    f.invalid(
+        "islands:
+  - position: center
+    widgets: [bar.clock]
+    dynamic: {activities: [battery]}
+  - widgets: [lost, audio, speaker, timer]
+widgets:
+  timer: {interactions: {right: 'popup:plain'}}
+  speaker: {use: audio}",
+        "Unknown definition 'lost'",
+    );
+    let errors = f.check_errors();
+    for problem in [
+        "Missing definition 'lost'",
+        "activity 'battery'",
+        "plain has no popup",
+        "only one audio",
+    ] {
+        assert_eq!(errors.matches(problem).count(), 1, "{errors}");
     }
 }

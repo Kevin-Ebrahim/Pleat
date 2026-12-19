@@ -269,49 +269,9 @@ fn run(args: Args) -> Result<ExitCode> {
     }
     if matches!(command, Check) {
         let report = &result.inspection;
-        for (alias, hint) in report.missing_unplaced(&path, defaults) {
-            eprintln!(
-                "Warning: {}:{}  Unplaced widget '{}' uses missing definition '{}'.{hint} See `pleat widgets`.",
-                terminal::path(&alias.site.file),
-                alias.site.line,
-                alias.instance,
-                alias.definition
-            );
-        }
-        if !report.missing.is_empty() {
-            for id in &report.missing {
-                eprintln!("Missing definition '{id}'");
-                for r in report.references_to(id) {
-                    eprintln!(
-                        "  {}:{}  {}  {}",
-                        terminal::path(&r.site.file),
-                        r.site.line,
-                        r.instance,
-                        terminal::reference(r)
-                    );
-                }
-                if let Some(message) = report
-                    .references_to(id)
-                    .find_map(|r| report.errors.get(&r.instance))
-                {
-                    terminal::error(message);
-                }
-            }
-            bail!(
-                "Install each missing package with `pleat widget install <folder-or-https-url> --config {}`",
-                terminal::quote(&path)
-            );
-        }
-        if let Some(problem) = &result.rejected {
-            bail!(
-                "{} received {}. Expected {}.",
-                problem.site,
-                problem.received,
-                terminal::constraints(&problem.spec)
-            );
-        }
-        if let Outcome::Error(error) = &result.outcome {
-            bail!("{error}")
+        terminal::diagnostics(&path, defaults, report);
+        if !report.errors.is_empty() {
+            return Ok(ExitCode::FAILURE);
         }
         let origin = if flag {
             "--profile"

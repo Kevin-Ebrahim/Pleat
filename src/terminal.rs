@@ -72,6 +72,62 @@ pub fn reference(r: &pleat::Reference) -> String {
     }
 }
 
+pub fn diagnostics(layout: &Path, defaults: &Path, report: &pleat::Inspection) {
+    for (alias, hint) in report.missing_unplaced(layout, defaults) {
+        eprintln!(
+            "Warning: {}:{}  Unplaced widget '{}' uses missing definition '{}'.{hint} See `pleat widgets`.",
+            path(&alias.site.file),
+            alias.site.line,
+            alias.instance,
+            alias.definition
+        );
+    }
+
+    let mut missing = std::collections::BTreeMap::new();
+    let mut blocked = false;
+    for problem in &report.errors {
+        if let Some(id) = problem.missing_definition() {
+            missing.entry(id).or_insert(problem);
+            continue;
+        }
+        blocked = true;
+        if let Some(setting) = problem.rejected_setting() {
+            error(&format!(
+                "{} received {}. Expected {}.",
+                setting.site,
+                setting.received,
+                constraints(&setting.spec)
+            ));
+        } else {
+            error(&problem.to_string());
+        }
+    }
+    if missing.is_empty() {
+        return;
+    }
+    for (id, problem) in missing {
+        eprintln!("Missing definition '{id}'");
+        for r in report.references_to(id) {
+            eprintln!(
+                "  {}:{}  {}  {}",
+                path(&r.site.file),
+                r.site.line,
+                r.instance,
+                reference(r)
+            );
+        }
+        error(&problem.to_string());
+    }
+    if blocked {
+        eprintln!("Fix the other layout errors before installing missing packages.");
+    } else {
+        eprintln!(
+            "Install each missing package with `pleat widget install <folder-or-https-url> --config {}`",
+            quote(layout)
+        );
+    }
+}
+
 pub fn check(layout: &Path, report: &pleat::Inspection, origin: &str) {
     println!("{}", heading("Layout valid"));
     println!("Config       {}", path(layout));

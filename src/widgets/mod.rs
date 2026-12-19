@@ -8,7 +8,7 @@ use package::DefinitionFile;
 use crate::{
     Files, Object, assets,
     config::{
-        Configuration, Document, Field, Layout, Site, read,
+        Configuration, Document, Field, Layout, Outcome, Site, read,
         schema::{DEFINITION, settings},
     },
     section,
@@ -156,7 +156,7 @@ pub fn validate_widget_change(
     for (profile, catalog) in catalogs {
         catalog
             .validate_unplaced(id, &proposal, &unplaced, &mut files)
-            .and_then(|()| catalog.analyze(&mut files).config)
+            .and_then(|()| catalog.analyze(&mut files).inspection.validate())
             .with_context(|| format!("{} (profile {profile})", layout.display()))?;
     }
     Ok(())
@@ -164,7 +164,7 @@ pub fn validate_widget_change(
 
 pub(crate) struct Analysis {
     pub inspection: Inspection,
-    pub config: Result<Configuration>,
+    pub outcome: Outcome,
 }
 
 pub(crate) struct Catalog {
@@ -474,21 +474,14 @@ impl Catalog {
         }
     }
 
-    // Always return the facts collected before a validation error.
-    pub(crate) fn analyze(self, files: &mut Files) -> Analysis {
-        let mut inspection = self.layout_references();
-        let config = self.configuration(files, &mut inspection);
-        Analysis { inspection, config }
-    }
-
-    // Resolve the providers the bar actually loads. Record every incoming
-    // gesture, but only follow shortcuts from buttons and the visible clock.
-    fn configuration(self, files: &mut Files, report: &mut Inspection) -> Result<Configuration> {
-        let mut widgets = Vec::new();
-        let mut first_error = None;
-        let mut resolve = |id: &str, report: &mut Inspection, site: Option<&Site>| match self
-            .resolve_layout(id, files)
-        {
+    fn provider(
+        &self,
+        id: &str,
+        files: &mut Files,
+        report: &mut Inspection,
+        site: Option<&Site>,
+    ) -> Option<(Widget, Vec<Reference>)> {
+        match self.resolve_layout(id, files) {
             Ok(Some(found)) => {
                 let instance = self.instance(&found.widget, found.definition_id, found.origins);
                 report.instances.insert(id.into(), instance);
@@ -496,9 +489,6 @@ impl Catalog {
             }
             Ok(None) => None,
             Err(mut error) => {
-                if error.is::<package::MissingDefinition>() {
-                    report.missing.insert(self.definition_id(id).to_owned());
-                }
                 if let Some(site) = site {
                     let kind = if self.layout.activities.contains_key(id) {
                         "activity"
@@ -507,19 +497,37 @@ impl Catalog {
                     };
                     error = error.context(site.error(format!("{kind} '{id}'")));
                 }
-                report.errors.insert(id.into(), format!("{error:#}"));
-                first_error.get_or_insert(error);
+                report.record(Failure::Provider(id.into()), error);
                 None
             }
+        }
+    }
+
+    // A snapshot exposes one primary error. Inspection retains every
+    // independently established failure, including those across providers.
+    pub(crate) fn analyze(self, files: &mut Files) -> Analysis {
+        let mut inspection = self.layout_references();
+        let config = self.configuration(files, &mut inspection);
+        let outcome = match inspection.errors.first() {
+            Some(error) => Outcome::Error(error.to_string()),
+            None => Outcome::Config(Box::new(config)),
         };
+        Analysis {
+            inspection,
+            outcome,
+        }
+    }
+
+    fn configuration(self, files: &mut Files, report: &mut Inspection) -> Configuration {
+        let mut widgets = Vec::new();
         for id in &self.layout.names {
-            if let Some((widget, shortcuts)) = resolve(id, report, None) {
+            if let Some((widget, shortcuts)) = self.provider(id, files, report, None) {
                 report.references.extend(shortcuts);
                 widgets.push(widget);
             }
         }
         let mut auxiliary = vec![];
-        let mut settings = section(&self.layout.styles.bar, "clock", "bar.clock")?.clone();
+        let mut settings = self.layout.styles.bar["clock"].as_object().unwrap().clone();
         let visible = settings.get("visible") != Some(&Value::Bool(false));
         settings.retain(|key, _| {
             !matches!(
@@ -529,18 +537,30 @@ impl Catalog {
         });
         settings.insert("source".into(), "clock".into());
         let clock = self.layout.clock.root().at("bar.clock");
-        let source = controls::resolve(&clock, &mut settings)?;
+        let source = controls::resolve(&clock, &mut settings);
         let replaced =
             !self.layout.clock_placed && widgets.iter().any(|w| w.source == Source::Clock);
         if visible && !replaced {
             report
                 .references
                 .extend(self.popup_targets("bar.clock", &settings, &clock));
-            auxiliary.push(Widget {
+        }
+        match source {
+            Ok(source) if visible && !replaced => auxiliary.push(Widget {
                 id: "bar.clock".into(),
                 source,
                 settings,
-            });
+            }),
+            Ok(_) => {}
+            // Clock validation previously returned immediately. Preserve
+            // its precedence for JSON without abandoning the other checks.
+            Err(cause) => report.errors.insert(
+                0,
+                LayoutError {
+                    failure: Failure::Provider("bar.clock".into()),
+                    cause,
+                },
+            ),
         }
 
         let targets: BTreeMap<_, _> = report
@@ -557,57 +577,66 @@ impl Catalog {
             // Workspaces have a placement without a provider. The implicit
             // clock has a provider without an explicit placement.
             if !widgets.iter().chain(&auxiliary).any(|w| w.id == *id)
-                && !report.errors.contains_key(id)
+                && !report
+                    .errors
+                    .iter()
+                    .any(|e| matches!(&e.failure, Failure::Provider(name) if name == id))
             {
                 let site = self.layout.activities.get(id).or_else(|| targets.get(id));
-                if let Some((widget, _)) = resolve(id, report, site) {
+                if let Some((widget, _)) = self.provider(id, files, report, site) {
                     auxiliary.push(widget);
                 }
             }
         }
-        if let Some(error) = first_error {
-            return Err(error);
-        }
-        for widget in widgets.iter().chain(&auxiliary) {
+        let providers = widgets.iter().chain(&auxiliary);
+        let mut audio = Vec::new();
+        for widget in providers {
             let id = &widget.id;
-            if let Some(site) = self.layout.activities.get(id) {
-                ensure!(
-                    matches!(
-                        widget.source,
-                        Source::Media | Source::Timer | Source::Stopwatch
-                    ) || widget.settings.contains_key("activity"),
-                    site.error(format!("dynamic activity '{id}' needs media, timer, stopwatch or a custom activity definition"))
-                );
+            if let Some(site) = self.layout.activities.get(id)
+                && !matches!(
+                    widget.source,
+                    Source::Media | Source::Timer | Source::Stopwatch
+                )
+                && !widget.settings.contains_key("activity")
+            {
+                report.record(Failure::Activity(id.clone()), site.error(format!("dynamic activity '{id}' needs media, timer, stopwatch or a custom activity definition")));
             }
-            if let Some(site) = targets.get(id) {
-                widget.require_popup(site)?;
+            if let Some(site) = targets.get(id)
+                && let Err(error) = widget.require_popup(site)
+            {
+                report.record(Failure::Popup(id.clone()), error);
+            }
+            if widget.source == Source::Audio {
+                audio.push(id.clone());
             }
         }
-        ensure!(
-            widgets
-                .iter()
-                .chain(&auxiliary)
-                .filter(|w| w.source == Source::Audio)
-                .count()
-                <= 1,
-            "only one audio control is supported"
-        );
+        if audio.len() > 1 {
+            report.record(
+                Failure::MultipleAudio(audio),
+                anyhow::anyhow!("only one audio control is supported"),
+            );
+        }
         let mut layout = self.layout;
         if replaced && visible {
             layout.islands.retain(|island| island["id"] != "bar.clock");
         }
         for (id, site) in &layout.feedback {
-            // Only restoration can leave a placed definition unresolved here.
+            // An unresolved button already has a diagnostic. Its feedback
+            // capability can only be checked after the provider loads.
             if layout.names.contains(id) && !report.instances.contains_key(id) {
                 continue;
             }
-            ensure!(
-                widgets.iter().any(|w| w.id == *id
-                    && matches!(w.source, Source::Audio | Source::Brightness | Source::NightLight)),
-                site.error(format!("dynamic feedback {id} must reference a placed audio, brightness or night-light widget"))
-            );
+            if !widgets.iter().any(|w| {
+                w.id == *id
+                    && matches!(
+                        w.source,
+                        Source::Audio | Source::Brightness | Source::NightLight
+                    )
+            }) {
+                report.record(Failure::Feedback(id.clone()), site.error(format!("dynamic feedback {id} must reference a placed audio, brightness or night-light widget")));
+            }
         }
-        Ok(Configuration {
+        Configuration {
             profile: layout.profile,
             theme: layout.styles.theme,
             bar: layout.styles.bar,
@@ -616,6 +645,6 @@ impl Catalog {
             widgets,
             trackpad_speed: layout.trackpad_speed,
             reduced: layout.reduced,
-        })
+        }
     }
 }

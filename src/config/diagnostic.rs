@@ -105,7 +105,7 @@ impl fmt::Display for Site {
 
 #[derive(Debug)]
 pub(crate) struct Diagnostic {
-    site: Site,
+    pub(crate) site: Site,
     message: String,
     related: Vec<Site>,
 }
