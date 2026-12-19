@@ -77,7 +77,7 @@ pub fn check(layout: &Path, report: &pleat::Inspection, origin: &str) {
     let mut groups = std::collections::BTreeMap::new();
     let mut seen = std::collections::BTreeSet::new();
     for r in &report.references {
-        if !seen.insert(&r.instance) {
+        if !r.active || !seen.insert(&r.instance) {
             continue;
         }
         if let Some(instance) = report.instances.get(&r.instance) {
