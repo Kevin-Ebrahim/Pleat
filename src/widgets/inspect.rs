@@ -77,7 +77,7 @@ impl Catalog {
 
     // Keep each incoming edge, even if its target is missing or was visited
     // through another gesture. Only resolving a provider is deduplicated.
-    fn inspect(&self, extra: &BTreeSet<String>) -> Inspection {
+    pub(super) fn inspect(&self, extra: &BTreeSet<String>) -> Inspection {
         let layout = &self.layout;
         let mut report = Inspection {
             profile: layout.profile.clone(),

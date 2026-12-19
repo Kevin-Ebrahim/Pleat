@@ -90,3 +90,56 @@ fn visit(root: &Path, path: &Path, hash: &mut Sha256, buffer: &mut [u8]) -> Resu
     }
     Ok(())
 }
+
+#[derive(PartialEq)]
+pub struct File {
+    mode: u32,
+    digest: Vec<u8>,
+}
+
+impl File {
+    pub fn executable(&self) -> bool {
+        self.mode & 0o111 != 0
+    }
+}
+
+pub fn inventory(root: &Path) -> Result<std::collections::BTreeMap<std::path::PathBuf, File>> {
+    let mut files = std::collections::BTreeMap::new();
+    let mut dirs = vec![root.to_owned()];
+    while let Some(dir) = dirs.pop() {
+        for item in fs::read_dir(dir)? {
+            let item = item?;
+            let path = item.path();
+            if item.file_type()?.is_dir() {
+                dirs.push(path);
+                continue;
+            }
+            if item.file_name() == RECEIPT {
+                continue;
+            }
+            ensure!(
+                item.file_type()?.is_file(),
+                "unexpected file at {}",
+                path.display()
+            );
+            let mut hash = Sha256::new();
+            let mut source = fs::File::open(&path)?;
+            let mut buf = [0; 16384];
+            loop {
+                let n = source.read(&mut buf)?;
+                if n == 0 {
+                    break;
+                }
+                hash.update(&buf[..n]);
+            }
+            files.insert(
+                path.strip_prefix(root)?.to_owned(),
+                File {
+                    mode: item.metadata()?.permissions().mode(),
+                    digest: hash.finalize().to_vec(),
+                },
+            );
+        }
+    }
+    Ok(files)
+}
