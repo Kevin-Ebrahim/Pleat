@@ -2,7 +2,6 @@
 
 import json
 import shutil
-import subprocess
 import time
 
 from .pleat_cli import ROOT, snapshot
@@ -80,14 +79,10 @@ class WorkspaceTest(SwayTest):
             }
         """))
         self.host = self.start("qs", "-n", "-p", shell)
-        self.wait_for(lambda: self.ipc().returncode == 0)
-
-    def ipc(self, action="state"):
-        return subprocess.run(["qs", "ipc", "--pid", str(self.host.pid), "call", "pleat", "drive", action],
-                              env=self.env, capture_output=True, text=True, timeout=3)
+        self.wait_for(lambda: self.ipc("status").returncode == 0)
 
     def drive(self, action="state"):
-        result = self.ipc(action)
+        result = self.ipc("drive", action)
         self.assertEqual(result.returncode, 0, result.stderr + (self.home / "test.log").read_text())
         return json.loads(result.stdout)
 
