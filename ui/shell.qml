@@ -155,6 +155,7 @@ ShellRoot {
                                   bluetooth: bluetooth?.data, network: network?.data,
                                   media: media?.data,
                                   notifications: notifications?.data,
+                                  tray: widget.tray?.data,
                                   selection: command?.selection ? command.selected : undefined,
                                   value: command?.hasValue ? command.value : undefined})
                 }

@@ -13,7 +13,7 @@ WidgetState {
     readonly property bool twelveHour: /[aA]/.test(format.replace(/'(?:[^']|'')*'/g, ""))
     property string swappedFor: ""
     property string zone: ""
-    property TimeStore store: TimeStore { spec: root.spec }
+    property WidgetStore store: WidgetStore { spec: root.spec }
     property SystemClock clock: SystemClock {
         precision: root.format.includes("s") ? SystemClock.Seconds : SystemClock.Minutes
     }

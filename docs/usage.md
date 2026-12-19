@@ -2,9 +2,9 @@
 
 Click a widget to open its panel.
 
-To close a panel, click the highlighted icon again, use the close button
-or press Escape while the panel has focus. On Hyprland you can also click
-outside the panel.
+To close a panel, click the highlighted icon again or press Escape while
+the panel has focus. Most panels also have a close button. On Hyprland
+you can click outside the panel.
 
 ## Workspaces
 
@@ -18,6 +18,23 @@ focus it. Scroll inside the preview to see more than five windows.
 
 [Configure the strip](configuration.md#workspaces) to change the markers,
 show fewer workspaces or turn off previews.
+
+## System tray
+
+Add `tray` to an island's widget list, for example `widgets: [tray, audio, battery]`.
+The tray appears when an app registers a status icon. Click the grid to
+see all tray apps. Hover over an icon for details.
+
+Click an app to open it. Some apps open a menu instead. Middle-click
+runs the app's secondary action if it has one. Right-click for the app's
+menu and choose **Pin to bar** to keep its icon beside the grid while
+it runs. Pleat remembers pins across restarts. Right-click a pinned icon
+and choose **Unpin from bar** to remove it from the bar.
+
+A dot on the grid means an unpinned app needs attention. Pinned apps
+show the dot on their own icons. With the grid focused, use the arrow
+keys to move between apps, Enter to open one and Shift+F10 for its menu.
+Escape goes back one level or closes the grid.
 
 ## Clock and calendar
 

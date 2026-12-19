@@ -1,0 +1,7 @@
+label: System tray
+source: tray
+icon: "󰀻"
+fallback: "⊞"
+popup:
+  width: 322
+  duration: 200

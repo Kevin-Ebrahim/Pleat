@@ -23,7 +23,7 @@ Loader {
         readonly property Item page: {
             for (let node = parent; node; node = node.parent)
                 if (node instanceof PopupPage) return node
-            return parent
+            return parent.Window.contentItem ?? parent
         }
         readonly property point origin: parent.mapToItem(page, 0, 0)
         width: Math.min(320, page.width, caption.implicitWidth + padding * 2)

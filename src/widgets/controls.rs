@@ -25,6 +25,7 @@ pub(super) enum Source {
     Network,
     NightLight,
     Notifications,
+    Tray,
 }
 
 const SOURCES: &[(&str, Source)] = &[
@@ -42,6 +43,7 @@ const SOURCES: &[(&str, Source)] = &[
     ("network", Source::Network),
     ("night-light", Source::NightLight),
     ("notifications", Source::Notifications),
+    ("tray", Source::Tray),
 ];
 
 pub(crate) fn sources() -> Vec<&'static str> {
@@ -278,6 +280,7 @@ pub(super) fn resolve(name: &Field, w: &mut Object) -> Result<Source> {
         | Source::Audio
         | Source::Media
         | Source::Notifications
+        | Source::Tray
         | Source::Network
         | Source::Battery
         | Source::Bluetooth
@@ -356,6 +359,7 @@ pub(super) fn resolve(name: &Field, w: &mut Object) -> Result<Source> {
                 | Source::Timer
                 | Source::Stopwatch
                 | Source::WorldClock
+                | Source::Tray
         )
     {
         w.entry("popup").or_insert(json!({}));

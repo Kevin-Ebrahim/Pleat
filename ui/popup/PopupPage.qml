@@ -41,11 +41,12 @@ Loader {
     onPanelChanged: if (panel && "islandPage" in panel) panel.islandPage = page
     readonly property var surfaceSkin: panel?.panelBackground
         ? Object.assign({}, options, {background: panel.panelBackground}) : options
+    readonly property bool headerless: widget instanceof TrayState && !options.qml
     property real bodyLimit: Infinity
     sourceComponent: Item {
         id: layout
         readonly property real headerHeight: page.joined && header.item ? 40 : 0
-        readonly property real chromeHeight: page.joined ? 22 + headerHeight : 80
+        readonly property real chromeHeight: page.joined ? 22 + headerHeight : page.headerless ? 34 : 80
         implicitHeight: body.implicitHeight + chromeHeight
         Binding {
             target: page; property: "bodyLimit"
@@ -70,6 +71,7 @@ Loader {
             x: -Style.popupInset; width: parent.width + 2 * Style.popupInset; height: parent.height
             baseRadius: Style.popupRadius
             PopupCloseButton {
+                visible: !page.headerless
                 tones: page.tones
                 title: page.widget?.title ?? ""
                 enabled: page.selected && page.blend >= 0.5
@@ -84,7 +86,7 @@ Loader {
         }
         PanelTitle {
             tones: page.tones
-            visible: !page.joined && !header.item
+            visible: !page.joined && !page.headerless && !header.item
             y: header.y; height: header.height
             width: header.width
             text: page.widget?.title ?? ""
@@ -94,7 +96,7 @@ Loader {
             Binding { target: page; property: "bodyY"; value: scroll.y - scroll.contentY }
             PanelScroll on contentY { id: motion; widget: page.widget }
             readonly property alias panelScroll: motion
-            y: page.joined ? 8 + parent.headerHeight : 59
+            y: page.joined ? 8 + parent.headerHeight : page.headerless ? 13 : 59
             // Let shadows reach into the side padding without widening the controls.
             x: -Style.hoverGlowBlur
             width: parent.width + 2 * Style.hoverGlowBlur

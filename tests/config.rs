@@ -741,6 +741,21 @@ fn media_exposes_playback_and_popup_bindings_to_custom_widgets() {
 }
 
 #[test]
+fn tray_opens_a_native_popup_without_a_command() {
+    let f = Fixture::new();
+    f.write("widgets/apps.yaml", "source: tray");
+    let layout = "islands: [{widgets: [tray, apps]}]";
+    let config = f.load(layout);
+    for widget in config["widgets"].as_array().unwrap() {
+        assert_eq!(widget["source"], "tray");
+        assert_eq!(widget["interactions"], json!({"left": "popup"}));
+        assert!(widget["popup"].is_object());
+    }
+    f.write("widgets/apps.yaml", "source: tray\nstatus: [echo]");
+    f.invalid(layout, "only command widgets");
+}
+
+#[test]
 fn notifications_detect_omarchy_and_expose_the_same_controls_to_custom_widgets() {
     let mut f = Fixture::new();
     f.isolated_path = true;

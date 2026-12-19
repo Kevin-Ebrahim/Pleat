@@ -281,7 +281,7 @@ Surface {
     }
 
     PopupCloseButton {
-        visible: root.painted
+        visible: root.painted && !root.currentPage?.headerless
         enabled: root.opened
         tones: root.tones
         title: root.widget?.title ?? ""
