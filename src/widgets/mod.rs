@@ -624,7 +624,7 @@ impl Catalog {
         let targets: BTreeMap<_, _> = report
             .references
             .iter()
-            .filter(|r| r.popup_from.is_some())
+            .filter(|r| r.active && r.popup_from.is_some())
             .map(|r| (r.instance.clone(), r.site.clone()))
             .collect();
         for id in targets
