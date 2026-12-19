@@ -2,11 +2,12 @@
 // the resolved scalar values travel to a running widget.
 use crate::{
     Object,
-    config::{Document, Field},
+    config::{Document, Field, Site},
     mapping,
 };
 use anyhow::{Context, Result, ensure};
 use serde_json::{Value, json};
+use std::collections::BTreeMap;
 
 #[derive(Clone, Copy, PartialEq)]
 enum Type {
@@ -214,13 +215,34 @@ pub(super) fn validate(value: &Value, at: &Field, declarations: bool) -> Result<
     Ok(())
 }
 
-// Resolve after imports, resets and profile selection, while both documents
-// still have the file and line of each value.
+// Keep the winning location until command arguments have been checked.
+#[derive(Default)]
+pub(crate) struct Values {
+    data: Object,
+    sites: BTreeMap<std::string::String, Site>,
+}
+
+impl Values {
+    fn insert(&mut self, key: &str, value: &Value, field: Field) {
+        self.data.insert(key.into(), value.clone());
+        self.sites.insert(key.into(), field.site());
+    }
+
+    pub(crate) fn get(&self, key: &str) -> Option<(&Value, &Site)> {
+        Some((self.data.get(key)?, &self.sites[key]))
+    }
+
+    pub(crate) fn into_value(self) -> Object {
+        self.data
+    }
+}
+
 pub(crate) fn resolve(
-    id: &str,
+    name: &str,
+    definition_id: &str,
     definition: &mut Document,
     overrides: &mut Document,
-) -> Result<(Object, Object)> {
+) -> Result<(Object, Values)> {
     let specs = definition
         .take("settings")
         .map(|v| v.into_mapping())
@@ -229,14 +251,15 @@ pub(crate) fn resolve(
         .take("settings")
         .map(|v| v.into_mapping())
         .transpose()?;
-    let mut values = Object::new();
+    let mut values = Values::default();
     if let Some(specs) = &specs {
+        let root = specs.root().at(format!("{definition_id}.settings"));
         for (key, spec) in specs.value() {
-            values.insert(key.clone(), spec["default"].clone());
+            values.insert(key, &spec["default"], root.child(key).child("default"));
         }
     }
     if let Some(supplied) = supplied {
-        let root = supplied.root().at(format!("widgets.{id}.settings"));
+        let root = supplied.root().at(format!("widgets.{name}.settings"));
         for (key, value) in supplied.value() {
             let field = root.child(key);
             let spec = specs
@@ -244,7 +267,7 @@ pub(crate) fn resolve(
                 .and_then(|doc| doc.value().get(key))
                 .with_context(|| field.error("unknown widget setting"))?;
             Type::parse(spec, &field)?.check_value(spec, value, &field)?;
-            values.insert(key.clone(), value.clone());
+            values.insert(key, value, field);
         }
     }
     Ok((specs.map(Document::into_value).unwrap_or_default(), values))

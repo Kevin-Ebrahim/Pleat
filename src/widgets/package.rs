@@ -1,5 +1,8 @@
 // Flat files and package folders share a namespace and the same widget schema.
-use crate::{Files, Object, assets, config::Field};
+use crate::{
+    Files, Object, assets,
+    config::{Field, schema::settings::Values},
+};
 use anyhow::{Context, Result, bail, ensure};
 use rustix::fs::{Access, access};
 use serde_json::Value;
@@ -68,7 +71,7 @@ impl DefinitionFile {
         &self,
         settings: &mut Object,
         origin: &Field,
-        values: &Object,
+        values: &Values,
         files: &mut Files,
     ) -> Result<()> {
         let mut helpers = Object::new();
@@ -126,39 +129,34 @@ impl DefinitionFile {
 
 // Substitute whole arguments once. Never split text, reparse a replacement
 // or turn a setting into a slider/selection placeholder.
-fn expand(args: &mut [Value], field: &Field, values: &Object, setter: bool) -> Result<()> {
+fn expand(args: &mut [Value], field: &Field, values: &Values, setter: bool) -> Result<()> {
     for (i, arg) in args.iter_mut().enumerate() {
         let Some(key) = arg
             .as_str()
             .and_then(|s| s.strip_prefix("{settings."))
             .and_then(|s| s.strip_suffix('}'))
+            .filter(|key| !key.contains(['{', '}']))
         else {
             continue;
         };
         let at = field.index(i);
         ensure!(i != 0, at.error("a setting cannot select the executable"));
-        let value = values
+        let (value, source) = values
             .get(key)
             .with_context(|| at.error(format!("unknown widget setting '{key}'")))?;
         let text = match value {
             Value::String(s) => s.clone(),
             _ => value.to_string(),
         };
+        let invalid = |message| source.error(message).related(field.index(i));
         ensure!(
             !text.is_empty(),
-            at.error(format!(
-                "setting '{key}' would produce an empty command argument"
-            ))
+            invalid("would produce an empty command argument")
         );
-        ensure!(
-            !text.contains('\0'),
-            at.error(format!("setting '{key}' contains a null character"))
-        );
+        ensure!(!text.contains('\0'), invalid("contains a null character"));
         ensure!(
             !setter || text != "{value}",
-            at.error(format!(
-                "setting '{key}' conflicts with the {{value}} placeholder"
-            ))
+            invalid("conflicts with the {value} placeholder")
         );
         *arg = Value::String(text);
     }

@@ -2859,6 +2859,18 @@ selection: {field: mode, options: {a: A, b: B}, set: [echo, '{value}', '{setting
     assert_eq!(widget["status"], json!(["echo", text, "false"]));
     let widget = &f.load(&config("action: [local, '{settings.flag}']"))["widgets"][0];
     assert_eq!(widget["action"], json!(["local", "false"]));
+    let widget = &f.load(&config(
+        "action: [echo, '{settings.text} {settings.flag}', '{settings.a}{settings.b}', '--name={settings.text}']",
+    ))["widgets"][0];
+    assert_eq!(
+        widget["action"],
+        json!([
+            "echo",
+            "{settings.text} {settings.flag}",
+            "{settings.a}{settings.b}",
+            "--name={settings.text}"
+        ])
+    );
     f.invalid(&config("settings: {text: ''}"), "empty command argument");
     f.invalid(&config(r#"settings: {text: "a\0b"}"#), "null character");
     f.invalid(
@@ -2873,4 +2885,34 @@ selection: {field: mode, options: {a: A, b: B}, set: [echo, '{value}', '{setting
         &config("settings: {text: '{value}'}"),
         "conflicts with the {value} placeholder",
     );
+}
+
+#[test]
+fn invalid_command_arguments_report_the_setting_and_the_command() {
+    let f = Fixture::new();
+    f.write(
+        "widgets/message.yaml",
+        "icon: M\nsettings:\n  text:\n    type: string\n    default: ''\naction: [echo, '{settings.text}']",
+    );
+    f.write(
+        "desk.yaml",
+        "widgets:\n  reminder:\n    settings:\n      text: ''",
+    );
+    f.write("pleat.yaml", "profiles: {desk: desk.yaml}\nislands: [{widgets: [reminder]}]\nwidgets: {reminder: {use: message}}");
+    for (profile, source) in [
+        (
+            Some("desk"),
+            "desk.yaml: line 4: widgets.reminder.settings.text",
+        ),
+        (None, "message.yaml: line 5: message.settings.text.default"),
+    ] {
+        let result = f.with_profile("check", profile);
+        let error = result["error"].as_str().unwrap();
+        assert!(error.contains(source), "{error}");
+        assert!(error.contains("empty command argument"), "{error}");
+        assert!(
+            error.contains("message.yaml: line 6: reminder.action[1]"),
+            "{error}"
+        );
+    }
 }

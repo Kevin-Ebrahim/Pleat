@@ -136,7 +136,7 @@ impl Catalog {
             .map(|node| node.into_mapping().map(|doc| doc.into_value()))
             .transpose()?;
         let (setting_definitions, values) =
-            settings::resolve(name, &mut definition, &mut overrides)?;
+            settings::resolve(name, id, &mut definition, &mut overrides)?;
         let mut appearance = self.layout.styles.widget(name, &definition, &overrides)?;
         let choices = icons::resolve(name, [&overrides, &definition], files)?;
 
@@ -152,6 +152,7 @@ impl Catalog {
         let origin = effective.root().at(name).widget(&file.path);
         let mut settings = effective.value().clone();
         file.resolve_commands(&mut settings, &origin, &values, files)?;
+        let values = values.into_value();
         if !values.is_empty() {
             settings.insert("settings".into(), Value::Object(values));
         }
