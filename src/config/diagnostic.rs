@@ -4,6 +4,54 @@ use std::{
     path::{Path, PathBuf},
 };
 
+// Keep the filename separate from the context and the underlying error.
+// Each level of an import chain can have its own source file.
+#[derive(Debug)]
+pub(crate) enum FileContext {
+    At(&'static str, PathBuf),
+    Source {
+        file: PathBuf,
+        detail: String,
+        cause: anyhow::Error,
+    },
+}
+
+impl FileContext {
+    pub(crate) fn new(file: &Path, detail: String, cause: impl Into<anyhow::Error>) -> Self {
+        Self::Source {
+            file: file.to_owned(),
+            detail,
+            cause: cause.into(),
+        }
+    }
+
+    pub(crate) fn read(file: &Path, cause: impl Into<anyhow::Error>) -> Self {
+        Self::new(file, String::new(), cause)
+    }
+
+    pub(crate) fn render(&self, path: impl Fn(&Path) -> String) -> String {
+        match self {
+            Self::At(reason, file) => format!("{reason} at {}", path(file)),
+            Self::Source { file, detail, .. } => format!("{}{detail}", path(file)),
+        }
+    }
+}
+
+impl fmt::Display for FileContext {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(&self.render(|p| p.display().to_string()))
+    }
+}
+
+impl std::error::Error for FileContext {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        match self {
+            Self::At(..) => None,
+            Self::Source { cause, .. } => Some(cause.as_ref()),
+        }
+    }
+}
+
 // A borrowed cursor follows the winning field in a composed document.
 pub(crate) struct Field<'a> {
     pub path: String,

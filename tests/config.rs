@@ -3877,3 +3877,112 @@ fn rejected_values_are_literal_even_when_they_contain_a_source_path() {
         assert!(!error.contains("~/pleat.yaml"), "{error}");
     }
 }
+
+#[test]
+fn failed_checks_report_the_selected_profile_only_after_selection() {
+    let f = Fixture::new();
+    let host = fs::read_to_string("/proc/sys/kernel/hostname").unwrap();
+    let path = f.write("pleat.yaml", &format!(
+        "profiles: {{desk: desk.yaml}}\nmachines: {{'{}': desk}}\nislands: [{{widgets: [absent]}}]", host.trim()
+    ));
+    f.write("desk.yaml", "islands: [{widgets: [lost]}]");
+    let run = |args: &[&str], env: Option<&str>| {
+        let mut check = Command::new(env!("CARGO_BIN_EXE_pleat"));
+        check.env_remove("PLEAT_PROFILE");
+        if let Some(value) = env {
+            check.env("PLEAT_PROFILE", value);
+        }
+        let out = check
+            .args(["check", "--config"])
+            .arg(&path)
+            .args(args)
+            .output()
+            .unwrap();
+        assert_eq!(out.status.code(), Some(1), "{out:?}");
+        assert!(out.stdout.is_empty());
+        String::from_utf8(out.stderr).unwrap()
+    };
+    for (args, env, expected) in [
+        (&["--profile", "desk"][..], Some("base"), "desk (--profile)"),
+        (&[], Some("desk"), "desk (PLEAT_PROFILE)"),
+        (&[], None, "desk (hostname match)"),
+        (&["--profile", "base"], None, "base (--profile)"),
+    ] {
+        let error = run(args, env);
+        assert!(
+            error.contains(expected) && error.contains("pleat.yaml"),
+            "{error}"
+        );
+    }
+    let error = run(&["--profile", "unknown"], None);
+    assert!(!error.contains("Profile "), "{error}");
+    f.write("pleat.yaml", "islands: [{widgets: [absent]}]");
+    assert!(run(&[], None).contains("base (fallback)"));
+    f.write("pleat.yaml", "imports: [missing.yaml]\nislands: []");
+    assert!(run(&[], None).contains("base (fallback)"));
+    f.write("pleat.yaml", "islands: [");
+    assert!(!run(&[], None).contains("Profile "));
+}
+
+#[test]
+fn nested_imports_and_ambiguous_definitions_shorten_only_human_paths() {
+    let f = Fixture::new();
+    let home = f.root.path();
+    let file = f.write("pleat.yaml", "profiles: {desk: desk.yaml}\nislands: []");
+    f.write("desk.yaml", "imports: [part.yaml]");
+    f.write("part.yaml", "imports: [missing.yaml]");
+    let args = ["check", "--profile", "desk"];
+    let error = failed_diagnostic(home, &file, &args);
+    assert!(error.contains("desk (--profile)"), "{error}");
+    assert!(!error.contains(home.to_str().unwrap()), "{error}");
+    let json = f.with_profile("check", Some("desk"));
+    for name in ["pleat.yaml", "desk.yaml", "part.yaml", "missing.yaml"] {
+        assert!(error.contains(&format!("~/{name}")), "{error}");
+        assert!(
+            json["error"]
+                .as_str()
+                .unwrap()
+                .contains(f.path(name).to_str().unwrap()),
+            "{json}"
+        );
+    }
+
+    for (fragment, problem) in [
+        ("imports: [pleat.yaml]", "import cycle at ~/pleat.yaml"),
+        ("islands: wrong", "~/part.yaml: line 1"),
+        (
+            "islands: []\nislands: []",
+            "~/part.yaml: line 2: duplicate key",
+        ),
+        ("islands: [", "~/part.yaml: unclosed"),
+    ] {
+        f.write("part.yaml", fragment);
+        let error = failed_diagnostic(home, &file, &args);
+        assert!(error.contains(problem), "{error}");
+        assert!(!error.contains(home.to_str().unwrap()), "{error}");
+    }
+
+    f.write("pleat.yaml", "islands: [{widgets: [demo]}]");
+    f.write("widgets/demo.yaml", "source: timer");
+    f.write("widgets/demo/widget.yaml", "source: timer");
+    for command in ["check", "widgets"] {
+        let error = failed_diagnostic(home, &file, &[command]);
+        assert!(!error.contains(home.to_str().unwrap()), "{error}");
+        let json = f.run(command);
+        let message = if command == "check" {
+            &json["error"]
+        } else {
+            &json[0]["error"]
+        };
+        for name in ["widgets/demo.yaml", "widgets/demo/widget.yaml"] {
+            assert!(error.contains(&format!("~/{name}")), "{error}");
+            assert!(
+                message
+                    .as_str()
+                    .unwrap()
+                    .contains(f.path(name).to_str().unwrap()),
+                "{message}"
+            );
+        }
+    }
+}

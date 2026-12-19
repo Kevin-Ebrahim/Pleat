@@ -15,6 +15,32 @@ use std::{
 const MANIFEST: &str = "widget.yaml";
 
 #[derive(Debug)]
+pub(super) struct AmbiguousDefinition {
+    id: String,
+    flat: PathBuf,
+    manifest: PathBuf,
+}
+
+impl AmbiguousDefinition {
+    pub(super) fn render(&self, path: impl Fn(&Path) -> String) -> String {
+        format!(
+            "ambiguous widget '{}': both {} and {} exist. Rename or remove one.",
+            self.id,
+            path(&self.flat),
+            path(&self.manifest)
+        )
+    }
+}
+
+impl std::fmt::Display for AmbiguousDefinition {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.render(|p| p.display().to_string()))
+    }
+}
+
+impl std::error::Error for AmbiguousDefinition {}
+
+#[derive(Debug)]
 pub(super) struct MissingDefinition {
     pub id: String,
     pub suggestion: Option<super::WidgetSuggestion>,
@@ -83,11 +109,11 @@ impl DefinitionFile {
             assets::watch_asset(&flat, files);
             assets::watch_asset(&manifest, files);
             match (flat.is_file(), manifest.is_file()) {
-                (true, true) => bail!(
-                    "ambiguous widget '{id}': both {} and {} exist. Rename or remove one.",
-                    flat.display(),
-                    manifest.display()
-                ),
+                (true, true) => bail!(AmbiguousDefinition {
+                    id: id.into(),
+                    flat,
+                    manifest
+                }),
                 (true, false) => {
                     return Ok(Self {
                         path: flat,

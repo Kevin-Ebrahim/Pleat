@@ -164,8 +164,13 @@ impl Layout {
         Self::resolve(document, styles, None)
     }
 
-    pub fn read(path: &Path, files: &mut Files, requested: Option<&str>) -> Result<Self> {
-        let (document, profile, resets) = compose::load(path, files, requested)?;
+    pub fn read(
+        path: &Path,
+        files: &mut Files,
+        requested: Option<&str>,
+        selected: &mut Option<String>,
+    ) -> Result<Self> {
+        let (document, profile, resets) = compose::load(path, files, requested, selected)?;
         let styles = Styles::new(&document, files)?;
         let mut layout = Self::resolve(document, styles, profile)?;
         layout.resets = resets;

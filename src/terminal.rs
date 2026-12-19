@@ -40,13 +40,11 @@ fn leading_path(mut message: String) -> String {
 }
 
 pub fn diagnostic(problem: &pleat::LayoutError) -> String {
-    leading_path(
-        problem.render(|site| format!("{}: line {}: {}", path(&site.file), site.line, site.path)),
-    )
+    problem.render(path, leading_path)
 }
 
 pub fn error(error: &anyhow::Error) {
-    print_error(&leading_path(format!("{error:#}")));
+    print_error(&pleat::render_error(error, path, leading_path));
 }
 
 fn print_error(message: &str) {
@@ -100,7 +98,19 @@ pub fn reference(r: &pleat::Reference) -> String {
     }
 }
 
-pub fn diagnostics(layout: &Path, defaults: &Path, report: &pleat::Inspection) {
+fn context(layout: &Path, profile: &str, origin: &str) -> String {
+    format!(
+        "Config       {}\nProfile      {profile} ({origin})",
+        path(layout)
+    )
+}
+
+pub fn diagnostics(layout: &Path, defaults: &Path, report: &pleat::Inspection, origin: &str) {
+    if !report.errors.is_empty()
+        && let Some(profile) = &report.profile
+    {
+        eprintln!("{}", context(layout, profile, origin));
+    }
     let mut missing = std::collections::BTreeMap::new();
     let mut blocked = false;
     for problem in &report.errors {
@@ -176,10 +186,9 @@ pub fn diagnostics(layout: &Path, defaults: &Path, report: &pleat::Inspection) {
 
 pub fn check(layout: &Path, report: &pleat::Inspection, origin: &str) {
     println!("{}", heading("Layout valid"));
-    println!("Config       {}", path(layout));
     println!(
-        "Profile      {} ({origin})",
-        report.profile.as_deref().unwrap_or("base")
+        "{}",
+        context(layout, report.profile.as_deref().unwrap_or("base"), origin)
     );
     let count = |n, singular, plural| format!("{n} {}", if n == 1 { singular } else { plural });
     println!(

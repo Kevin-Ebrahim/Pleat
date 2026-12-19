@@ -12,7 +12,7 @@ pub use config::{
 };
 pub use widgets::{
     Definition, Entry, Failure, Inspection, Instance, LayoutError, Origin, Reference,
-    ReferenceKind, WidgetChange, WidgetSuggestion, entries, inspect, valid_widget_id,
+    ReferenceKind, WidgetChange, WidgetSuggestion, entries, inspect, render_error, valid_widget_id,
     validate_widget_change,
 };
 

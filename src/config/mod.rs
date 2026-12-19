@@ -18,7 +18,7 @@ use serde::Serialize;
 use serde_json::Value;
 use std::path::Path;
 pub(crate) use {
-    diagnostic::{Diagnostic, Field, closest, suggestion},
+    diagnostic::{Diagnostic, Field, FileContext, closest, suggestion},
     document::{Document, Location, read},
     layout::Layout,
     schema::Scope,
@@ -61,11 +61,13 @@ pub struct Snapshot<'a> {
 }
 
 pub fn snapshot<'a>(path: &'a Path, defaults: &Path, profile: Option<&str>) -> Snapshot<'a> {
-    load(path, |files| Catalog::open(path, defaults, files, profile))
+    load(path, |files, selected| {
+        Catalog::open(path, defaults, files, profile, selected)
+    })
 }
 
 pub fn widget_snapshot(path: &Path) -> Snapshot<'_> {
-    load(path, |files| Catalog::standalone(path, "omarchy", files))
+    load(path, |files, _| Catalog::standalone(path, "omarchy", files))
 }
 
 pub fn validate_starter(path: &Path) -> anyhow::Result<()> {
@@ -76,15 +78,22 @@ pub fn validate_starter(path: &Path) -> anyhow::Result<()> {
         .validate()
 }
 
-fn load(path: &Path, open: impl FnOnce(&mut Files) -> anyhow::Result<Catalog>) -> Snapshot<'_> {
+fn load(
+    path: &Path,
+    open: impl FnOnce(&mut Files, &mut Option<String>) -> anyhow::Result<Catalog>,
+) -> Snapshot<'_> {
     let mut files = Files::from([path.to_owned()]);
+    let mut profile = None;
     let Analysis {
         inspection,
         outcome,
-    } = match open(&mut files) {
+    } = match open(&mut files, &mut profile) {
         Ok(catalog) => catalog.analyze(&mut files),
         Err(error) => {
-            let mut inspection = Inspection::default();
+            let mut inspection = Inspection {
+                profile,
+                ..Default::default()
+            };
             inspection.record(Failure::Layout, error);
             Analysis {
                 outcome: Outcome::Error(inspection.errors[0].to_string()),

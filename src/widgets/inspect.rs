@@ -68,18 +68,38 @@ pub struct LayoutError {
     pub(super) cause: anyhow::Error,
 }
 
+pub fn render_error(
+    error: &anyhow::Error,
+    path: impl Fn(&Path) -> String,
+    legacy: impl Fn(String) -> String,
+) -> String {
+    use crate::config::{Diagnostic, FileContext};
+    error
+        .chain()
+        .map(|part| {
+            if let Some(diagnostic) = part.downcast_ref::<Diagnostic>() {
+                diagnostic.render(|site| {
+                    format!("{}: line {}: {}", path(&site.file), site.line, site.path)
+                })
+            } else if let Some(context) = part.downcast_ref::<FileContext>() {
+                context.render(&path)
+            } else if let Some(conflict) = part.downcast_ref::<package::AmbiguousDefinition>() {
+                conflict.render(&path)
+            } else {
+                legacy(part.to_string())
+            }
+        })
+        .collect::<Vec<_>>()
+        .join(": ")
+}
+
 impl LayoutError {
-    pub fn render(&self, site: impl Fn(&Site) -> String) -> String {
-        self.cause
-            .chain()
-            .map(
-                |part| match part.downcast_ref::<crate::config::Diagnostic>() {
-                    Some(diagnostic) => diagnostic.render(&site),
-                    None => part.to_string(),
-                },
-            )
-            .collect::<Vec<_>>()
-            .join(": ")
+    pub fn render(
+        &self,
+        path: impl Fn(&Path) -> String,
+        legacy: impl Fn(String) -> String,
+    ) -> String {
+        render_error(&self.cause, path, legacy)
     }
 
     pub fn missing_definition(&self) -> Option<&str> {
@@ -219,7 +239,7 @@ impl Inspection {
 // Detail views can still inspect valid instances when another provider failed.
 pub fn inspect(path: &Path, defaults: &Path, profile: Option<&str>) -> Result<Inspection> {
     let mut files = Files::new();
-    let catalog = Catalog::open(path, defaults, &mut files, profile)?;
+    let catalog = Catalog::open(path, defaults, &mut files, profile, &mut None)?;
     Ok(catalog.analyze(&mut files).inspection)
 }
 
@@ -227,7 +247,7 @@ impl Catalog {
     pub(super) fn layout_references(&self) -> Inspection {
         let layout = &self.layout;
         Inspection {
-            profile: layout.profile.clone(),
+            profile: Some(layout.profile.clone().unwrap_or_else(|| "base".into())),
             islands: layout.explicit_islands,
             buttons: layout.explicit_buttons,
             activities: layout.activities().count(),

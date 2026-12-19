@@ -101,7 +101,7 @@ impl Definition {
 }
 
 pub fn entries(path: &Path, fallback: &Path, profile: Option<&str>) -> Result<Vec<Entry>> {
-    Ok(Catalog::open(path, fallback, &mut Files::new(), profile)?.describe())
+    Ok(Catalog::open(path, fallback, &mut Files::new(), profile, &mut None)?.describe())
 }
 
 pub fn valid_widget_id(name: &str) -> bool {
@@ -157,7 +157,10 @@ pub fn validate_widget_change(
             eprintln!("Skipped unavailable profile '{profile}'");
             continue;
         }
-        let catalog = Catalog::new(library(), Layout::read(layout, &mut files, Some(profile))?);
+        let catalog = Catalog::new(
+            library(),
+            Layout::read(layout, &mut files, Some(profile), &mut None)?,
+        );
         // Only check a definition as a standalone shortcut when no profile
         // uses it. Each placement or explicit instance has its own bindings.
         for name in catalog
@@ -285,10 +288,11 @@ impl Catalog {
         defaults: &Path,
         files: &mut Files,
         profile: Option<&str>,
+        selected: &mut Option<String>,
     ) -> Result<Self> {
         Ok(Self::new(
             Library::directories(path, defaults, None),
-            Layout::read(path, files, profile)?,
+            Layout::read(path, files, profile, selected)?,
         ))
     }
 

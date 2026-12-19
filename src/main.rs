@@ -269,10 +269,6 @@ fn run(args: Args) -> Result<ExitCode> {
     }
     if matches!(command, Check) {
         let report = &result.inspection;
-        terminal::diagnostics(&path, defaults, report);
-        if !report.errors.is_empty() {
-            return Ok(ExitCode::FAILURE);
-        }
         let origin = if flag {
             "--profile"
         } else if profile.is_some() {
@@ -282,6 +278,10 @@ fn run(args: Args) -> Result<ExitCode> {
         } else {
             "fallback"
         };
+        terminal::diagnostics(&path, defaults, report, origin);
+        if !report.errors.is_empty() {
+            return Ok(ExitCode::FAILURE);
+        }
         terminal::check(&path, report, origin);
         return Ok(ExitCode::SUCCESS);
     }
