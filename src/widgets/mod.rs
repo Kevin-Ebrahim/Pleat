@@ -295,25 +295,22 @@ impl Catalog {
         let id = self.layout.definition_id(name);
         // Lookup validates the definition ID before constructing paths.
         // An explicit use can be valid even if the instance ID isn't.
-        let loaded = self.library.load(id, files).map_err(|error| {
-            let error = if error.is::<package::MissingDefinition>()
+        let loaded = self.library.load(id, files).map_err(|mut error| {
+            if let Some(missing) = error.downcast_mut::<package::MissingDefinition>()
                 && let Library::Directories { roots, .. } = &self.library
             {
                 let candidates = self
                     .candidates
                     .get_or_init(|| Candidates::new(roots, &self.layout));
-                let names = if reference.is_some() {
-                    &candidates.definitions
-                } else {
-                    &candidates.instances
+                let closest = |names: &BTreeSet<String>| {
+                    crate::config::closest(id, names.iter().map(String::as_str)).map(str::to_owned)
                 };
-                let hint = crate::config::suggestion(id, names.iter().map(String::as_str));
-                error.context(format!(
-                    "Unknown definition '{id}'.{hint} See `pleat widgets`"
-                ))
-            } else {
-                error
-            };
+                missing.suggestion = if reference.is_some() {
+                    closest(&candidates.definitions).map(WidgetSuggestion::Definition)
+                } else {
+                    closest(&candidates.instances).map(WidgetSuggestion::Instance)
+                };
+            }
             if let Some(node) = &reference {
                 error.context(
                     node.root()

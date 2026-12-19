@@ -18,7 +18,7 @@ use serde::Serialize;
 use serde_json::Value;
 use std::path::Path;
 pub(crate) use {
-    diagnostic::{Diagnostic, Field, suggestion},
+    diagnostic::{Diagnostic, Field, closest, suggestion},
     document::{Document, Location, read},
     layout::Layout,
     schema::Scope,

@@ -138,15 +138,20 @@ impl fmt::Display for Diagnostic {
 
 impl std::error::Error for Diagnostic {}
 
-pub(crate) fn suggestion<'a>(name: &str, names: impl Iterator<Item = &'a str>) -> String {
+pub(crate) fn closest<'a>(name: &str, names: impl Iterator<Item = &'a str>) -> Option<&'a str> {
     if name.len() > 128 {
-        return String::new();
+        return None;
     }
     names
         .filter(|n| n.len() <= 128)
         .map(|n| (strsim::osa_distance(name, n), n))
         .filter(|(d, _)| *d > 0 && *d <= if name.len() < 6 { 1 } else { 2 })
         .min()
-        .map(|(_, n)| format!(" Did you mean '{n}'?"))
+        .map(|(_, n)| n)
+}
+
+pub(crate) fn suggestion<'a>(name: &str, names: impl Iterator<Item = &'a str>) -> String {
+    closest(name, names)
+        .map(|n| format!(" Did you mean '{n}'?"))
         .unwrap_or_default()
 }

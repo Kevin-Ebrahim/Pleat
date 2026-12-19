@@ -15,14 +15,21 @@ use std::{
 const MANIFEST: &str = "widget.yaml";
 
 #[derive(Debug)]
-pub(super) struct MissingDefinition(pub(super) String);
+pub(super) struct MissingDefinition {
+    pub id: String,
+    pub suggestion: Option<super::WidgetSuggestion>,
+}
 
 impl std::fmt::Display for MissingDefinition {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        let id = &self.0;
+        let id = &self.id;
+        write!(f, "Unknown definition '{id}'.")?;
+        if let Some(suggestion) = &self.suggestion {
+            write!(f, " Did you mean '{}'?", suggestion.name())?;
+        }
         write!(
             f,
-            "{id}: no definition at widgets/{id}.yaml or widgets/{id}/{MANIFEST}"
+            " See `pleat widgets`: {id}: no definition at widgets/{id}.yaml or widgets/{id}/{MANIFEST}"
         )
     }
 }
@@ -96,7 +103,11 @@ impl DefinitionFile {
                 _ => {}
             }
         }
-        Err(MissingDefinition(id.to_owned()).into())
+        Err(MissingDefinition {
+            id: id.to_owned(),
+            suggestion: None,
+        }
+        .into())
     }
 
     pub fn discover(dirs: &[PathBuf]) -> BTreeSet<String> {

@@ -119,7 +119,10 @@ pub fn diagnostics(layout: &Path, defaults: &Path, report: &pleat::Inspection) {
     let mut blocked = false;
     for problem in &report.errors {
         if let Some(id) = problem.missing_definition() {
-            missing.entry(id).or_insert(problem);
+            let hints = missing
+                .entry(id)
+                .or_insert_with(std::collections::BTreeSet::new);
+            hints.extend(problem.suggestion());
             continue;
         }
         blocked = true;
@@ -135,7 +138,7 @@ pub fn diagnostics(layout: &Path, defaults: &Path, report: &pleat::Inspection) {
     if missing.is_empty() {
         return;
     }
-    for (id, problem) in missing {
+    for (id, hints) in missing {
         eprintln!("Missing definition '{id}'");
         for r in report.references_to(id) {
             eprintln!(
@@ -146,8 +149,18 @@ pub fn diagnostics(layout: &Path, defaults: &Path, report: &pleat::Inspection) {
                 reference(r)
             );
         }
-        error(&problem.to_string());
+        for hint in hints {
+            match hint {
+                pleat::WidgetSuggestion::Instance(name) => {
+                    eprintln!("  Instance '{id}': Did you mean '{name}'?")
+                }
+                pleat::WidgetSuggestion::Definition(name) => {
+                    eprintln!("  Definition in `use`: Did you mean '{name}'?")
+                }
+            }
+        }
     }
+    eprintln!("See `pleat widgets` for available widgets.");
     if blocked {
         eprintln!("Fix the other layout errors before installing missing packages.");
     } else {

@@ -36,6 +36,20 @@ pub struct Reference {
     pub site: Site,
 }
 
+#[derive(Debug, Eq, Ord, PartialEq, PartialOrd)]
+pub enum WidgetSuggestion {
+    Instance(String),
+    Definition(String),
+}
+
+impl WidgetSuggestion {
+    pub fn name(&self) -> &str {
+        match self {
+            Self::Instance(name) | Self::Definition(name) => name,
+        }
+    }
+}
+
 #[derive(Debug)]
 pub enum Failure {
     Layout,
@@ -58,7 +72,14 @@ impl LayoutError {
     pub fn missing_definition(&self) -> Option<&str> {
         self.cause
             .downcast_ref::<package::MissingDefinition>()
-            .map(|missing| missing.0.as_str())
+            .map(|missing| missing.id.as_str())
+    }
+
+    pub fn suggestion(&self) -> Option<&WidgetSuggestion> {
+        self.cause
+            .downcast_ref::<package::MissingDefinition>()?
+            .suggestion
+            .as_ref()
     }
 
     pub fn rejected_setting(&self) -> Option<&settings::RejectedSetting> {

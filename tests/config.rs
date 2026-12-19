@@ -3698,8 +3698,10 @@ fn only_human_diagnostics_shorten_home_paths() {
         String::from_utf8([out.stdout, out.stderr].concat()).unwrap()
     };
     let errors = run(&layout, &["check"]);
-    assert!(
-        errors.contains("~/lab/bad file.yaml:2") && errors.contains("~/lab/bad file.yaml: line 2"),
+    assert!(errors.contains("~/lab/bad file.yaml:2"), "{errors}");
+    assert_eq!(
+        errors.matches("timer.left opens popup").count(),
+        1,
         "{errors}"
     );
     assert!(
@@ -3720,6 +3722,12 @@ fn only_human_diagnostics_shorten_home_paths() {
     let listing = run(&layout, &["widgets"]);
     assert!(listing.contains("~/lab/widgets/plain.yaml"), "{listing}");
     assert!(!listing.contains(home.to_str().unwrap()), "{listing}");
+    f.write(
+        "my home/lab/bad file.yaml",
+        "islands: [{widgets: [timer]}]\nwidgets: {timer: {settings: {unknown: 1}}}",
+    );
+    let errors = run(&layout, &["check"]);
+    assert!(errors.contains("~/lab/bad file.yaml: line 2"), "{errors}");
     let sibling = f.write("my home-extra/bad.yaml", "islands: wrong");
     assert!(run(&sibling, &["check"]).contains(sibling.to_str().unwrap()));
 }
@@ -3770,4 +3778,29 @@ fn suggestions_respect_the_selected_instance_and_definition_names() {
     );
     let snapshot = f.invalid("islands: [{widgets: [button]}]\nwidgets: {button: {use: countdow}, countdown: {use: timer}}", "Unknown definition 'countdow'");
     assert!(!snapshot["error"].as_str().unwrap().contains("Did you mean"));
+}
+
+#[test]
+fn grouped_missing_definitions_keep_both_kinds_of_suggestion() {
+    let f = Fixture::new();
+    for (buttons, primary) in [("timex, chosen", "timea"), ("chosen, timex", "timer")] {
+        let yaml = format!(
+            "islands: [{{widgets: [{buttons}]}}]
+widgets:
+  chosen: {{use: timex}}
+  timea: {{use: timer}}"
+        );
+        f.invalid(&yaml, &format!("Did you mean '{primary}'?"));
+        let errors = f.check_errors();
+        for message in [
+            "Missing definition 'timex'",
+            "timex  right island",
+            "chosen  right island",
+            "chosen  uses timex",
+            "Instance 'timex': Did you mean 'timea'?",
+            "Definition in `use`: Did you mean 'timer'?",
+        ] {
+            assert_eq!(errors.matches(message).count(), 1, "{errors}");
+        }
+    }
 }
