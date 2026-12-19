@@ -2642,6 +2642,27 @@ widgets:
 }
 
 #[test]
+fn catalogue_reports_definitions_hidden_by_an_instance_alias() {
+    let f = Fixture::new();
+    let layout = "islands: [{widgets: [clock]}]\nwidgets: {clock: {use: timer}}";
+    f.write("widgets/clock.yaml", "source: clock");
+    f.write("widgets/clock/widget.yaml", "source: clock");
+    let config = f.load(layout);
+    assert_eq!(config["widgets"][0]["source"], "timer");
+
+    let rows = f.run("widgets");
+    assert_eq!(rows[0]["settings"], config["widgets"][0]);
+    assert_eq!(rows[0]["definition_id"], "timer");
+    assert!(rows.as_array().unwrap().iter().any(|row| {
+        row["id"] == "clock"
+            && row["placed"] == false
+            && row["error"]
+                .as_str()
+                .is_some_and(|e| e.contains("ambiguous widget 'clock'"))
+    }));
+}
+
+#[test]
 fn local_package_wins_over_bundled_and_conflicting_local_files_are_reported() {
     let f = Fixture::new();
     let layout = "islands: [{widgets: [study]}]\nwidgets: {study: {use: timer}}";

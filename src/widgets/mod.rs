@@ -186,19 +186,24 @@ impl Catalog {
         })
     }
 
-    fn describe(&self) -> Vec<Entry> {
-        let mut names: BTreeSet<_> = self.layout.activities.keys().cloned().collect();
+    fn describe(mut self) -> Vec<Entry> {
+        let mut names = BTreeSet::new();
         DefinitionFile::discover(&self.directories, &mut names);
+        let mut shadowed = Vec::new();
         for (id, settings) in self.layout.overrides.value() {
-            if settings.get("use").is_some() {
+            if let Some(target) = settings.get("use").and_then(Value::as_str) {
+                if target != id && names.contains(id) {
+                    shadowed.push(id.clone());
+                }
                 names.insert(id.clone());
             }
         }
+        names.extend(self.layout.activities.keys().cloned());
         let placed = &self.layout.names;
         for id in placed {
             names.remove(id);
         }
-        placed
+        let mut entries: Vec<_> = placed
             .iter()
             .chain(&names)
             .enumerate()
@@ -221,7 +226,24 @@ impl Catalog {
                     definition,
                 }
             })
-            .collect()
+            .collect();
+
+        // Keep the instance's resolved settings and report any errors in
+        // the unrelated definition that shares its name.
+        for id in shadowed {
+            self.layout.overrides.take(&id);
+            if let Err(e) = self.resolve(&id, &mut Files::new()) {
+                entries.push(Entry {
+                    id,
+                    placed: false,
+                    activity: false,
+                    definition: Definition::Invalid {
+                        error: format!("{e:#}"),
+                    },
+                });
+            }
+        }
+        entries
     }
 
     pub(crate) fn load(mut self, files: &mut Files) -> Result<Configuration> {
