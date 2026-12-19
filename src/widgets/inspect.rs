@@ -220,3 +220,56 @@ fn shortcut(id: &str, site: &Site) -> String {
         site.path.rsplit('.').next().unwrap_or("interaction")
     )
 }
+
+pub struct Manifest {
+    pub id: String,
+    pub path: PathBuf,
+    pub fields: Object,
+}
+
+impl Manifest {
+    pub fn read(input: &Path) -> Result<Self> {
+        let (id, file) = DefinitionFile::standalone(input, &mut Files::new())?;
+        Self::load(id, file)
+    }
+
+    pub fn find(layout: &Path, defaults: &Path, id: &str) -> Result<Option<Self>> {
+        let dirs = [layout.with_file_name("widgets"), defaults.join("widgets")];
+        match DefinitionFile::find(&dirs, id, &mut Files::new()) {
+            Ok(file) => Self::load(id.to_owned(), file).map(Some),
+            Err(e) if e.is::<package::MissingDefinition>() => Ok(None),
+            Err(e) => Err(e),
+        }
+    }
+
+    fn load(id: String, file: DefinitionFile) -> Result<Self> {
+        let doc = read(&file.path)?;
+        DEFINITION.check(&doc, &id)?;
+        Ok(Self {
+            id,
+            path: file.path,
+            fields: doc.into_value(),
+        })
+    }
+
+    pub fn kind(&self) -> &str {
+        if let Some(activity) = self.fields.get("activity") {
+            if activity.get("qml").is_some() {
+                "QML activity"
+            } else {
+                "Command activity"
+            }
+        } else if self
+            .fields
+            .get("popup")
+            .is_some_and(|v| v.get("qml").is_some())
+        {
+            "QML popup"
+        } else {
+            self.fields
+                .get("source")
+                .and_then(Value::as_str)
+                .unwrap_or("Command")
+        }
+    }
+}

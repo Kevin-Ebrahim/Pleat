@@ -23,6 +23,12 @@ enum SchemaKind {
 }
 
 #[derive(Subcommand)]
+enum Lookup {
+    /// Inspect an instance or definition
+    Show { id: String },
+}
+
+#[derive(Subcommand)]
 enum Action {
     /// Run in the foreground
     Run,
@@ -52,7 +58,10 @@ enum Action {
     /// Validate the layout
     Check,
     /// List placed and available widgets
-    Widgets,
+    Widgets {
+        #[command(subcommand)]
+        operation: Option<Lookup>,
+    },
     /// Create, check, preview and manage widget packages
     #[command(override_help = "Usage: pleat widget <COMMAND>
 
@@ -60,6 +69,9 @@ Development
   new        Create a widget from a template
   check      Inspect a definition without running it
   preview    Run a trusted widget in a separate bar
+
+Lookup
+  show       Inspect a definition or instance by ID
 
 Package management
   install    Copy a folder or fetch an HTTPS Git repository
@@ -136,20 +148,27 @@ struct Args {
 
 fn run(args: Args) -> Result<ExitCode> {
     use Action::*;
-    let command = args.command.unwrap_or(Run);
+    let command = match args.command.unwrap_or(Run) {
+        Widget {
+            operation: widget::Operation::Show { id },
+        } => Widgets {
+            operation: Some(Lookup::Show { id }),
+        },
+        action => action,
+    };
     if let Widget { operation } = command {
         if args.profile.is_some() {
             bail!("widget commands do not take --profile");
         }
         return operation.run(args.json, args.config);
     }
-    if args.profile.is_some() && !matches!(command, Run | Start | Check | Widgets) {
+    if args.profile.is_some() && !matches!(command, Run | Start | Check | Widgets { .. }) {
         bail!("--profile requires run, start, check or widgets");
     }
     let flag = args.profile.is_some();
     let requested = args.profile.or_else(|| std::env::var("PLEAT_PROFILE").ok());
     let profile = requested.as_deref();
-    if args.json && !matches!(command, Check | Widgets | Status) {
+    if args.json && !matches!(command, Check | Widgets { operation: None } | Status) {
         Args::command()
             .error(
                 ErrorKind::ArgumentConflict,
@@ -228,7 +247,7 @@ fn run(args: Args) -> Result<ExitCode> {
     } else {
         args.config.unwrap_or_else(|| personal.clone())
     })?;
-    if matches!(command, Widgets) {
+    if let Widgets { operation } = command {
         // The active layout's directory always wins. Before init, also
         // discover personal packages absent from the bundled catalogue.
         let secondary = if fallback {
@@ -236,48 +255,16 @@ fn run(args: Args) -> Result<ExitCode> {
         } else {
             defaults
         };
+        if let Some(Lookup::Show { id }) = operation {
+            widget::lookup::show(&path, secondary, profile, &id)?;
+            return Ok(ExitCode::SUCCESS);
+        }
         let entries = entries(&path, secondary, profile)?;
         if args.json {
             println!("{}", serde_json::to_string(&entries)?);
         } else {
-            for entry in &entries {
-                let id = &entry.id;
-                let state = match (entry.placed, entry.activity) {
-                    (true, _) => "placed",
-                    (false, true) => "activity",
-                    (false, false) => "available",
-                };
-                print!("{id:<20} {state:<10} ");
-                match &entry.definition {
-                    Definition::Resolved {
-                        path,
-                        definition_id,
-                        metadata,
-                        setting_definitions,
-                        ..
-                    } => {
-                        if definition_id != id {
-                            print!("uses {definition_id}  ");
-                        }
-                        if let Some(info) = metadata {
-                            for key in ["name", "version"] {
-                                if let Some(text) = info.get(key).and_then(|v| v.as_str()) {
-                                    print!("{}  ", text.escape_debug());
-                                }
-                            }
-                        }
-                        if !setting_definitions.is_empty() {
-                            let names = setting_definitions
-                                .keys()
-                                .map(String::as_str)
-                                .collect::<Vec<_>>();
-                            print!("settings [{}]  ", names.join(", "));
-                        }
-                        println!("{}", terminal::path(path));
-                    }
-                    Definition::Invalid { error } => println!("{error}"),
-                }
-            }
+            let report = pleat::inspect(&path, defaults, profile)?;
+            widget::lookup::list(&entries, &report, defaults);
         }
         let failed = entries
             .iter()
@@ -379,11 +366,18 @@ fn parse() -> Args {
     let cmd = cmd.mut_subcommands(|cmd| match cmd.get_name() {
         "help" => cmd,
         "run" | "start" => options(cmd, true, true, false),
-        "check" | "widgets" => options(cmd, true, true, true),
+        "check" => options(cmd, true, true, true),
+        "widgets" => options(
+            cmd.mut_subcommands(|sub| options(sub, true, true, false)),
+            true,
+            true,
+            true,
+        ),
         "edit" | "init" => options(cmd, true, false, false),
         "status" => options(cmd, false, false, true),
         "widget" => cmd.mut_subcommands(|sub| match sub.get_name() {
             "help" => sub,
+            "show" => options(sub, true, true, false),
             "new" | "preview" => options(sub, false, false, false),
             "check" => options(sub, false, false, true),
             "list" => options(sub, true, false, true),

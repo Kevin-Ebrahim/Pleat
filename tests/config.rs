@@ -3028,3 +3028,31 @@ fn human_check_explains_shared_activities_and_profile_source() {
             .contains("base (--profile)")
     );
 }
+
+#[test]
+fn lookup_explains_shadowed_definitions_and_popup_gestures() {
+    let f = Fixture::new();
+    let file = f.write("pleat.yaml", "islands: [{widgets: [clock]}]\nwidgets:\n  clock: {use: timer, interactions: {right: 'popup:journal'}}\n  journal: {use: timer}");
+    f.write("widgets/clock.yaml", "source: clock");
+    let cli = |args: &[&str]| {
+        let output = Command::new(env!("CARGO_BIN_EXE_pleat"))
+            .args(args)
+            .arg("--config")
+            .arg(&file)
+            .args(["--profile", "base"])
+            .output()
+            .unwrap();
+        assert!(output.status.success(), "{output:?}");
+        String::from_utf8(output.stdout).unwrap()
+    };
+    let show = cli(&["widget", "show", "clock"]);
+    assert_eq!(show, cli(&["widgets", "show", "clock"]));
+    let (instance, definition) = show.split_once("Definition · clock").unwrap();
+    assert!(instance.contains("timer") && definition.contains("widgets/clock.yaml"));
+    let list = cli(&["widgets"]);
+    assert!(
+        list.contains("journal") && list.contains("clock.right opens popup"),
+        "{list}"
+    );
+    assert!(!list.contains("widgets/clock.yaml"));
+}
