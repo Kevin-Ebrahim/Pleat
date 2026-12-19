@@ -62,7 +62,7 @@ impl<'a> Field<'a> {
         }
     }
 
-    pub fn error(&self, message: impl Into<String>) -> Diagnostic {
+    pub(crate) fn error(&self, message: impl Into<String>) -> Diagnostic {
         self.site().error(message)
     }
 }
@@ -74,15 +74,15 @@ impl fmt::Display for Field<'_> {
 }
 
 // References checked after building the layout keep just their source site.
-#[derive(Clone, Debug)]
-pub(crate) struct Site {
-    file: PathBuf,
-    line: usize,
-    path: String,
+#[derive(Clone, Debug, serde::Serialize)]
+pub struct Site {
+    pub file: PathBuf,
+    pub line: usize,
+    pub path: String,
 }
 
 impl Site {
-    pub fn error(&self, message: impl Into<String>) -> Diagnostic {
+    pub(crate) fn error(&self, message: impl Into<String>) -> Diagnostic {
         Diagnostic {
             site: self.clone(),
             message: message.into(),
@@ -132,3 +132,16 @@ impl fmt::Display for Diagnostic {
 }
 
 impl std::error::Error for Diagnostic {}
+
+pub(crate) fn suggestion<'a>(name: &str, names: impl Iterator<Item = &'a str>) -> String {
+    if name.len() > 128 {
+        return String::new();
+    }
+    names
+        .filter(|n| n.len() <= 128)
+        .map(|n| (strsim::osa_distance(name, n), n))
+        .filter(|(d, _)| *d > 0 && *d <= if name.len() < 6 { 1 } else { 2 })
+        .min()
+        .map(|(_, n)| format!(" Did you mean '{n}'?"))
+        .unwrap_or_default()
+}

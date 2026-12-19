@@ -2963,3 +2963,68 @@ fn invalid_command_arguments_report_the_setting_and_the_command() {
         );
     }
 }
+
+#[test]
+fn partial_inspection_keeps_every_reference_and_reset() {
+    use pleat::{Origin, inspect};
+    let f = Fixture::new();
+    f.write("widgets/demo.yaml", "icon: D\naction: [echo]\nsettings:\n  step: {type: integer, default: 1}\n  time: {type: integer, default: 3}");
+    f.write(
+        "base.yaml",
+        "widgets: {demo: {settings: {step: 2, time: 5}}}",
+    );
+    f.write(
+        "desk.yaml",
+        "reset: [widgets.demo.settings]\nwidgets: {demo: {settings: {step: 1}}}",
+    );
+    let path = f.write("pleat.yaml","imports: [base.yaml]\nprofiles: {desk: desk.yaml}\nislands: [{widgets: [demo, missing, other]}]\nbar: {clock: {interactions: {left: 'popup:missing', right: 'popup:missing'}}}");
+    let report = inspect(&path, Path::new("config"), Some("desk")).unwrap();
+    assert_eq!(
+        report.missing.into_iter().collect::<Vec<_>>(),
+        ["missing", "other"]
+    );
+    assert_eq!(
+        report
+            .references
+            .iter()
+            .filter(|r| r.instance == "missing")
+            .count(),
+        3
+    );
+    let origins = &report.instances["demo"].origins;
+    assert!(
+        matches!(&origins["time"], Origin::Reset(site) if site.line==1 && site.file.ends_with("desk.yaml"))
+    );
+    assert!(
+        matches!(&origins["step"], Origin::Override(site) if site.line==2 && site.file.ends_with("desk.yaml"))
+    );
+    assert!(f.with_profile("check", Some("desk")).get("error").is_some());
+}
+
+#[test]
+fn human_check_explains_shared_activities_and_profile_source() {
+    let run = |args: &[&str]| {
+        Command::new(env!("CARGO_BIN_EXE_pleat"))
+            .args(["check", "--config", "config/examples/instances.yaml"])
+            .env("PLEAT_PROFILE", "base")
+            .args(args)
+            .output()
+            .unwrap()
+    };
+    let text = String::from_utf8(run(&[]).stdout).unwrap();
+    for expected in [
+        "base (PLEAT_PROFILE)",
+        "1 island, 1 bar widget, 2 activities",
+        "tally",
+        "left of clock",
+        "right of clock",
+        "increment 2",
+    ] {
+        assert!(text.contains(expected), "{text}");
+    }
+    assert!(
+        String::from_utf8(run(&["--profile", "base"]).stdout)
+            .unwrap()
+            .contains("base (--profile)")
+    );
+}

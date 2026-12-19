@@ -144,6 +144,7 @@ fn run(args: Args) -> Result<ExitCode> {
     if args.profile.is_some() && !matches!(command, Run | Start | Check | Widgets) {
         bail!("--profile requires run, start, check or widgets");
     }
+    let flag = args.profile.is_some();
     let requested = args.profile.or_else(|| std::env::var("PLEAT_PROFILE").ok());
     let profile = requested.as_deref();
     if args.json && !matches!(command, Check | Widgets | Status) {
@@ -285,25 +286,58 @@ fn run(args: Args) -> Result<ExitCode> {
             matches!(result.outcome, Outcome::Error(_)) as u8
         ));
     }
-    let config = match &result.outcome {
-        Outcome::Config(config) => config,
-        Outcome::Error(error) => bail!("{error}"),
-    };
     if matches!(command, Check) {
-        let ids = config
-            .widgets
-            .iter()
-            .map(|w| w.id.as_str())
-            .collect::<Vec<_>>();
-        if let Some(name) = &config.profile {
-            println!("{} {name}", terminal::heading("Profile"));
+        let report = pleat::inspect(&path, defaults, profile)?;
+        if !report.missing.is_empty() {
+            for id in &report.missing {
+                eprintln!("Missing definition '{id}'");
+                for r in report.references.iter().filter(|r| r.definition == *id) {
+                    eprintln!(
+                        "  {}:{}  {}  {}",
+                        terminal::path(&r.site.file),
+                        r.site.line,
+                        r.instance,
+                        r.placement
+                    );
+                }
+                if let Some(message) = report
+                    .errors
+                    .values()
+                    .find(|e| e.contains(&format!("Unknown definition '{id}'")))
+                {
+                    terminal::error(message);
+                }
+            }
+            bail!(
+                "Install each missing package with `pleat widget install <folder-or-https-url> --config '{}'`",
+                path.display()
+            );
         }
-        if ids.is_empty() {
-            println!("{}: layout valid", path.display());
+        if let Some(problem) = &result.rejected {
+            bail!(
+                "{} received {}. Expected {}.",
+                problem.site,
+                problem.received,
+                terminal::constraints(&problem.spec)
+            );
+        }
+        if let Outcome::Error(error) = &result.outcome {
+            bail!("{error}")
+        }
+        let origin = if flag {
+            "--profile"
+        } else if profile.is_some() {
+            "PLEAT_PROFILE"
+        } else if report.profile.as_deref().is_some_and(|name| name != "base") {
+            "hostname match"
         } else {
-            println!("{}: {}", path.display(), ids.join(", "));
-        }
+            "fallback"
+        };
+        terminal::check(&path, &report, origin);
         return Ok(ExitCode::SUCCESS);
+    }
+    if let Outcome::Error(error) = &result.outcome {
+        bail!("{error}")
     }
     installation.launch(&result, matches!(command, Start), fallback, profile)?;
     Ok(ExitCode::SUCCESS)

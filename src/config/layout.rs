@@ -9,6 +9,9 @@ pub struct Layout {
     pub styles: Styles,
     pub islands: Vec<Value>,
     pub names: Vec<String>,
+    pub placements: BTreeMap<String, Site>,
+    pub explicit_islands: usize,
+    pub resets: compose::Resets,
     pub activities: BTreeMap<String, Site>,
     pub feedback: BTreeMap<String, Site>,
     pub clock_placed: bool,
@@ -113,9 +116,11 @@ impl Layout {
     }
 
     pub fn read(path: &Path, files: &mut Files, requested: Option<&str>) -> Result<Self> {
-        let (document, profile) = compose::load(path, files, requested)?;
+        let (document, profile, resets) = compose::load(path, files, requested)?;
         let styles = Styles::new(&document, files)?;
-        Self::resolve(document, styles, profile)
+        let mut layout = Self::resolve(document, styles, profile)?;
+        layout.resets = resets;
+        Ok(layout)
     }
 
     fn resolve(
@@ -218,6 +223,7 @@ impl Layout {
                 implicit.push(json!({"id":name,"position":position,"shape":"capsule","widgets":[name],"style":skin}));
             }
         }
+        let explicit_islands = islands.len();
         implicit.extend(islands);
         ensure!(
             !implicit.is_empty(),
@@ -232,6 +238,9 @@ impl Layout {
             styles,
             islands: implicit,
             clock_placed: seen.contains_key("bar.clock"),
+            placements: seen,
+            explicit_islands,
+            resets: vec![],
             names,
             activities,
             feedback,

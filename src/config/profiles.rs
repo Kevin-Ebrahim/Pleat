@@ -33,6 +33,16 @@ pub(super) fn select(doc: &mut Document, requested: Option<&str>) -> Result<Opti
             "{at}: profile '{name}' needs a local file path"
         );
     }
+    let hint = |name: &str| {
+        let names = std::iter::once("base")
+            .chain(profiles.keys().map(String::as_str))
+            .collect::<Vec<_>>();
+        format!(
+            "{} Available profiles: {}.",
+            super::suggestion(name, names.iter().copied()),
+            names.join(", ")
+        )
+    };
     for (host, value) in machines {
         let at = root.child("machines").child(host);
         ensure!(
@@ -41,7 +51,8 @@ pub(super) fn select(doc: &mut Document, requested: Option<&str>) -> Result<Opti
         );
         ensure!(
             value.as_str().is_some_and(|s| profiles.contains_key(s)),
-            "{at}: machine '{host}' needs a declared profile, got {value}"
+            "{at}: machine '{host}' needs a declared profile, got {value}.{}",
+            hint(value.as_str().unwrap_or_default())
         );
     }
     let hostname;
@@ -60,10 +71,13 @@ pub(super) fn select(doc: &mut Document, requested: Option<&str>) -> Result<Opti
     let file = if name == "base" {
         None
     } else {
-        let path = profiles
-            .get(name)
-            .and_then(local_path)
-            .with_context(|| format!("{}: unknown profile '{name}'", root.file.display()))?;
+        let path = profiles.get(name).and_then(local_path).with_context(|| {
+            format!(
+                "{}: unknown profile '{name}'.{}",
+                root.file.display(),
+                hint(name)
+            )
+        })?;
         Some(root.file.with_file_name(path))
     };
     let selection = Selection {

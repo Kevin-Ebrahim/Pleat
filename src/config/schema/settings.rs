@@ -259,6 +259,25 @@ impl Values {
     }
 }
 
+#[derive(Clone, Debug, serde::Serialize)]
+pub struct RejectedSetting {
+    pub instance: std::string::String,
+    pub key: std::string::String,
+    pub site: Site,
+    pub received: Value,
+    pub spec: Value,
+}
+
+impl std::fmt::Display for RejectedSetting {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(
+            f,
+            "{}.{} received {}",
+            self.instance, self.key, self.received
+        )
+    }
+}
+
 pub(crate) fn resolve(
     name: &str,
     definition_id: &str,
@@ -293,7 +312,15 @@ pub(crate) fn resolve(
                 .as_ref()
                 .and_then(|doc| doc.value().get(key))
                 .with_context(|| field.error("unknown widget setting"))?;
-            Type::parse(spec, &field)?.check_value(spec, value, &field)?;
+            Type::parse(spec, &field)?
+                .check_value(spec, value, &field)
+                .with_context(|| RejectedSetting {
+                    instance: name.into(),
+                    key: key.clone(),
+                    site: field.site(),
+                    received: value.clone(),
+                    spec: spec.clone(),
+                })?;
             values.insert(key, spec, value, field);
         }
     }
