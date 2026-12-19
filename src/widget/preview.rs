@@ -3,16 +3,6 @@ use anyhow::Result;
 use pleat::{Manifest, Snapshot};
 use std::{fs, io, path::Path};
 
-pub fn quote(file: &Path) -> String {
-    let s = file.to_string_lossy();
-    if s.bytes()
-        .all(|b| b.is_ascii_alphanumeric() || b"./_-".contains(&b))
-    {
-        return s.into_owned();
-    }
-    format!("'{}'", s.replace('\'', "'\"'\"'"))
-}
-
 fn files(manifest: &Manifest, snapshot: &Snapshot) -> Vec<String> {
     let root = manifest.path.parent().unwrap();
     snapshot
@@ -104,10 +94,9 @@ pub fn log(manifest: &Path, verbose: bool) -> Result<()> {
                     && let Ok(n) = pos.split(':').next().unwrap_or("").parse::<usize>()
                     && let Some(dir) = manifest.parent()
                     && let Some((_, file)) = url.split_once("file://")
-                    && let Some(name) =
-                        Path::new(file.split('?').next().unwrap_or(file)).file_name()
+                    && let Some(path) = component_file(dir, file)
                 {
-                    excerpt(&dir.join(name), n);
+                    excerpt(&path, n);
                 }
             } else {
                 eprintln!("{line}")
@@ -115,6 +104,26 @@ pub fn log(manifest: &Path, verbose: bool) -> Result<()> {
         }
     }
     Ok(())
+}
+
+// Quickshell diagnostics carry the versioned file URL. Resolve the whole
+// path so a nested panel cannot pick up a namesake in the package root.
+fn component_file(dir: &Path, file: &str) -> Option<std::path::PathBuf> {
+    use std::{ffi::OsString, os::unix::ffi::OsStringExt};
+    let mut bytes = file.split('?').next()?.bytes();
+    let mut decoded = Vec::new();
+    while let Some(byte) = bytes.next() {
+        decoded.push(if byte == b'%' {
+            let hex = [bytes.next()?, bytes.next()?];
+            u8::from_str_radix(std::str::from_utf8(&hex).ok()?, 16).ok()?
+        } else {
+            byte
+        });
+    }
+    let path = Path::new(&OsString::from_vec(decoded))
+        .canonicalize()
+        .ok()?;
+    (path.extension()? == "qml" && path.starts_with(dir.canonicalize().ok()?)).then_some(path)
 }
 
 fn excerpt(file: &Path, n: usize) {

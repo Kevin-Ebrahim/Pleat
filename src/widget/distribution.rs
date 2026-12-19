@@ -78,24 +78,16 @@ fn list(dir: &Path, layout: &Path, json: bool, unused: bool, modified: bool) -> 
     if modified {
         rows.retain(|r| r.modified)
     }
-    let mut usage = Usage::default();
-    let mut unknown = false;
-    if (unused || !json) && !rows.is_empty() {
-        match pleat::usage(layout, &Installation::locate()?.defaults) {
-            Ok(u) => {
-                warn_skipped(&u);
-                usage = u;
-            }
-            Err(e) => {
-                if unused {
-                    return Err(e.context("Cannot check usage"));
-                }
-                eprintln!("Usage unknown: {e:#}");
-                unknown = true;
-            }
-        }
-    }
-    let used = |id: &str| usage.references.iter().any(|(_, r)| r.definition == id);
+    let usage = if (unused || !json) && !rows.is_empty() {
+        package_usage(layout, &Installation::locate()?.defaults, unused)?
+    } else {
+        None
+    };
+    let used = |id: &str| {
+        usage
+            .as_ref()
+            .is_some_and(|u| u.references.iter().any(|(_, r)| r.definition == id))
+    };
     if unused {
         rows.retain(|r| !used(&r.receipt.id))
     }
@@ -114,14 +106,11 @@ fn list(dir: &Path, layout: &Path, json: bool, unused: bool, modified: bool) -> 
                 .ok()
                 .and_then(|m| m.fields.get("metadata")?.get("version").map(value))
                 .unwrap_or_default();
-            let state = if unknown {
-                "unknown"
-            } else if used(id) {
-                "in use"
-            } else if usage.skipped.is_empty() {
-                "unused"
-            } else {
-                "unused in checked profiles"
+            let state = match &usage {
+                None => "unknown",
+                Some(_) if used(id) => "in use",
+                Some(u) if u.skipped.is_empty() => "unused",
+                Some(_) => "unused in checked profiles",
             };
             let origin = row.receipt.origin;
             let source = origin
@@ -340,7 +329,10 @@ impl Change<'_> {
                 plan.missing.join(", ")
             );
         } else if !dry_run && !removing && layout.is_file() {
-            println!("Check with pleat check --config '{}'", layout.display());
+            println!(
+                "Check with pleat check --config {}",
+                crate::terminal::quote(layout)
+            );
         }
         Ok(())
     }
@@ -513,7 +505,16 @@ impl Plan {
     }
 }
 
-fn warn_skipped(usage: &Usage) {
+// Only the --unused filter requires a successful cross-profile scan.
+fn package_usage(layout: &Path, defaults: &Path, required: bool) -> Result<Option<Usage>> {
+    let usage = match pleat::usage(layout, defaults) {
+        Ok(usage) => usage,
+        Err(error) if required => return Err(error.context("Cannot check usage")),
+        Err(error) => {
+            eprintln!("Usage unknown: {error:#}");
+            return Ok(None);
+        }
+    };
     if !usage.skipped.is_empty() {
         eprintln!(
             "Usage covers only {}. Skipped unavailable profiles: {}",
@@ -521,6 +522,7 @@ fn warn_skipped(usage: &Usage) {
             usage.skipped.join(", ")
         );
     }
+    Ok(Some(usage))
 }
 
 pub(super) fn details(manifest: &Manifest, layout: &Path) -> Result<()> {
@@ -570,8 +572,9 @@ pub(super) fn details(manifest: &Manifest, layout: &Path) -> Result<()> {
     } else {
         layout
     };
-    let usage = pleat::usage(selected, &installation.defaults)?;
-    warn_skipped(&usage);
+    let Some(usage) = package_usage(selected, &installation.defaults, false)? else {
+        return Ok(());
+    };
     println!("\nUsage across profiles");
     let mut any = false;
     for (profile, r) in usage
