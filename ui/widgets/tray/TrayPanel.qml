@@ -24,11 +24,10 @@ NavigablePanel {
         const fraction = (progress - startProgress) / (1 - startProgress)
         return previousWidth + (destinationWidth - previousWidth) * fraction
     }
-    // The back button extends into the padding. Begin the fade only when it fits.
+    // Begin the fade only when the controls fit inside the surface.
     readonly property real reveal: {
-        const margin = padding + (selected ? menu.backOffset : 0)
         const remaining = (destinationWidth - surfaceWidth) / 2
-        return Math.min(progress, Math.max(0, 1 - remaining / margin))
+        return Math.min(progress, Math.max(0, 1 - remaining / padding))
     }
     property real pinCenter: -1
     property real previousHeight: 0

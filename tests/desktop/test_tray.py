@@ -46,6 +46,7 @@ class TraySession(SwayTest):
                     if (parent instanceof PanelTitle && name === "heading " + parent.text) return parent
                     if (parent instanceof PanelHint && name === "tip" && parent.active) return parent
                     if (parent instanceof TrayIcon && name === "icon") return parent
+                    if (parent instanceof Glyph && name === "check" && parent.fallback === "✓") return parent
                     if (parent instanceof TrayButton && name === (parent.inBar ? "pin " : "") + parent.name)
                         return parent
                     if (parent instanceof PanelButton && parent.label === name) return parent
@@ -56,6 +57,7 @@ class TraySession(SwayTest):
                     return null
                 }
                 const tray = bar.findWidget("tray")
+                if (name === "scale") return String(bar.Window.window.devicePixelRatio)
                 if (name === "status")
                     return JSON.stringify([tray.visible, tray.width, tray.provider.data, panel.popup.opened])
                 if (name === "frame") {
@@ -87,6 +89,12 @@ class TraySession(SwayTest):
                 if (button === "hint") return target?.hint ?? ""
                 if (button === "icon") return String(target && find(target, "icon")?.available)
                 if (!target || !target.enabled) return "waiting"
+                if (button === "height") return String(target.height)
+                if (button === "checked") return String(target.Accessible.checked)
+                if (button === "checkX") {
+                    const check = find(target, "check")
+                    return String(check ? check.mapToItem(target, check.width / 2, 0).x / target.width : -1)
+                }
                 if (button === "tipWidth") return String(target.item?.width ?? 0)
                 if (button === "offset") {
                     const page = side.currentPage.panel
@@ -177,6 +185,19 @@ class TrayTest(TraySession):
         self.click("Mail", "right")
         self.click("Mute", "probe")
         self.assertEqual(json.loads(self.ipc("frame"))["width"], 322)
+        self.assertEqual(self.ipc("Mute", "height"), "34")
+        self.assertGreater(float(self.ipc("Pin to bar", "offset")), 100)
+        toggle = "Keep Mail running in the background after closing its window"
+        self.assertGreater(float(self.ipc(toggle, "height")), 34)
+        self.assertGreater(float(self.ipc(toggle, "checkX")), 0.9)
+        self.click("key", "Tab")
+        self.click("key", "Tab")
+        self.assertEqual(self.ipc("focus"), "Pin to bar")
+        self.click("key", "Space")
+        self.assertEqual(self.ipc("focus"), "Unpin from bar")
+        self.assertEqual(self.ipc("Unpin from bar", "checked"), "true")
+        self.click("key", "Return")
+        self.assertEqual(self.ipc("Pin to bar", "checked"), "false")
         self.click("key", "Escape")
         self.assertEqual(json.loads(self.ipc("frame"))["width"], 176)
         self.assertEqual(self.ipc("focus"), "Mail")
@@ -240,6 +261,9 @@ class TrayTest(TraySession):
         self.assertEqual(self.status()[2]["pinned"], 1)
 
     def test_missing_fields_and_long_menu(self):
+        self.env["SWAYSOCK"] = str(next(self.home.glob("sway-ipc.*.sock")))
+        subprocess.run(["swaymsg", "-q", "output HEADLESS-1 scale 1.25"], env=self.env, timeout=3, check=True)
+        self.wait_for(lambda: self.ipc("scale") == "1.25")
         self.app("Calendar")
         self.app("Mail")
         self.wait_for(lambda: self.status()[2]["count"] == 2)
@@ -258,6 +282,7 @@ class TrayTest(TraySession):
             self.assertEqual(self.ipc("focus"), label)
         self.click("key", "Down")
         self.assertEqual(self.ipc("focus"), "Show settings")
+        self.assertEqual(self.ipc("Show settings", "icon"), "false")
         self.click("key", "End")
         self.assertEqual(self.ipc("focus"), "Event 103")
         self.click("key", "Return")
@@ -278,6 +303,7 @@ class TrayTest(TraySession):
         self.action("Signal SecondaryActivate")
         self.click("pin Signal", "right")
         self.click("More")
+        self.assertEqual(self.ipc("Unpin from bar", "enabled"), "undefined")
         self.click("Details")
         self.action("Signal Event 3 clicked")
         self.wait_for(lambda: not self.status()[3])
@@ -289,6 +315,7 @@ class TrayTest(TraySession):
         self.click("pin Signal", "right")
         self.click("Unpin from bar")
         self.assertEqual(self.status()[1:], [width, {"count": 1, "pinned": 0, "attention": False}, True])
+        self.click("Back")
         self.app("Files")
         self.click("Files")
         self.click("Mute", "probe")
@@ -364,6 +391,9 @@ class TrayMotionTest(TraySession):
         self.assertFalse(self.frame()["hint"])
         self.click("Pin to bar")
         self.click("pin " + name, "probe")
+        self.click("Unpin from bar", "probe")
+        self.assertEqual(self.frame()["width"], 322)
+        self.click("Back")
         self.wait_for(lambda: self.frame()["settled"])
         self.ipc("widths")
         self.click("pin " + name, "right")

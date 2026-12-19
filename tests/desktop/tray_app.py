@@ -29,8 +29,9 @@ if name == "Calendar":
     del props["IconPixmap"]
 
 
-def node(key, label, children=()):
+def node(key, label, children=(), **extra):
     properties = {"label": v("s", label)}
+    properties.update(extra)
     if children:
         properties["children-display"] = v("s", "submenu")
     return v("(ia{sv}av)", (key, properties, children))
@@ -41,8 +42,13 @@ def call(connection, sender, path, interface, method, args, invocation):
     if method == "GetLayout":
         more = node(2, "More", [node(3, "Details")])
         tree = more if args[0] == 2 else node(0, "", [node(1, "Mute"), more])
+        if name == "Mail" and args[0] == 0:
+            toggle = node(4, "Keep Mail running in the background after closing its window",
+                          **{"toggle-type": v("s", "checkmark"), "toggle-state": v("i", 1)})
+            tree = node(0, "", [node(1, "Mute"), more, toggle])
         if name == "Calendar":
-            tree = node(0, "", [node(1, "Open"), node(2, " "), node(3, "Show\nsettings")]
+            settings = node(3, "Show\nsettings", **{"icon-name": v("s", "pleat-test-missing-icon")})
+            tree = node(0, "", [node(1, "Open"), node(2, " "), settings]
                         + [node(i, f"Event {i}") for i in range(4, 104)])
         result = v.new_tuple(v("u", 1), tree)
         if name == "Calendar":

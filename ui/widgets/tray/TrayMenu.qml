@@ -12,10 +12,9 @@ Column {
     readonly property var tones: tray.tones
     required property real limit
     required property bool hintsEnabled
-    readonly property real backOffset: previous.x
     property var path: []
     readonly property bool canPin: !path.length && !!entry && !!tray.key(entry)
-    readonly property real minimumHeight: heading.height + (canPin ? pin.height : 0)
+    readonly property real minimumHeight: heading.height
     property real measuredHeight: 0
     onPathChanged: {
         measuredHeight = 0
@@ -44,13 +43,15 @@ Column {
         width: root.width; height: 36
         PanelBackButton {
             id: previous
+            x: 0
+            anchors.verticalCenter: parent.verticalCenter
             tones: root.tones
             onActivated: root.back(pointerActivation)
         }
         PanelTitle {
             id: title
             x: previous.titleX
-            width: parent.width - x
+            width: Math.max(0, (pin.visible ? pin.x - 5 : parent.width) - x)
             tones: root.tones
             text: root.path.length ? TrayText.line(root.path[root.path.length - 1]?.text) || "Submenu"
                 : TrayText.title(root.entry) || "Unknown app"
@@ -62,17 +63,25 @@ Column {
                 label: title.text
             }
         }
-    }
-    PanelButton {
-        id: pin
-        visible: root.canPin
-        tones: root.tones
-        width: root.width
-        secondary: true
-        label: root.entry && root.tray.isPinned(root.entry) ? "Unpin from bar" : "Pin to bar"
-        onActivated: {
-            root.tray.togglePin(root.entry)
-            root.back(pointerActivation)
+        PanelIconButton {
+            id: pin
+            anchors.right: parent.right
+            anchors.verticalCenter: parent.verticalCenter
+            visible: root.canPin
+            tones: root.tones
+            accented: root.tray.isPinned(root.entry)
+            Accessible.checkable: true
+            Accessible.checked: accented
+            label: accented ? "Unpin from bar" : "Pin to bar"
+            icon: accented ? "󰐃" : "󰤱"
+            fallback: accented ? "✓" : "+"
+            iconRotation: 36
+            onActivated: root.tray.togglePin(root.entry)
+            PanelHint {
+                tones: root.tones
+                requested: root.hintsEnabled && pin.hovered && !pin.pressed
+                label: pin.label
+            }
         }
     }
 
@@ -129,12 +138,13 @@ Column {
                     readonly property bool separator: modelData?.isSeparator ?? false
                     enabled: !separator && !!modelData?.enabled && (!!text || icon.available)
                     visible: !!modelData
-                    width: level.width; height: separator ? 9 : 34
+                    width: level.width
+                    height: separator ? 9 : Math.max(34, caption.implicitHeight + 12)
                     Rectangle {
                         visible: row.separator
                         width: parent.width; height: 1
                         anchors.verticalCenter: parent.verticalCenter
-                        color: root.tones.line
+                        color: Qt.alpha(root.tones.ink, 0.1)
                     }
                     PanelButton {
                         id: option
@@ -161,39 +171,47 @@ Column {
                         }
                         TrayIcon {
                             id: icon
-                            visible: row.modelData?.buttonType === QsMenuButtonType.None
-                            source: visible && row.modelData ? row.modelData.icon : ""
+                            source: row.modelData ? row.modelData.icon : ""
                             x: Style.rowInset
                             anchors.verticalCenter: parent.verticalCenter
                             width: 16; height: 16
                         }
                         Text {
-                            x: Style.rowInset
-                            anchors.verticalCenter: parent.verticalCenter
-                            text: row.modelData?.checkState !== Qt.Checked ? ""
-                                : row.modelData?.buttonType === QsMenuButtonType.RadioButton ? "●" : "✓"
-                            color: root.tones.accent
-                        }
-                        Text {
                             id: caption
-                            x: Style.rowLabelX
-                            width: parent.width - x - 24
+                            x: icon.available ? Style.rowLabelX : Style.rowInset
+                            width: Math.max(0, indicators.x - x - (indicators.width ? Style.rowInset : 0))
                             anchors.verticalCenter: parent.verticalCenter
                             text: row.text || (icon.available ? "" : option.label)
                             textFormat: Text.PlainText
-                            elide: Text.ElideMiddle
-                            maximumLineCount: 1
+                            wrapMode: Text.Wrap
+                            elide: Text.ElideRight
+                            maximumLineCount: 2
                             font.family: root.tones.family
                             font.pixelSize: 13
                             color: root.tones.ink
                         }
-                        Glyph {
-                            visible: row.modelData?.hasChildren ?? false
+                        Row {
+                            id: indicators
                             anchors.right: parent.right
+                            anchors.rightMargin: Style.rowInset
                             anchors.verticalCenter: parent.verticalCenter
-                            icon: "󰅂"
-                            fallback: "›"
-                            tint: root.tones.muted
+                            Glyph {
+                                visible: row.modelData?.checkState === Qt.Checked
+                                readonly property bool radio: row.modelData?.buttonType === QsMenuButtonType.RadioButton
+                                icon: radio ? "●" : "󰄬"
+                                fallback: radio ? "●" : "✓"
+                                family: root.tones.family
+                                size: 16
+                                tint: root.tones.accent
+                            }
+                            Glyph {
+                                visible: row.modelData?.hasChildren ?? false
+                                icon: "󰅂"
+                                fallback: "›"
+                                family: root.tones.family
+                                size: 16
+                                tint: root.tones.muted
+                            }
                         }
                     }
                     HoverHandler { id: rowHover }

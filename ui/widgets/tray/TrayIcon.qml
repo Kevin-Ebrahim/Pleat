@@ -38,9 +38,10 @@ Item {
             if (!pending.toString() || !isImageLoaded(pending)) return
             const ctx = getContext("2d")
             ctx.clearRect(0, 0, 2, 2)
-            // getImageData reads physical pixels, even on scaled displays.
+            // Wayland's window scale can be fractional even when Screen reports an integer.
+            const ratio = Window.window?.devicePixelRatio ?? Screen.devicePixelRatio
             ctx.save()
-            ctx.scale(1 / Screen.devicePixelRatio, 1 / Screen.devicePixelRatio)
+            ctx.scale(1 / ratio, 1 / ratio)
             ctx.drawImage(pending, 0, 0, 2, 2)
             ctx.restore()
             const pixels = ctx.getImageData(0, 0, 2, 2).data

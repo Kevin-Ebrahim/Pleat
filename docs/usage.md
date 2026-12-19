@@ -27,10 +27,12 @@ see all tray apps. If a name is cut off, hover over it to see the full name.
 Hover over a pinned icon in the bar to see its name and status.
 
 Click an app to open it. Some apps open a menu instead. Middle-click
-runs the app's secondary action if it has one. Right-click for the app's
-menu and choose **Pin to bar** to keep its icon beside the grid while
-it runs. Pleat remembers pins across restarts. Right-click a pinned icon
-and choose **Unpin from bar** to remove it from the bar.
+runs the app's secondary action if it has one.
+
+Right-click an app and click the pin in the top right of its menu to
+keep its icon beside the grid while it runs. The pin fills in and the
+menu stays open. Click the pin again to unpin the app. Pleat remembers
+pins across restarts.
 
 A dot on the grid means an unpinned app needs attention. Pinned apps
 show the dot on their own icons. With the grid focused, use the arrow
