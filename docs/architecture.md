@@ -74,9 +74,13 @@ Run it as a regular user. It packs tracked files from the working tree,
 so stage new resources before running the check.
 
 The script extracts the archive in a temporary directory and runs the
-headless desktop tests against that copy. A successful run leaves the
-archive and SHA-256 checksum in `target/dist/`. The GitHub workflow runs
-on pull requests, pushes to main and version tags starting with `v`.
+headless desktop tests against that copy with four workers by default.
+To run one test at a time, use `PLEAT_TEST_WORKERS=1 scripts/verify`.
+A successful run leaves the archive and SHA-256 checksum in `target/dist/`.
+
+GitHub runs verification on pull requests, pushes to main and version tags
+starting with `v`. A new push to a pull request cancels its previous run.
+Only pull requests and main reuse cached Rust dependencies.
 
 ## Publish a release
 
