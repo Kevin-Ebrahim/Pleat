@@ -21,9 +21,11 @@ pub enum Operation {
     Show { id: String },
     /// Create a shareable package in a new directory
     New {
-        directory: PathBuf,
-        #[arg(long, value_enum, default_value = "command")]
-        template: Template,
+        /// Omit the directory for guided creation in a terminal
+        directory: Option<PathBuf>,
+        /// Choose the starter (default: command)
+        #[arg(long, value_enum, requires = "directory")]
+        template: Option<Template>,
     },
     /// Validate a package or YAML file without running commands or QML
     Check {
@@ -118,7 +120,13 @@ impl Operation {
                 directory,
                 template,
             } => {
-                create(&std::path::absolute(directory)?, *template)?;
+                let Some(directory) = directory else {
+                    return guided();
+                };
+                create(
+                    &std::path::absolute(directory)?,
+                    template.unwrap_or(Template::Command),
+                )?;
                 return Ok(ExitCode::SUCCESS);
             }
             Self::Check { path, set } | Self::Preview { path, set, .. } => {
@@ -252,4 +260,51 @@ fn create(directory: &Path, template: Template) -> Result<()> {
         preview::quote(directory)
     );
     Ok(())
+}
+
+fn guided() -> Result<ExitCode> {
+    use std::io::{self, IsTerminal, Write};
+    if !io::stdin().is_terminal() || !io::stdout().is_terminal() {
+        eprintln!("Supply a directory in scripts, e.g. pleat widget new reading-note");
+        return Ok(ExitCode::from(2));
+    }
+    fn ask(prompt: &str) -> Result<String> {
+        print!("{prompt} ");
+        io::stdout().flush()?;
+        let mut input = String::new();
+        ensure!(io::stdin().read_line(&mut input)? > 0, "Input closed");
+        Ok(input.trim().to_owned())
+    }
+    let id = ask("Widget name (e.g. reading-note)")?;
+    ensure!(
+        valid_widget_id(&id),
+        "Use a lowercase name with letters, digits and hyphens."
+    );
+    println!(
+        "  1  Command    Run a command when clicked.
+  2  Popup      Open a QML panel with a copy button.
+  3  Activity   Add a counter beside the clock."
+    );
+    let template = loop {
+        match ask("Template [1]")?.to_ascii_lowercase().as_str() {
+            "" | "1" | "command" => break Template::Command,
+            "2" | "popup" => break Template::Popup,
+            "3" | "activity" => break Template::Activity,
+            _ => println!("Choose 1, 2 or 3."),
+        }
+    };
+    let directory = std::path::absolute(id)?;
+    create(&directory, template)?;
+    if matches!(
+        ask("Preview now? [y/N]")?.to_ascii_lowercase().as_str(),
+        "y" | "yes"
+    ) {
+        return Operation::Preview {
+            path: directory,
+            verbose: false,
+            set: Vec::new(),
+        }
+        .run(false, None);
+    }
+    Ok(ExitCode::SUCCESS)
 }

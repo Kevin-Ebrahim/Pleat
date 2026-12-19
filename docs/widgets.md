@@ -25,6 +25,8 @@ edit leaves the previous revision visible. A popup loads when you open
 it, so a QML error may appear after the preview says it is ready. Use
 `pleat widget preview reading-note --verbose` to include Quickshell logs.
 
+Run `pleat widget new` in a terminal to choose a name and template, then
+start a preview if you want one. In scripts, pass the directory explicitly.
 Choose a starter with `--template`.
 
 | Starter | What you get |
