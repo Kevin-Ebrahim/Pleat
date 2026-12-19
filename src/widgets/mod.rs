@@ -289,7 +289,9 @@ impl Catalog {
                 };
             }
         };
-        let reference = overrides.take("use");
+        let reference = overrides
+            .take("use")
+            .filter(|_| !Layout::is_bar_element(name));
         let id = self.layout.definition_id(name);
         // Lookup validates the definition ID before constructing paths.
         // An explicit use can be valid even if the instance ID isn't.

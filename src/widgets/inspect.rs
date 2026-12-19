@@ -190,7 +190,7 @@ impl Catalog {
             ..Default::default()
         };
         for (id, value) in layout.overrides.value() {
-            if value.get("use").is_some() {
+            if let Some(definition) = value["use"].as_str() {
                 let site = layout
                     .overrides
                     .root()
@@ -200,7 +200,7 @@ impl Catalog {
                     .site();
                 report.references.push(Reference {
                     instance: id.clone(),
-                    definition: layout.definition_id(id).into(),
+                    definition: definition.into(),
                     kind: ReferenceKind::DefinitionUse,
                     site,
                 });

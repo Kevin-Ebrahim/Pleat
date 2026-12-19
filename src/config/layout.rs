@@ -85,6 +85,11 @@ fn dynamic(
 }
 
 fn definition_id<'a>(overrides: &'a Document, name: &'a str) -> &'a str {
+    // Built-in bar elements have reserved identities. A saved `use` with
+    // the same spelling cannot redirect an activity or a shortcut.
+    if Layout::is_bar_element(name) {
+        return name;
+    }
     overrides
         .value()
         .get(name)
@@ -93,6 +98,10 @@ fn definition_id<'a>(overrides: &'a Document, name: &'a str) -> &'a str {
 }
 
 impl Layout {
+    pub(crate) fn is_bar_element(name: &str) -> bool {
+        ELEMENTS.iter().any(|(id, _)| *id == name)
+    }
+
     pub fn definition_id<'a>(&'a self, name: &'a str) -> &'a str {
         definition_id(&self.overrides, name)
     }
@@ -219,7 +228,7 @@ impl Layout {
                         .related(placement)
                         .into());
                 }
-                if !ELEMENTS.iter().any(|(id, _)| *id == name) {
+                if !Self::is_bar_element(name) {
                     record(
                         name,
                         ReferenceKind::Button {

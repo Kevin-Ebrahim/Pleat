@@ -317,6 +317,41 @@ fn popup_shortcuts_share_the_visible_clock_provider() {
 }
 
 #[test]
+fn a_clock_shortcut_never_uses_a_same_named_alias() {
+    let f = Fixture::new();
+    let layout = "islands: [{widgets: [timer, other]}]
+widgets:
+  timer: {interactions: {right: 'popup:bar.clock'}}
+  bar.clock: {use: absent}
+  other: {use: absent}";
+    for yaml in [
+        layout.to_owned(),
+        layout.replace("[timer, other]", "[bar.clock, timer, other]"),
+    ] {
+        f.invalid(&yaml, "Unknown definition 'absent'");
+        let report = pleat::inspect(&f.path("pleat.yaml"), Path::new("config"), None).unwrap();
+        let popup = report.incoming_shortcuts("bar.clock").next().unwrap();
+        assert_eq!(popup.definition, "bar.clock");
+        assert!(
+            !report
+                .references_to("absent")
+                .any(|r| matches!(r.kind, pleat::ReferenceKind::Popup { .. }))
+        );
+        let errors = f.check_errors();
+        assert!(!errors.contains("timer.right opens popup"), "{errors}");
+        assert!(errors.contains("other  uses absent"), "{errors}");
+    }
+
+    let visible = layout.replace("[timer, other]", "[timer]");
+    assert_eq!(f.load(&visible)["auxiliary"][0]["id"], "bar.clock");
+    f.invalid(
+        &format!("{visible}\nbar: {{clock: {{visible: false}}}}"),
+        "popup target 'bar.clock'",
+    );
+    assert!(!f.check_errors().contains("Missing definition 'absent'"));
+}
+
+#[test]
 fn workspace_placement_cannot_supply_a_popup() {
     Fixture::new().invalid(
         "islands: [{widgets: [bar.workspaces, timer]}]\nwidgets: {timer: {interactions: {left: 'popup:bar.workspaces'}}}",
