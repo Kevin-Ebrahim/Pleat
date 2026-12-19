@@ -148,6 +148,7 @@ pub fn show(layout: &Path, defaults: &Path, profile: Option<&str>, id: &str) -> 
                 println!("  {name:<14} {label:<16} {}", report.placements(name));
             }
         }
+        super::distribution::details(&manifest, layout)?;
     } else if instance.is_none() && !report.errors.contains_key(id) {
         bail!("Unknown widget '{id}'. See `pleat widgets`.")
     }

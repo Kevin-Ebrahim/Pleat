@@ -825,3 +825,57 @@ fn plan_reports_permission_changes_and_all_incoming_gestures() {
     }
     assert!(receipt.exists());
 }
+
+#[test]
+fn temporary_settings_and_managed_filters_do_not_change_files() {
+    let temp = tempfile::tempdir().unwrap();
+    let home = temp.path();
+    run(home, &["new", "counts", "--template", "activity"], true);
+    let package = home.join("counts");
+    let manifest = package.join("widget.yaml");
+    let yaml = fs::read(&manifest).unwrap();
+    let output = run(
+        &package,
+        &[
+            "check",
+            "--set",
+            "increment=5",
+            "--set",
+            "unit=rep",
+            "--json",
+        ],
+        true,
+    );
+    let snapshot: Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(
+        snapshot["config"]["auxiliary"][1]["settings"],
+        json!({"increment":5,"unit":"rep"})
+    );
+    let error = run(&package, &["check", "--set", "increment=15"], false);
+    assert!(String::from_utf8_lossy(&error.stderr).contains("integer from 1 to 10"));
+    assert_eq!(yaml, fs::read(&manifest).unwrap());
+    run(home, &["install", "counts"], true);
+    let list = |filter: &str| -> Value {
+        serde_json::from_slice(&run(home, &["list", filter, "--json"], true).stdout).unwrap()
+    };
+    assert_eq!(list("--unused")[0]["id"], "counts");
+    assert_eq!(list("--modified"), json!([]));
+    fs::write(
+        home.join(".config/pleat/pleat.yaml"),
+        "islands: [{position: center, widgets: [bar.clock], dynamic: {activities: [counts]}}]",
+    )
+    .unwrap();
+    fs::write(home.join(".config/pleat/widgets/counts/added"), "local").unwrap();
+    assert_eq!(list("--unused"), json!([]));
+    assert_eq!(list("--modified")[0]["modified"], true);
+    let show = String::from_utf8(run(home, &["show", "counts", "--profile", "base"], true).stdout)
+        .unwrap();
+    for text in [
+        "Managed package",
+        "Local edits  yes",
+        "added",
+        "Usage across profiles",
+    ] {
+        assert!(show.contains(text), "{show}")
+    }
+}

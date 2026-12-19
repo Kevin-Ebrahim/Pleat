@@ -23,7 +23,7 @@ fn files(manifest: &Manifest, snapshot: &Snapshot) -> Vec<String> {
         .collect()
 }
 
-pub fn intro(manifest: &Manifest, snapshot: &Snapshot) {
+pub fn intro(manifest: &Manifest, snapshot: &Snapshot, overrides: &[String]) {
     let name = manifest
         .fields
         .get("metadata")
@@ -43,6 +43,7 @@ pub fn intro(manifest: &Manifest, snapshot: &Snapshot) {
         manifest.kind(),
         files(manifest, snapshot).join(", ")
     );
+    show_overrides(overrides);
     let hint = if manifest.fields.contains_key("activity") {
         "Click the activity beside the clock."
     } else if manifest.fields.contains_key("popup") {
@@ -53,8 +54,9 @@ pub fn intro(manifest: &Manifest, snapshot: &Snapshot) {
     println!("{hint} Save to reload. Ctrl+C to stop.");
 }
 
-pub fn check(manifest: &Manifest, snapshot: &Snapshot) -> Result<()> {
+pub fn check(manifest: &Manifest, snapshot: &Snapshot, overrides: &[String]) -> Result<()> {
     super::lookup::describe(manifest);
+    show_overrides(overrides);
     println!("Files        {}", files(manifest, snapshot).join(", "));
     let data = serde_json::to_value(snapshot)?;
     let config = &data["config"];
@@ -122,5 +124,16 @@ fn excerpt(file: &Path, n: usize) {
         && let Some(source) = text.lines().nth(n - 1)
     {
         eprintln!("  {n} │ {}", source.escape_debug())
+    }
+}
+
+fn show_overrides(overrides: &[String]) {
+    let mut keys = std::collections::BTreeSet::new();
+    for option in overrides.iter().rev() {
+        if let Some((key, raw)) = option.split_once('=')
+            && keys.insert(key)
+        {
+            println!("  {key:<14} {}    override", raw.escape_debug());
+        }
     }
 }

@@ -208,7 +208,11 @@ QtObject {
     property Process validator: Process {
         command: {
             const pleat = Quickshell.env("PLEAT_EXECUTABLE") || Quickshell.shellDir + "/../pleat"
-            if (root.preview) return [pleat, "widget", "check", root.snapshot.path, "--json"]
+            if (root.preview) {
+                const overrides = JSON.parse(Quickshell.env("PLEAT_PREVIEW_OVERRIDES") || "[]")
+                return [pleat, "widget", "check", root.snapshot.path, "--json"].concat(
+                    overrides.map(setting => "--set=" + setting))
+            }
             return [pleat, "check", "--json", "--runtime-report"].concat(root.bundled ? [] : ["--config", root.snapshot.path])
         }
         stdout: StdioCollector { onStreamFinished: root.receive(text) }

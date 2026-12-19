@@ -278,11 +278,16 @@ impl Library {
 }
 
 impl Catalog {
-    pub fn standalone(path: &Path, theme_source: &str, files: &mut Files) -> Result<Self> {
+    pub fn standalone(
+        path: &Path,
+        theme_source: &str,
+        files: &mut Files,
+        overrides: &[String],
+    ) -> Result<Self> {
         let (id, file) = DefinitionFile::standalone(path, files)?;
         let definition = read(&file.path)?;
         Ok(Self {
-            layout: Layout::preview(&file.path, &id, &definition, theme_source, files)?,
+            layout: Layout::preview(&file.path, &id, &definition, theme_source, files, overrides)?,
             library: Library::Single(id, file, definition),
         })
     }

@@ -89,6 +89,7 @@ impl Layout {
         definition: &Document,
         theme_source: &str,
         files: &mut Files,
+        overrides: &[String],
     ) -> Result<Self> {
         let activity = definition.value().contains_key("activity");
         let mut islands = Vec::new();
@@ -100,7 +101,25 @@ impl Layout {
             let position = if activity { "right" } else { "center" };
             islands.push(json!({"position":position, "widgets":[id]}));
         }
+        let mut settings = crate::Object::new();
+        for option in overrides {
+            let (key, raw) = option.split_once('=').context("use --set key=value")?;
+            let spec = definition
+                .value()
+                .get("settings")
+                .and_then(|s| s.get(key))
+                .with_context(|| format!("Unknown setting '{key}' (received {raw:?})"))?;
+            let value = match spec["type"].as_str() {
+                Some("boolean" | "integer" | "number") => serde_json::from_str::<Value>(raw)
+                    .ok()
+                    .filter(|v| v.is_boolean() || v.is_number())
+                    .unwrap_or_else(|| raw.into()),
+                _ => raw.into(),
+            };
+            settings.insert(key.to_owned(), value);
+        }
         let fields = [
+            ("widgets".into(), json!({(id):{"settings":settings}})),
             ("theme".into(), json!({"source":theme_source})),
             ("islands".into(), Value::Array(islands)),
             (
