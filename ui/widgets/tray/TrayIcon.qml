@@ -19,7 +19,7 @@ Item {
     // quadrants of its black/magenta placeholder once per source.
     Canvas {
         id: probe
-        width: 2; height: 2
+        width: 16; height: 16
         opacity: 0
         property bool valid: false
         property url pending
@@ -37,17 +37,23 @@ Item {
         onPaint: {
             if (!pending.toString() || !isImageLoaded(pending)) return
             const ctx = getContext("2d")
-            ctx.clearRect(0, 0, 2, 2)
+            ctx.clearRect(0, 0, width, height)
             // Wayland's window scale can be fractional even when Screen reports an integer.
             const ratio = Window.window?.devicePixelRatio ?? Screen.devicePixelRatio
             ctx.save()
             ctx.scale(1 / ratio, 1 / ratio)
-            ctx.drawImage(pending, 0, 0, 2, 2)
+            ctx.drawImage(pending, 0, 0, width, height)
             ctx.restore()
-            const pixels = ctx.getImageData(0, 0, 2, 2).data
+            const pixels = ctx.getImageData(0, 0, width, height).data
             const black = i => !pixels[i] && !pixels[i + 1] && !pixels[i + 2] && pixels[i + 3] === 255
             const magenta = i => pixels[i] >= 210 && !pixels[i + 1] && pixels[i + 2] >= 210 && pixels[i + 3] === 255
-            valid = !(black(0) && magenta(4) && magenta(8) && black(12))
+            const sample = (x, y) => 4 * (y * width + x)
+            const missing = black(sample(4, 4)) && magenta(sample(12, 4))
+                && magenta(sample(4, 12)) && black(sample(12, 12))
+            // A transparent pixmap is also a missing icon, even when it decoded.
+            for (let i = 3; !missing && i < pixels.length; i += 4) {
+                if (pixels[i]) { valid = true; break }
+            }
             unloadImage(pending)
             pending = ""
         }

@@ -28,6 +28,9 @@ if name == "Calendar":
     props["ToolTip"] = v("(sa(iiay)ss)", ("", [], " Work calendar ", "<b>Sync paused</b> &amp; pending"))
     del props["IconPixmap"]
 
+if name == "Sync":
+    props["IconPixmap"] = v("a(iiay)", [(16, 16, bytes(16 * 16 * 4))])
+
 
 def node(key, label, children=(), **extra):
     properties = {"label": v("s", label)}
@@ -58,6 +61,8 @@ def call(connection, sender, path, interface, method, args, invocation):
     if method == "GetLayout":
         more = node(2, "More", [node(3, "Details")])
         tree = more if args[0] == 2 else node(0, "", [node(1, mute_label), more])
+        if name == "Sync":
+            tree = node(0, "")
         if name == "Mail" and args[0] == 0:
             toggle = node(4, "Keep Mail running in the background after closing its window",
                           **{"toggle-type": v("s", "checkmark"), "toggle-state": v("i", background)})

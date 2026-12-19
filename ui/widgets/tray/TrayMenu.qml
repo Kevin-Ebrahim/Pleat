@@ -24,7 +24,7 @@ Column {
 
     function measure() {
         const level = levels.itemAt(path.length) as Column
-        if (entry?.hasMenu && (!level || level.height <= level.topPadding)) return
+        if (entry?.hasMenu && (!level || !level.height)) return
         measuredHeight = minimumHeight + (level?.height ?? 0)
     }
 
@@ -96,7 +96,13 @@ Column {
             required property int index
             width: root.width
             visible: index === root.path.length
-            topPadding: 6
+            topPadding: actions.count ? 6 : 0
+            Connections {
+                target: opener.menu
+                function onMenuChanged() {
+                    if (level.visible && !opener.children.values.length) root.measuredHeight = root.minimumHeight
+                }
+            }
             onHeightChanged: if (index === root.path.length) Qt.callLater(root.measure)
             QsMenuOpener {
                 id: opener
