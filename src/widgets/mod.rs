@@ -42,10 +42,12 @@ impl Widget {
     }
 }
 
-// A button can identify its shortcuts even if its provider cannot load.
+// The definition and its effective bindings can survive a failed instance.
 struct Resolution {
+    source: Option<Source>,
     targets: Vec<Reference>,
     provider: Result<Resolved>,
+    definition_error: Option<anyhow::Error>,
 }
 
 struct Resolved {
@@ -247,23 +249,22 @@ impl Catalog {
         })
     }
 
-    fn overrides(&self, name: &str) -> Result<Document> {
-        ensure!(valid_widget_id(name), "invalid widget ID '{name}'");
-        self.layout.overrides.section(name)
-    }
-
     fn resolve(&self, name: &str, files: &mut Files) -> Resolution {
-        let mut overrides = match self.overrides(name) {
+        let mut overrides = match self.layout.overrides.section(name) {
             Ok(overrides) => overrides,
             Err(error) => {
                 return Resolution {
+                    source: None,
                     targets: Vec::new(),
                     provider: Err(error),
+                    definition_error: None,
                 };
             }
         };
         let reference = overrides.take("use");
         let id = self.layout.definition_id(name);
+        // Lookup validates the definition ID before constructing paths.
+        // An explicit use can be valid even if the instance ID isn't.
         let loaded = self.library.load(id, files).map_err(|error| {
             let error = if error.is::<package::MissingDefinition>()
                 && let Library::Directories {
@@ -288,10 +289,25 @@ impl Catalog {
                 error
             }
         });
-        let targets = self.shortcuts(name, loaded.as_ref().ok(), &overrides);
+        let definition = loaded.as_ref().ok();
+        let source = definition.and_then(|(_, doc)| Source::from_definition(doc.value()));
+        let targets = self.shortcuts(name, definition, &overrides);
+        if reference.is_some() && !valid_widget_id(name) {
+            return Resolution {
+                source,
+                targets,
+                provider: Err(anyhow::anyhow!("invalid widget ID '{name}'")),
+                definition_error: loaded.err(),
+            };
+        }
         let provider = loaded
             .and_then(|(file, definition)| self.build(name, file, definition, overrides, files));
-        Resolution { targets, provider }
+        Resolution {
+            source,
+            targets,
+            provider,
+            definition_error: None,
+        }
     }
 
     fn build(
@@ -505,11 +521,11 @@ impl Catalog {
     fn provider(
         &self,
         id: &str,
-        provider: Result<Resolved>,
+        resolution: Resolution,
         report: &mut Inspection,
         context: Option<(&str, &Site)>,
     ) -> Option<Widget> {
-        match self.allow_missing(provider) {
+        match self.allow_missing(resolution.provider) {
             Ok(Some(found)) => {
                 let instance = self.instance(&found.widget, found.definition_id, found.origins);
                 report.instances.insert(id.into(), instance);
@@ -521,6 +537,9 @@ impl Catalog {
                     error = error.context(site.error(format!("{kind} '{id}'")));
                 }
                 report.record(Failure::Provider(id.into()), error);
+                if let Some(error) = resolution.definition_error {
+                    report.record(Failure::Provider(id.into()), error);
+                }
                 None
             }
         }
@@ -570,18 +589,19 @@ impl Catalog {
         };
         let mut attempted = BTreeSet::new();
         let mut widgets = Vec::new();
+        let mut has_clock = false;
         for id in self.layout.buttons() {
             attempted.insert(id.as_str());
-            let button = self.resolve(id, files);
-            report.references.extend(button.targets);
-            if let Some(widget) = self.provider(id, button.provider, report, None) {
+            let mut button = self.resolve(id, files);
+            report.references.append(&mut button.targets);
+            has_clock |= button.source == Some(Source::Clock);
+            if let Some(widget) = self.provider(id, button, report, None) {
                 widgets.push(widget);
             }
         }
         let mut auxiliary = vec![];
         let visible = self.layout.styles.bar["clock"]["visible"] != false;
-        let replaced =
-            !self.layout.clock_placed && widgets.iter().any(|w| w.source == Source::Clock);
+        let replaced = !self.layout.clock_placed && has_clock;
         if visible && !replaced {
             attempted.insert("bar.clock");
             let bindings = &self.layout.clock;
@@ -616,9 +636,7 @@ impl Catalog {
                     .get(id)
                     .map(|&site| ("activity", site))
                     .or_else(|| targets.get(id).map(|site| ("popup target", site)));
-                if let Some(widget) =
-                    self.provider(id, self.resolve(id, files).provider, report, site)
-                {
+                if let Some(widget) = self.provider(id, self.resolve(id, files), report, site) {
                     auxiliary.push(widget);
                 }
             }

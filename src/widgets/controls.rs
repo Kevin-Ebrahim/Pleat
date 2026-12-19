@@ -165,15 +165,22 @@ fn has_helper(name: &str) -> bool {
     })
 }
 
+impl Source {
+    pub(super) fn from_definition(w: &Object) -> Option<Self> {
+        match w.get("source") {
+            None => Some(Self::Command),
+            Some(value) => SOURCES
+                .iter()
+                .find(|(key, _)| value == *key)
+                .map(|(_, source)| *source),
+        }
+    }
+}
+
 pub(super) fn resolve(name: &Field, w: &mut Object) -> Result<Source> {
-    let source = match w.shift_remove("source") {
-        None => Source::Command,
-        Some(s) => SOURCES
-            .iter()
-            .find(|(k, _)| s == *k)
-            .map(|(_, source)| *source)
-            .with_context(|| format!("{}: unknown source", name.child("source")))?,
-    };
+    let source = Source::from_definition(w)
+        .with_context(|| format!("{}: unknown source", name.child("source")))?;
+    w.shift_remove("source");
     for key in ["format", "date_format"] {
         if let Some(value) = w.get(key) {
             ensure!(

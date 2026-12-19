@@ -3488,3 +3488,100 @@ fn definition_suggestions_only_include_usable_paths() {
     );
     assert!(!f.check_errors().contains("Did you mean 'zaad'?"));
 }
+
+#[test]
+fn failed_clock_replacements_do_not_activate_automatic_clock_shortcuts() {
+    let f = Fixture::new();
+    f.write(
+        "widgets/custom.yaml",
+        "source: clock\npopup: {qml: Missing.qml}",
+    );
+    for (desk, reason) in [
+        (
+            "use: clock, settings: {unknown: 1}",
+            "unknown widget setting",
+        ),
+        ("use: custom", "Missing.qml"),
+    ] {
+        let yaml = format!(
+            "islands: [{{widgets: [desk, audio]}}]
+bar:
+  clock: {{interactions: {{left: 'popup:missing', middle: 'popup:other'}}}}
+widgets:
+  desk: {{{desk}}}
+  other: {{use: audio}}"
+        );
+        f.invalid(&yaml, reason);
+        let report = pleat::inspect(&f.path("pleat.yaml"), Path::new("config"), None).unwrap();
+        assert_eq!(report.errors.len(), 1, "{:?}", report.errors);
+        assert_eq!(report.incoming_shortcuts("missing").count(), 0);
+        assert!(!report.instances.contains_key("other"));
+        f.invalid(
+            &format!("{yaml}\n  audio: {{interactions: {{middle: 'popup:bar.clock'}}}}"),
+            reason,
+        );
+        let errors = f.check_errors();
+        assert!(errors.contains("popup target 'bar.clock'"), "{errors}");
+        assert!(!errors.contains("Missing definition"), "{errors}");
+    }
+
+    // An explicit clock remains active. An unavailable definition has no known source.
+    for (buttons, desk) in [
+        ("bar.clock, desk", "use: clock, settings: {unknown: 1}"),
+        ("desk", "use: unknown-clock"),
+    ] {
+        let yaml = format!(
+            "islands: [{{widgets: [{buttons}]}}]\nbar: {{clock: {{interactions: {{left: 'popup:missing'}}}}}}\nwidgets: {{desk: {{{desk}}}}}"
+        );
+        f.write("pleat.yaml", &yaml);
+        assert!(f.check_errors().contains("Missing definition 'missing'"));
+    }
+}
+
+#[test]
+fn invalid_instance_ids_keep_explicit_dependencies_without_becoming_paths() {
+    let f = Fixture::new();
+    f.invalid(
+        "islands: [{widgets: [BadName]}]
+widgets:
+  BadName:
+    use: missing-pkg
+    interactions:
+      left: 'popup:also-missing'",
+        "invalid widget ID 'BadName'",
+    );
+    let report = pleat::inspect(&f.path("pleat.yaml"), Path::new("config"), None).unwrap();
+    assert_eq!(
+        report.missing_definitions().into_iter().collect::<Vec<_>>(),
+        ["also-missing", "missing-pkg"]
+    );
+    let shortcut = report.incoming_shortcuts("also-missing").next().unwrap();
+    assert_eq!(shortcut.site.line, 6);
+    assert_eq!(shortcut.site.path, "widgets.BadName.interactions.left");
+    let errors = f.check_errors();
+    for message in [
+        "invalid widget ID 'BadName'",
+        "Missing definition 'missing-pkg'",
+        "Missing definition 'also-missing'",
+    ] {
+        assert!(errors.contains(message), "{errors}");
+    }
+
+    f.write(
+        "private.yaml",
+        "source: timer\ninteractions: {left: 'popup:never'}",
+    );
+    let snapshot = f.invalid("islands: [{widgets: ['../private']}]\nwidgets: {'../private': {interactions: {right: 'popup:absent'}}}", "invalid widget ID '../private'");
+    assert!(
+        !snapshot["watch"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|p| p.as_str().unwrap().contains("private"))
+    );
+    let errors = f.check_errors();
+    assert!(
+        errors.contains("Missing definition 'absent'") && !errors.contains("never"),
+        "{errors}"
+    );
+}
