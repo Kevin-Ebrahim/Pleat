@@ -41,7 +41,7 @@ time { position:absolute; left:50%; transform:translateX(-50%); justify-content:
 .trigger b { font-weight:500; width:4ch; text-align:right }
 .trigger[aria-pressed=true] svg, .trigger:hover svg { color:var(--accent) }
 #desktop .dial-trigger { gap:6px; padding:0 6px }
-.separate .monitors:has([data-resource="0"]) { position:absolute; left:162px }
+.monitors.left { position:absolute; left:162px }
 .popup {
   --origin:85%;
   background:var(--paper); width:min(322px,100vw - 2 * var(--edge)); position:absolute;
@@ -62,7 +62,11 @@ h1 { font-size:16px; margin:0 auto 0 0 }
 .notice { display:block; margin-top:9px; text-align:center }
 .notice:empty { display:none }
 .settings { margin:8px 0 }
-#desktop .settings button { width:100%; gap:9px; padding:0 9px; height:38px; justify-content:flex-start }
+.placement { display:grid; grid-template-columns:18px 3ch 1fr; align-items:center; gap:8px; margin-bottom:9px }
+#desktop .placement .segments { margin:0 0 0 7px }
+#desktop .placement [aria-pressed=true] { font-weight:bold; color:var(--accent) }
+.settings small { display:block; margin-top:12px }
+#desktop .settings [role=switch] { width:100%; gap:9px; padding:0 9px; height:38px; justify-content:flex-start }
 .switch { width:30px; padding:3px; margin-left:auto; border-radius:15px; background:var(--muted) }
 .switch::after { content:""; display:block; width:13px; height:13px; background:var(--paper); border-radius:50%; transition:transform 150ms var(--ease) }
 [aria-checked=true] .switch { background:var(--accent) }
@@ -122,7 +126,7 @@ input::-moz-range-thumb { background:transparent; border:0; width:1px }
 .track { height:4px; background:var(--line); border-radius:3px; margin-top:6px }
 .track div { background:var(--tone); height:100%; border-radius:inherit }
 @media (min-width:623px) {
-  .separate .popup.left { left:min(162px,100% - 322px); right:auto; --origin:12% }
+  .popup.left { left:min(162px,100% - 322px); right:auto; --origin:12% }
 }
 @media (max-width:1140px) {
   #desktop .system > svg:nth-child(-n+3) { display:none }
@@ -130,7 +134,7 @@ input::-moz-range-thumb { background:transparent; border:0; width:1px }
 }
 @media (max-width:936px) { .system { display:none } #desktop { --system:0px } }
 @media (max-width:622px) {
-  .separate .monitors:has([data-resource="0"]) { position:static }
+  .monitors.left { position:static }
   time.island { display:none }
 }
 @media (max-width:490px) { .spaces { display:none } #desktop { justify-content:flex-end } }
@@ -264,9 +268,9 @@ input::-moz-range-thumb { background:transparent; border:0; width:1px }
 </main>
 <nav class="proto-picker" aria-label="Prototype variants">
   <span class="proto-picker-highlight" aria-hidden="true"></span>
-  <button class="proto-picker-item" data-active aria-current="true">Separate</button>
-  <button class="proto-picker-item">Grouped</button>
-  <button class="proto-picker-item">Combined</button>
+  <button class="proto-picker-item" data-active aria-current="true">Combined</button>
+  <button class="proto-picker-item">Mixed</button>
+  <button class="proto-picker-item">Separate</button>
   <span class="proto-picker-divider" aria-hidden="true"></span>
   <button class="proto-picker-item proto-picker-replay" aria-label="Replay animation (R)">↻</button>
 </nav>
@@ -401,9 +405,19 @@ const monitor = document.documentElement.dataset.monitor
 const label = document.createElement('span')
 label.textContent = monitor || 'btop'
 const monitorName = label.innerHTML
-const visible = new Set([0,1,2])
-const resources = () => [0,1,2].filter(k=>visible.has(k))
-const chartKeys = () => current===2 ? resources() : [selected]
+// A preset only seeds the placements. The size of each widget determines its face.
+let placements
+function widgets() {
+  const shown = [0,1,2].filter(k=>placements[k]!=='Hide')
+  const group = shown.filter(k=>placements[k]==='Group')
+  return shown.flatMap(k=>{
+    if (!group.includes(k)) return [[k]]
+    return k===group[0] ? [group] : []
+  })
+}
+const members = () => widgets().find(keys=>keys.includes(selected))
+const isCombined = () => members().length>1
+const onLeft = keys => keys.length===1 && keys[0]===0
 let shortcut = true
 let settings = false
 let page = 'Details'
@@ -444,12 +458,12 @@ function readout(t) {
     detail = stat('Video memory',vram.toFixed(1)+' / 8 GiB')+meter([[vram,tones[0]],[8-vram,'var(--line)']])
       +stat('Graphics clock',Math.round(975+gpu*17)+' MHz')+stat('Fan',Math.round(1200+gpu*29)+' RPM')
   }
-  return `<div class="sub">${model}</div><div class="pair summary">${current===2?'':`<strong>${value}%</strong>`}
+  return `<div class="sub">${model}</div><div class="pair summary">${isCombined()?'':`<strong>${value}%</strong>`}
     <div><small>${status[0]}</small><span>${status[1]}</span></div></div>${detail}`
 }
 function traces(t) {
   const i = cursor ?? seconds
-  return chartKeys().map(k=>{
+  return members().map(k=>{
     const name = names[k]
     const values = series(k,t,seconds)
     return `<div class="strip" style="--tone:${tones[k]}">
@@ -484,21 +498,17 @@ function apps(t) {
 
 function triggers(t) {
   const values = sample(t)
-  const keys = resources()
-  const island = face => `<div class="island monitors">${face}</div>`
-  if (current===2) {
+  return widgets().map(keys=>{
+    const combined = keys.length>1
+    const active = open && keys.includes(selected)
+    const k = keys.includes(selected) ? selected : keys[0]
     const text = keys.map(k=>names[k]+' '+values[k]+'%').join(', ')
-    return island(`<button class="trigger dial-trigger" aria-label="${text}" title="${text}"
-      aria-expanded="${open}" aria-pressed="${open}" data-resource="${selected}">
-      ${keys.map(k=>dial(k,values[k],true)).join('')}</button>`)
-  }
-  const buttons = keys.map(k=>{
-    const active = open && selected===k
-    return `<button class="trigger" data-resource="${k}" aria-expanded="${active}" aria-pressed="${active}"
-      aria-label="${names[k]} ${values[k]}%" title="${names[k]} · ${values[k]}%">
-      ${icon(names[k],17)}<b>${values[k]}%</b></button>`
-  })
-  return current===0 ? buttons.map(island).join('') : island(buttons.join(''))
+    const face = combined ? keys.map(k=>dial(k,values[k],true)).join('') :
+      `${icon(names[k],17)}<b>${values[k]}%</b>`
+    return `<div class="island monitors${onLeft(keys)?' left':''}">
+      <button class="trigger${combined?' dial-trigger':''}" data-resource="${k}" aria-expanded="${active}"
+        aria-pressed="${active}" aria-label="${text}" title="${text}">${face}</button></div>`
+  }).join('')
 }
 function tracesPanel(t) {
   return `<div class="segments">
@@ -513,12 +523,20 @@ function tracesPanel(t) {
     </div>`
 }
 function controls() {
-  const toggle = (label,key,on,disabled=false) =>
-    `<button role="switch" aria-checked="${on}" data-toggle="${key}" ${disabled?'disabled':''}>
-      ${label}<span class="switch"></span></button>`
-  return `<small>Show in the bar</small><div class="settings">
-    ${names.map((name,k)=>toggle(icon(name)+name,k,visible.has(k),visible.size===1 && visible.has(k))).join('')}
-    <hr>${toggle('Right-click to open '+monitorName,'shortcut',shortcut)}
+  const last = placements.filter(p=>p!=='Hide').length===1
+  const rows = names.map((name,k)=>{
+    const options = ['Group','Solo','Hide'].map(mode=>{
+      const disabled = mode==='Hide' && last && placements[k]!=='Hide'
+      return `<button data-index="${k}" data-mode="${mode}" aria-pressed="${placements[k]===mode}"
+        ${disabled?'disabled':''}>${mode}</button>`
+    }).join('')
+    return `<div class="placement">${icon(name)}${name}
+      <div class="segments" role="group" aria-label="${name} placement">${options}</div></div>`
+  }).join('')
+  return `<div class="settings">${rows}
+    <small>Group two or more to share a widget.</small>
+    <hr><button role="switch" aria-checked="${shortcut}" data-toggle="shortcut">
+      Right-click to open ${monitorName}<span class="switch"></span></button>
     </div>`
 }
 
@@ -526,8 +544,8 @@ function content(t) {
   if (settings) return controls()
   const tabs = ['Details','History','Apps'].map(tab=>
     `<button data-page="${tab}" aria-pressed="${page===tab}">${tab}</button>`).join('')
-  const dials = current===2 && page!=='History' ?
-    `<div class="dials">${resources().map(k=>`<button class="dial" data-dial="${k}" aria-pressed="${selected===k}">
+  const dials = isCombined() && page!=='History' ?
+    `<div class="dials">${members().map(k=>`<button class="dial" data-dial="${k}" aria-pressed="${selected===k}">
       ${dial(k,sample(t)[k])}<b>${sample(t)[k]}%</b><span>${names[k]}</span></button>`).join('')}</div>` : ''
   const view = page==='History' ? tracesPanel(t) :
     `<div id="readings">${page==='Details'?readout(t):apps(t)}</div>
@@ -536,9 +554,9 @@ function content(t) {
 }
 
 function panel(t) {
-  const title = settings ? 'Widget settings' : current===2 ? 'Resources' : names[selected]
-  const left = current===0 && selected===0
-  return `<section class="popup ${left?'left':''}" aria-label="${title}">
+  const keys = members()
+  const title = settings ? 'Widget settings' : keys.length===3 ? 'Resources' : keys.map(k=>names[k]).join(' + ')
+  return `<section class="popup ${onLeft(keys)?'left':''} ${isCombined()?'combined':''}" aria-label="${title}">
     <header><h1>${title}</h1>
       <button aria-label="Widget settings" title="Widget settings" class="configure" aria-pressed="${settings}">${icon('settings')}</button>
       <button aria-label="Close ${title}" class="close">${icon('close',18)}</button></header>
@@ -552,14 +570,19 @@ function resetView() {
   frozen = cursor = null
   page = 'Details'
 }
-function preview(layout) {
-  stage.className = layout
+function preview(preset) {
+  placements = [...preset]
+  selected = 0
   open = true
   resetView()
   const t = now()
   return triggers(t)+panel(t)
 }
-const variants = ['separate','grouped','combined'].map(layout=>()=>preview(layout))
+const variants = [
+  () => preview(['Group','Group','Group']),
+  () => preview(['Group','Group','Solo']),
+  () => preview(['Solo','Solo','Solo'])
+]
 // `variants` is an array of render functions, one per variant, in picker order.
 const stage = document.getElementById('stage');
 const picker = document.querySelector('.proto-picker');
@@ -621,7 +644,7 @@ function updateCharts(t) {
   const point = end-seconds+(cursor??seconds)
   const time = timeAt(point)
   find('input').value = cursor??seconds
-  find('input').setAttribute('aria-valuetext',time+' · '+chartKeys().map(k=>names[k]+' '+sample(point)[k]+'%').join(', '))
+  find('input').setAttribute('aria-valuetext',time+' · '+members().map(k=>names[k]+' '+sample(point)[k]+'%').join(', '))
   find('#timestamp').textContent = cursor===null ? timeAt(end-seconds)+' – '+time : time
   find('.live').innerHTML = frozen===null ? icon('pause',14)+'Pause' : icon('play',14)+'Resume'
 }
@@ -732,11 +755,11 @@ stage.addEventListener('contextmenu',e=>{
 stage.addEventListener('click',e=>{
   const button = e.target.closest('button')
   if (!button) return
-  const {resource,dial,seconds:range,toggle,page:tab} = button.dataset
+  const {resource,dial,seconds:range,toggle,page:tab,index,mode} = button.dataset
   if (resource!==undefined) {
-    if (open && Number(resource)===selected) return closePanel(false)
+    if (open && !settings && Number(resource)===selected) return closePanel(false)
     selected = Number(resource)
-    if (!open || settings) resetView()
+    resetView()
     open = true
     return redraw()
   } else if (button.matches('.close')) {
@@ -745,17 +768,15 @@ stage.addEventListener('click',e=>{
     settings = !settings
     frozen = cursor = null
     return redraw('.configure')
-  } else if (toggle!==undefined) {
-    if (toggle==='shortcut') shortcut = !shortcut
-    else {
-      const k = Number(toggle)
-      if (visible.has(k)) visible.delete(k)
-      else visible.add(k)
-      if (!visible.has(selected)) selected = resources()[0]
-      stage.querySelectorAll('.monitors').forEach(el=>el.remove())
-      stage.insertAdjacentHTML('afterbegin',triggers(now()))
-    }
-    return redraw(`[data-toggle="${toggle}"]:not(:disabled)`)
+  } else if (mode) {
+    placements[index] = mode
+    if (placements[selected]==='Hide') selected = widgets()[0][0]
+    stage.querySelectorAll('.monitors').forEach(el=>el.remove())
+    stage.insertAdjacentHTML('afterbegin',triggers(now()))
+    return redraw(`[data-index="${index}"][data-mode="${mode}"]`)
+  } else if (toggle==='shortcut') {
+    shortcut = !shortcut
+    button.setAttribute('aria-checked',shortcut)
   } else if (button.matches('.launcher')) {
     return launchMonitor(button)
   } else if (tab) {
