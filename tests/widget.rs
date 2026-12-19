@@ -155,3 +155,70 @@ fn check_resolves_helpers_without_executing_anything() {
             .contains("needs another widget 'timer'")
     );
 }
+
+#[test]
+fn command_activity_keeps_a_button_and_checks_its_popup_targets() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let path = root.join("memory.yaml");
+    let body = r#"icon: M
+status: [echo, '{"enabled":false}']
+action: [start]
+activity: {field: used}"#;
+    fs::write(&path, body).unwrap();
+    let config = &check(root, "memory.yaml", true)["config"];
+    assert_eq!(
+        config["islands"][0]["dynamic"]["activities"],
+        json!(["memory"])
+    );
+    assert_eq!(config["islands"][1]["widgets"], json!(["memory"]));
+    assert_eq!(config["widgets"][0]["interactions"]["left"], "action");
+    fs::write(
+        path,
+        format!("{body}\ninteractions: {{left: 'popup:missing'}}"),
+    )
+    .unwrap();
+    let error = check(root, "memory.yaml", false);
+    assert!(
+        error["error"]
+            .as_str()
+            .unwrap()
+            .contains("needs another widget 'missing'")
+    );
+}
+
+#[test]
+fn widget_yaml_in_the_library_is_flat_unless_given_the_directory() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    fs::create_dir(root.join("widgets")).unwrap();
+    fs::write(root.join("widgets/widget.yaml"), "icon: X\naction: [./run]").unwrap();
+    let snap = check(root, "widgets/widget.yaml", true);
+    let widget = &snap["config"]["widgets"][0];
+    assert_eq!(widget["id"], "widget");
+    assert_eq!(widget["action"], json!(["./run"]));
+    symlink("/usr/bin/true", root.join("widgets/run")).unwrap();
+    let package = check(root, "widgets", true);
+    assert_eq!(package["config"]["widgets"][0]["id"], "widgets");
+    assert_eq!(
+        package["config"]["widgets"][0]["action"],
+        json!([root.join("widgets/run")])
+    );
+}
+
+#[test]
+fn new_validates_starters_without_reading_the_desktop_theme() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let theme = root.join(".local/state/omarchy/current/theme");
+    fs::create_dir_all(&theme).unwrap();
+    fs::write(theme.join("colors.toml"), "accent = [").unwrap();
+    run(root, &["new", "reading"], true);
+    assert!(root.join("reading/widget.yaml").is_file());
+    assert!(
+        check(root, "reading", false)["error"]
+            .as_str()
+            .unwrap()
+            .contains("colors.toml")
+    );
+}

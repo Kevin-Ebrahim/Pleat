@@ -22,7 +22,11 @@ pub(super) struct DefinitionFile {
 
 impl DefinitionFile {
     pub fn standalone(input: &Path, files: &mut Files) -> Result<(String, Self)> {
-        let manifest = input.file_name().is_some_and(|n| n == MANIFEST) && !input.is_dir();
+        // In a widget library, widgets/widget.yaml is the flat widget "widget".
+        // Pass the directory explicitly for a package named "widgets".
+        let manifest = input.file_name().is_some_and(|n| n == MANIFEST)
+            && !input.parent().is_some_and(|p| p.ends_with("widgets"))
+            && !input.is_dir();
         let (name, path, packaged) = if manifest {
             (
                 input.parent().and_then(Path::file_name),
@@ -40,6 +44,9 @@ impl DefinitionFile {
             .with_context(|| {
                 format!("{}: expected a widget folder or <id>.yaml", input.display())
             })?;
+        if packaged && let Some(parent) = path.parent().and_then(Path::parent) {
+            files.insert(parent.to_owned());
+        }
         assets::watch_asset(&path, files);
         Ok((id.to_owned(), Self { path, packaged }))
     }

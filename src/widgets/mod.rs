@@ -122,12 +122,11 @@ impl Library {
 }
 
 impl Catalog {
-    pub fn standalone(path: &Path, files: &mut Files) -> Result<Self> {
+    pub fn standalone(path: &Path, theme_source: &str, files: &mut Files) -> Result<Self> {
         let (id, file) = DefinitionFile::standalone(path, files)?;
         let definition = read(&file.path)?;
-        let activity = definition.value().contains_key("activity");
         Ok(Self {
-            layout: Layout::preview(&file.path, &id, activity, files)?,
+            layout: Layout::preview(&file.path, &id, &definition, theme_source, files)?,
             library: Library::Single(id, file, definition),
         })
     }
