@@ -503,3 +503,35 @@ fn modular_init_matches_the_default_and_preserves_existing_files() {
     assert!(!root.join("custom/other.yaml").exists());
     assert_eq!(fs::read_to_string(part).unwrap(), "custom");
 }
+
+#[test]
+fn help_matches_the_command() {
+    for (args, expected) in [
+        ("status", [false, false, true]),
+        ("reload", [false, false, false]),
+        ("check", [true, true, true]),
+        ("start", [true, true, false]),
+        ("widget preview", [false, false, false]),
+        ("widget check", [false, false, true]),
+        ("widget install", [true, false, false]),
+        ("widget list", [true, false, true]),
+    ] {
+        let result = Command::new(BINARY)
+            .args(args.split_whitespace())
+            .arg("--help")
+            .output()
+            .unwrap();
+        let help = String::from_utf8(result.stdout).unwrap();
+        assert!(
+            result.status.success(),
+            "{result:?}",
+            result = result.stderr
+        );
+        assert_eq!(
+            ["--config", "--profile", "--json"].map(|flag| help.contains(flag)),
+            expected,
+            "{help}"
+        );
+        assert!(!help.contains('\x1b'));
+    }
+}
