@@ -715,7 +715,9 @@ islands:
         self.drive("click:bar.clock")
         self.drive("Next month")
         selected = self.drive("day")
-        self.layout.write_text(self.layout.read_text().replace("[bar.clock,", "[calendar, bar.clock,"))
+        replacement = self.home / "replacement"
+        replacement.write_text(self.layout.read_text().replace("[bar.clock,", "[calendar, bar.clock,"))
+        replacement.replace(self.layout)
         self.wait_for(lambda: json.loads(self.ipc("status").stdout)["config"]["revision"] == 2)
         self.assertEqual(self.drive("popup"), "calendar@bar.clock")
         self.assertEqual(self.drive("day"), selected)
