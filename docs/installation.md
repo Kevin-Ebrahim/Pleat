@@ -60,6 +60,8 @@ in place. To remove a portable copy, stop it and delete its extracted folder.
 ## Widget dependencies
 
 Choose the services you need for the widgets in your layout.
+Install Git if you want to [install or update widgets](widgets.md#install-and-update-widgets)
+from HTTPS repositories. Local packages work without Git.
 
 | Widget | Requirements |
 | --- | --- |

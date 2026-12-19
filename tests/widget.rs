@@ -156,6 +156,559 @@ fn check_resolves_helpers_without_executing_anything() {
     );
 }
 
+fn reject(home: &Path, args: &[&str], message: &str) {
+    let out = run(home, args, false);
+    let error = String::from_utf8_lossy(&out.stderr);
+    assert!(
+        error.contains(message),
+        "expected {message} for {args:?}: {error}"
+    );
+}
+
+#[test]
+fn managed_packages_are_copied_and_available_before_init() {
+    use std::os::unix::fs::{MetadataExt, PermissionsExt};
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let source = root.join("a folder/reader");
+    let target = root.join(".config/pleat/widgets/book");
+    fs::create_dir_all(source.join(".git")).unwrap();
+    fs::write(source.join(".git/config"), "not part of the widget").unwrap();
+    fs::write(source.join("widget.yaml"), "icon: R\naction: [./open]").unwrap();
+    fs::write(source.join("open"), "#!/bin/sh\ntouch marker").unwrap();
+    fs::set_permissions(source.join("open"), fs::Permissions::from_mode(0o700)).unwrap();
+    run(
+        root,
+        &["install", "a folder/reader", "--as", "book", "--dry-run"],
+        true,
+    );
+    assert!(!root.join(".config").exists());
+    run(
+        root,
+        &["install", "a folder/reader/widget.yaml", "--as", "book"],
+        true,
+    );
+    assert!(!target.join(".git").exists());
+    assert_eq!(
+        target.join("open").metadata().unwrap().mode() & 0o777,
+        0o700
+    );
+    assert!(!root.join(".config/pleat/pleat.yaml").exists());
+    assert!(!root.join("marker").exists());
+    let out = Command::new(env!("CARGO_BIN_EXE_pleat"))
+        .env_clear()
+        .env("HOME", root)
+        .args(["widgets", "--json"])
+        .output()
+        .unwrap();
+    let rows: Value = serde_json::from_slice(&out.stdout).unwrap();
+    let book = rows
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|r| r["id"] == "book")
+        .unwrap();
+    assert_eq!(book["placed"], false);
+    assert_eq!(book["settings"]["action"], json!([target.join("open")]));
+    let installed = || -> Value {
+        serde_json::from_slice(&run(root, &["list", "--json"], true).stdout).unwrap()
+    };
+    assert_eq!(installed()[0]["source"], json!(source));
+    let inode = target.metadata().unwrap().ino();
+    run(root, &["update", "book"], true);
+    assert_eq!(target.metadata().unwrap().ino(), inode);
+    fs::write(source.join("open"), "#!/bin/sh\necho two").unwrap();
+    run(root, &["update", "book", "--dry-run"], true);
+    assert_eq!(target.metadata().unwrap().ino(), inode);
+    run(root, &["update", "book"], true);
+    assert_eq!(
+        fs::read_to_string(target.join("open")).unwrap(),
+        "#!/bin/sh\necho two"
+    );
+    assert_eq!(installed()[0]["modified"], false);
+    fs::write(target.join("open"), "edited").unwrap();
+    assert_eq!(installed()[0]["modified"], true);
+    reject(root, &["update", "book"], "local changes");
+    reject(root, &["remove", "book"], "local changes");
+    fs::write(target.join("open"), "#!/bin/sh\necho two").unwrap();
+    run(root, &["remove", "book", "--dry-run"], true);
+    assert!(target.is_dir());
+    run(root, &["remove", "book"], true);
+    assert_eq!(installed(), json!([]));
+    assert!(source.join("open").is_file());
+    assert!(!target.exists());
+}
+
+#[test]
+fn package_popup_targets_use_the_destination_catalogue() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path();
+    let manifest = root.join("shortcut/widget.yaml");
+    let shortcut = |id: &str| {
+        fs::write(
+            &manifest,
+            format!("icon: S\naction: [echo]\ninteractions: {{left: 'popup:{id}'}}"),
+        )
+        .unwrap()
+    };
+    fs::create_dir(root.join("shortcut")).unwrap();
+    shortcut("timer");
+    run(root, &["install", "shortcut", "--dry-run"], true);
+    assert!(!root.join(".config").exists());
+    shortcut("plain");
+    let personal = root.join(".config/pleat/widgets");
+    fs::create_dir_all(&personal).unwrap();
+    fs::write(personal.join("plain.yaml"), "icon: P\naction: [echo]").unwrap();
+    reject(root, &["install", "shortcut"], "plain has no popup");
+    shortcut("timer");
+    fs::write(
+        root.join("pleat.yaml"),
+        "islands: [{widgets: [shortcut]}]\nwidgets: {countdown: {use: timer}}",
+    )
+    .unwrap();
+    run(
+        root,
+        &["install", "shortcut", "--config", "pleat.yaml"],
+        true,
+    );
+    let update = ["update", "shortcut", "--config", "pleat.yaml"];
+    shortcut("countdown");
+    run(root, &update, true);
+    fs::write(root.join("widgets/plain.yaml"), "icon: P\naction: [echo]").unwrap();
+    shortcut("plain");
+    reject(root, &update, "plain has no popup");
+    shortcut("missing");
+    reject(root, &update, "no definition");
+}
+
+#[test]
+fn unplaced_updates_check_popup_targets_before_replacing_the_package() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path();
+    let layout = root.join("pleat.yaml");
+    let manifest = root.join("shortcut/widget.yaml");
+    let original = "icon: S\naction: [echo]\ninteractions: {left: 'popup:countdown'}";
+    let setup = "islands: []\nwidgets: {countdown: {use: timer}}";
+    fs::write(&layout, setup).unwrap();
+    fs::create_dir(root.join("shortcut")).unwrap();
+    fs::write(&manifest, original).unwrap();
+    run(
+        root,
+        &["install", "shortcut", "--config", "pleat.yaml"],
+        true,
+    );
+    fs::write(root.join("widgets/plain.yaml"), "icon: P\naction: [echo]").unwrap();
+    fs::write(&manifest, original.replace("countdown", "plain")).unwrap();
+    let update = ["update", "shortcut", "--config", "pleat.yaml", "--dry-run"];
+    reject(root, &update, "plain has no popup");
+    reject(root, &update[..4], "plain has no popup");
+    assert_eq!(
+        fs::read_to_string(root.join("widgets/shortcut/widget.yaml")).unwrap(),
+        original
+    );
+
+    fs::write(&manifest, original.replace("icon: S", "icon: T")).unwrap();
+    fs::write(
+        &layout,
+        "islands: []
+widgets:
+  countdown: {use: timer}
+  other: {use: shortcut, interactions: {left: 'popup:plain'}}",
+    )
+    .unwrap();
+    reject(root, &update, "plain has no popup");
+    fs::write(&layout, setup).unwrap();
+    run(root, &update[..4], true);
+}
+
+#[test]
+fn shortcut_updates_resolve_popups_in_the_profile_that_places_them() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path();
+    fs::write(
+        root.join("pleat.yaml"),
+        "islands: []\nprofiles: {work: work.yaml}",
+    )
+    .unwrap();
+    let work = root.join("work.yaml");
+    let setup = "islands: [{widgets: [shortcut]}]\nwidgets: {journal: {use: timer}}";
+    fs::write(&work, setup).unwrap();
+    fs::create_dir(root.join("shortcut")).unwrap();
+    let manifest = root.join("shortcut/widget.yaml");
+    let original = "icon: S\naction: [echo]\ninteractions: {left: 'popup:journal'}";
+    fs::write(&manifest, original).unwrap();
+    run(
+        root,
+        &["install", "shortcut", "--config", "pleat.yaml"],
+        true,
+    );
+    let update = ["update", "shortcut", "--config", "pleat.yaml", "--dry-run"];
+    let revised = original.replace("icon: S", "icon: T");
+    fs::write(&manifest, &revised).unwrap();
+    run(root, &update, true);
+    run(root, &update[..4], true);
+    let installed = root.join("widgets/shortcut/widget.yaml");
+    assert_eq!(fs::read_to_string(&installed).unwrap(), revised);
+
+    fs::write(
+        &work,
+        "islands: [{widgets: [button]}]\nwidgets: {button: {use: shortcut}, journal: {use: timer}}",
+    )
+    .unwrap();
+    fs::write(&manifest, original).unwrap();
+    run(root, &update, true);
+    fs::write(&manifest, original.replace("journal", "missing")).unwrap();
+    reject(root, &update, "profile work");
+    reject(root, &update[..4], "popup target 'missing'");
+    assert_eq!(fs::read_to_string(installed).unwrap(), revised);
+}
+
+#[test]
+fn unplaced_shortcuts_keep_their_popup_when_the_target_changes() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path();
+    let layout = root.join("pleat.yaml");
+    let original = "icon: N\npopup: {}";
+    fs::create_dir(root.join("note")).unwrap();
+    fs::write(root.join("note/widget.yaml"), original).unwrap();
+    fs::write(
+        &layout,
+        "islands: []\nwidgets: {shortcut: {use: timer, interactions: {left: 'popup:note'}}}",
+    )
+    .unwrap();
+    run(root, &["install", "note", "--config", "pleat.yaml"], true);
+    fs::write(root.join("note/widget.yaml"), "icon: N\naction: [echo]").unwrap();
+    for (operation, error) in [("update", "note has no popup"), ("remove", "still in use")] {
+        let args = [operation, "note", "--config", "pleat.yaml", "--dry-run"];
+        reject(root, &args, error);
+        reject(root, &args[..4], error);
+    }
+    assert_eq!(
+        fs::read_to_string(root.join("widgets/note/widget.yaml")).unwrap(),
+        original
+    );
+
+    fs::write(&layout, "islands: []\nprofiles: {work: work.yaml}").unwrap();
+    fs::write(
+        root.join("work.yaml"),
+        "widgets:
+  journal: {use: note}
+  shortcut: {use: timer, interactions: {left: 'popup:journal'}}",
+    )
+    .unwrap();
+    let update = ["update", "note", "--config", "pleat.yaml"];
+    reject(root, &update, "journal has no popup");
+
+    fs::write(root.join("widgets/broken.yaml"), "icon: [").unwrap();
+    fs::write(
+        root.join("work.yaml"),
+        "widgets: {shortcut: {use: timer, interactions: {left: 'popup:unrelated'}}}",
+    )
+    .unwrap();
+    run(root, &update, true);
+    run(root, &["remove", "note", "--config", "pleat.yaml"], true);
+}
+
+#[test]
+fn installed_shortcuts_protect_their_popup_before_init() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path();
+    run(root, &["new", "note", "--template", "popup"], true);
+    run(root, &["install", "note"], true);
+    fs::create_dir(root.join("shortcut")).unwrap();
+    fs::write(
+        root.join("shortcut/widget.yaml"),
+        "source: timer\ninteractions: {right: 'popup:note'}",
+    )
+    .unwrap();
+    run(root, &["install", "shortcut"], true);
+    fs::write(root.join("note/widget.yaml"), "icon: N\naction: [echo]").unwrap();
+    reject(root, &["update", "note"], "note has no popup");
+    reject(root, &["remove", "note"], "still in use");
+    assert!(!root.join(".config/pleat/pleat.yaml").exists());
+    run(root, &["remove", "shortcut"], true);
+    run(root, &["remove", "note"], true);
+}
+
+#[test]
+fn feedback_waits_only_for_missing_placed_packages() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path();
+    let layout = root.join("pleat.yaml");
+    let setup = "islands:
+  - {position: center, widgets: [bar.clock], dynamic: {activities: [timer], feedback: [sound, light]}}
+  - {widgets: [sound, light]}";
+    fs::write(&layout, setup).unwrap();
+    fs::create_dir(root.join("sound")).unwrap();
+    fs::create_dir(root.join("light")).unwrap();
+    fs::write(root.join("sound/widget.yaml"), "source: audio").unwrap();
+    run(root, &["install", "sound", "--config", "pleat.yaml"], true);
+    let install = ["install", "light", "--config", "pleat.yaml"];
+    fs::write(root.join("light/widget.yaml"), "source: timer").unwrap();
+    reject(root, &install, "dynamic feedback light");
+    fs::write(root.join("light/widget.yaml"), "source: brightness").unwrap();
+    fs::write(
+        &layout,
+        setup.replace("widgets: [sound, light]", "widgets: [sound]"),
+    )
+    .unwrap();
+    reject(root, &install, "dynamic feedback light");
+    fs::write(&layout, setup).unwrap();
+    run(root, &install, true);
+}
+
+#[test]
+fn updates_preserve_direct_settings_for_unplaced_widgets() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path();
+    run(root, &["new", "counter", "--template", "activity"], true);
+    fs::write(
+        root.join("pleat.yaml"),
+        "islands: []\nwidgets: {counter: {settings: {increment: 7}}}",
+    )
+    .unwrap();
+    run(
+        root,
+        &["install", "counter", "--config", "pleat.yaml"],
+        true,
+    );
+    let source = root.join("counter/widget.yaml");
+    let original = fs::read_to_string(&source).unwrap();
+    fs::write(&source, original.replace("max: 10", "max: 6")).unwrap();
+    reject(
+        root,
+        &["update", "counter", "--config", "pleat.yaml"],
+        "widgets.counter.settings.increment",
+    );
+    assert_eq!(
+        fs::read_to_string(root.join("widgets/counter/widget.yaml")).unwrap(),
+        original
+    );
+}
+
+#[test]
+fn nested_destinations_are_rejected_before_staging() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path();
+    run(root, &["new", "reading"], true);
+    symlink("reading", root.join("linked")).unwrap();
+    for config in ["reading/pleat.yaml", "linked/subdir/pleat.yaml"] {
+        let args = ["install", "reading", "--config", config, "--dry-run"];
+        reject(root, &args, "inside its source folder");
+        reject(root, &args[..4], "inside its source folder");
+        assert!(!root.join("reading/widgets").exists());
+        assert!(!root.join("reading/subdir").exists());
+    }
+}
+
+#[test]
+fn a_shared_layout_can_be_restored_one_package_at_a_time() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path();
+    run(root, &["new", "first"], true);
+    run(root, &["new", "second"], true);
+    let layout = root.join("pleat.yaml");
+    let setup = "islands: [{widgets: [first, second]}]";
+    let install = ["install", "second", "--config", "pleat.yaml"];
+    fs::write(&layout, "islands: []\nwidgets: {second: {use: timer}}").unwrap();
+    reject(root, &install, "named instance");
+    fs::write(
+        &layout,
+        format!("{setup}\nwidgets: {{second: {{settings: {{typo: true}}}}}}"),
+    )
+    .unwrap();
+    reject(root, &install, "typo");
+    assert!(!root.join("widgets/second").exists());
+    fs::write(&layout, setup).unwrap();
+    let output = run(root, &install, true);
+    assert!(String::from_utf8_lossy(&output.stderr).contains("first"));
+    run(root, &["install", "first", "--config", "pleat.yaml"], true);
+    for id in ["first", "second"] {
+        assert!(root.join("widgets").join(id).join("widget.yaml").is_file());
+    }
+    assert_eq!(fs::read_to_string(layout).unwrap(), setup);
+}
+
+#[test]
+fn profile_settings_and_references_are_checked_before_publication() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path();
+    let layout = root.join("setup/pleat.yaml");
+    let source = root.join("counter/widget.yaml");
+    let target = root.join("setup/widgets/counter");
+    fs::create_dir_all(root.join("setup")).unwrap();
+    let setup = "profiles: {work: work.yaml, remote: missing.yaml}\nislands: []";
+    fs::write(&layout, setup).unwrap();
+    fs::write(root.join("setup/work.yaml"),"islands: [{position: center, widgets: [bar.clock], dynamic: {activities: [reps]}}]\nwidgets: {reps: {use: counter, settings: {increment: 7}}}").unwrap();
+    run(root, &["new", "counter", "--template", "activity"], true);
+    run(
+        root,
+        &["install", "counter", "--config", "setup/pleat.yaml"],
+        true,
+    );
+    assert!(!root.join(".config").exists());
+    let original = fs::read_to_string(&source).unwrap();
+    let update = ["update", "counter", "--config", "setup/pleat.yaml"];
+    let remove = ["remove", "counter", "--config", "setup/pleat.yaml"];
+    fs::write(&source, original.replace("max: 10", "max: 6")).unwrap();
+    reject(root, &update, "work.yaml");
+    assert_eq!(
+        fs::read_to_string(target.join("widget.yaml")).unwrap(),
+        original
+    );
+    reject(root, &remove, "still in use");
+    assert_eq!(fs::read_to_string(&layout).unwrap(), setup);
+    fs::write(&source, "bad: [").unwrap();
+    reject(root, &update, "invalid package");
+    assert_eq!(
+        fs::read_to_string(target.join("widget.yaml")).unwrap(),
+        original
+    );
+    fs::write(
+        root.join("setup/work.yaml"),
+        "bar: {clock: {interactions: {left: 'popup:counter'}}}",
+    )
+    .unwrap();
+    reject(root, &remove, "still in use");
+    fs::write(root.join("setup/work.yaml"), "{}").unwrap();
+    run(root, &remove, true);
+    assert!(!target.exists());
+}
+
+#[test]
+fn distribution_refuses_unowned_packages_collisions_links_and_unsafe_ids() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path();
+    let dir = root.join(".config/pleat/widgets");
+    fs::create_dir_all(&dir).unwrap();
+    run(root, &["new", "reading"], true);
+    fs::write(dir.join("mine.yaml"), "source: timer").unwrap();
+    reject(
+        root,
+        &["install", "reading", "--as", "mine"],
+        "already defines",
+    );
+    reject(root, &["install", "reading", "--as", "audio"], "bundled");
+    reject(
+        root,
+        &["install", "reading", "--as", "../bad"],
+        "invalid widget ID",
+    );
+    reject(root, &["remove", ".."], "invalid widget ID");
+    reject(root, &["update", "/"], "invalid widget ID");
+    symlink(root.join("reading"), dir.join("linked")).unwrap();
+    reject(
+        root,
+        &["install", "reading", "--as", "linked"],
+        "already exists",
+    );
+    reject(root, &["remove", "linked"], "not a managed widget");
+    fs::create_dir(dir.join("local")).unwrap();
+    reject(root, &["update", "local"], "not a managed widget");
+    reject(root, &["remove", "local"], "not a managed widget");
+    symlink("widget.yaml", root.join("reading/hidden")).unwrap();
+    reject(root, &["install", "reading"], "regular file");
+    assert!(!dir.join("reading").exists());
+    assert!(dir.join("linked").is_symlink());
+    assert!(dir.join("local").exists());
+    assert_eq!(
+        fs::read_to_string(dir.join("mine.yaml")).unwrap(),
+        "source: timer"
+    );
+    reject(
+        root,
+        &["install", "https://private@example.org/foo.git"],
+        "without credentials",
+    );
+    reject(root, &["install", "http://example.org/foo"], "HTTPS");
+}
+
+#[test]
+fn git_packages_track_the_selected_ref_and_survive_failed_updates() {
+    use std::os::unix::fs::PermissionsExt;
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path();
+    run(root, &["new", "remote"], true);
+    let repo = root.join("remote");
+    let git = |args: &[&str]| {
+        let out = Command::new("git")
+            .current_dir(&repo)
+            .env_clear()
+            .env("HOME", root)
+            .env("PATH", "/usr/bin:/bin")
+            .args([
+                "-c",
+                "user.name=Tester",
+                "-c",
+                "user.email=test@example.invalid",
+                "-c",
+                "core.hooksPath=/dev/null",
+            ])
+            .args(args)
+            .output()
+            .unwrap();
+        assert!(out.status.success(), "{out:?}");
+        String::from_utf8(out.stdout).unwrap().trim().to_owned()
+    };
+    git(&["init", "-b", "main"]);
+    git(&["add", "widget.yaml"]);
+    git(&["commit", "-m", "first"]);
+    git(&["tag", "v1"]);
+    let first = git(&["rev-parse", "HEAD"]);
+    // Only redirect transport. Real Git handles cloning, tags and branch updates.
+    let wrapper = root.join("git");
+    fs::write(
+        &wrapper,
+        r#"#!/bin/sh
+test "$GIT_ALLOW_PROTOCOL" = https || exit 1
+export GIT_ALLOW_PROTOCOL=file PATH=/usr/bin:/bin
+exec git -c "url.file://$HOME/remote.insteadOf=https://example.invalid/reading.git" "$@"
+"#,
+    )
+    .unwrap();
+    fs::set_permissions(wrapper, fs::Permissions::from_mode(0o755)).unwrap();
+    run(
+        root,
+        &[
+            "install",
+            "https://example.invalid/reading.git",
+            "--ref",
+            "v1",
+        ],
+        true,
+    );
+    let target = root.join(".config/pleat/widgets/reading");
+    assert!(!target.join(".git").exists());
+    let list = || -> Value {
+        serde_json::from_slice(&run(root, &["list", "--json"], true).stdout).unwrap()
+    };
+    assert_eq!(list()[0]["revision"], first);
+    fs::write(repo.join("widget.yaml"), "icon: B\naction: [echo]").unwrap();
+    git(&["commit", "-am", "second"]);
+    let second = git(&["rev-parse", "HEAD"]);
+    run(root, &["update", "reading"], true);
+    assert_eq!(list()[0]["revision"], first);
+    run(
+        root,
+        &["update", "reading", "--ref", "main", "--dry-run"],
+        true,
+    );
+    assert_eq!(list()[0]["ref"], "v1");
+    run(root, &["update", "reading", "--ref", "main"], true);
+    assert_eq!(list()[0]["revision"], second);
+    assert_eq!(list()[0]["ref"], "main");
+    reject(
+        root,
+        &["update", "reading", "--ref", "missing"],
+        "could not fetch",
+    );
+    assert_eq!(list()[0]["revision"], second);
+    assert_eq!(
+        fs::read_to_string(target.join("widget.yaml")).unwrap(),
+        "icon: B\naction: [echo]"
+    );
+}
+
 #[test]
 fn command_activity_keeps_a_button_and_checks_its_popup_targets() {
     let dir = tempfile::tempdir().unwrap();

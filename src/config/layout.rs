@@ -67,6 +67,17 @@ fn dynamic(
 }
 
 impl Layout {
+    // Personal packages can reference one another before the first layout exists.
+    pub(crate) fn empty(path: &Path, files: &mut Files) -> Result<Self> {
+        let fields = [
+            ("theme".into(), json!({"source": "custom"})),
+            ("islands".into(), json!([])),
+        ];
+        let document = Document::generated(path, fields.into_iter().collect());
+        let styles = Styles::new(&document, files)?;
+        Self::resolve(document, styles, None)
+    }
+
     // Use the same layout and style resolution as a saved layout, without
     // creating a file or inheriting the author's placements and profiles.
     pub(crate) fn preview(

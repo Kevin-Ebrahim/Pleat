@@ -23,6 +23,33 @@ class WidgetTest(SwayTest):
         subprocess.run(["qs", "ipc", "--pid", str(preview.pid), "call", "pleat", "togglePopup", name],
                        env=self.env, check=True, timeout=3)
 
+    def test_package_updates_refresh_helpers_without_restarting_the_bar(self):
+        source = self.home / "reader"
+        source.mkdir()
+        manifest = source / "widget.yaml"
+        manifest.write_text('icon: R\nstatus: [./read]\ninterval: 600\naction: ["true"]')
+        helper = source / "read"
+        helper.write_text("""#!/bin/sh
+echo true > "$HOME/reader-result"
+echo '{"enabled":true}'
+""")
+        helper.chmod(0o755)
+        layout = self.home / "pleat.yaml"
+        layout.write_text("islands: [{widgets: [books]}]\nwidgets: {books: {use: reader}}")
+        self.cli("widget", "install", "reader", "--config", layout)
+        main = self.start("./pleat", "--config", layout)
+        self.wait_for(lambda: any(w["active"] for w in self.status(main).get("widgets", [])))
+        helper.write_text(helper.read_text().replace("true", "false"))
+        self.cli("widget", "update", "reader", "--config", layout)
+        self.wait_for(lambda: self.status(main)["config"]["revision"] == 2)
+        self.wait_for(lambda: (self.home / "reader-result").read_text().strip() == "false")
+        self.wait_for(lambda: (self.status(main)["widgets"][0]["active"] is False
+                               and not self.status(main)["widgets"][0]["failed"]))
+        manifest.write_text(manifest.read_text().replace("icon: R", "icon: B"))
+        self.cli("widget", "update", "reader", "--config", layout)
+        self.wait_for(lambda: self.status(main)["widgets"][0]["icon"] == "B")
+        self.assertFalse(self.status(main)["config"]["error"])
+
     def test_preview_keeps_ipc_and_osd_on_the_main_bar(self):
         palette = self.home / ".local/state/omarchy/current/theme/colors.toml"
         palette.parent.mkdir(parents=True)
