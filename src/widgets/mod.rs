@@ -1,5 +1,7 @@
 mod controls;
 mod icons;
+mod inspect;
+pub use inspect::*;
 mod package;
 use package::DefinitionFile;
 
@@ -46,17 +48,18 @@ struct Resolved {
     metadata: Option<Object>,
     definition_id: String,
     setting_definitions: Object,
-    targets: BTreeMap<String, Site>,
+    targets: Vec<(String, Site)>,
 }
 
-fn popup_targets(settings: &Object, origin: &Field) -> BTreeMap<String, Site> {
-    let mut targets = BTreeMap::new();
+fn popup_targets(settings: &Object, origin: &Field) -> Vec<(String, Site)> {
+    let mut targets = vec![];
     if let Some(bindings) = settings.get("interactions").and_then(Value::as_object) {
         for (gesture, binding) in bindings {
             if let Some(id) = binding.as_str().and_then(|s| s.strip_prefix("popup:")) {
-                targets
-                    .entry(id.to_owned())
-                    .or_insert_with(|| origin.child("interactions").child(gesture).site());
+                targets.push((
+                    id.to_owned(),
+                    origin.child("interactions").child(gesture).site(),
+                ));
             }
         }
     }
@@ -248,6 +251,15 @@ impl Catalog {
         let reference = overrides.take("use");
         let id = self.definition_id(name);
         let (file, mut definition) = self.library.load(id, files).map_err(|error| {
+            let error = if error.is::<package::MissingDefinition>() {
+                let names = self.definition_names();
+                let hint = crate::config::suggestion(id, names.iter().map(String::as_str));
+                error.context(format!(
+                    "Unknown definition '{id}'.{hint} See `pleat widgets`"
+                ))
+            } else {
+                error
+            };
             if let Some(node) = &reference {
                 error.context(
                     node.root()
@@ -466,7 +478,7 @@ impl Catalog {
     }
 
     pub(crate) fn load(mut self, files: &mut Files) -> Result<Configuration> {
-        let mut targets = BTreeMap::new();
+        let mut targets = BTreeMap::<String, Site>::new();
         let mut widgets = Vec::new();
         for id in &self.layout.names {
             let Some(found) = self.resolve_layout(id, files)? else {

@@ -77,7 +77,7 @@ impl DefinitionFile {
             assets::watch_asset(&manifest, files);
             match (flat.is_file(), manifest.is_file()) {
                 (true, true) => bail!(
-                    "ambiguous widget '{id}': both {} and {} exist",
+                    "ambiguous widget '{id}': both {} and {} exist. Rename or remove one.",
                     flat.display(),
                     manifest.display()
                 ),

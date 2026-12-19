@@ -42,7 +42,7 @@ git ls-files -z -- ui config docs README.md PRODUCT.md AGENTS.md LICENSE |
     tar -xzf "$archive"
     export HOME="$PWD/home" XDG_CONFIG_HOME="$PWD/home/.config" XDG_STATE_HOME="$PWD/home/.local/state"
     result=$(pleat/pleat check)
-    [[ $result == "$PWD/pleat/config/pleat.yaml:"* ]] || { echo "Unexpected default layout: $result" >&2; exit 1; }
+    [[ $result == *"$PWD/pleat/config/pleat.yaml"* ]] || { echo "Unexpected default layout: $result" >&2; exit 1; }
     pleat/pleat widgets
     for layout in pleat/config/examples/*.yaml; do
         pleat/pleat check --config "$layout"

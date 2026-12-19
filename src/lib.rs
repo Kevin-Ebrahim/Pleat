@@ -7,11 +7,12 @@ mod config;
 mod widgets;
 pub use assets::file_url;
 pub use config::{
-    Outcome, Snapshot, fragment_schema, layout_schema, snapshot, validate_starter, widget_schema,
-    widget_snapshot,
+    Outcome, RejectedSetting, Site, Snapshot, fragment_schema, layout_schema, snapshot,
+    validate_starter, widget_schema, widget_snapshot,
 };
 pub use widgets::{
-    Definition, Entry, WidgetChange, entries, valid_widget_id, validate_widget_change,
+    Definition, Entry, Inspection, Instance, Origin, Reference, WidgetChange, entries, inspect,
+    valid_widget_id, validate_widget_change,
 };
 
 type Object = Map<String, Value>;

@@ -204,16 +204,18 @@ impl Document {
         self.value
     }
 
-    pub(super) fn reset(&mut self, path: &str) -> Result<()> {
+    pub(super) fn reset(&mut self, path: &str) -> Result<Vec<String>> {
         let steps = path::resolve(&self.value, path)?;
+        let mut keys = Vec::new();
         let mut fields = &mut self.value;
         let mut lines = &mut self.lines;
         let mut steps = steps.iter().peekable();
         while let Some(Step::Key(key)) = steps.next() {
+            keys.push(key.clone());
             if steps.peek().is_none() {
                 fields.shift_remove(key);
                 lines.children.remove(key);
-                return Ok(());
+                return Ok(keys);
             }
             let mut value = fields.get_mut(key).context("missing field")?;
             lines = lines.descend(key);

@@ -13,28 +13,32 @@ pub(super) fn local_path(value: &Value) -> Option<&str> {
         .filter(|s| !s.trim().is_empty() && !s.contains('\0') && !s.contains("://"))
 }
 
+pub(super) type Resets = Vec<(Vec<String>, super::Site)>;
+
 pub(super) fn load(
     path: &Path,
     files: &mut Files,
     requested: Option<&str>,
-) -> Result<(Document, Option<String>)> {
+) -> Result<(Document, Option<String>, Resets)> {
     let mut loader = Loader {
         files,
         active: Vec::new(),
         remaining: 256,
         requested,
         selected: None,
+        resets: vec![],
     };
     let mut layout = Document::new(path);
     loader.apply(path, &mut layout)?;
     LAYOUT.check(&layout, "")?;
-    Ok((layout, loader.selected))
+    Ok((layout, loader.selected, loader.resets))
 }
 
 struct Loader<'a> {
     files: &'a mut Files,
     requested: Option<&'a str>,
     selected: Option<String>,
+    resets: Resets,
     active: Vec<PathBuf>,
     remaining: usize,
 }
@@ -85,7 +89,7 @@ impl Loader<'_> {
                     .with_context(|| format!("{source}: imports[{i}]"))?;
             }
         }
-        super::edits::apply(layout, &mut document)?;
+        super::edits::apply(layout, &mut document, &mut self.resets)?;
         LAYOUT.fragment(&document, "")?;
         layout.overlay(document);
         if let Some(profile) = profile {

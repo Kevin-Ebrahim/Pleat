@@ -18,12 +18,15 @@ use serde::Serialize;
 use serde_json::Value;
 use std::path::Path;
 pub(crate) use {
-    diagnostic::{Field, Site},
+    diagnostic::{Field, suggestion},
     document::{Document, Location, read},
     layout::Layout,
     schema::Scope,
     theme::hex,
 };
+
+pub use diagnostic::Site;
+pub use schema::settings::RejectedSetting;
 
 #[derive(Serialize)]
 pub struct Configuration {
@@ -51,6 +54,8 @@ pub struct Snapshot<'a> {
     #[serde(flatten)]
     pub outcome: Outcome,
     watch: Files,
+    #[serde(skip)]
+    pub rejected: Option<RejectedSetting>,
 }
 
 pub fn snapshot<'a>(path: &'a Path, defaults: &Path, profile: Option<&str>) -> Snapshot<'a> {
@@ -69,9 +74,13 @@ pub fn validate_starter(path: &Path) -> anyhow::Result<()> {
 
 fn load(path: &Path, open: impl FnOnce(&mut Files) -> anyhow::Result<Catalog>) -> Snapshot<'_> {
     let mut files = Files::from([path.to_owned()]);
+    let mut rejected = None;
     let outcome = match open(&mut files).and_then(|catalog| catalog.load(&mut files)) {
         Ok(config) => Outcome::Config(Box::new(config)),
-        Err(e) => Outcome::Error(format!("{e:#}")),
+        Err(e) => {
+            rejected = e.downcast_ref::<RejectedSetting>().cloned();
+            Outcome::Error(format!("{e:#}"))
+        }
     };
     // FileView can watch a missing file only if its parent exists.
     let watch = files
@@ -85,5 +94,6 @@ fn load(path: &Path, open: impl FnOnce(&mut Files) -> anyhow::Result<Catalog>) -
         path,
         outcome,
         watch,
+        rejected,
     }
 }
