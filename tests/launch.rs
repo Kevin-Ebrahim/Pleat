@@ -192,10 +192,11 @@ fn missing_defaults_preserve_recovery_commands_and_the_error_snapshot() {
 
 #[test]
 fn checkout_launcher_follows_symlinks_from_path() {
-    let dir = tempfile::tempdir().unwrap();
+    // Keep the hard link on the launcher's filesystem even with a separate target dir.
+    let dir = tempfile::tempdir_in(env!("CARGO_MANIFEST_DIR")).unwrap();
     let checkout = dir.path().join("my checkout");
     fs::create_dir_all(checkout.join("target/release")).unwrap();
-    fs::copy("pleat", checkout.join("pleat")).unwrap();
+    fs::hard_link("pleat", checkout.join("pleat")).unwrap();
     symlink("/bin/echo", checkout.join("target/release/pleat")).unwrap();
     symlink("my checkout/pleat", dir.path().join("pleat")).unwrap();
     let out = Command::new("pleat")
