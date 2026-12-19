@@ -14,7 +14,7 @@ WidgetState {
     }
 
     // Keep the pin when an app exits. A second instance can share the same ID.
-    function key(item) { return item.id || item.title }
+    function key(item) { return item?.id || item?.title || "" }
     function isPinned(item) { return pins.includes(key(item)) }
     function togglePin(item) {
         const id = key(item)
@@ -33,6 +33,7 @@ WidgetState {
     signal menuRequested(var item)
     signal dismissRequested()
     function activate(item, button) {
+        if (!item) return
         if (button === Qt.RightButton || (button === Qt.LeftButton && item.onlyMenu)) {
             menuRequested(item)
             return

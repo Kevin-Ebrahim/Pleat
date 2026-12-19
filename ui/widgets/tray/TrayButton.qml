@@ -7,12 +7,13 @@ MouseArea {
     id: root
     required property TrayState tray
     required property SystemTrayItem entry
+    enabled: !!entry
     property bool inBar: false
     property bool showHover: true
     readonly property var tones: inBar ? Style : tray.tones
-    readonly property string name: entry.title || entry.tooltipTitle || entry.id || "Unknown app"
-    readonly property bool attention: entry.status === Status.NeedsAttention
-    readonly property string hint: [name, entry.tooltipTitle, entry.tooltipDescription,
+    readonly property string name: entry?.title || entry?.tooltipTitle || entry?.id || "Unknown app"
+    readonly property bool attention: entry?.status === Status.NeedsAttention
+    readonly property string hint: [name, entry?.tooltipTitle, entry?.tooltipDescription,
         attention ? "Needs attention" : ""].filter((s, i, all) => s && all.indexOf(s) === i).join("\n")
     readonly property int iconSize: inBar ? Math.min(height - 6, tray.spec.size ?? 20) : 28
     acceptedButtons: Qt.LeftButton | Qt.MiddleButton | Qt.RightButton
@@ -55,7 +56,7 @@ MouseArea {
             y: (parent.height - height - (root.inBar ? 0 : 18)) / 2
             sourceSize: Qt.size(width, height)
             fillMode: Image.PreserveAspectFit
-            source: root.entry.icon
+            source: root.entry ? root.entry.icon : ""
             Text {
                 anchors.centerIn: parent
                 visible: image.status !== Image.Ready

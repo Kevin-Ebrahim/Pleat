@@ -65,9 +65,12 @@ Column {
                 delegate: Item {
                     id: row
                     required property QsMenuEntry modelData
-                    width: level.width; height: modelData.isSeparator ? 9 : 34
+                    // The app can drop its menu entries before the model removes their rows.
+                    readonly property bool separator: modelData?.isSeparator ?? false
+                    visible: !!modelData
+                    width: level.width; height: separator ? 9 : 34
                     Rectangle {
-                        visible: row.modelData.isSeparator
+                        visible: row.separator
                         width: parent.width; height: 1
                         anchors.verticalCenter: parent.verticalCenter
                         color: root.tones.line
@@ -75,9 +78,9 @@ Column {
                     PanelButton {
                         id: option
                         anchors.fill: parent
-                        visible: !row.modelData.isSeparator
-                        enabled: row.modelData.enabled
-                        label: row.modelData.text
+                        visible: !row.separator
+                        enabled: row.modelData?.enabled ?? false
+                        label: row.modelData?.text ?? ""
                         labelOpacity: 0
                         tones: root.tones
                         onActivated: {
@@ -90,8 +93,8 @@ Column {
                             }
                         }
                         Image {
-                            visible: row.modelData.buttonType === QsMenuButtonType.None
-                            source: row.modelData.icon
+                            visible: row.modelData?.buttonType === QsMenuButtonType.None
+                            source: row.modelData ? row.modelData.icon : ""
                             x: Style.rowInset
                             anchors.verticalCenter: parent.verticalCenter
                             width: 16; height: 16
@@ -100,8 +103,8 @@ Column {
                         Text {
                             x: Style.rowInset
                             anchors.verticalCenter: parent.verticalCenter
-                            text: row.modelData.checkState !== Qt.Checked ? ""
-                                : row.modelData.buttonType === QsMenuButtonType.RadioButton ? "●" : "✓"
+                            text: row.modelData?.checkState !== Qt.Checked ? ""
+                                : row.modelData?.buttonType === QsMenuButtonType.RadioButton ? "●" : "✓"
                             color: root.tones.accent
                         }
                         Text {
@@ -118,7 +121,7 @@ Column {
                             color: root.tones.ink
                         }
                         Glyph {
-                            visible: row.modelData.hasChildren
+                            visible: row.modelData?.hasChildren ?? false
                             anchors.right: parent.right
                             anchors.verticalCenter: parent.verticalCenter
                             icon: "󰅂"
