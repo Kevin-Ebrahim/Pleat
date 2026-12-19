@@ -9,6 +9,20 @@ from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
 
+class TimedResult(unittest.TextTestResult):
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.timings = []
+
+    def startTest(self, test):
+        super().startTest(test)
+        self.started = time.monotonic()
+
+    def stopTest(self, test):
+        self.timings.append((time.monotonic() - self.started, test.id()))
+        super().stopTest(test)
+
+
 def cases(suite):
     for test in suite:
         if isinstance(test, unittest.TestSuite):
@@ -19,9 +33,25 @@ def cases(suite):
 
 def run_batch(tests):
     log = io.StringIO()
-    result = unittest.TextTestRunner(stream=log, verbosity=2).run(unittest.TestSuite(tests))
+    runner = unittest.TextTestRunner(stream=log, verbosity=2, resultclass=TimedResult)
+    result = runner.run(unittest.TestSuite(tests))
     passed = result.wasSuccessful() and not result.skipped and result.testsRun == len(tests)
-    return log.getvalue(), passed
+    return log.getvalue(), passed, result.timings
+
+
+def report_timings(elapsed, timings):
+    print(f"Desktop verification took {elapsed:.1f}s", flush=True)
+    timings.sort(reverse=True)
+    rows = [f"| {seconds:.2f}s | `{name}` |" for seconds, name in timings[:10]]
+    table = "\n".join(["### Slowest desktop tests", "", "| Time | Test |", "| ---: | --- |", *rows])
+    print(table, flush=True)
+    if summary := os.getenv("PLEAT_TEST_SUMMARY"):
+        if elapsed > 150:
+            print(f"::warning::Desktop tests took {elapsed:.1f}s (budget 150s)")
+        for seconds, name in timings:
+            if seconds > 10:
+                print(f"::warning::{name} took {seconds:.2f}s (budget 10s)")
+        Path(summary).write_text(f"Desktop tests took {elapsed:.1f}s.\n\n{table}\n")
 
 
 def main():
@@ -43,11 +73,13 @@ def main():
         batches.append(batch[offset:] + batch[:offset])
     print(f"Desktop tests: {len(tests)}, workers: {workers}", flush=True)
     success = True
+    timings = []
     with ProcessPoolExecutor(max_workers=workers) as pool:
-        for log, passed in pool.map(run_batch, batches):
+        for log, passed, batch_timings in pool.map(run_batch, batches):
             sys.stderr.write(log)
             success &= passed
-    print(f"Desktop verification took {time.monotonic() - start:.1f}s", flush=True)
+            timings.extend(batch_timings)
+    report_timings(time.monotonic() - start, timings)
     if not success:
         raise SystemExit("Desktop verification requires all tests to pass with no skips.")
 

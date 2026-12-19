@@ -21,6 +21,7 @@ jobs:
     steps:
       - name: Install build and desktop tools
         run: |
+          echo "VERIFY_START=$(date +%s)" >> "$GITHUB_ENV"
           pacman -Syu --noconfirm --needed git rustup cmake python python-fastjsonschema python-gobject dbus qt6-declarative quickshell sway wtype grim ttf-dejavu adwaita-fonts
       - uses: actions/checkout@v7
         with:
@@ -45,6 +46,7 @@ jobs:
           # it, so use a copy without file capabilities in this container.
           install -Dm755 /usr/bin/sway /home/pleat/bin/sway
           runuser -u pleat -- env HOME=/home/pleat PATH="/home/pleat/bin:$PATH" \
+            PLEAT_TEST_SUMMARY=/home/pleat/desktop.md \
             scripts/verify 2>&1 | tee verify.log
       - name: Keep only dependencies in the Rust cache
         if: steps.rust-cache.outcome == 'success' && steps.rust-cache.outputs.cache-hit != 'true'
@@ -71,6 +73,17 @@ jobs:
           name: linux-x86_64
           path: target/dist/pleat-linux-x86_64.tar.gz*
           if-no-files-found: error
+      - name: Report verification time
+        if: always() && env.VERIFY_START != ''
+        run: |
+          elapsed=$(( $(date +%s) - VERIFY_START ))
+          if [ "$elapsed" -gt 360 ]; then
+            echo "::warning::Verification took ${elapsed}s (budget 360s)"
+          fi
+          echo "Verification took ${elapsed}s." >> "$GITHUB_STEP_SUMMARY"
+          if [ -f /home/pleat/desktop.md ]; then
+            runuser -u pleat -- cat /home/pleat/desktop.md >> "$GITHUB_STEP_SUMMARY"
+          fi
 
   release:
     needs: verify
