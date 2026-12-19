@@ -26,6 +26,8 @@ pub enum Scope {
 #[derive(Clone, Copy)]
 enum Kind {
     Text,
+    Nonblank,
+    WidgetId,
     Flag,
     Integer(i32, i32),
     Number(i32, i32),
@@ -339,8 +341,24 @@ const WIDGET_FIELDS: Fields = &[
     ("queue", Object(QUEUE)),
 ];
 
-const OVERRIDE: Section = section(&[], Some(Control));
-pub(crate) const DEFINITION: Section = section(&[("source", Source)], Some(Control));
+const METADATA: Section = section(
+    &[
+        ("name", Nonblank),
+        ("description", Nonblank),
+        ("author", Nonblank),
+        ("version", Nonblank),
+        ("license", Nonblank),
+        ("homepage", Nonblank),
+    ],
+    None,
+)
+.requiring(&["name"]);
+
+const OVERRIDE: Section = section(&[("use", WidgetId)], Some(Control));
+pub(crate) const DEFINITION: Section = section(
+    &[("source", Source), ("metadata", Object(METADATA))],
+    Some(Control),
+);
 
 const THEME: Section = section(
     &[

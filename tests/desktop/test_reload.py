@@ -197,6 +197,76 @@ selection:
         save()
         self.expect(5, ["audio", "mode"], True)
 
+    def test_moving_and_replacing_a_package_reloads_its_manifest(self):
+        package = self.home / "widgets/timer"
+        package.mkdir(parents=True)
+        manifest = package / "widget.yaml"
+        manifest.write_text("source: stopwatch\nicon: S")
+        self.layout.write_text("islands: [{widgets: [timer]}]")
+        self.expect(2, ["timer"], False)
+        self.assertEqual(self.status()["widgets"][0]["icon"], "S")
+
+        backup = self.home / "backup"
+        package.rename(backup)
+        self.expect(3, ["timer"], False)
+        self.assertNotEqual(self.status()["widgets"][0]["icon"], "S")
+        backup.rename(package)
+        self.expect(4, ["timer"], False)
+
+        replacement = self.home / "replacement"
+        replacement.mkdir()
+        (replacement / "widget.yaml").write_text("source: stopwatch\nicon: B")
+        package.rename(backup)
+        replacement.rename(package)
+        self.expect(5, ["timer"], False)
+        self.assertEqual(self.status()["widgets"][0]["icon"], "B")
+        manifest.write_text("source: stopwatch\nicon: C")
+        self.expect(6, ["timer"], False)
+        self.assertEqual(self.status()["widgets"][0]["icon"], "C")
+
+    def test_replacing_a_package_helper_refreshes_the_running_provider(self):
+        package = self.home / "widgets/light"
+        package.mkdir(parents=True)
+        (package / "widget.yaml").write_text('icon: L\naction: ["true"]\nstatus: [./read]\ninterval: 86400')
+        helper = package / "read"
+        helper.write_text("""#!/bin/sh
+echo true >> "$HOME/calls"
+echo '{"enabled":true}'
+""")
+        helper.chmod(0o755)
+        self.layout.write_text("islands: [{widgets: [lamp]}]\nwidgets: {lamp: {use: light}}")
+        self.expect(2, ["lamp"], False)
+        self.wait_for(lambda: self.status()["widgets"][0]["active"])
+
+        replacement = self.home / "replacement"
+        replacement.write_text(helper.read_text().replace("true", "false"))
+        replacement.chmod(0o755)
+        replacement.replace(helper)
+        self.expect(3, ["lamp"], False)
+        self.wait_for(lambda: (self.home / "calls").read_text().splitlines() == ["true", "false"])
+        self.wait_for(lambda: self.status()["widgets"][0]["active"] is False)
+        self.assertFalse(self.status()["widgets"][0]["failed"])
+
+    def test_missing_package_recovers_and_executes_its_own_status_command(self):
+        self.layout.write_text("islands: [{widgets: [lamp]}]\nwidgets: {lamp: {use: light}}")
+        self.expect(1, ["audio", "network"], False, "no definition")
+        package = self.home / "widgets/light"
+        package.mkdir(parents=True)
+        manifest = package / "widget.yaml"
+        manifest.write_text('icon: L\naction: ["true"]\nstatus: [./read]\n')
+        self.expect(1, ["audio", "network"], False, "expected an executable")
+        helper = package / "read"
+        helper.write_text("""#!/bin/sh
+echo '{"enabled":true}'
+""")
+        helper.chmod(0o755)
+        self.expect(2, ["lamp"], False)
+        self.wait_for(lambda: self.status()["widgets"][0]["active"])
+        manifest.write_text("icon: [")
+        self.expect(2, ["lamp"], False, "widget.yaml")
+        manifest.write_text('icon: B\naction: ["true"]\n')
+        self.expect(3, ["lamp"], False)
+
     def test_reordering_and_styling_do_not_restart_a_provider(self):
         widget = self.home / "widgets/reading.yaml"
         widget.parent.mkdir()

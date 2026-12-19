@@ -60,6 +60,10 @@ defaults: {popup: {duration: 0}}
                 if (op === "completion") return find(bar, item => item.text === id + " finished") ? "yes" : "no"
                 if (op === "activity") {
                     const clock = bar.findWidget("bar.clock")
+                    if (id === "ready") {
+                        const end = find(bar, item => item instanceof ActivityEnd && item.leading)
+                        return end?.keyTarget.enabled && end.clock.compact === end.clock.target ? "yes" : "no"
+                    }
                     if (arg === "enter") {
                         const hit = find(bar, item => item.parent?.shortcut && item.activeFocusOnTab && item.enabled)
                         if (!hit) return "missing"
@@ -928,6 +932,44 @@ widgets:
         self.wait_for(lambda: self.drive("text:Standalone") == "yes")
         self.assertEqual(float(self.drive("width")), 376)
 
+    def test_packaged_activities_keep_separate_counts_through_reload(self):
+        examples = ROOT / "config/examples"
+        shutil.copytree(examples / "widgets/tally", self.home / "widgets/tally")
+        layout = (examples / "instances.yaml").read_text()
+        self.layout.write_text(layout)
+        self.wait_for(lambda: self.drive("probe:sets") == "0" and self.drive("probe:reps") == "0")
+        self.wait_for(lambda: self.drive("activity:ready") == "yes")
+        self.drive("activity:left")
+        self.wait_for(lambda: self.drive("text:0 marks") == "yes")
+        self.assertEqual(self.drive("popup"), "sets@bar.clock")
+        self.drive("Add")
+        self.assertEqual(self.drive("probe:sets"), "1")
+        self.assertEqual(self.drive("probe:reps"), "0")
+        self.layout.write_text(layout.replace("label: Sets", "label: Rounds"))
+        self.wait_for(lambda: json.loads(self.ipc("status").stdout)["config"]["revision"] == 3)
+        self.assertEqual(self.drive("probe:sets"), "1")
+        self.drive("activity:right")
+        self.wait_for(lambda: self.drive("text:0 marks") == "yes")
+        self.assertEqual(self.drive("popup"), "reps@bar.clock")
+        self.drive("Add")
+        self.drive("Add")
+        self.assertEqual(self.drive("probe:reps"), "2")
+        self.assertEqual(self.drive("probe:sets"), "1")
+
+    def test_clock_instances_persist_independent_zones(self):
+        self.layout.write_text("""
+islands: [{widgets: [home, away]}]
+widgets:
+  home: {use: clock}
+  away: {use: clock}
+""")
+        self.restart()
+        self.drive("zone:home:Asia/Tokyo")
+        self.drive("zone:away:UTC")
+        self.restart()
+        self.assertEqual(self.drive("savedZone:home"), "Asia/Tokyo")
+        self.assertEqual(self.drive("savedZone:away"), "UTC")
+
     def test_qml_activity_keeps_state_through_visual_edits_and_reloads_its_source(self):
         widgets = shutil.copytree(ROOT / "config/examples/widgets", self.home / "widgets")
         layout = """
@@ -952,7 +994,7 @@ islands:
         self.drive("Reset")
         self.assertEqual(self.drive("probe:tally"), "0")
         self.drive("activity:left")
-        component = widgets / "Tally.qml"
+        component = widgets / "tally" / "Tally.qml"
         original = component.read_text()
         component.write_text(original.replace("bool active", "bool typo"))
         self.wait_for(lambda: json.loads(self.ipc("status").stdout)["activities"]["failed"] == ["tally"])

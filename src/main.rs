@@ -200,7 +200,24 @@ fn run(args: Args) -> Result<ExitCode> {
                 };
                 print!("{id:<20} {state:<10} ");
                 match &entry.definition {
-                    Definition::Resolved { path, .. } => println!("{}", path.display()),
+                    Definition::Resolved {
+                        path,
+                        definition_id,
+                        metadata,
+                        ..
+                    } => {
+                        if definition_id != id {
+                            print!("uses {definition_id}  ");
+                        }
+                        if let Some(info) = metadata {
+                            for key in ["name", "version"] {
+                                if let Some(text) = info.get(key).and_then(|v| v.as_str()) {
+                                    print!("{}  ", text.escape_debug());
+                                }
+                            }
+                        }
+                        println!("{}", path.display());
+                    }
                     Definition::Invalid { error } => println!("{error}"),
                 }
             }
@@ -230,7 +247,11 @@ fn run(args: Args) -> Result<ExitCode> {
         if let Some(name) = &config.profile {
             println!("Profile {name}");
         }
-        println!("{}: {}", path.display(), ids.join(", "));
+        if ids.is_empty() {
+            println!("{}: layout valid", path.display());
+        } else {
+            println!("{}: {}", path.display(), ids.join(", "));
+        }
         return Ok(ExitCode::SUCCESS);
     }
     installation.launch(&result, matches!(command, Start), fallback, profile)?;

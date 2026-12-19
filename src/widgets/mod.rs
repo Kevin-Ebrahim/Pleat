@@ -1,19 +1,20 @@
 mod controls;
 mod icons;
+mod package;
+use package::DefinitionFile;
 
 use crate::{
     Files, Object, assets,
     config::{Configuration, Field, Layout, Site, read, schema::DEFINITION},
     section,
 };
-use anyhow::{Context, Result, bail, ensure};
+use anyhow::{Context, Result, ensure};
 use controls::Source;
 pub(crate) use controls::sources;
 use serde::Serialize;
 use serde_json::Value;
 use std::{
     collections::{BTreeMap, BTreeSet},
-    fs,
     path::{Path, PathBuf},
 };
 
@@ -30,6 +31,8 @@ pub struct Widget {
 struct Resolved {
     path: PathBuf,
     widget: Widget,
+    metadata: Option<Object>,
+    definition_id: String,
     targets: BTreeMap<String, Site>,
 }
 
@@ -59,8 +62,16 @@ pub struct Entry {
 #[derive(Serialize)]
 #[serde(untagged)]
 pub enum Definition {
-    Resolved { path: PathBuf, settings: Widget },
-    Invalid { error: String },
+    Resolved {
+        path: PathBuf,
+        definition_id: String,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        metadata: Option<Object>,
+        settings: Widget,
+    },
+    Invalid {
+        error: String,
+    },
 }
 
 pub fn entries(path: &Path, defaults: &Path, profile: Option<&str>) -> Result<Vec<Entry>> {
@@ -93,23 +104,31 @@ impl Catalog {
         })
     }
 
-    fn definition(&self, name: &str, files: &mut Files) -> Result<PathBuf> {
-        ensure!(valid_widget_id(name), "invalid widget ID '{name}'");
-        for dir in &self.directories {
-            let path = dir.join(format!("{name}.yaml"));
-            files.insert(path.clone());
-            if path.is_file() {
-                return Ok(path);
-            }
-        }
-        bail!("{name}: no definition at widgets/{name}.yaml")
-    }
-
     fn resolve(&self, name: &str, files: &mut Files) -> Result<Resolved> {
-        let path = self.definition(name, files)?;
-        let definition = read(&path)?;
-        DEFINITION.check(&definition, name)?;
-        let overrides = self.layout.overrides.section(name)?;
+        ensure!(valid_widget_id(name), "invalid widget ID '{name}'");
+        let mut overrides = self.layout.overrides.section(name)?;
+        let reference = overrides.take("use");
+        let id = reference
+            .as_ref()
+            .and_then(|node| node.value().as_str())
+            .unwrap_or(name);
+        let file = DefinitionFile::find(&self.directories, id, files).map_err(|error| {
+            if let Some(node) = &reference {
+                error.context(
+                    node.root()
+                        .at(format!("widgets.{name}.use"))
+                        .error(format!("cannot load '{id}'")),
+                )
+            } else {
+                error
+            }
+        })?;
+        let mut definition = read(&file.path)?;
+        DEFINITION.check(&definition, id)?;
+        let metadata = definition
+            .take("metadata")
+            .map(|node| node.into_mapping().map(|doc| doc.into_value()))
+            .transpose()?;
         let mut appearance = self.layout.styles.widget(name, &definition, &overrides)?;
         let choices = icons::resolve(name, [&overrides, &definition], files)?;
 
@@ -122,8 +141,9 @@ impl Catalog {
             appearance.take("popup")
         };
         effective.overlay(appearance);
-        let origin = effective.root().at(name).widget(&path);
+        let origin = effective.root().at(name).widget(&file.path);
         let mut settings = effective.value().clone();
+        file.resolve_commands(&mut settings, &origin, files)?;
         let source = controls::resolve(&origin, &mut settings)?;
         if let Some(Value::Object(panel)) = settings.get_mut("popup")
             && let Some(style) = implicit_style
@@ -158,29 +178,32 @@ impl Catalog {
         }
         let targets = popup_targets(&widget.settings, &origin);
         Ok(Resolved {
-            path,
+            path: file.path,
+            definition_id: id.to_owned(),
+            metadata,
             widget,
             targets,
         })
     }
 
-    fn describe(&self) -> Vec<Entry> {
-        let mut names: BTreeSet<_> = self.layout.activities.keys().cloned().collect();
-        for dir in &self.directories {
-            for entry in fs::read_dir(dir).into_iter().flatten().flatten() {
-                if let Some(filename) = entry.file_name().to_str()
-                    && !filename.starts_with('.')
-                    && let Some(id) = filename.strip_suffix(".yaml")
-                {
-                    names.insert(id.to_owned());
+    fn describe(mut self) -> Vec<Entry> {
+        let mut names = BTreeSet::new();
+        DefinitionFile::discover(&self.directories, &mut names);
+        let mut shadowed = Vec::new();
+        for (id, settings) in self.layout.overrides.value() {
+            if let Some(target) = settings.get("use").and_then(Value::as_str) {
+                if target != id && names.contains(id) {
+                    shadowed.push(id.clone());
                 }
+                names.insert(id.clone());
             }
         }
+        names.extend(self.layout.activities.keys().cloned());
         let placed = &self.layout.names;
         for id in placed {
             names.remove(id);
         }
-        placed
+        let mut entries: Vec<_> = placed
             .iter()
             .chain(&names)
             .enumerate()
@@ -188,6 +211,8 @@ impl Catalog {
                 let definition = match self.resolve(id, &mut Files::new()) {
                     Ok(found) => Definition::Resolved {
                         path: found.path,
+                        definition_id: found.definition_id,
+                        metadata: found.metadata,
                         settings: found.widget,
                     },
                     Err(e) => Definition::Invalid {
@@ -201,7 +226,24 @@ impl Catalog {
                     definition,
                 }
             })
-            .collect()
+            .collect();
+
+        // Keep the instance's resolved settings and report any errors in
+        // the unrelated definition that shares its name.
+        for id in shadowed {
+            self.layout.overrides.take(&id);
+            if let Err(e) = self.resolve(&id, &mut Files::new()) {
+                entries.push(Entry {
+                    id,
+                    placed: false,
+                    activity: false,
+                    definition: Definition::Invalid {
+                        error: format!("{e:#}"),
+                    },
+                });
+            }
+        }
+        entries
     }
 
     pub(crate) fn load(mut self, files: &mut Files) -> Result<Configuration> {

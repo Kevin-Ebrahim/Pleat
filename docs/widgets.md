@@ -48,6 +48,93 @@ For a custom Bluetooth or Network indicator, set `source: bluetooth` or
 controls. The bundled widgets open them on left-click. Set
 `interactions: {left: none}` to disable it.
 
+## Share a widget folder
+
+Keep a widget's files together under `widgets/<id>/` beside the main
+layout. The [Tally package](../config/examples/widgets/tally) contains
+two files. Copy the whole `tally` directory to another machine to take
+the counter and its panel with you.
+
+```text
+widgets/
+  tally/
+    widget.yaml
+    Tally.qml
+```
+
+The folder name supplies the ID. Write the same fields in `widget.yaml`
+as in a single-file widget. Both formats accept optional metadata.
+
+```yaml
+metadata:
+  name: Tally
+  description: Count marks from the dynamic island.
+  version: "1.0.0"
+  author: Pleat
+label: Tally
+icon: "󰎠"
+fallback: "#"
+activity: {qml: Tally.qml, shortcut: "+1"}
+```
+
+If you include `metadata`, supply a `name`. You can add `description`,
+`version`, `author`, `license` and `homepage`. Use nonempty text for each.
+The catalogue shows the name and version. The bar uses `label`.
+Use the [widget editor schema](configuration.md#get-completions-in-your-editor)
+for both formats.
+
+Icons and QML resolve beside the file that names them. To ship a script
+with a package, make it executable and use a command such as
+`status: [./read, --json]` in `widget.yaml`. Pleat resolves a program
+starting with `./` beside the package manifest for `status`, `action`,
+`slider.set` and `selection.set`. It leaves the arguments alone. A script
+that needs a sibling file should locate it relative to the script itself.
+
+Review any scripts and QML before enabling a package. Widgets run with
+your permissions. If you move `widgets/tally.yaml` into a package, remove
+the old file after checking the copy. Pleat reports a conflict if both
+formats define the same ID in one directory.
+
+## Use one definition more than once
+
+Give each instance its own ID under `widgets`. Set `use` to the name of a
+package, single-file widget or bundled definition. Place the instance IDs
+in your layout.
+
+```yaml
+islands:
+  - widgets: [study, rest]
+
+widgets:
+  study: {use: timer, label: Study}
+  rest: {use: timer, label: Break}
+```
+
+These timers have separate controls and saved sessions. To open one from
+another widget, bind a click to `"popup:study"`. To show it in the dynamic
+island, add `study` to `dynamic.activities`. Use the same ID wherever you
+want the same timer. The single Audio control limit still applies.
+
+Each instance starts with the definition on disk. For example, changes to
+`widgets.timer` affect the instance called `timer`. To style both `study`
+and `rest`, use a [shared style](styling.md#inheritance). An explicit
+`use` takes precedence over the instance's own filename. It always looks
+up a definition directly, so instances cannot inherit from other instances.
+
+Try the [two counters example](../config/examples/instances.yaml) from a
+checkout. Inspect it first without starting another bar.
+
+```sh
+./pleat widgets --config config/examples/instances.yaml --json
+```
+
+Look for `sets` and `reps`. Each has its own `id` and settings. Both show
+`tally` as the `definition_id` and point to the same `widget.yaml`.
+[Preview the layout](configuration.md#preview-a-layout) with
+`./pleat --config config/examples/instances.yaml`. Click the left counter
+for sets or the right one for reps. Middle-click either to add a mark.
+Tally keeps counts until you restart the bar or reload its QML.
+
 ## Read status
 
 A command widget needs an icon and an action or panel. Write commands
@@ -66,7 +153,7 @@ for adjustments. Check `./pleat status` for the failing ID.
 
 Run `./pleat --config config/examples/custom-activities.yaml` to try
 [Memory](../config/examples/widgets/memory.yaml) and
-[Tally](../config/examples/widgets/Tally.qml). Click Tally to open its
+[Tally](../config/examples/widgets/tally/Tally.qml). Click Tally to open its
 controls or middle-click it to add a mark. Middle-click the time and
 start a timer to try the [activity switcher](configuration.md#switch-activities).
 
@@ -107,7 +194,7 @@ Use [a custom panel](#custom-panels) for more controls.
 ### Keep state in QML
 
 For a counter or another activity with its own logic, put the QML file
-beside the YAML file that names it. The [Tally definition](../config/examples/widgets/tally.yaml)
+beside the YAML file that names it. The [Tally definition](../config/examples/widgets/tally/widget.yaml)
 uses `activity: {qml: Tally.qml, shortcut: "+1"}`. The QML file supplies
 the state and action, so leave out `status`, `interval` and `action`.
 

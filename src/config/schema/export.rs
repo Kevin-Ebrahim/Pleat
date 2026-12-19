@@ -54,6 +54,9 @@ fn activities(form: Form) -> Value {
 impl Kind {
     fn schema(self, form: Form) -> Value {
         match self {
+            Nonblank => json!({"type":"string","pattern":r"\S"}),
+            WidgetId => json!({"type":"string","pattern":"^[a-z0-9][a-z0-9-]*$",
+                "description":"Use this widget definition with the current instance ID."}),
             Text => json!({"type":"string"}),
             Flag => json!({"type":"boolean"}),
             Integer(min, max) => json!({"type":"integer","minimum":min,"maximum":max}),

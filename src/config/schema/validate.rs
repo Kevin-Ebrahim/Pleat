@@ -41,6 +41,16 @@ impl Section {
             let location = || format!("{child}: {at}");
             match kind {
                 Flag => ensure!(value.is_boolean(), "{} must be true or false", location()),
+                Nonblank => ensure!(
+                    value.as_str().is_some_and(|s| !s.trim().is_empty()),
+                    "{} needs nonempty text",
+                    location()
+                ),
+                WidgetId => ensure!(
+                    value.as_str().is_some_and(crate::valid_widget_id),
+                    "{} needs a valid widget ID",
+                    location()
+                ),
                 Text => ensure!(value.is_string(), "{} must be text", location()),
                 Integer(low, high) | Number(low, high) => {
                     if key == "step" {
