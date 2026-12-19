@@ -112,10 +112,11 @@ impl Local {
 
     fn activate(&self, candidate: &Path, replace: bool) -> Result<()> {
         let binary = candidate.join("pleat");
-        let check = |layout: &Path| -> Result<()> {
+        let check = |layout: &Path, args: &[&str]| -> Result<()> {
             let result = Command::new(&binary)
                 .args(["check", "--config"])
                 .arg(layout)
+                .args(args)
                 .output()?;
             ensure!(
                 result.status.success(),
@@ -124,10 +125,12 @@ impl Local {
             );
             Ok(())
         };
-        check(&candidate.join("config/pleat.yaml")).context("invalid release layout")?;
+        check(&candidate.join("config/pleat.yaml"), &["--profile", "base"])
+            .context("invalid release layout")?;
         let user = layout::personal();
         if replace && user.is_file() {
-            check(&user).context("update cancelled. Your personal layout failed validation")?;
+            check(&user, &[])
+                .context("update cancelled. Your personal layout failed validation")?;
         }
         fs::write(candidate.join(MARKER), "pleat\n")?;
         if replace {

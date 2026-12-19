@@ -18,8 +18,8 @@ impl DefinitionFile {
         for dir in dirs {
             let flat = dir.join(format!("{id}.yaml"));
             let manifest = dir.join(id).join(MANIFEST);
-            // Watch both candidates so adding or removing a local definition
-            // also rechecks the choice of definition on the running bar.
+            // Moving a whole package changes the directory entry, not its manifest.
+            files.insert(dir.clone());
             assets::watch_asset(&flat, files);
             assets::watch_asset(&manifest, files);
             match (flat.is_file(), manifest.is_file()) {
@@ -71,6 +71,7 @@ impl DefinitionFile {
         values: &Object,
         files: &mut Files,
     ) -> Result<()> {
+        let mut helpers = Object::new();
         for key in ["status", "action", "slider", "selection"] {
             let Some(value) = settings.get_mut(key) else {
                 continue;
@@ -103,16 +104,21 @@ impl DefinitionFile {
                 .with_file_name(&*program)
                 .components()
                 .collect::<PathBuf>();
-            assets::watch_asset(&path, files);
-            ensure!(
-                path.is_file() && access(&path, Access::EXEC_OK).is_ok(),
-                "{field}: expected an executable at {}",
-                path.display()
-            );
+            let version = assets::versioned_url(&path, files)
+                .filter(|_| access(&path, Access::EXEC_OK).is_ok())
+                .with_context(|| {
+                    format!("{field}: expected an executable at {}", path.display())
+                })?;
+            // Replacing a helper changes the command's behaviour even if argv
+            // stays identical. Keep the version out of the actual executable path.
+            helpers.insert(key.into(), version.into());
             *program = path
                 .to_str()
                 .context("package command path must be UTF-8")?
                 .to_owned();
+        }
+        if !helpers.is_empty() {
+            settings.insert("helper_versions".into(), helpers.into());
         }
         Ok(())
     }

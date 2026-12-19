@@ -1510,7 +1510,11 @@ fn schemas_distinguish_definitions_overrides_and_shared_styles() {
     let overrides = &root["widgets"]["additionalProperties"];
     assert_eq!(
         layout["anyOf"],
-        json!([{"required":["islands"]},{"required":["imports"]}])
+        json!([
+            {"required":["islands"]},
+            {"required":["imports"]},
+            {"required":["profiles"],"properties":{"profiles":{"minProperties":1}}}
+        ])
     );
     assert_eq!(
         layout["definitions"]["island"]["required"],
@@ -2566,8 +2570,9 @@ fn package_assets_follow_their_definition_and_overrides_follow_their_own_files()
         "widgets/display/widget.yaml",
         r#"
 icon: ./light.svg
+settings: {operation: {type: string, default: toggle}}
 status: [./helper, status]
-action: [./helper, toggle]
+action: [./helper, "{settings.operation}"]
 slider: {field: power, min: 0, max: 100, set: [./helper, power, "{value}"]}
 selection: {field: mode, options: {eco: Eco, normal: Normal}, set: [./helper, mode, "{value}"]}
 popup: {qml: Panel.qml}
@@ -2591,7 +2596,14 @@ popup: {qml: Panel.qml}
     }
     let widgets = &snapshot["config"]["widgets"];
     assert_eq!(widgets[0]["action"], json!(["./local"]));
+    assert!(widgets[0]["helper_versions"].get("action").is_none());
     assert_eq!(widgets[1]["action"], json!([helper, "toggle"]));
+    assert!(
+        widgets[1]["helper_versions"]["action"]
+            .as_str()
+            .unwrap()
+            .contains("/helper?v=")
+    );
     assert!(
         widgets[0]["icons"]["icon"][0]
             .as_str()
@@ -2646,6 +2658,27 @@ widgets:
     let result = f.load("bar: {clock: {interactions: {left: 'popup:study'}}}\nislands: []\nwidgets: {study: {use: timer, label: Study}}");
     assert_eq!(result["auxiliary"][1]["id"], "study");
     assert_eq!(result["auxiliary"][1]["source"], "timer");
+}
+
+#[test]
+fn catalogue_reports_definitions_hidden_by_an_instance_alias() {
+    let f = Fixture::new();
+    let layout = "islands: [{widgets: [clock]}]\nwidgets: {clock: {use: timer}}";
+    f.write("widgets/clock.yaml", "source: clock");
+    f.write("widgets/clock/widget.yaml", "source: clock");
+    let config = f.load(layout);
+    assert_eq!(config["widgets"][0]["source"], "timer");
+
+    let rows = f.run("widgets");
+    assert_eq!(rows[0]["settings"], config["widgets"][0]);
+    assert_eq!(rows[0]["definition_id"], "timer");
+    assert!(rows.as_array().unwrap().iter().any(|row| {
+        row["id"] == "clock"
+            && row["placed"] == false
+            && row["error"]
+                .as_str()
+                .is_some_and(|e| e.contains("ambiguous widget 'clock'"))
+    }));
 }
 
 #[test]
