@@ -3342,3 +3342,54 @@ fn broken_providers_keep_their_effective_shortcuts_and_source_sites() {
         5,
     );
 }
+
+#[test]
+fn placements_are_distinct_from_feedback_and_popup_dependencies() {
+    use pleat::ReferenceKind::*;
+    let f = Fixture::new();
+    let config = f.load(
+        "islands:
+  - position: center
+    widgets: [bar.clock]
+    dynamic: {activities: {left: [timer]}, feedback: [audio]}
+  - widgets: [timer, audio]
+bar: {clock: {interactions: {middle: 'popup:timer'}}}
+widgets:
+  timer: {interactions: {right: 'popup:note'}}
+  note: {use: timer}",
+    );
+    let ids = |key: &str| {
+        config[key]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|w| w["id"].as_str().unwrap())
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(ids("widgets"), ["timer", "audio"]);
+    assert_eq!(ids("auxiliary"), ["bar.clock", "note"]);
+    let report = pleat::inspect(&f.path("pleat.yaml"), Path::new("config"), None).unwrap();
+    let timer = report.placements_of("timer").collect::<Vec<_>>();
+    assert_eq!(timer.len(), 2);
+    assert!(matches!(&timer[0].kind, Activity { side } if side.as_deref() == Some("left")));
+    assert_eq!(timer[0].site.line, 4);
+    assert!(matches!(&timer[1].kind, Button { position } if position == "right"));
+    assert_eq!(timer[1].site.line, 5);
+    assert_eq!(report.placements_of("audio").count(), 1);
+    assert!(
+        report
+            .references_to("audio")
+            .any(|r| matches!(r.kind, Feedback))
+    );
+    assert_eq!(report.placements_of("note").count(), 0);
+    assert_eq!(report.incoming_shortcuts("timer").count(), 1);
+    assert_eq!(report.incoming_shortcuts("note").count(), 1);
+    assert_eq!(report.references_to("timer").count(), 5);
+    assert_eq!(
+        report
+            .active_instances()
+            .map(|(id, _)| id)
+            .collect::<Vec<_>>(),
+        ["timer", "audio", "note"]
+    );
+}

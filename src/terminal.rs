@@ -163,6 +163,7 @@ pub fn check(layout: &Path, report: &pleat::Inspection, origin: &str) {
                 .join(", ");
             let places = report
                 .placements_of(name)
+                .chain(report.incoming_shortcuts(name))
                 .map(reference)
                 .collect::<Vec<_>>()
                 .join(", ");

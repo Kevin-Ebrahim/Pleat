@@ -9,6 +9,7 @@ pub struct Instance {
     pub origins: BTreeMap<String, Origin>,
 }
 
+#[derive(Clone)]
 pub enum ReferenceKind {
     Button { position: String },
     Activity { side: Option<String> },
@@ -17,6 +18,17 @@ pub enum ReferenceKind {
     Popup { from: String, gesture: String },
 }
 
+impl ReferenceKind {
+    fn is_placement(&self) -> bool {
+        matches!(self, Self::Button { .. } | Self::Activity { .. })
+    }
+
+    fn needs_provider(&self) -> bool {
+        self.is_placement() || matches!(self, Self::Popup { .. })
+    }
+}
+
+#[derive(Clone)]
 pub struct Reference {
     pub instance: String,
     pub definition: String,
@@ -102,7 +114,7 @@ impl Inspection {
     pub fn active_instances(&self) -> impl Iterator<Item = (&str, &Instance)> {
         let mut seen = BTreeSet::new();
         self.references.iter().filter_map(move |r| {
-            if matches!(r.kind, ReferenceKind::DefinitionUse) || !seen.insert(&r.instance) {
+            if !r.kind.needs_provider() || !seen.insert(&r.instance) {
                 return None;
             }
             Some((r.instance.as_str(), self.instances.get(&r.instance)?))
@@ -112,7 +124,13 @@ impl Inspection {
     pub fn placements_of(&self, id: &str) -> impl Iterator<Item = &Reference> {
         self.references
             .iter()
-            .filter(move |r| r.instance == id && !matches!(r.kind, ReferenceKind::DefinitionUse))
+            .filter(move |r| r.instance == id && r.kind.is_placement())
+    }
+
+    pub fn incoming_shortcuts(&self, id: &str) -> impl Iterator<Item = &Reference> {
+        self.references
+            .iter()
+            .filter(move |r| r.instance == id && matches!(r.kind, ReferenceKind::Popup { .. }))
     }
 
     pub fn references_to(&self, definition: &str) -> impl Iterator<Item = &Reference> {
@@ -130,7 +148,10 @@ impl Inspection {
         let missing = self.missing_definitions();
         for alias in &self.references {
             if !matches!(alias.kind, ReferenceKind::DefinitionUse)
-                || self.placements_of(&alias.instance).next().is_some()
+                || self
+                    .references
+                    .iter()
+                    .any(|r| r.instance == alias.instance && r.kind.needs_provider())
                 || missing.contains(alias.definition.as_str())
             {
                 continue;
@@ -163,64 +184,11 @@ impl Catalog {
         let mut report = Inspection {
             profile: layout.profile.clone(),
             islands: layout.explicit_islands,
-            buttons: layout.placements.len(),
-            activities: layout.activities.len(),
+            buttons: layout.explicit_buttons,
+            activities: layout.activities().count(),
+            references: layout.references.clone(),
             ..Default::default()
         };
-        let mut record = |id: &str, kind: ReferenceKind, site: &Site| {
-            if id.starts_with("bar.") {
-                return;
-            }
-            report.references.push(Reference {
-                instance: id.into(),
-                definition: self.definition_id(id).into(),
-                kind,
-                site: site.clone(),
-            });
-        };
-        for group in &layout.islands {
-            let position = group["position"].as_str().unwrap_or("right");
-            for id in group["widgets"]
-                .as_array()
-                .into_iter()
-                .flatten()
-                .filter_map(Value::as_str)
-            {
-                if let Some(site) = layout.placements.get(id) {
-                    record(
-                        id,
-                        ReferenceKind::Button {
-                            position: position.into(),
-                        },
-                        site,
-                    );
-                }
-            }
-            let activities = &group["dynamic"]["activities"];
-            for (list, side) in [
-                (activities, None),
-                (&activities["left"], Some("left")),
-                (&activities["right"], Some("right")),
-            ] {
-                for id in list
-                    .as_array()
-                    .into_iter()
-                    .flatten()
-                    .filter_map(Value::as_str)
-                {
-                    record(
-                        id,
-                        ReferenceKind::Activity {
-                            side: side.map(str::to_owned),
-                        },
-                        &layout.activities[id],
-                    );
-                }
-            }
-        }
-        for (id, site) in &layout.feedback {
-            record(id, ReferenceKind::Feedback, site);
-        }
         for (id, value) in layout.overrides.value() {
             if value.get("use").is_some() {
                 let site = layout
@@ -230,7 +198,12 @@ impl Catalog {
                     .child("use")
                     .at(format!("widgets.{id}.use"))
                     .site();
-                record(id, ReferenceKind::DefinitionUse, &site);
+                report.references.push(Reference {
+                    instance: id.clone(),
+                    definition: layout.definition_id(id).into(),
+                    kind: ReferenceKind::DefinitionUse,
+                    site,
+                });
             }
         }
         report
@@ -271,7 +244,7 @@ impl Catalog {
                 {
                     targets.push(Reference {
                         instance: id.into(),
-                        definition: self.definition_id(id).into(),
+                        definition: self.layout.definition_id(id).into(),
                         kind: ReferenceKind::Popup {
                             from: from.into(),
                             gesture: gesture.clone(),

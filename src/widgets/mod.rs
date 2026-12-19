@@ -150,11 +150,10 @@ pub fn validate_widget_change(
         // uses it. Each placement or explicit instance has its own bindings.
         for name in catalog
             .layout
-            .names
-            .iter()
+            .buttons()
             .chain(catalog.layout.overrides.value().keys())
         {
-            unplaced.remove(catalog.definition_id(name));
+            unplaced.remove(catalog.layout.definition_id(name));
         }
         catalogs.push((profile, catalog));
     }
@@ -261,7 +260,7 @@ impl Catalog {
             }
         };
         let reference = overrides.take("use");
-        let id = self.definition_id(name);
+        let id = self.layout.definition_id(name);
         let loaded = self.library.load(id, files).map_err(|error| {
             let error = if error.is::<package::MissingDefinition>() {
                 let names = self.definition_names();
@@ -296,7 +295,7 @@ impl Catalog {
         mut overrides: Document,
         files: &mut Files,
     ) -> Result<Resolved> {
-        let id = self.definition_id(name);
+        let id = self.layout.definition_id(name);
         DEFINITION.check(&definition, id)?;
         let metadata = definition
             .take("metadata")
@@ -383,16 +382,17 @@ impl Catalog {
                 names.insert(id.clone());
             }
         }
-        names.extend(self.layout.activities.keys().cloned());
-        let placed = &self.layout.names;
-        for id in placed {
+        let activities: BTreeSet<_> = self.layout.activities().map(|r| &r.instance).collect();
+        names.extend(activities.iter().copied().cloned());
+        for id in self.layout.buttons() {
             names.remove(id);
         }
-        let mut entries: Vec<_> = placed
-            .iter()
-            .chain(&names)
-            .enumerate()
-            .map(|(index, id)| {
+        let mut entries: Vec<_> = self
+            .layout
+            .buttons()
+            .map(|id| (id, true))
+            .chain(names.iter().map(|id| (id, false)))
+            .map(|(id, placed)| {
                 let definition = match self.resolve(id, &mut Files::new()).provider {
                     Ok(found) => Definition::Resolved {
                         path: found.path,
@@ -407,8 +407,8 @@ impl Catalog {
                 };
                 Entry {
                     id: id.clone(),
-                    placed: index < placed.len(),
-                    activity: self.layout.activities.contains_key(id),
+                    placed,
+                    activity: activities.contains(id),
                     definition,
                 }
             })
@@ -432,15 +432,6 @@ impl Catalog {
         entries
     }
 
-    fn definition_id<'a>(&'a self, name: &'a str) -> &'a str {
-        self.layout
-            .overrides
-            .value()
-            .get(name)
-            .and_then(|settings| settings["use"].as_str())
-            .unwrap_or(name)
-    }
-
     fn validate_unplaced(
         &self,
         id: &str,
@@ -450,20 +441,20 @@ impl Catalog {
     ) -> Result<()> {
         let overrides = self.layout.overrides.value();
         ensure!(
-            !matches!(proposal, WidgetChange::Install(_)) || self.definition_id(id) == id,
+            !matches!(proposal, WidgetChange::Install(_)) || self.layout.definition_id(id) == id,
             "'{id}' is already a named instance. Choose another ID with --as"
         );
 
         let mut names = unplaced.clone();
         names.extend(overrides.keys().cloned());
-        for placed in &self.layout.names {
+        for placed in self.layout.buttons() {
             names.remove(placed);
         }
 
         // Check both ends of each affected shortcut without making an
         // unrelated broken definition a prerequisite for package changes.
         for name in names {
-            let changed = self.definition_id(&name) == id;
+            let changed = self.layout.definition_id(&name) == id;
             let resolution = self.resolve(&name, files);
             if changed {
                 resolution.provider?;
@@ -509,7 +500,7 @@ impl Catalog {
         id: &str,
         provider: Result<Resolved>,
         report: &mut Inspection,
-        site: Option<&Site>,
+        context: Option<(&str, &Site)>,
     ) -> Option<Widget> {
         match self.allow_missing(provider) {
             Ok(Some(found)) => {
@@ -519,12 +510,7 @@ impl Catalog {
             }
             Ok(None) => None,
             Err(mut error) => {
-                if let Some(site) = site {
-                    let kind = if self.layout.activities.contains_key(id) {
-                        "activity"
-                    } else {
-                        "popup target"
-                    };
+                if let Some((kind, site)) = context {
                     error = error.context(site.error(format!("{kind} '{id}'")));
                 }
                 report.record(Failure::Provider(id.into()), error);
@@ -548,18 +534,8 @@ impl Catalog {
         }
     }
 
-    fn configuration(self, files: &mut Files, report: &mut Inspection) -> Configuration {
-        let mut widgets = Vec::new();
-        for id in &self.layout.names {
-            let button = self.resolve(id, files);
-            report.references.extend(button.targets);
-            if let Some(widget) = self.provider(id, button.provider, report, None) {
-                widgets.push(widget);
-            }
-        }
-        let mut auxiliary = vec![];
-        let mut settings = self.layout.styles.bar["clock"].as_object().unwrap().clone();
-        let visible = settings.get("visible") != Some(&Value::Bool(false));
+    fn clock(&self) -> Result<Widget> {
+        let mut settings = section(&self.layout.styles.bar, "clock", "bar.clock")?.clone();
         settings.retain(|key, _| {
             !matches!(
                 key.as_str(),
@@ -567,33 +543,54 @@ impl Catalog {
             )
         });
         settings.insert("source".into(), "clock".into());
-        let clock = self.layout.clock.root().at("bar.clock");
-        let source = controls::resolve(&clock, &mut settings);
+        let source = controls::resolve(&self.layout.clock.root().at("bar.clock"), &mut settings)?;
+        Ok(Widget {
+            id: "bar.clock".into(),
+            source,
+            settings,
+        })
+    }
+
+    fn configuration(self, files: &mut Files, report: &mut Inspection) -> Configuration {
+        // Keep clock errors first for snapshot consumers. Its shortcuts
+        // only become active once we know the clock hasn't been replaced.
+        let clock = match self.clock() {
+            Ok(widget) => Some(widget),
+            Err(error) => {
+                report.record(Failure::Provider("bar.clock".into()), error);
+                None
+            }
+        };
+        let mut attempted = BTreeSet::new();
+        let mut widgets = Vec::new();
+        for id in self.layout.buttons() {
+            attempted.insert(id.as_str());
+            let button = self.resolve(id, files);
+            report.references.extend(button.targets);
+            if let Some(widget) = self.provider(id, button.provider, report, None) {
+                widgets.push(widget);
+            }
+        }
+        let mut auxiliary = vec![];
+        let visible = self.layout.styles.bar["clock"]["visible"] != false;
         let replaced =
             !self.layout.clock_placed && widgets.iter().any(|w| w.source == Source::Clock);
         if visible && !replaced {
-            report
-                .references
-                .extend(self.popup_targets("bar.clock", &settings, &clock));
-        }
-        match source {
-            Ok(source) if visible && !replaced => auxiliary.push(Widget {
-                id: "bar.clock".into(),
-                source,
-                settings,
-            }),
-            Ok(_) => {}
-            // Clock validation previously returned immediately. Preserve
-            // its precedence for JSON without abandoning the other checks.
-            Err(cause) => report.errors.insert(
-                0,
-                LayoutError {
-                    failure: Failure::Provider("bar.clock".into()),
-                    cause,
-                },
-            ),
+            attempted.insert("bar.clock");
+            let bindings = &self.layout.clock;
+            report.references.extend(self.popup_targets(
+                "bar.clock",
+                bindings.value(),
+                &bindings.root().at("bar.clock"),
+            ));
+            auxiliary.extend(clock);
         }
 
+        let activities: BTreeMap<_, _> = self
+            .layout
+            .activities()
+            .map(|r| (&r.instance, &r.site))
+            .collect();
         let targets: BTreeMap<_, _> = report
             .references
             .iter()
@@ -602,18 +599,16 @@ impl Catalog {
             .collect();
         for id in targets
             .keys()
-            .chain(self.layout.activities.keys())
+            .chain(activities.keys().copied())
             .collect::<BTreeSet<_>>()
         {
             // Workspaces have a placement without a provider. The implicit
             // clock has a provider without an explicit placement.
-            if !widgets.iter().chain(&auxiliary).any(|w| w.id == *id)
-                && !report
-                    .errors
-                    .iter()
-                    .any(|e| matches!(&e.failure, Failure::Provider(name) if name == id))
-            {
-                let site = self.layout.activities.get(id).or_else(|| targets.get(id));
+            if !attempted.contains(id.as_str()) {
+                let site = activities
+                    .get(id)
+                    .map(|&site| ("activity", site))
+                    .or_else(|| targets.get(id).map(|site| ("popup target", site)));
                 if let Some(widget) =
                     self.provider(id, self.resolve(id, files).provider, report, site)
                 {
@@ -625,7 +620,7 @@ impl Catalog {
         let mut audio = Vec::new();
         for widget in providers {
             let id = &widget.id;
-            if let Some(site) = self.layout.activities.get(id)
+            if let Some(site) = activities.get(id)
                 && !matches!(
                     widget.source,
                     Source::Media | Source::Timer | Source::Stopwatch
@@ -653,10 +648,15 @@ impl Catalog {
         if replaced && visible {
             layout.islands.retain(|island| island["id"] != "bar.clock");
         }
-        for (id, site) in &layout.feedback {
+        for reference in &layout.references {
+            if !matches!(reference.kind, ReferenceKind::Feedback) {
+                continue;
+            }
+            let id = &reference.instance;
+            let site = &reference.site;
             // An unresolved button already has a diagnostic. Its feedback
             // capability can only be checked after the provider loads.
-            if layout.names.contains(id) && !report.instances.contains_key(id) {
+            if layout.buttons().any(|name| name == id) && !report.instances.contains_key(id) {
                 continue;
             }
             if !widgets.iter().any(|w| {

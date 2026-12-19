@@ -1,19 +1,23 @@
 use super::{Document, Field, Site, compose, styles::Styles};
-use crate::{Files, mapping, text};
+use crate::{
+    Files, mapping, text,
+    widgets::{Reference, ReferenceKind},
+};
 use anyhow::{Context, Result, ensure};
 use serde_json::{Value, json};
-use std::{collections::BTreeMap, path::Path};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    path::Path,
+};
 
 pub struct Layout {
     pub profile: Option<String>,
     pub styles: Styles,
     pub islands: Vec<Value>,
-    pub names: Vec<String>,
-    pub placements: BTreeMap<String, Site>,
+    pub references: Vec<Reference>,
+    pub explicit_buttons: usize,
     pub explicit_islands: usize,
     pub resets: compose::Resets,
-    pub activities: BTreeMap<String, Site>,
-    pub feedback: BTreeMap<String, Site>,
     pub clock_placed: bool,
     pub overrides: Document,
     pub clock: Document,
@@ -23,53 +27,89 @@ pub struct Layout {
 
 const ELEMENTS: [(&str, &str); 2] = [("bar.workspaces", "left"), ("bar.clock", "center")];
 
-fn add_ids(
-    value: &Value,
-    path: &Field,
-    label: &str,
-    seen: &mut BTreeMap<String, Site>,
-) -> Result<()> {
-    let ids = value
-        .as_array()
-        .with_context(|| format!("{path} needs a list of widget IDs"))?;
-    for (index, id) in ids.iter().enumerate() {
-        let name = id
-            .as_str()
-            .with_context(|| format!("{path} needs widget IDs"))?;
-        ensure!(
-            seen.insert(name.to_owned(), path.index(index).site())
-                .is_none(),
-            path.index(index)
-                .error(format!("duplicate {label} '{name}'"))
-        );
-    }
-    Ok(())
-}
-
 fn dynamic(
     value: &Value,
     path: &Field,
-    activities: &mut BTreeMap<String, Site>,
-    feedback: &mut BTreeMap<String, Site>,
+    record: &mut impl FnMut(&str, ReferenceKind, Site),
 ) -> Result<Value> {
     let options = mapping(value, &path.to_string())?;
+    let mut seen = BTreeSet::new();
+    let mut add = |value: &Value, path: &Field, label, kind: ReferenceKind| -> Result<()> {
+        let ids = value
+            .as_array()
+            .with_context(|| format!("{path} needs a list of widget IDs"))?;
+        for (index, id) in ids.iter().enumerate() {
+            let name = id
+                .as_str()
+                .with_context(|| format!("{path} needs widget IDs"))?;
+            let field = path.index(index);
+            ensure!(
+                seen.insert((label, name.to_owned())),
+                field.error(format!("duplicate {label} '{name}'"))
+            );
+            record(name, kind.clone(), field.site());
+        }
+        Ok(())
+    };
     let at = path.child("activities");
     if let Some(sides) = value["activities"].as_object() {
         for (side, ids) in sides {
-            add_ids(ids, &at.child(side), "activity", activities)?;
+            add(
+                ids,
+                &at.child(side),
+                "activity",
+                ReferenceKind::Activity {
+                    side: Some(side.clone()),
+                },
+            )?;
         }
     } else {
-        add_ids(&value["activities"], &at, "activity", activities)?;
+        add(
+            &value["activities"],
+            &at,
+            "activity",
+            ReferenceKind::Activity { side: None },
+        )?;
     }
     if let Some(ids) = options.get("feedback") {
-        add_ids(ids, &path.child("feedback"), "feedback", feedback)?;
+        add(
+            ids,
+            &path.child("feedback"),
+            "feedback",
+            ReferenceKind::Feedback,
+        )?;
     }
     let mut dynamic = value.clone();
     dynamic["mode"] = json!("compact");
     Ok(dynamic)
 }
 
+fn definition_id<'a>(overrides: &'a Document, name: &'a str) -> &'a str {
+    overrides
+        .value()
+        .get(name)
+        .and_then(|settings| settings["use"].as_str())
+        .unwrap_or(name)
+}
+
 impl Layout {
+    pub fn definition_id<'a>(&'a self, name: &'a str) -> &'a str {
+        definition_id(&self.overrides, name)
+    }
+
+    pub fn buttons(&self) -> impl Iterator<Item = &String> {
+        self.references
+            .iter()
+            .filter(|r| matches!(r.kind, ReferenceKind::Button { .. }))
+            .map(|r| &r.instance)
+    }
+
+    pub fn activities(&self) -> impl Iterator<Item = &Reference> {
+        self.references
+            .iter()
+            .filter(|r| matches!(r.kind, ReferenceKind::Activity { .. }))
+    }
+
     // Personal packages can reference one another before the first layout exists.
     pub(crate) fn empty(path: &Path, files: &mut Files) -> Result<Self> {
         let fields = [
@@ -128,9 +168,16 @@ impl Layout {
         mut styles: Styles,
         profile: Option<String>,
     ) -> Result<Self> {
-        let mut names = vec![];
-        let mut activities = BTreeMap::new();
-        let mut feedback = BTreeMap::new();
+        let overrides = document.section("widgets")?;
+        let mut references = Vec::new();
+        let mut record = |name: &str, kind, site| {
+            references.push(Reference {
+                instance: name.to_owned(),
+                definition: definition_id(&overrides, name).to_owned(),
+                kind,
+                site,
+            })
+        };
         let mut islands = vec![];
         let mut seen = BTreeMap::new();
         let mut ids = BTreeMap::new();
@@ -173,7 +220,13 @@ impl Layout {
                         .into());
                 }
                 if !ELEMENTS.iter().any(|(id, _)| *id == name) {
-                    names.push(name.to_owned());
+                    record(
+                        name,
+                        ReferenceKind::Button {
+                            position: position.into(),
+                        },
+                        placement.site(),
+                    );
                 }
                 members.push(name.to_owned());
             }
@@ -193,7 +246,7 @@ impl Layout {
                     }
                     return Err(error.into());
                 }
-                group["dynamic"] = dynamic(options, &field, &mut activities, &mut feedback)?;
+                group["dynamic"] = dynamic(options, &field, &mut record)?;
             }
             islands.push(group);
         }
@@ -238,12 +291,10 @@ impl Layout {
             styles,
             islands: implicit,
             clock_placed: seen.contains_key("bar.clock"),
-            placements: seen,
+            explicit_buttons: seen.len(),
+            references,
             explicit_islands,
             resets: vec![],
-            names,
-            activities,
-            feedback,
             reduced: data
                 .get("reduced_motion")
                 .and_then(Value::as_bool)
@@ -252,7 +303,7 @@ impl Layout {
                 .get("trackpad_speed")
                 .and_then(Value::as_f64)
                 .unwrap_or(2.0),
-            overrides: document.section("widgets")?,
+            overrides,
             clock: document.section("bar")?.section("clock")?,
         })
     }
