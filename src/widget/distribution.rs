@@ -3,8 +3,12 @@ use super::{
     source::Source,
     tree::{self, RECEIPT},
 };
-use crate::launcher::Installation;
+use crate::{
+    launcher::Installation,
+    terminal::{constraints, path, value},
+};
 use anyhow::{Context, Result, ensure};
+use pleat::{Manifest, RejectedSetting, Usage};
 use pleat::{WidgetChange, valid_widget_id, validate_widget_change};
 use rustix::fs::{CWD, RenameFlags, renameat_with};
 use serde::{Deserialize, Serialize};
@@ -35,7 +39,7 @@ impl Receipt {
     fn check(&self, target: &Path) -> Result<()> {
         ensure!(
             tree::digest(target)? == self.digest,
-            "{} has local changes. Save them elsewhere and restore the installed files first",
+            "{} has local changes. Copy your edits elsewhere, restore the original files from the recorded source, then retry",
             target.display()
         );
         Ok(())
@@ -209,17 +213,15 @@ impl Change<'_> {
             );
             Ok(())
         };
+        let mut proposed = None;
         if let Some(origin) = origin {
+            if dry_run && origin.source.starts_with("https://") {
+                eprintln!("Fetching the Git package for this dry run.");
+            }
             check_flat()?;
             let info = self.prepare(origin, stage.path(), &candidate)?;
-            if old.as_ref() == Some(&info) {
-                println!("{id} is up to date.");
-                return Ok(());
-            }
-            if let Some(commit) = &info.origin.revision {
-                println!("Git commit {commit}");
-            }
             fs::write(candidate.join(RECEIPT), serde_json::to_vec_pretty(&info)?)?;
+            proposed = Some(info);
         }
 
         // A fetch may take a while. Recheck both ownership and edits under the lock.
@@ -242,7 +244,9 @@ impl Change<'_> {
         } else {
             WidgetChange::Install(candidate.clone())
         };
-        validate_widget_change(layout, &defaults, id, proposal)?;
+        let usage = validate_widget_change(layout, &defaults, id, proposal).map_err(|error| {
+            explain(error, &candidate, &target, proposed.as_ref(), old.is_some())
+        })?;
         if let Some(previous) = &old {
             ensure!(
                 Receipt::read(&target, id)? == *previous,
@@ -250,18 +254,21 @@ impl Change<'_> {
             );
             previous.check(&target)?;
         }
-        if dry_run {
-            let verb = if removing {
-                "remove"
-            } else if old.is_some() {
-                "update"
-            } else {
-                "install"
-            };
-            println!("Would {verb} {id} at {}", target.display());
+        let plan = Plan::describe(
+            self,
+            &target,
+            &candidate,
+            old.as_ref(),
+            proposed.as_ref(),
+            usage,
+        )?;
+        if old == proposed {
+            println!("{id} is up to date.");
+        } else if dry_run {
+            println!("Would {} {id} at {}", plan.verb, path(&target));
         } else if removing {
             fs::rename(&target, stage.path().join("removed"))?;
-            println!("Removed {id}.");
+            println!("Removed {id} from {}.", path(&target));
         } else {
             let mode = if old.is_some() {
                 RenameFlags::EXCHANGE
@@ -276,8 +283,23 @@ impl Change<'_> {
                 } else {
                     "Installed"
                 },
-                target.display()
+                path(&target)
             );
+        }
+        for line in plan.lines {
+            println!("{line}")
+        }
+        if dry_run {
+            println!("No files installed, replaced or removed.")
+        }
+        if !plan.missing.is_empty() {
+            eprintln!(
+                "Still missing {}: {}",
+                plan.missing.len(),
+                plan.missing.join(", ")
+            );
+        } else if !dry_run && !removing && layout.is_file() {
+            println!("Check with pleat check --config '{}'", layout.display());
         }
         Ok(())
     }
@@ -285,11 +307,167 @@ impl Change<'_> {
     fn prepare(&self, mut origin: Source, stage: &Path, candidate: &Path) -> Result<Receipt> {
         let source = origin.fetch(stage)?;
         fs::create_dir(candidate.parent().unwrap())?;
-        tree::copy(&source, candidate)?;
+        tree::copy(&source, candidate).map_err(|e| {
+            anyhow::anyhow!(
+                "{}",
+                format!("{e:#}")
+                    .replace(&*source.to_string_lossy(), &origin.source)
+                    .replace(&*candidate.to_string_lossy(), &origin.source)
+            )
+        })?;
         Ok(Receipt {
             id: self.id.to_owned(),
             origin,
             digest: tree::digest(candidate)?,
+        })
+    }
+}
+
+fn explain(
+    error: anyhow::Error,
+    candidate: &Path,
+    target: &Path,
+    proposed: Option<&Receipt>,
+    installed: bool,
+) -> anyhow::Error {
+    let Some(receipt) = proposed else {
+        return error;
+    };
+    let source = &receipt.origin;
+    let location = match &source.reference {
+        Some(reference) => format!("{}@{reference}", source.source),
+        None => source.source.clone(),
+    };
+    let mut message = format!("{error:#}").replace(&*candidate.to_string_lossy(), &location);
+    if let Some(problem) = error.downcast_ref::<RejectedSetting>()
+        && let Ok(current) = Manifest::read(target)
+        && let Some(spec) = current
+            .fields
+            .get("settings")
+            .and_then(|s| s.get(&problem.key))
+    {
+        message.push_str(&format!(
+            "\n  Installed    {}\n  Proposed     {}",
+            constraints(spec),
+            constraints(&problem.spec)
+        ));
+    }
+    if installed {
+        message.push_str("\nThe installed copy is unchanged.")
+    }
+    anyhow::anyhow!(message)
+}
+
+struct Plan {
+    verb: &'static str,
+    lines: Vec<String>,
+    missing: Vec<String>,
+}
+
+impl Plan {
+    fn describe(
+        change: &Change,
+        target: &Path,
+        candidate: &Path,
+        old: Option<&Receipt>,
+        new: Option<&Receipt>,
+        usage: Usage,
+    ) -> Result<Self> {
+        let id = change.id;
+        let (verb, receipt) = match (old, new) {
+            (None, Some(r)) => ("install", r),
+            (Some(_), Some(r)) => ("update", r),
+            (Some(r), None) => ("remove", r),
+            _ => unreachable!(),
+        };
+        let manifest = Manifest::read(if new.is_some() { candidate } else { target })?;
+        let meta =
+            |m: &Manifest, k: &str| m.fields.get("metadata").and_then(|x| x.get(k)).map(value);
+        let name = meta(&manifest, "name").unwrap_or_else(|| id.into());
+        let mut lines = vec![
+            format!("  Widget       {name} ({id}, {})", manifest.kind()),
+            format!("  Source       {}", path(Path::new(&receipt.origin.source))),
+            format!("  Layout       {} (only this layout)", path(change.layout)),
+        ];
+        let mut field = |key: &str, before: Option<String>, after: Option<String>| {
+            if before.is_none() && after.is_none() {
+                return;
+            }
+            let next = after.unwrap_or_else(|| "none".into());
+            let text = match before {
+                Some(prev) if prev != next => format!("{prev} → {next}"),
+                _ => next,
+            };
+            lines.push(format!("  {key:<13}{text}"));
+        };
+        let previous = old.filter(|_| new.is_some());
+        field(
+            "Ref",
+            previous.and_then(|r| r.origin.reference.clone()),
+            receipt.origin.reference.clone(),
+        );
+        field(
+            "Commit",
+            previous.and_then(|r| r.origin.revision.clone()),
+            receipt.origin.revision.clone(),
+        );
+        let installed = previous.and_then(|_| Manifest::read(target).ok());
+        field(
+            "Version",
+            installed.as_ref().and_then(|m| meta(m, "version")),
+            meta(&manifest, "version"),
+        );
+        let before = if old.is_some() {
+            tree::inventory(target)?
+        } else {
+            Default::default()
+        };
+        let after = if new.is_some() {
+            tree::inventory(candidate)?
+        } else {
+            Default::default()
+        };
+        for file in before
+            .keys()
+            .chain(after.keys())
+            .collect::<std::collections::BTreeSet<_>>()
+        {
+            let action = match (before.get(file), after.get(file)) {
+                (None, Some(_)) => "Added",
+                (Some(_), None) => "Removed",
+                (a, b) if a != b => "Changed",
+                _ => continue,
+            };
+            let flag = if after.get(file).is_some_and(tree::File::executable) {
+                "  executable"
+            } else {
+                ""
+            };
+            lines.push(format!(
+                "  {action:<13}{}{flag}",
+                file.display().to_string().escape_debug()
+            ));
+        }
+        let mut used = false;
+        for (profile, r) in usage.references.iter().filter(|(_, r)| r.definition == id) {
+            lines.push(format!("  {profile:<13}{}  {}", r.instance, r.placement));
+            used = true;
+        }
+        if !used && old.is_none() {
+            lines.push(if manifest.fields.contains_key("activity") {
+                format!("Add {id} to dynamic.activities in the clock island.")
+            } else {
+                format!("Add {id} to an island's widgets list.")
+            });
+        }
+        lines.push(format!("Checked {}.", usage.checked.join(", ")));
+        for name in usage.skipped {
+            eprintln!("Skipped unavailable profile '{name}'")
+        }
+        Ok(Self {
+            verb,
+            lines,
+            missing: usage.missing.into_iter().collect(),
         })
     }
 }

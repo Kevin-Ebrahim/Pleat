@@ -775,3 +775,48 @@ fn new_validates_starters_without_reading_the_desktop_theme() {
             .contains("colors.toml")
     );
 }
+
+#[test]
+fn plan_reports_permission_changes_and_all_incoming_gestures() {
+    use std::os::unix::fs::PermissionsExt;
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path();
+    run(root, &["new", "memo", "--template", "popup"], true);
+    let helper = root.join("memo/copy");
+    fs::write(&helper, "hello").unwrap();
+    fs::set_permissions(&helper, fs::Permissions::from_mode(0o644)).unwrap();
+    fs::write(root.join("layout.yaml"),"islands: []\nprofiles: {work: work.yaml}\nwidgets: {shortcut: {use: timer, interactions: {left: 'popup:memo', right: 'popup:memo'}}}").unwrap();
+    fs::write(root.join("work.yaml"), "islands: [{widgets: [memo]}]").unwrap();
+    run(root, &["install", "memo", "--config", "layout.yaml"], true);
+    let receipt = root.join("widgets/memo/.pleat-install.json");
+    let before = fs::read(&receipt).unwrap();
+    fs::set_permissions(&helper, fs::Permissions::from_mode(0o755)).unwrap();
+    let args = ["update", "memo", "--config", "layout.yaml", "--dry-run"];
+    let plan = String::from_utf8(run(root, &args, true).stdout).unwrap();
+    assert_eq!(before, fs::read(&receipt).unwrap());
+    let applied = String::from_utf8(run(root, &args[..4], true).stdout).unwrap();
+    for text in [
+        "Changed",
+        "copy  executable",
+        "shortcut.left",
+        "shortcut.right",
+        "work",
+    ] {
+        assert!(
+            plan.contains(text) && applied.contains(text),
+            "{plan}\n{applied}"
+        );
+    }
+    let blocked =
+        String::from_utf8(run(root, &["remove", "memo", "--config", "layout.yaml"], false).stderr)
+            .unwrap();
+    for text in [
+        "shortcut.left",
+        "shortcut.right",
+        "work.yaml:1",
+        "profile work",
+    ] {
+        assert!(blocked.contains(text), "{blocked}");
+    }
+    assert!(receipt.exists());
+}

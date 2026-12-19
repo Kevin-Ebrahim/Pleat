@@ -111,69 +111,123 @@ pub enum WidgetChange {
     Remove,
 }
 
-// Resolve the proposed package at the point where normal lookup would find
-// it. Nothing under the live widget ID changes during these checks.
+#[derive(Default)]
+pub struct Usage {
+    pub checked: Vec<String>,
+    pub skipped: Vec<String>,
+    pub references: Vec<(String, Reference)>,
+    pub missing: BTreeSet<String>,
+}
+
+pub fn usage(layout: &Path, defaults: &Path) -> Result<Usage> {
+    profiles(layout, defaults, None)
+}
+
 pub fn validate_widget_change(
     layout: &Path,
     defaults: &Path,
     id: &str,
     proposal: WidgetChange,
-) -> Result<()> {
-    let library =
-        || Library::directories(layout, defaults, Some((id.to_owned(), proposal.clone())));
-    // Check package defaults independently of any layout overrides.
+) -> Result<Usage> {
+    profiles(layout, defaults, Some((id, proposal)))
+}
+
+// Resolve the staged copy in place of the installed ID, without publishing it.
+// Retain all references before checking a removal, even across profiles.
+fn profiles(layout: &Path, defaults: &Path, change: Option<(&str, WidgetChange)>) -> Result<Usage> {
+    let mut report = Usage::default();
+    let library = || {
+        Library::directories(
+            layout,
+            defaults,
+            change.as_ref().map(|(id, op)| (id.to_string(), op.clone())),
+        )
+    };
     let mut files = Files::new();
-    let catalog = Catalog {
+    let empty = Catalog {
         library: library(),
         layout: Layout::empty(layout, &mut files)?,
     };
-    let mut unplaced = catalog.definition_names();
-    if matches!(proposal, WidgetChange::Remove) {
-        unplaced.remove(id);
-    } else {
-        unplaced.insert(id.to_owned());
-        catalog
-            .resolve(id, &mut files)
-            .with_context(|| format!("invalid package '{id}'"))?;
+    let mut unplaced = empty.definition_names();
+    if let Some((id, proposal)) = &change {
+        if matches!(proposal, WidgetChange::Remove) {
+            unplaced.remove(*id);
+        } else {
+            unplaced.insert(id.to_string());
+            empty
+                .resolve(id, &mut files)
+                .with_context(|| format!("invalid package '{id}'"))?;
+        }
     }
-    if !layout.try_exists()? {
-        return catalog.validate_unplaced(id, &proposal, &unplaced, &mut files);
-    }
-    let document = read(layout)?;
-    let profiles = section(document.value(), "profiles", "profiles")?;
     let mut catalogs = Vec::new();
-    for profile in std::iter::once("base").chain(profiles.keys().map(String::as_str)) {
-        // A shared layout can name a machine-specific file absent on this host.
-        if profile != "base"
-            && let Some(file) = profiles[profile].as_str()
-            && !layout.with_file_name(file).try_exists()?
-        {
-            eprintln!("Skipped unavailable profile '{profile}'");
-            continue;
+    if layout.try_exists()? {
+        let document = read(layout)?;
+        let profiles = section(document.value(), "profiles", "profiles")?;
+        for name in std::iter::once("base").chain(profiles.keys().map(String::as_str)) {
+            if name != "base"
+                && let Some(file) = profiles[name].as_str()
+                && !layout.with_file_name(file).try_exists()?
+            {
+                report.skipped.push(name.to_owned());
+                continue;
+            }
+            let catalog = Catalog {
+                library: library(),
+                layout: Layout::read(layout, &mut files, Some(name))?,
+            };
+            for instance in catalog
+                .layout
+                .names
+                .iter()
+                .chain(catalog.layout.overrides.value().keys())
+                .chain(catalog.layout.activities.keys())
+            {
+                unplaced.remove(catalog.definition_id(instance));
+            }
+            catalogs.push((name.to_owned(), catalog));
         }
-        let catalog = Catalog {
-            library: library(),
-            layout: Layout::read(layout, &mut files, Some(profile))?,
-        };
-        // Only check a definition as a standalone shortcut when no profile
-        // uses it. Each placement or explicit instance has its own bindings.
-        for name in catalog
-            .layout
-            .names
-            .iter()
-            .chain(catalog.layout.overrides.value().keys())
-        {
-            unplaced.remove(catalog.definition_id(name));
+    } else {
+        catalogs.push(("base".into(), empty));
+    }
+    for (profile, catalog) in &catalogs {
+        let inspection = catalog.inspect(&unplaced);
+        report.checked.push(profile.clone());
+        report.references.extend(
+            inspection
+                .references
+                .into_iter()
+                .map(|r| (profile.clone(), r)),
+        );
+        report.missing.extend(inspection.missing);
+    }
+    if let Some((id, proposal)) = change {
+        if matches!(proposal, WidgetChange::Remove) {
+            let mut issues = Vec::new();
+            for (name, r) in &report.references {
+                if r.definition == id {
+                    issues.push(format!(
+                        "  profile {name}  {}:{}  {}  {}",
+                        r.site.file.display(),
+                        r.site.line,
+                        r.instance,
+                        r.placement
+                    ));
+                }
+            }
+            ensure!(
+                issues.is_empty(),
+                "Cannot remove {id}. It is still in use.\n{}\nRemove these references and try again. {id} is still installed.",
+                issues.join("\n")
+            );
         }
-        catalogs.push((profile, catalog));
+        for (name, catalog) in catalogs {
+            catalog
+                .validate_unplaced(id, &proposal, &unplaced, &mut files)
+                .and_then(|()| catalog.load(&mut files))
+                .with_context(|| format!("{} (profile {name})", layout.display()))?;
+        }
     }
-    for (profile, catalog) in catalogs {
-        catalog
-            .validate_unplaced(id, &proposal, &unplaced, &mut files)
-            .and_then(|()| catalog.load(&mut files))
-            .with_context(|| format!("{} (profile {profile})", layout.display()))?;
-    }
-    Ok(())
+    Ok(report)
 }
 
 pub(crate) struct Catalog {
@@ -469,10 +523,7 @@ impl Catalog {
             }
         );
         match self.resolve(id, files) {
-            Err(error) if installing && error.is::<package::MissingDefinition>() => {
-                eprintln!("Still missing a widget: {error:#}");
-                Ok(None)
-            }
+            Err(error) if installing && error.is::<package::MissingDefinition>() => Ok(None),
             result => result.map(Some),
         }
     }
