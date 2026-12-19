@@ -285,7 +285,11 @@ class MediaTest(SwayTest):
                 if (action.startsWith("queue ")) {
                     const trigger = find(popup.joined ? bar : page, i => i.label === "Up next")
                     if (action === "queue visible") return String(!!trigger?.visible)
-                    if (action === "queue open") { keys.mouseClick(trigger); return "" }
+                    if (action === "queue open") {
+                        if (!trigger?.visible || !trigger.enabled) return "waiting"
+                        keys.mouseClick(trigger)
+                        return "clicked"
+                    }
                     const view = find(page, i => i instanceof MediaQueue)
                     if (!view) return "closed"
                     const list = find(view, i => i instanceof ListView)
@@ -503,10 +507,6 @@ class MediaTest(SwayTest):
         self.env["PATH"] = str(self.home) + ":" + self.env["PATH"]
         self.host = self.start("qs", "-n", "-p", shell)
         self.wait_for(lambda: self.ipc("status").returncode == 0)
-
-    def ipc(self, *args):
-        return subprocess.run(["qs", "ipc", "--pid", str(self.host.pid), "call", "pleat", *args],
-                              env=self.env, capture_output=True, text=True, timeout=3)
 
     def drive(self, action):
         result = self.ipc("drive", action)
@@ -970,9 +970,12 @@ widgets: {media: {popup: {duration: DURATION}}}
         self.open_queue(island=True)
         self.wait_for(lambda: self.drive("queue first visible") == "true")
         self.drive("escape")
-        x, y, size = json.loads(self.drive("artBounds"))
 
         def painted():
+            bounds = self.drive("artBounds")
+            if bounds == "waiting":
+                return False
+            x, y, size = json.loads(bounds)
             area = f"{x - 6},{y} {size + 6}x{size}"
             pixels = subprocess.check_output(
                 ["grim", "-t", "ppm", "-g", area, "-"], env=self.env, timeout=3
@@ -1414,6 +1417,9 @@ widgets: {media: {popup: {duration: DURATION}}}
             self.assertEqual(float(self.drive("panelTop")) == 0, width == 1280)
             self.drive("clock")
 
+    def click_queue(self):
+        self.wait_for(lambda: self.drive("queue open") == "clicked")
+
     def open_queue(self, remote=False, covers=(), island=False):
         command = self.home / "sonora"
         command.write_text("""#!/usr/bin/env python3
@@ -1445,8 +1451,7 @@ else:
         self.player("sonora", "Playing")
         self.expect(player="sonora")
         self.drive("clock" if island else "open")
-        self.wait_for(lambda: self.drive("queue visible") == "true")
-        self.drive("queue open")
+        self.click_queue()
 
     def test_island_header_opens_queue_and_returns_to_playback(self):
         self.dynamic_layout()
@@ -1487,8 +1492,7 @@ else:
         expected = [[cached.as_uri(), True], [urls[1], False], [urls[2], False]]
         self.wait_for(lambda: json.loads(self.drive("queue covers")) == expected)
 
-    def test_queue_only_shows_play_pause(self):
-        self.open_queue()
+    def check_queue_playback(self):
         self.assertEqual(self.drive("queue transport"), '["Pause"]')
         self.drive("queue pause")
         self.expect(playing=False)
@@ -1497,10 +1501,11 @@ else:
         self.expect(playing=True)
         self.assertEqual(self.drive("queue state"), '[12,"Track 0",true,""]')
 
-    def test_queue_tint_follows_current_cover(self):
+    def test_queue_tint_and_playback_controls(self):
         (self.home / "cover.ppm").write_bytes(b"P6\n2 2\n255\n" + b"\xff\x00\x00" * 4)
         self.open_queue()
         self.wait_for(lambda: self.drive("popup red tint") == "true")
+        self.check_queue_playback()
         self.drive("escape")
         self.wait_for(lambda: self.drive("popup red tint") == "false")
 
@@ -1512,7 +1517,7 @@ else:
             data = {"upcoming": [{"uid": str(i), "track": track} for i, track in enumerate(rows)],
                     "truncated": truncated}
             (self.home / "queue.json").write_text(json.dumps(data))
-            self.drive("queue open")
+            self.click_queue()
             self.wait_for(lambda: json.loads(self.drive("queue state"))[0] == len(rows))
             return json.loads(self.drive("queue labels"))
 
@@ -1534,11 +1539,7 @@ else:
 
     def check_compact_queue(self):
         self.assertEqual(self.drive("queue first visible"), "true")
-        self.assertEqual(self.drive("queue transport"), '["Pause"]')
-        self.drive("queue pause")
-        self.expect(playing=False)
-        self.drive("queue play")
-        self.expect(playing=True)
+        self.check_queue_playback()
 
     def test_compact_island_queue_keeps_playback(self):
         path = self.dynamic_layout()
@@ -1587,18 +1588,10 @@ else:
         self.wait_for(lambda: hints.exists() and "swipeSeen=true" in hints.read_text())
         self.assertEqual(self.drive("queue state"), '[12,"Track 0",true,""]')
         self.drive("escape")
-        self.drive("queue open")
+        self.click_queue()
         time.sleep(0.85)
         self.assertEqual(float(self.drive("queue offset")), 0)
         self.assertFalse((self.home / "edit").exists())
-
-    def test_queue_swipe_only_removes_on_commit(self):
-        self.open_queue()
-        self.assertEqual(self.drive("queue swipe 15"), '[12,"Track 0",true,""]')
-        self.drive("queue swipe -100")
-        self.wait_for(lambda: self.drive("queue state") == '[11,"Track 1",false,""]')
-        self.drive("queue undo")
-        self.assertEqual(self.drive("queue state"), '[12,"Track 0",true,""]')
 
     def configure_swipes(self, settings):
         path = self.home / "pleat.yaml"
@@ -1637,8 +1630,14 @@ else:
         self.wait_for(lambda: self.drive("queue state") == '[12,"Track 1",true,""]')
         self.assertEqual((self.home / "edit").read_text(), "move id-0 12")
 
-    def test_queue_repeated_swipes_share_one_undo(self):
+    def test_queue_swipe_threshold_and_batch_undo(self):
         self.open_queue()
+        self.assertEqual(self.drive("queue swipe 15"), '[12,"Track 0",true,""]')
+        self.drive("queue swipe -100")
+        self.wait_for(lambda: self.drive("queue state") == '[11,"Track 1",false,""]')
+        self.drive("queue undo")
+        self.assertEqual(self.drive("queue state"), '[12,"Track 0",true,""]')
+
         for _ in range(3):
             self.drive("queue swipe -100")
         self.assertEqual(self.drive("queue permissions"), "[true,false,false,false]")
@@ -1721,7 +1720,7 @@ else:
         self.drive("queue up")
         self.wait_for(lambda: self.drive("queue state") == '[12,"Track 0",true,"Queue change failed"]')
         self.drive("escape")
-        self.drive("queue open")
+        self.click_queue()
         self.wait_for(lambda: self.drive("queue state") == '[12,"Track 0",true,""]')
         (self.home / "reject").unlink()
         self.drive("queue swipe -100")
@@ -1739,8 +1738,7 @@ else:
         self.assertEqual(self.drive("queue state"), "closed")
         other.terminate()
         self.expect(player="sonora")
-        self.wait_for(lambda: self.drive("queue visible") == "true")
-        self.drive("queue open")
+        self.click_queue()
         self.assertEqual(self.drive("queue state"), '[12,"Track 0",true,""]')
         self.assertFalse((self.home / "edit").exists())
 
