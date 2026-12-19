@@ -120,10 +120,7 @@ pub fn validate_widget_change(
         || Library::directories(layout, defaults, Some((id.to_owned(), proposal.clone())));
     // Check package defaults independently of any layout overrides.
     let mut files = Files::new();
-    let catalog = Catalog {
-        library: library(),
-        layout: Layout::empty(layout, &mut files)?,
-    };
+    let catalog = Catalog::new(library(), Layout::empty(layout, &mut files)?);
     let mut unplaced = catalog.definition_names();
     if matches!(proposal, WidgetChange::Remove) {
         unplaced.remove(id);
@@ -149,10 +146,7 @@ pub fn validate_widget_change(
             eprintln!("Skipped unavailable profile '{profile}'");
             continue;
         }
-        let catalog = Catalog {
-            library: library(),
-            layout: Layout::read(layout, &mut files, Some(profile))?,
-        };
+        let catalog = Catalog::new(library(), Layout::read(layout, &mut files, Some(profile))?);
         // Only check a definition as a standalone shortcut when no profile
         // uses it. Each placement or explicit instance has its own bindings.
         for name in catalog
@@ -181,12 +175,37 @@ pub(crate) struct Analysis {
 pub(crate) struct Catalog {
     library: Library,
     layout: Layout,
+    candidates: OnceCell<Candidates>,
+}
+
+struct Candidates {
+    definitions: BTreeSet<String>,
+    instances: BTreeSet<String>,
+}
+
+impl Candidates {
+    fn new(roots: &[PathBuf], layout: &Layout) -> Self {
+        let definitions = DefinitionFile::candidates(roots);
+        // A placement or shortcut selects an instance in this profile.
+        // An explicit use always selects a definition directly.
+        let instances = definitions
+            .iter()
+            .chain(layout.overrides.value().keys())
+            .filter(|name| {
+                valid_widget_id(name) && definitions.contains(layout.definition_id(name))
+            })
+            .cloned()
+            .collect();
+        Self {
+            definitions,
+            instances,
+        }
+    }
 }
 
 enum Library {
     Directories {
         roots: [PathBuf; 2],
-        candidates: OnceCell<BTreeSet<String>>,
         change: Option<(String, WidgetChange)>,
     },
     Single(String, DefinitionFile, Document),
@@ -200,7 +219,6 @@ impl Library {
     fn directories(layout: &Path, defaults: &Path, change: Option<(String, WidgetChange)>) -> Self {
         Self::Directories {
             roots: Self::roots(layout, defaults),
-            candidates: OnceCell::new(),
             change,
         }
     }
@@ -214,7 +232,7 @@ impl Library {
                 );
                 Ok((file.clone(), definition.clone()))
             }
-            Self::Directories { roots, change, .. } => {
+            Self::Directories { roots, change } => {
                 let file = match change.as_ref().filter(|(name, _)| name == id) {
                     Some((_, WidgetChange::Install(path) | WidgetChange::Update(path))) => {
                         DefinitionFile::standalone(path, files)?.1
@@ -232,13 +250,19 @@ impl Library {
 }
 
 impl Catalog {
+    fn new(library: Library, layout: Layout) -> Self {
+        Self {
+            library,
+            layout,
+            candidates: OnceCell::new(),
+        }
+    }
+
     pub fn standalone(path: &Path, theme_source: &str, files: &mut Files) -> Result<Self> {
         let (id, file) = DefinitionFile::standalone(path, files)?;
         let definition = read(&file.path)?;
-        Ok(Self {
-            layout: Layout::preview(&file.path, &id, &definition, theme_source, files)?,
-            library: Library::Single(id, file, definition),
-        })
+        let layout = Layout::preview(&file.path, &id, &definition, theme_source, files)?;
+        Ok(Self::new(Library::Single(id, file, definition), layout))
     }
 
     pub fn open(
@@ -247,10 +271,10 @@ impl Catalog {
         files: &mut Files,
         profile: Option<&str>,
     ) -> Result<Self> {
-        Ok(Self {
-            library: Library::directories(path, defaults, None),
-            layout: Layout::read(path, files, profile)?,
-        })
+        Ok(Self::new(
+            Library::directories(path, defaults, None),
+            Layout::read(path, files, profile)?,
+        ))
     }
 
     fn resolve(&self, name: &str, files: &mut Files) -> Resolution {
@@ -271,11 +295,16 @@ impl Catalog {
         // An explicit use can be valid even if the instance ID isn't.
         let loaded = self.library.load(id, files).map_err(|error| {
             let error = if error.is::<package::MissingDefinition>()
-                && let Library::Directories {
-                    roots, candidates, ..
-                } = &self.library
+                && let Library::Directories { roots, .. } = &self.library
             {
-                let names = candidates.get_or_init(|| DefinitionFile::candidates(roots));
+                let candidates = self
+                    .candidates
+                    .get_or_init(|| Candidates::new(roots, &self.layout));
+                let names = if reference.is_some() {
+                    &candidates.definitions
+                } else {
+                    &candidates.instances
+                };
                 let hint = crate::config::suggestion(id, names.iter().map(String::as_str));
                 error.context(format!(
                     "Unknown definition '{id}'.{hint} See `pleat widgets`"

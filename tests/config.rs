@@ -3653,3 +3653,51 @@ fn only_human_diagnostics_shorten_home_paths() {
     let sibling = f.write("my home-extra/bad.yaml", "islands: wrong");
     assert!(run(&sibling, &["check"]).contains(sibling.to_str().unwrap()));
 }
+
+#[test]
+fn suggestions_respect_the_selected_instance_and_definition_names() {
+    let f = Fixture::new();
+    f.write(
+        "desk.yaml",
+        "widgets: {timer: {use: nomatch}, countdown: {use: timer}}",
+    );
+    for target in ["timee", "countdow"] {
+        for layout in [
+            format!("islands: [{{widgets: [{target}]}}]"),
+            format!("islands: []\nbar: {{clock: {{interactions: {{left: 'popup:{target}'}}}}}}"),
+            format!(
+                "islands: [{{position: center, widgets: [bar.clock], dynamic: {{activities: [{target}]}}}}]"
+            ),
+        ] {
+            f.write(
+                "pleat.yaml",
+                &format!("profiles: {{desk: desk.yaml}}\n{layout}"),
+            );
+            let base = f.with_profile("check", Some("base"));
+            let desk = f.with_profile("check", Some("desk"));
+            let base_error = base["error"].as_str().unwrap();
+            let desk_error = desk["error"].as_str().unwrap();
+            assert_eq!(
+                base_error.contains("Did you mean 'timer'?"),
+                target == "timee",
+                "{base_error}"
+            );
+            assert!(
+                !desk_error.contains("Did you mean 'timer'?"),
+                "{desk_error}"
+            );
+            assert_eq!(
+                desk_error.contains("Did you mean 'countdown'?"),
+                target == "countdow",
+                "{desk_error}"
+            );
+        }
+    }
+    // Explicit use always refers directly to a definition, even when shadowed.
+    f.invalid(
+        "islands: [{widgets: [button]}]\nwidgets: {button: {use: timee}, timer: {use: nomatch}}",
+        "Did you mean 'timer'?",
+    );
+    let snapshot = f.invalid("islands: [{widgets: [button]}]\nwidgets: {button: {use: countdow}, countdown: {use: timer}}", "Unknown definition 'countdow'");
+    assert!(!snapshot["error"].as_str().unwrap().contains("Did you mean"));
+}
