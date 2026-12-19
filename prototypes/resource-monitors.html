@@ -36,27 +36,38 @@ body { margin:0; background:#264637; color:var(--ink); font:13px/1.4 "JetBrains 
 time { position:absolute; left:50%; transform:translateX(-50%); justify-content:center; width:86px; font-size:15px; font-weight:bold }
 .system { gap:18px; padding:0 14px 0 10px }
 .system span { display:flex; align-items:center; gap:4px }
-#stage { margin-left:auto; position:relative; display:flex; justify-content:flex-end; min-width:0 }
+#stage { margin-left:auto; display:flex; gap:9px; justify-content:flex-end; min-width:0 }
 #desktop .trigger { border-radius:30px; padding:0 9px; height:30px; gap:7px }
 .trigger b { font-weight:500; width:4ch; text-align:right }
 .trigger[aria-pressed=true] svg, .trigger:hover svg { color:var(--accent) }
 #desktop .dial-trigger { gap:6px; padding:0 6px }
-#desktop .trace-trigger { gap:16px }
-.trace-trigger span { display:flex; gap:6px; align-items:center }
+.separate .monitors:has([data-resource="0"]) { position:absolute; left:162px }
 .popup {
+  --origin:85%;
   background:var(--paper); width:min(322px,100vw - 2 * var(--edge)); position:absolute;
-  top:46px; right:0; max-height:calc(100dvh - 128px); overflow:auto; scrollbar-width:thin;
+  top:46px; right:var(--system,258px); max-height:calc(100dvh - 128px); overflow:auto; scrollbar-width:thin;
   scrollbar-color:var(--line) transparent; padding:var(--inset); border-radius:var(--radius);
-  box-shadow:0 9px 24px #0003; transform-origin:var(--origin,75%) top;
+  box-shadow:0 9px 24px #0003; transform-origin:var(--origin) top;
   animation:open 200ms var(--ease)
 }
 @keyframes open { from { opacity:0; transform:scale(.95) } }
-@keyframes fade { from { opacity:0 } }
 .popup header, .pair { display:flex; justify-content:space-between; align-items:center }
 .popup header { margin:-9px -9px 11px 0 }
-h1 { font-size:16px; margin:0 }
-#desktop .close { width:36px; height:36px; color:var(--muted); border-radius:50% }
-#desktop .close:hover { color:var(--accent) }
+h1 { font-size:16px; margin:0 auto 0 0 }
+#desktop header button { width:36px; height:36px; color:var(--muted); border-radius:50% }
+#desktop header button:hover { color:var(--accent) }
+#desktop .launcher { width:100%; gap:7px; height:34px; margin-top:17px; background:#ffffff0d; font-size:12px }
+#desktop .launcher:hover { background:#ffffff1a }
+#desktop .launcher:active { transform:scale(.985) }
+.notice { display:block; margin-top:9px; text-align:center }
+.notice:empty { display:none }
+.settings { margin:8px 0 }
+#desktop .settings button { width:100%; gap:9px; padding:0 9px; height:38px; justify-content:flex-start }
+.switch { width:30px; padding:3px; margin-left:auto; border-radius:15px; background:var(--muted) }
+.switch::after { content:""; display:block; width:13px; height:13px; background:var(--paper); border-radius:50%; transition:transform 150ms var(--ease) }
+[aria-checked=true] .switch { background:var(--accent) }
+[aria-checked=true] .switch::after { transform:translateX(11px) }
+#desktop button:disabled { cursor:default; opacity:.65; background:transparent }
 small, .sub { font-size:12px; color:var(--muted) }
 hr { border:0; border-top:1px solid var(--line); margin:15px 0 }
 #desktop .disclose { font-size:12px; width:100%; height:32px; color:var(--muted); gap:5px; margin:12px 0 -9px }
@@ -77,7 +88,6 @@ hr { border:0; border-top:1px solid var(--line); margin:15px 0 }
 .meter i { background:var(--tone,var(--line)) }
 .dot { display:inline-block; width:8px; height:8px; border-radius:50%; margin-right:8px; background:var(--tone) }
 .stat { margin-top:10px }
-.history { margin:18px 0 0; animation:fade 150ms ease-out }
 .plot { width:100%; height:56px; overflow:visible }
 #desktop .segments { display:flex; margin:0 0 16px; gap:2px; padding:3px; background:#0002; border-radius:10px }
 #desktop .segments button { flex:1; height:28px; font-size:12px; border-radius:7px }
@@ -96,7 +106,13 @@ input::-moz-range-thumb { background:transparent; border:0; width:1px }
 #desktop .live { font-size:12px; gap:6px; height:30px; padding:0 8px; background:#ffffff0c }
 #desktop .live:hover { background:#ffffff20 }
 .timeline { margin:0 -8px -6px 0 }
-.dials { display:flex; gap:4px; justify-content:space-between }
+.dials { display:flex; gap:4px; justify-content:space-between; margin-bottom:12px }
+.combined .plot { height:39px }
+.combined .strip { margin-bottom:11px }
+.combined .strip strong, .combined .strip b { font-size:13px }
+.combined .summary { margin-top:8px; margin-bottom:12px }
+.combined .summary div { display:flex; justify-content:space-between; align-items:center; width:100% }
+.combined .summary small { font-size:13px }
 #desktop .dial { flex:1; flex-direction:column; padding:8px 0; position:relative; gap:3px; border-radius:13px }
 .dial svg { width:min(66px,100%); height:58px }
 .dial b { position:absolute; top:30px; font-size:15px }
@@ -105,9 +121,18 @@ input::-moz-range-thumb { background:transparent; border:0; width:1px }
 .app { margin-top:14px }
 .track { height:4px; background:var(--line); border-radius:3px; margin-top:6px }
 .track div { background:var(--tone); height:100%; border-radius:inherit }
-@media (max-width:1140px) { #desktop .system > svg:nth-child(-n+3) { display:none } }
-@media (max-width:936px) { .system { display:none } }
-@media (max-width:622px) { time.island { display:none } }
+@media (min-width:623px) {
+  .separate .popup.left { left:min(162px,100% - 322px); right:auto; --origin:12% }
+}
+@media (max-width:1140px) {
+  #desktop .system > svg:nth-child(-n+3) { display:none }
+  #desktop { --system:150px }
+}
+@media (max-width:936px) { .system { display:none } #desktop { --system:0px } }
+@media (max-width:622px) {
+  .separate .monitors:has([data-resource="0"]) { position:static }
+  time.island { display:none }
+}
 @media (max-width:490px) { .spaces { display:none } #desktop { justify-content:flex-end } }
 @media (max-width:345px) { :root { --edge:7px; --inset:15px } #desktop .trigger { padding:0 5px; gap:4px } }
 @media (prefers-reduced-motion:reduce) {
@@ -239,9 +264,9 @@ input::-moz-range-thumb { background:transparent; border:0; width:1px }
 </main>
 <nav class="proto-picker" aria-label="Prototype variants">
   <span class="proto-picker-highlight" aria-hidden="true"></span>
-  <button class="proto-picker-item" data-active aria-current="true">Readout</button>
-  <button class="proto-picker-item">Traces</button>
-  <button class="proto-picker-item">Dials</button>
+  <button class="proto-picker-item" data-active aria-current="true">Separate</button>
+  <button class="proto-picker-item">Grouped</button>
+  <button class="proto-picker-item">Combined</button>
   <span class="proto-picker-divider" aria-hidden="true"></span>
   <button class="proto-picker-item proto-picker-replay" aria-label="Replay animation (R)">↻</button>
 </nav>
@@ -306,6 +331,8 @@ const icons = {
   RAM:'M2 6H22V16H2Z M6 10V12M10 10V12M14 10V12M18 10V12M5 16V19M9 16V19M15 16V19M19 16V19',
   GPU:'M2 5V20M2 7H22V17H2M7 17V20H16V17M6 11H8M6 14H8M19 12A3 3 0 1 1 13 12A3 3 0 1 1 19 12',
   close:'M6 6L18 18M18 6L6 18', more:'M6 9L12 15L18 9',
+  settings:'M3 7H7M11 7H21M3 17H13M17 17H21M11 7A2 2 0 1 1 7 7A2 2 0 1 1 11 7M17 17A2 2 0 1 1 13 17A2 2 0 1 1 17 17',
+  launch:'M5 19L19 5M7 5H19V17',
   bell:'M5 17H19L17 14V9A5 5 0 0 0 7 9V14ZM11 20H13M12 3V4',
   bluetooth:'M5 6L18 17L12 22V2L18 7L5 18',
   sun:'M17 12A5 5 0 1 1 7 12A5 5 0 1 1 17 12M12 2V4M12 20V22M2 12H4M20 12H22M5 5L6 6M18 18L19 19M5 19L6 18M18 6L19 5',
@@ -340,22 +367,22 @@ function series(resource,t,seconds) {
 const gib = percent => (percent*32/100).toFixed(1)+' GiB'
 const percent = n => n+'%'
 const timeAt = t => new Date(start+t*1000).toTimeString().slice(0,8)
-function plot(values, id, cursor=null, mini=false) {
-  const w = mini ? 40 : 280
-  const h = mini ? 18 : 56
+function plot(values, id, cursor=null) {
+  const w = 280
+  const h = 56
   const x = i => (i*(w-4)/(values.length-1)+2).toFixed(2)
   const y = v => (h-2-v*(h-4)/100).toFixed(2)
   const path = values.map((v,i)=>x(i)+','+y(v)).join(' ')
   const i = cursor ?? values.length-1
-  return `<svg aria-hidden="true" ${mini?'width="40" height="18"':'class="plot"'} viewBox="0 0 ${w} ${h}" preserveAspectRatio="none">
+  return `<svg aria-hidden="true" class="plot" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none">
     <defs><linearGradient id="${id}" x2="0" y2="1">
       <stop stop-color="currentColor" stop-opacity=".32"/><stop offset="1" stop-color="currentColor" stop-opacity=".02"/>
     </linearGradient></defs>
-    ${mini?'':`<path d="M0 28H280" stroke="var(--line)" stroke-dasharray="2 4"/><path d="M0 56H280" stroke="var(--line)"/>`}
+    <path d="M0 28H280" stroke="var(--line)" stroke-dasharray="2 4"/><path d="M0 56H280" stroke="var(--line)"/>
     <polygon points="2,${h} ${path} ${w-2},${h}" fill="url(#${id})"/>
-    <polyline fill="none" stroke="currentColor" stroke-width="${mini?1.4:1.7}" stroke-linejoin="round" points="${path}"/>
+    <polyline fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" points="${path}"/>
     ${cursor===null?'':`<path d="M${x(i)} 0V${h}" stroke="var(--muted)" stroke-dasharray="3 2"/>`}
-    <circle cx="${x(i)}" cy="${y(values[i])}" r="${mini?1.7:2.8}" fill="currentColor"/>
+    <circle cx="${x(i)}" cy="${y(values[i])}" r="2.8" fill="currentColor"/>
   </svg>`
 }
 function meter(values) {
@@ -370,6 +397,16 @@ function clock() {
 }
 clock()
 
+const monitor = document.documentElement.dataset.monitor
+const label = document.createElement('span')
+label.textContent = monitor || 'btop'
+const monitorName = label.innerHTML
+const visible = new Set([0,1,2])
+const resources = () => [0,1,2].filter(k=>visible.has(k))
+const chartKeys = () => current===2 ? resources() : [selected]
+let shortcut = true
+let settings = false
+let page = 'Details'
 let selected = 0
 let expanded = false
 let seconds = 60
@@ -385,7 +422,7 @@ function readout(t) {
   const model = ['AMD Ryzen 7 7840HS','32 GiB · DDR5-5600','GeForce RTX 4060 Laptop GPU'][selected]
   const status = [
     [Math.round(43+cpu*.47)+' °C',(2.2+cpu*.025).toFixed(2)+' GHz'],
-    ['In use',gib(ram)],
+    ['Available',gib(100-ram)],
     [Math.round(39+gpu*.5)+' °C',Math.round(8+gpu*1.15)+' W']
   ][selected]
   let detail
@@ -407,18 +444,13 @@ function readout(t) {
     detail = stat('Video memory',vram.toFixed(1)+' / 8 GiB')+meter([[vram,tones[0]],[8-vram,'var(--line)']])
       +stat('Graphics clock',Math.round(975+gpu*17)+' MHz')+stat('Fan',Math.round(1200+gpu*29)+' RPM')
   }
-  return `<div class="sub">${model}</div><div class="pair summary"><strong>${value}%</strong>
+  return `<div class="sub">${model}</div><div class="pair summary">${current===2?'':`<strong>${value}%</strong>`}
     <div><small>${status[0]}</small><span>${status[1]}</span></div></div>${detail}`
-}
-function historyChart(t) {
-  const values = series(selected,t,60)
-  const avg = Math.round(values.reduce((a,b)=>a+b)/values.length)
-  return `<div class="pair sub"><span>Average ${avg}%</span><span>Peak ${Math.max(...values)}%</span></div>
-    <div style="color:var(--accent)">${plot(values,'past')}</div>`
 }
 function traces(t) {
   const i = cursor ?? seconds
-  return names.map((name,k)=>{
+  return chartKeys().map(k=>{
+    const name = names[k]
     const values = series(k,t,seconds)
     return `<div class="strip" style="--tone:${tones[k]}">
       <div class="pair"><strong>${name}</strong><small>Peak ${Math.max(...values)}%</small><b>${values[i]}%</b></div>
@@ -452,25 +484,21 @@ function apps(t) {
 
 function triggers(t) {
   const values = sample(t)
-  if (current!==0) {
-    const text = names.map((name,k)=>name+' '+values[k]+'%').join(', ')
-    const compact = current===2
-    const faces = values.map((v,k)=>compact ? dial(k,v,true) :
-      `<span>${icon(names[k],17)}<i style="color:${tones[k]}">${plot(series(k,t,24),'spark'+k,null,true)}</i></span>`)
-    return `<button class="trigger ${compact?'dial':'trace'}-trigger" aria-label="${text}" title="${text}"
-      aria-expanded="${open}" aria-pressed="${open}" data-resource="${selected}">${faces.join('')}</button>`
+  const keys = resources()
+  const island = face => `<div class="island monitors">${face}</div>`
+  if (current===2) {
+    const text = keys.map(k=>names[k]+' '+values[k]+'%').join(', ')
+    return island(`<button class="trigger dial-trigger" aria-label="${text}" title="${text}"
+      aria-expanded="${open}" aria-pressed="${open}" data-resource="${selected}">
+      ${keys.map(k=>dial(k,values[k],true)).join('')}</button>`)
   }
-  return names.map((name,k)=>{
+  const buttons = keys.map(k=>{
     const active = open && selected===k
     return `<button class="trigger" data-resource="${k}" aria-expanded="${active}" aria-pressed="${active}"
-      aria-label="${name} ${values[k]}%" title="${name} · ${values[k]}%">
-      ${icon(name,17)}<b>${values[k]}%</b></button>`
-  }).join('')
-}
-function readoutPanel(t) {
-  return `<div id="readings">${readout(t)}</div><hr>
-    ${disclosure(expanded?'Hide history':'Last 60 seconds')}
-    ${expanded?`<div class="history">${historyChart(t)}</div>`:''}`
+      aria-label="${names[k]} ${values[k]}%" title="${names[k]} · ${values[k]}%">
+      ${icon(names[k],17)}<b>${values[k]}%</b></button>`
+  })
+  return current===0 ? buttons.map(island).join('') : island(buttons.join(''))
 }
 function tracesPanel(t) {
   return `<div class="segments">
@@ -484,28 +512,54 @@ function tracesPanel(t) {
       <button class="live">${icon('pause',14)}Pause</button>
     </div>`
 }
-function dialsPanel(t) {
-  return `<div class="dials">${names.map((name,k)=>`<button class="dial" data-dial="${k}" aria-pressed="${selected===k}">
-    ${dial(k,sample(t)[k])}<b>${sample(t)[k]}%</b><span>${name}</span></button>`).join('')}</div>
-    <hr><div id="readings">${apps(t)}</div>${disclosure(expanded?'Show fewer':'Show all')}`
+function controls() {
+  const toggle = (label,key,on,disabled=false) =>
+    `<button role="switch" aria-checked="${on}" data-toggle="${key}" ${disabled?'disabled':''}>
+      ${label}<span class="switch"></span></button>`
+  return `<small>Show in the bar</small><div class="settings">
+    ${names.map((name,k)=>toggle(icon(name)+name,k,visible.has(k),visible.size===1 && visible.has(k))).join('')}
+    <hr>${toggle('Right-click to open '+monitorName,'shortcut',shortcut)}
+    </div>`
 }
-let bodyFor
+
+function content(t) {
+  if (settings) return controls()
+  const tabs = ['Details','History','Apps'].map(tab=>
+    `<button data-page="${tab}" aria-pressed="${page===tab}">${tab}</button>`).join('')
+  const dials = current===2 && page!=='History' ?
+    `<div class="dials">${resources().map(k=>`<button class="dial" data-dial="${k}" aria-pressed="${selected===k}">
+      ${dial(k,sample(t)[k])}<b>${sample(t)[k]}%</b><span>${names[k]}</span></button>`).join('')}</div>` : ''
+  const view = page==='History' ? tracesPanel(t) :
+    `<div id="readings">${page==='Details'?readout(t):apps(t)}</div>
+    ${page==='Apps'?disclosure(expanded?'Show fewer':'Show all'):''}`
+  return `<div class="segments">${tabs}</div>${dials}${view}`
+}
+
 function panel(t) {
-  const title = [names[selected],'Usage history','Resources'][current]
-  const origin = current===0 ? ['40%','65%','87%'][selected] : current===1 ? '62%' : '85%'
-  return `<section class="popup" style="--origin:${origin}" aria-label="${title}">
-    <header><h1>${title}</h1><button aria-label="Close ${title}" class="close">${icon('close',18)}</button></header>
-    <div id="content">${bodyFor(t)}</div></section>`
+  const title = settings ? 'Widget settings' : current===2 ? 'Resources' : names[selected]
+  const left = current===0 && selected===0
+  return `<section class="popup ${left?'left':''}" aria-label="${title}">
+    <header><h1>${title}</h1>
+      <button aria-label="Widget settings" title="Widget settings" class="configure" aria-pressed="${settings}">${icon('settings')}</button>
+      <button aria-label="Close ${title}" class="close">${icon('close',18)}</button></header>
+    <div id="content">${content(t)}</div>
+    <button class="launcher">${settings?'Done':'Open '+monitorName+icon('launch',14)}</button>
+    <small class="notice" role="status"></small>
+    </section>`
 }
-function preview(renderPanel) {
-  bodyFor = renderPanel
-  open = true
-  expanded = false
+function resetView() {
+  expanded = settings = false
   frozen = cursor = null
-  const t = now()
-  return `<div class="island monitors">${triggers(t)}</div>${panel(t)}`
+  page = 'Details'
 }
-const variants = [readoutPanel,tracesPanel,dialsPanel].map(render => () => preview(render))
+function preview(layout) {
+  stage.className = layout
+  open = true
+  resetView()
+  const t = now()
+  return triggers(t)+panel(t)
+}
+const variants = ['separate','grouped','combined'].map(layout=>()=>preview(layout))
 // `variants` is an array of render functions, one per variant, in picker order.
 const stage = document.getElementById('stage');
 const picker = document.querySelector('.proto-picker');
@@ -564,9 +618,10 @@ const find = selector => stage.querySelector(selector)
 function updateCharts(t) {
   const end = frozen??t
   find('#charts').innerHTML = traces(end)
-  const time = timeAt(end-seconds+(cursor??seconds))
+  const point = end-seconds+(cursor??seconds)
+  const time = timeAt(point)
   find('input').value = cursor??seconds
-  find('input').setAttribute('aria-valuetext',time+' · '+sample(end-seconds+(cursor??seconds)).map((v,k)=>names[k]+' '+v+'%').join(', '))
+  find('input').setAttribute('aria-valuetext',time+' · '+chartKeys().map(k=>names[k]+' '+sample(point)[k]+'%').join(', '))
   find('#timestamp').textContent = cursor===null ? timeAt(end-seconds)+' – '+time : time
   find('.live').innerHTML = frozen===null ? icon('pause',14)+'Pause' : icon('play',14)+'Resume'
 }
@@ -578,24 +633,22 @@ function refresh() {
   const next = document.createElement('div')
   next.innerHTML = triggers(t)
   stage.querySelectorAll('.trigger').forEach((button,i)=>{
-    const replacement = next.children[i]
+    const replacement = next.querySelectorAll('.trigger')[i]
     for (const attr of replacement.attributes) button.setAttribute(attr.name,attr.value)
     button.innerHTML = replacement.innerHTML
   })
-  if (!open) return
-  if (current===0) {
-    find('#readings').innerHTML = readout(t)
-    if (expanded) find('.history').innerHTML = historyChart(t)
-  } else if (current===1) {
+  if (!open || settings) return
+  if (page==='History') {
     if (frozen===null) updateCharts(t)
-  } else {
-    stage.querySelectorAll('.dial').forEach((button,k)=>{
-      button.setAttribute('aria-pressed',k===selected)
-      button.querySelector('svg').outerHTML = dial(k,sample(t)[k])
-      button.querySelector('b').textContent = sample(t)[k]+'%'
-    })
-    find('#readings').innerHTML = apps(t)
+    return
   }
+  stage.querySelectorAll('.dial').forEach(button=>{
+    const k = Number(button.dataset.dial)
+    button.setAttribute('aria-pressed',k===selected)
+    button.querySelector('svg').outerHTML = dial(k,sample(t)[k])
+    button.querySelector('b').textContent = sample(t)[k]+'%'
+  })
+  find('#readings').innerHTML = page==='Details'?readout(t):apps(t)
 }
 setInterval(refresh,1000)
 
@@ -618,30 +671,102 @@ stage.addEventListener('pointerdown',e=>{
     inspect(Math.round((e.clientX-rect.left)*seconds/rect.width))
   }
 })
+function redraw(focusSelector) {
+  const popup = find('.popup')
+  const t = now()
+  if (popup) {
+    const next = document.createElement('div')
+    next.innerHTML = panel(t)
+    popup.innerHTML = next.firstChild.innerHTML
+    popup.setAttribute('aria-label',next.firstChild.getAttribute('aria-label'))
+    if (!settings) popup.className = next.firstChild.className
+  } else {
+    stage.insertAdjacentHTML('beforeend',panel(t))
+  }
+  if (focusSelector) find(focusSelector)?.focus({preventScroll:true})
+  refresh()
+}
+
+let launching = false
+async function launchMonitor(button) {
+  if (launching) return
+  function showError(message) {
+    if (!button.isConnected) return
+    if (!open || settings) {
+      if (button.dataset.resource!==undefined) selected = Number(button.dataset.resource)
+      open = true
+      resetView()
+      redraw()
+    }
+    find('.notice').innerHTML = message
+  }
+  if (!monitor) {
+    return showError('To launch btop, use the <a href="http://127.0.0.1:4177/resource-monitors.html">local preview server</a>.')
+  }
+  launching = true
+  const launcher = find('.launcher')
+  if (launcher && !settings) {
+    launcher.disabled = true
+    launcher.textContent = 'Opening '+monitor+'…'
+  }
+  try {
+    const response = await fetch('/launch',{method:'POST',headers:{'X-Pleat-Preview':'launch'}})
+    if (!response.ok) throw Error()
+    if (launcher?.isConnected) closePanel(false)
+  } catch {
+    showError('Could not open '+monitorName+'. Check the terminal and preview server.')
+  } finally {
+    launching = false
+    if (launcher?.isConnected && !settings) {
+      launcher.disabled = false
+      launcher.innerHTML = 'Open '+monitorName+icon('launch',14)
+    }
+  }
+}
+stage.addEventListener('contextmenu',e=>{
+  const button = e.target.closest('.trigger')
+  if (!button || !shortcut) return
+  e.preventDefault()
+  launchMonitor(button)
+})
 stage.addEventListener('click',e=>{
   const button = e.target.closest('button')
   if (!button) return
-  const {resource,dial,seconds:range} = button.dataset
+  const {resource,dial,seconds:range,toggle,page:tab} = button.dataset
   if (resource!==undefined) {
     if (open && Number(resource)===selected) return closePanel(false)
     selected = Number(resource)
+    if (!open || settings) resetView()
     open = true
-    if (!find('.popup')) stage.insertAdjacentHTML('beforeend',panel(now()))
-    else if (current===0) {
-      find('h1').textContent = names[selected]
-      find('.popup').setAttribute('aria-label',names[selected])
-      find('.close').setAttribute('aria-label','Close '+names[selected])
-    }
+    return redraw()
   } else if (button.matches('.close')) {
     return closePanel(true)
+  } else if (button.matches('.configure') || (settings && button.matches('.launcher'))) {
+    settings = !settings
+    frozen = cursor = null
+    return redraw('.configure')
+  } else if (toggle!==undefined) {
+    if (toggle==='shortcut') shortcut = !shortcut
+    else {
+      const k = Number(toggle)
+      if (visible.has(k)) visible.delete(k)
+      else visible.add(k)
+      if (!visible.has(selected)) selected = resources()[0]
+      stage.querySelectorAll('.monitors').forEach(el=>el.remove())
+      stage.insertAdjacentHTML('afterbegin',triggers(now()))
+    }
+    return redraw(`[data-toggle="${toggle}"]:not(:disabled)`)
+  } else if (button.matches('.launcher')) {
+    return launchMonitor(button)
+  } else if (tab) {
+    if (page===tab) return
+    page = tab
+    frozen = cursor = null
+    return redraw(`[data-page="${tab}"]`)
   } else if (button.matches('.disclose')) {
     expanded = !expanded
     button.setAttribute('aria-expanded',expanded)
-    if (current===0) {
-      button.innerHTML = (expanded?'Hide history':'Last 60 seconds')+icon('more',15)
-      if (expanded) button.insertAdjacentHTML('afterend','<div class="history"></div>')
-      else find('.history').remove()
-    } else button.innerHTML = (expanded?'Show fewer':'Show all')+icon('more',15)
+    button.innerHTML = (expanded?'Show fewer':'Show all')+icon('more',15)
   } else if (dial!==undefined) {
     selected = Number(dial)
   } else if (range!==undefined) {
