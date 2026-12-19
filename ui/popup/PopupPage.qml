@@ -96,13 +96,13 @@ Loader {
             Binding { target: page; property: "bodyY"; value: scroll.y - scroll.contentY }
             PanelScroll on contentY { id: motion; widget: page.widget }
             readonly property alias panelScroll: motion
-            y: page.joined ? 8 + parent.headerHeight : page.headerless ? 13 : 59
+            y: page.joined ? 8 + parent.headerHeight : page.headerless ? parent.chromeHeight / 2 : 59
             // Let shadows reach into the side padding without widening the controls.
             x: -Style.hoverGlowBlur
             width: parent.width + 2 * Style.hoverGlowBlur
             height: parent.height - y - (page.joined ? 6 : 13)
             contentWidth: width
-            contentHeight: body.implicitHeight + 8
+            contentHeight: body.implicitHeight + (page.headerless && !page.joined ? 4 : 8)
             boundsBehavior: Flickable.StopAtBounds
             clip: true
             readonly property Item focusedControl: body.activeFocus ? Window.activeFocusItem : null

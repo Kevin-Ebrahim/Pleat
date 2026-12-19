@@ -17,7 +17,7 @@ props = {
     "IconPixmap": v("a(iiay)", [(16, 16, bytes([255, 110, 179, 155]) * 256)]),
     "AttentionIconPixmap": v("a(iiay)", [(16, 16, bytes([255, 218, 154, 138]) * 256)]),
     "ItemIsMenu": v("b", name == "Files"), "Menu": v("o", "/Menu"),
-    "ToolTip": v("(sa(iiay)ss)", ("", [], name, "Connected")),
+    "ToolTip": v("(sa(iiay)ss)", ("", [], name, "" if name == "Music" else "Connected")),
 }
 
 if name == "Calendar":

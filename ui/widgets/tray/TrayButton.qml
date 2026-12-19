@@ -15,8 +15,12 @@ MouseArea {
     readonly property var tones: inBar ? Style : tray.tones
     readonly property string name: TrayText.title(entry) || "Unknown app"
     readonly property bool attention: entry?.status === Status.NeedsAttention
-    readonly property string hint: [name, TrayText.tooltip(entry?.tooltipTitle), TrayText.tooltip(entry?.tooltipDescription),
-        attention ? "Needs attention" : ""].filter((s, i, all) => s && all.indexOf(s) === i).join("\n")
+    readonly property string hint: {
+        const lines = [name, TrayText.tooltip(entry?.tooltipTitle), TrayText.tooltip(entry?.tooltipDescription),
+            attention ? "Needs attention" : ""]
+        return lines.filter((text, i) => text && lines.indexOf(text) === i
+            && (inBar || caption.truncated || TrayText.line(text) !== name)).join("\n")
+    }
     readonly property int iconSize: inBar ? Math.min(height - 6, tray.spec.size ?? 20) : 28
     acceptedButtons: Qt.LeftButton | Qt.MiddleButton | Qt.RightButton
     readonly property real pinCenter: inBar ? x + width / 2 : -1
@@ -81,6 +85,7 @@ MouseArea {
             }
         }
         Text {
+            id: caption
             visible: !root.inBar
             y: appIcon.y + appIcon.height + 4
             width: parent.width - 4

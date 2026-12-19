@@ -58,11 +58,11 @@ NavigablePanel {
     GridView {
         id: grid
         visible: !root.selected
-        width: root.width
+        width: cellWidth * Math.min(count, columns)
         height: Math.min(Math.max(cellHeight, root.limit), contentHeight)
-        readonly property int columns: Math.max(1, Math.min(4, Math.floor(width / 60)))
-        cellWidth: width / columns
-        cellHeight: 68
+        readonly property int columns: Math.max(1, Math.min(4, Math.floor(root.width / 60)))
+        cellWidth: root.width / columns
+        cellHeight: 64
         clip: true
         boundsBehavior: Flickable.StopAtBounds
         PanelScroll on contentY { id: motion; widget: root.tray }
@@ -77,14 +77,14 @@ NavigablePanel {
             }
         }
         opacity: root.progress
-        x: root.slide
+        x: (root.width - width) / 2 + root.slide
         model: SystemTray.items
         delegate: TrayButton {
             required property SystemTrayItem modelData
             tray: root.tray
             entry: modelData
             width: grid.cellWidth
-            height: grid.cellHeight - 4
+            height: grid.cellHeight
             showHover: hover.hoverEnabled
         }
     }

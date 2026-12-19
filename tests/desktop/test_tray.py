@@ -76,6 +76,10 @@ class TraySession(SwayTest):
                 if (button === "hint") return target?.hint ?? ""
                 if (button === "icon") return String(target && find(target, "icon")?.available)
                 if (!target || !target.enabled) return "waiting"
+                if (button === "offset") {
+                    const page = side.currentPage.panel
+                    return String(target.mapToItem(page, target.width / 2, 0).x - page.width / 2)
+                }
                 if (button === "center") return String(target.mapToItem(panel.contentItem, target.width / 2, 0).x)
                 if (button === "hover") keys.mouseMove(target, target.width / 2, target.height / 2)
                 else if (button !== "probe")
@@ -120,6 +124,9 @@ class TrayTest(TraySession):
         self.wait_for(lambda: self.status()[2]["count"] == 2)
         self.click("tray")
         self.click("Mail", "probe")
+        self.assertAlmostEqual(float(self.ipc("Mail", "offset")), -float(self.ipc("Music", "offset")))
+        self.assertEqual(self.ipc("Music", "hint"), "")
+        self.assertEqual(self.ipc("Mail", "hint"), "Connected")
         self.click("key", "Tab")
         self.assertEqual(self.ipc("focus"), "Mail")
         self.click("key", "Right")
@@ -146,6 +153,7 @@ class TrayTest(TraySession):
         self.click("Pin to bar")
         self.click("pin Work", "probe")
         self.assertEqual(self.status()[2]["pinned"], 1)
+        self.assertEqual(self.ipc("pin Work", "hint"), "Work\nConnected")
         work.terminate()
         self.wait_for(lambda: self.status()[2]["count"] == 1)
         self.assertEqual(self.status()[2]["pinned"], 0)
