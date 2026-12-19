@@ -67,6 +67,40 @@ fn dynamic(
 }
 
 impl Layout {
+    // Use the same layout and style resolution as a saved layout, without
+    // creating a file or inheriting the author's placements and profiles.
+    pub(crate) fn preview(
+        path: &Path,
+        id: &str,
+        definition: &Document,
+        theme_source: &str,
+        files: &mut Files,
+    ) -> Result<Self> {
+        let activity = definition.value().contains_key("activity");
+        let mut islands = Vec::new();
+        if activity {
+            islands.push(json!({"position":"center", "widgets":["bar.clock"], "dynamic":{"activities":[id]}}));
+        }
+        // A command activity needs a button even while its status is inactive.
+        if !activity || definition.value().contains_key("status") {
+            let position = if activity { "right" } else { "center" };
+            islands.push(json!({"position":position, "widgets":[id]}));
+        }
+        let fields = [
+            ("theme".into(), json!({"source":theme_source})),
+            ("islands".into(), Value::Array(islands)),
+            (
+                "bar".into(),
+                json!({"workspaces":{"visible":false}, "clock":{"visible":activity}}),
+            ),
+        ]
+        .into_iter()
+        .collect();
+        let document = Document::generated(path, fields);
+        let styles = Styles::new(&document, files)?;
+        Self::resolve(document, styles, None)
+    }
+
     pub fn read(path: &Path, files: &mut Files, requested: Option<&str>) -> Result<Self> {
         let (document, profile) = compose::load(path, files, requested)?;
         let styles = Styles::new(&document, files)?;

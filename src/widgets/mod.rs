@@ -6,7 +6,7 @@ use package::DefinitionFile;
 use crate::{
     Files, Object, assets,
     config::{
-        Configuration, Field, Layout, Site, read,
+        Configuration, Document, Field, Layout, Site, read,
         schema::{DEFINITION, settings},
     },
     section,
@@ -93,11 +93,44 @@ pub fn valid_widget_id(name: &str) -> bool {
 }
 
 pub(crate) struct Catalog {
-    directories: [PathBuf; 2],
+    library: Library,
     layout: Layout,
 }
 
+enum Library {
+    Directories([PathBuf; 2]),
+    Single(String, DefinitionFile, Document),
+}
+
+impl Library {
+    fn load(&self, id: &str, files: &mut Files) -> Result<(DefinitionFile, Document)> {
+        match self {
+            Self::Single(only, file, definition) => {
+                ensure!(
+                    only == id,
+                    "standalone widget '{only}' needs another widget '{id}'"
+                );
+                Ok((file.clone(), definition.clone()))
+            }
+            Self::Directories(directories) => {
+                let file = DefinitionFile::find(directories, id, files)?;
+                let definition = read(&file.path)?;
+                Ok((file, definition))
+            }
+        }
+    }
+}
+
 impl Catalog {
+    pub fn standalone(path: &Path, theme_source: &str, files: &mut Files) -> Result<Self> {
+        let (id, file) = DefinitionFile::standalone(path, files)?;
+        let definition = read(&file.path)?;
+        Ok(Self {
+            layout: Layout::preview(&file.path, &id, &definition, theme_source, files)?,
+            library: Library::Single(id, file, definition),
+        })
+    }
+
     pub fn open(
         path: &Path,
         defaults: &Path,
@@ -105,7 +138,10 @@ impl Catalog {
         profile: Option<&str>,
     ) -> Result<Self> {
         Ok(Self {
-            directories: [path.with_file_name("widgets"), defaults.join("widgets")],
+            library: Library::Directories([
+                path.with_file_name("widgets"),
+                defaults.join("widgets"),
+            ]),
             layout: Layout::read(path, files, profile)?,
         })
     }
@@ -118,7 +154,7 @@ impl Catalog {
             .as_ref()
             .and_then(|node| node.value().as_str())
             .unwrap_or(name);
-        let file = DefinitionFile::find(&self.directories, id, files).map_err(|error| {
+        let (file, mut definition) = self.library.load(id, files).map_err(|error| {
             if let Some(node) = &reference {
                 error.context(
                     node.root()
@@ -129,7 +165,6 @@ impl Catalog {
                 error
             }
         })?;
-        let mut definition = read(&file.path)?;
         DEFINITION.check(&definition, id)?;
         let metadata = definition
             .take("metadata")
@@ -201,7 +236,9 @@ impl Catalog {
 
     fn describe(mut self) -> Vec<Entry> {
         let mut names = BTreeSet::new();
-        DefinitionFile::discover(&self.directories, &mut names);
+        if let Library::Directories(directories) = &self.library {
+            DefinitionFile::discover(directories, &mut names);
+        }
         let mut shadowed = Vec::new();
         for (id, settings) in self.layout.overrides.value() {
             if let Some(target) = settings.get("use").and_then(Value::as_str) {

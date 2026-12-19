@@ -91,6 +91,10 @@ impl Node {
 }
 
 impl Document {
+    pub(super) fn generated(path: &Path, fields: Object) -> Self {
+        Self::new(path).map(|_| fields)
+    }
+
     pub(super) fn new(path: &Path) -> Self {
         Self {
             value: Object::new(),
