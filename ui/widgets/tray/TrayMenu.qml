@@ -11,7 +11,23 @@ Column {
     required property SystemTrayItem entry
     readonly property var tones: tray.tones
     required property real limit
+    required property bool hintsEnabled
     property var path: []
+    readonly property bool canPin: !path.length && !!entry && !!tray.key(entry)
+    readonly property real minimumHeight: heading.height + (canPin ? pin.height : 0)
+    property real measuredHeight: 0
+    onPathChanged: {
+        measuredHeight = 0
+        Qt.callLater(measure)
+    }
+    onEntryChanged: Qt.callLater(measure)
+
+    function measure() {
+        const level = levels.itemAt(path.length) as Column
+        if (entry?.hasMenu && (!level || level.height <= level.topPadding)) return
+        measuredHeight = minimumHeight + (level?.height ?? 0)
+    }
+
     signal back(bool pointer)
     signal forward(bool pointer)
 
@@ -41,14 +57,14 @@ Column {
             HoverHandler { id: titleHover }
             PanelHint {
                 tones: root.tones
-                requested: titleHover.hovered && title.truncated
+                requested: root.hintsEnabled && titleHover.hovered && title.truncated
                 label: title.text
             }
         }
     }
     PanelButton {
         id: pin
-        visible: !root.path.length && !!root.entry && !!root.tray.key(root.entry)
+        visible: root.canPin
         tones: root.tones
         width: root.width
         secondary: true
@@ -62,6 +78,7 @@ Column {
     // Keep each parent open while its submenu is in use. Closing it can
     // invalidate the child handle on the bus.
     Repeater {
+        id: levels
         model: root.entry?.hasMenu ? root.path.length + 1 : 0
         delegate: Column {
             id: level
@@ -69,6 +86,7 @@ Column {
             width: root.width
             visible: index === root.path.length
             topPadding: 6
+            onHeightChanged: if (index === root.path.length) Qt.callLater(root.measure)
             QsMenuOpener {
                 id: opener
                 menu: level.index === 0 ? root.entry?.menu ?? null : root.path[level.index - 1] ?? null
@@ -77,7 +95,7 @@ Column {
                 id: actions
                 width: level.width
                 height: Math.min(contentHeight, Math.max(34,
-                    root.limit - heading.height - (pin.visible ? pin.height : 0) - level.topPadding))
+                    root.limit - root.minimumHeight - level.topPadding))
                 clip: true
                 boundsBehavior: Flickable.StopAtBounds
                 PanelScroll on contentY { id: motion; widget: root.tray }
@@ -137,7 +155,7 @@ Column {
                                 root.path = [...root.path, row.modelData]
                             } else {
                                 row.modelData.triggered()
-                                root.tray.dismissRequested()
+                                root.tray.dismissRequested(pointerActivation)
                             }
                         }
                         TrayIcon {
@@ -180,7 +198,7 @@ Column {
                     HoverHandler { id: rowHover }
                     PanelHint {
                         tones: root.tones
-                        requested: hover.hoverEnabled && rowHover.hovered && caption.truncated
+                        requested: root.hintsEnabled && hover.hoverEnabled && rowHover.hovered && caption.truncated
                         label: option.label
                     }
                 }

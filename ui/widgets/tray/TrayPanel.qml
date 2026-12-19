@@ -10,16 +10,27 @@ NavigablePanel {
     tones: tray.tones
     property PopupPage islandPage: null
     readonly property real limit: islandPage && isFinite(islandPage.bodyLimit) ? islandPage.bodyLimit : 480
-    contentHeight: selected ? menu.implicitHeight : grid.height
+    property real pinCenter: -1
+    property real previousHeight: 0
+    contentHeight: selected ? menu.measuredHeight || Math.max(menu.minimumHeight, previousHeight) : grid.height
 
-    function showMenu(item) {
-        navigate(true)
+    // Keep the previous height until the app supplies the new menu rows.
+    function switchView(pointer, forward) {
+        hover.keyboardNavigation = true
+        previousHeight = enabled ? implicitHeight : 0
+        animateLateResize = pointer
+        navigate(pointer, forward)
+    }
+
+    function showMenu(item, pointer, center) {
+        pinCenter = center
+        switchView(pointer, true)
         selected = item
         menu.reset()
         forceActiveFocus()
     }
     function goBack(pointer) {
-        navigate(pointer, false)
+        switchView(pointer, false)
         if (menu.pop()) return
         const index = tray.items.indexOf(selected)
         selected = null
@@ -33,12 +44,17 @@ NavigablePanel {
         goBack(false)
         return true
     }
+    onSelectedChanged: if (!selected) {
+        animateLateResize = false
+        pinCenter = -1
+    }
     Connections {
         target: root.tray
         function onItemsChanged() {
-            if (!root.tray.items.includes(root.selected)) root.selected = null
+            if (root.selected && !root.tray.items.includes(root.selected)) root.selected = null
         }
     }
+    ListHover { id: hover; scrollBehavior: motion }
     GridView {
         id: grid
         visible: !root.selected
@@ -50,10 +66,11 @@ NavigablePanel {
         clip: true
         boundsBehavior: Flickable.StopAtBounds
         PanelScroll on contentY { id: motion; widget: root.tray }
-        ListHover { id: hover; scrollBehavior: motion }
         activeFocusOnTab: true
         onActiveFocusChanged: if (activeFocus) hover.keyboardNavigation = true
         Keys.onPressed: event => {
+            if ([Qt.Key_Left, Qt.Key_Right, Qt.Key_Up, Qt.Key_Down, Qt.Key_Home, Qt.Key_End].includes(event.key))
+                hover.keyboardNavigation = true
             if (event.key === Qt.Key_Home || event.key === Qt.Key_End) {
                 currentIndex = event.key === Qt.Key_Home ? 0 : count - 1
                 event.accepted = true
@@ -76,11 +93,12 @@ NavigablePanel {
         visible: !!root.selected
         tray: root.tray
         limit: root.limit
+        hintsEnabled: hover.hoverEnabled
         entry: root.selected
         width: root.width
         opacity: root.progress
         x: root.slide
         onBack: pointer => root.goBack(pointer)
-        onForward: pointer => root.navigate(pointer)
+        onForward: pointer => root.switchView(pointer, true)
     }
 }

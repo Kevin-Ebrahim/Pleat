@@ -64,16 +64,16 @@ WidgetState {
     data: ({count: items.length, pinned: pinned.length, attention})
     panel: Component { TrayPanel { tray: root } }
 
-    signal menuRequested(var item)
-    signal dismissRequested()
-    function activate(item, button) {
+    signal menuRequested(var item, bool pointer, real pinCenter)
+    signal dismissRequested(bool pointer)
+    function activate(item, button, pointer, pinCenter) {
         if (!item) return
         if (button === Qt.RightButton || (button === Qt.LeftButton && item.onlyMenu)) {
-            menuRequested(item)
+            menuRequested(item, pointer, pinCenter)
             return
         }
         if (button === Qt.MiddleButton) item.secondaryActivate()
         else item.activate()
-        dismissRequested()
+        dismissRequested(pointer)
     }
 }

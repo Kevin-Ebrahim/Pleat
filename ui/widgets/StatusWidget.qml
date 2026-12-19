@@ -18,7 +18,7 @@ PopupTarget {
     id: root
     property bool twelveHour: false
     required property bool popupOpen
-    signal popupRequested(string id)
+    signal popupRequested(string id, bool immediate)
     readonly property alias clockLabel: label
     property bool dynamicClock: false
     readonly property bool clock: spec.source === "clock"
@@ -38,6 +38,10 @@ PopupTarget {
     readonly property int cellWidth: spec.padding === undefined ? Style.diameter
         : Math.max(30, glyph.size + 6 + spec.padding * 2)
     readonly property real iconCenter: clock || counter ? width / 2 : face.x + glyph.x + glyph.width / 2
+    readonly property real popupCenter: {
+        const pin = (page?.panel as TrayPanel)?.pinCenter ?? -1
+        return pin >= 0 ? pin : iconCenter
+    }
     readonly property bool interactive: Object.values(spec.interactions).some(value => value !== "none")
     visible: provider?.available ?? false
     height: Style.diameter
@@ -87,11 +91,11 @@ PopupTarget {
         id: systemTray
         TrayState {
             spec: root.spec
-            onDismissRequested: root.page.host.dismiss()
-            onMenuRequested: item => {
-                if (!root.page.selected || !root.page.host.opened) root.popupRequested(root.spec.id)
+            onDismissRequested: pointer => root.page.host.dismiss(!pointer)
+            onMenuRequested: (item, pointer, pinCenter) => {
+                if (!root.page.selected || !root.page.host.opened) root.popupRequested(root.spec.id, !pointer)
                 const panel = root.page.panel as TrayPanel
-                if (panel) panel.showMenu(item)
+                if (panel) panel.showMenu(item, pointer, pinCenter)
             }
         }
     }
@@ -106,6 +110,7 @@ PopupTarget {
                     tray: root.tray
                     entry: modelData
                     inBar: true
+                    hintsEnabled: !root.popupOpen
                     width: root.cellWidth
                     height: root.height
                 }
@@ -119,8 +124,8 @@ PopupTarget {
 
     function click(gesture, byPointer = false) {
         const binding = spec.interactions[gesture]
-        if (binding === "popup") popupRequested(spec.id)
-        else if (binding?.startsWith("popup:")) popupRequested(binding.slice(6))
+        if (binding === "popup") popupRequested(spec.id, !!tray && !byPointer)
+        else if (binding?.startsWith("popup:")) popupRequested(binding.slice(6), false)
         else if (binding === "action") {
             provider.pointerActivation = byPointer
             try { provider.trigger() }

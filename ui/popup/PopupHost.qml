@@ -158,10 +158,10 @@ Surface {
 
     function dismiss(immediate = false, switching = false) {
         if (!opened) return
-        instant = immediate
+        instant = immediate || (widget instanceof TrayState && !widget.available)
         travel = fold
         opened = false
-        if (moving && !switching) motion.dismiss(immediate)
+        if (moving && !switching) motion.dismiss(instant)
     }
 
     function settle() {
@@ -179,7 +179,9 @@ Surface {
     onDockChanged: if (!dock) Qt.callLater(settle)
     onOpacityChanged: if (!opacity) Qt.callLater(settle)
     onOwnerChanged: if (!owner) opened = false
-    visible: !!owner
+    // An empty tray has already left the bar layout. Its former anchor
+    // can no longer supply a position, even during an interrupted close.
+    visible: !!owner && (!(widget instanceof TrayState) || widget.available)
     focus: opened
     // Focused editors and menus get first refusal. The header, body and close
     // button then share the selected panel's navigation before dismissal.
@@ -272,6 +274,7 @@ Surface {
                : root.widget instanceof BatteryState ? root.extent : Math.max(0, (root.extent - 0.38) / 0.62)
         transformOrigin: root.moving ? (root.joined ? Item.Top : Item.TopRight) : Item.Center
         scale: {
+            if (!initial && root.currentPage?.headerless) return Style.popupScale(opacity)
             if (!initial) return root.joined ? 1 : root.width / width
             const target = root.motion.destination === root ? 1 : Math.min(initial.scale, Style.popupScale(0))
             return root.motion.mix(initial.scale, target)

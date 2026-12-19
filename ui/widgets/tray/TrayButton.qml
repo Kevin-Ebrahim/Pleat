@@ -11,6 +11,7 @@ MouseArea {
     enabled: !!entry
     property bool inBar: false
     property bool showHover: true
+    property bool hintsEnabled: true
     readonly property var tones: inBar ? Style : tray.tones
     readonly property string name: TrayText.title(entry) || "Unknown app"
     readonly property bool attention: entry?.status === Status.NeedsAttention
@@ -18,20 +19,28 @@ MouseArea {
         attention ? "Needs attention" : ""].filter((s, i, all) => s && all.indexOf(s) === i).join("\n")
     readonly property int iconSize: inBar ? Math.min(height - 6, tray.spec.size ?? 20) : 28
     acceptedButtons: Qt.LeftButton | Qt.MiddleButton | Qt.RightButton
-    hoverEnabled: true
-    cursorShape: Qt.PointingHandCursor
+    readonly property real pinCenter: inBar ? x + width / 2 : -1
+    readonly property bool highlighted: showHover && hover.hovered
+    HoverHandler {
+        id: hover
+        acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
+        cursorShape: Qt.PointingHandCursor
+    }
     Accessible.role: Accessible.Button
     Accessible.name: name
     Accessible.description: hint
-    Accessible.onPressAction: tray.activate(entry, Qt.LeftButton)
-    onClicked: mouse => tray.activate(entry, mouse.button)
-    Keys.onReturnPressed: tray.activate(entry, Qt.LeftButton)
-    Keys.onEnterPressed: tray.activate(entry, Qt.LeftButton)
-    Keys.onSpacePressed: tray.activate(entry, Qt.LeftButton)
+    function activate(button = Qt.LeftButton, pointer = false) {
+        tray.activate(entry, button, pointer, pinCenter)
+    }
+    Accessible.onPressAction: activate()
+    onClicked: mouse => activate(mouse.button, true)
+    Keys.onReturnPressed: activate()
+    Keys.onEnterPressed: activate()
+    Keys.onSpacePressed: activate()
     Keys.onPressed: event => {
         if (event.key === Qt.Key_Menu || (event.key === Qt.Key_F10 && event.modifiers & Qt.ShiftModifier)) {
             event.accepted = true
-            tray.menuRequested(entry)
+            activate(Qt.RightButton)
         }
     }
 
@@ -46,7 +55,7 @@ MouseArea {
         color: fill.value
         ColorFade {
             id: fill
-            target: root.showHover && root.containsMouse ? root.tones.line : "transparent"
+            target: root.highlighted ? root.tones.line : "transparent"
             motionEnabled: face.motionEnabled && root.showHover
         }
         TrayIcon {
@@ -99,7 +108,7 @@ MouseArea {
     PanelHint {
         tones: root.tones
         label: root.hint
-        requested: root.showHover && root.containsMouse && !root.pressed
+        requested: root.hintsEnabled && root.highlighted && !root.pressed
         topBoundary: root
     }
 }

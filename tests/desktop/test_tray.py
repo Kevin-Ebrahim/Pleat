@@ -10,7 +10,9 @@ from .pleat_cli import ROOT, snapshot
 from .sway import SwayTest
 
 
-class TrayTest(SwayTest):
+class TraySession(SwayTest):
+    options = ""
+
     def setUp(self):
         super().setUp()
         address = f"unix:path={self.home}/bus"
@@ -18,17 +20,26 @@ class TrayTest(SwayTest):
         self.start("dbus-daemon", "--session", "--nofork", "--address=" + address)
         self.wait_for((self.home / "bus").is_socket)
         layout = self.home / "pleat.yaml"
-        layout.write_text("islands: [{widgets: [tray]}]\nwidgets: {tray: {popup: {duration: 0}}}")
+        layout.write_text("islands: [{widgets: [tray]}]\n" + self.options)
         self.env.update(PLEAT_SNAPSHOT=json.dumps(snapshot(layout)), PLEAT_EXECUTABLE=str(ROOT / "pleat"))
         self.shell = shutil.copytree(ROOT / "ui", self.home / "ui")
         source = self.shell / "shell.qml"
         source.write_text(source.read_text().replace("import QtQuick", "import QtQuick\nimport QtTest")
-                          .replace("id: panel", "id: panel; TestCase { id: keys; when: false }")
+                          .replace("id: panel", """
+            id: panel; TestCase { id: keys; when: false }
+            property var heights: []
+            Connections {
+                target: side
+                function onHeightChanged() { if (side.opened) panel.heights.push(side.height) }
+            }
+        """)
                           .replace('target: "pleat"', """
             target: "pleat"
             function drive(name: string, button: string): string {
                 function find(parent, name) {
                     if (!parent.visible) return null
+                    if (parent instanceof PanelTitle && name === "heading " + parent.text) return parent
+                    if (parent instanceof PanelHint && name === "tip" && parent.active) return parent
                     if (parent instanceof TrayIcon && name === "icon") return parent
                     if (parent instanceof TrayButton && name === (parent.inBar ? "pin " : "") + parent.name)
                         return parent
@@ -42,6 +53,18 @@ class TrayTest(SwayTest):
                 const tray = bar.findWidget("tray")
                 if (name === "status")
                     return JSON.stringify([tray.visible, tray.width, tray.provider.data, panel.popup.opened])
+                if (name === "frame") {
+                    const page = side.currentPage?.panel
+                    return JSON.stringify({visible: side.visible, instant: side.instant, origin: side.origin,
+                        fold: side.fold, scale: side.viewport.scale, height: side.height, progress: page?.progress,
+                        settled: page && page.progress === 1 && page.implicitHeight === page.contentHeight,
+                        hint: !!find(panel.contentItem, "tip")})
+                }
+                if (name === "heights") {
+                    const history = panel.heights
+                    panel.heights = []
+                    return JSON.stringify(history)
+                }
                 if (name === "key") {
                     if (button === "menu") keys.keyClick(Qt.Key_F10, Qt.ShiftModifier)
                     else keys.keyClick(Qt["Key_" + button])
@@ -53,7 +76,9 @@ class TrayTest(SwayTest):
                 if (button === "hint") return target?.hint ?? ""
                 if (button === "icon") return String(target && find(target, "icon")?.available)
                 if (!target || !target.enabled) return "waiting"
-                if (button !== "probe")
+                if (button === "center") return String(target.mapToItem(panel.contentItem, target.width / 2, 0).x)
+                if (button === "hover") keys.mouseMove(target, target.width / 2, target.height / 2)
+                else if (button !== "probe")
                     keys.mouseClick(target, name === "tray" ? target.iconCenter : target.width / 2,
                         target.height / 2, button === "right" ? Qt.RightButton :
                         button === "middle" ? Qt.MiddleButton : Qt.LeftButton)
@@ -83,6 +108,10 @@ class TrayTest(SwayTest):
     def action(self, command):
         log = self.home / "actions"
         self.wait_for(lambda: log.exists() and command in log.read_text())
+
+
+class TrayTest(TraySession):
+    options = "widgets: {tray: {popup: {duration: 0}}}"
 
     def test_grid_keyboard_menu_and_last_app_exit(self):
         one = self.app("Mail")
@@ -197,3 +226,92 @@ class TrayTest(SwayTest):
         self.action("Files Event 1 clicked")
         self.assertNotRegex((self.home / "test.log").read_text(),
                             r"TypeError|ReferenceError|Binding loop|Cannot assign|Unable to assign|WARN.*\b(?:qml|js)\b")
+
+
+class TrayMotionTest(TraySession):
+    def frame(self):
+        return json.loads(self.ipc("frame"))
+
+    def open_grid(self):
+        self.click("tray")
+        self.wait_for(lambda: self.frame()["fold"] == 1)
+
+    def test_key_navigation_clears_hover_and_settles_immediately(self):
+        self.app("Mail")
+        self.wait_for(lambda: self.status()[0])
+        self.app("Music")
+        self.wait_for(lambda: self.status()[2]["count"] == 2)
+        self.open_grid()
+        self.click("key", "Tab")
+        self.click("Mail", "hover")
+        self.wait_for(lambda: self.frame()["hint"])
+        self.click("key", "Right")
+        self.assertEqual(self.ipc("focus"), "Music")
+        self.assertFalse(self.frame()["hint"])
+        self.click("key", "menu")
+        self.assertEqual(self.frame()["progress"], 1)
+        self.click("Mute", "probe")
+        self.click("key", "Escape")
+        self.click("key", "Return")
+        self.action("Music Activate")
+        self.assertTrue(self.frame()["instant"])
+
+    def test_keyboard_menu_only_app_and_action_skip_motion(self):
+        self.app("Files")
+        self.wait_for(lambda: self.status()[0])
+        self.open_grid()
+        self.click("key", "Tab")
+        self.click("key", "Return")
+        self.assertEqual(self.frame()["progress"], 1)
+        self.click("Mute", "probe")
+        for _ in range(3):
+            self.click("key", "Tab")
+        self.assertEqual(self.ipc("focus"), "Mute")
+        self.click("key", "Return")
+        self.action("Files Event 1 clicked")
+        self.assertTrue(self.frame()["instant"])
+
+    def test_pin_origin_hint_and_last_app_exit(self):
+        name = "Dropbox · Northwind Industries · Production"
+        app = self.app(name)
+        self.wait_for(lambda: self.status()[0])
+        self.open_grid()
+        self.click(name, "hover")
+        self.wait_for(lambda: self.frame()["hint"])
+        self.click(name, "right")
+        self.click("Mute", "probe")
+        self.wait_for(lambda: self.frame()["settled"])
+        self.assertFalse(self.frame()["hint"])
+        self.click("Pin to bar")
+        self.click("pin " + name, "probe")
+        self.click("tray")
+        self.wait_for(lambda: not self.frame()["visible"])
+        self.click("pin " + name, "hover")
+        self.wait_for(lambda: self.frame()["hint"])
+        center = float(self.ipc("pin " + name, "center"))
+        self.click("pin " + name, "right")
+        opening = self.frame()
+        self.assertAlmostEqual(opening["origin"], center)
+        self.assertGreaterEqual(opening["scale"], 0.95)
+        self.wait_for(lambda: self.frame()["fold"] == 1)
+        self.assertFalse(self.frame()["hint"])
+        self.click("heading " + name, "hover")
+        self.wait_for(lambda: self.frame()["hint"])
+        app.terminate()
+        self.wait_for(lambda: not self.status()[0])
+        self.assertFalse(self.frame()["visible"])
+
+    def test_delayed_menu_resizes_once_from_the_grid(self):
+        for name in ("Files", "Mail", "Music", "Signal", "Calendar"):
+            self.app(name)
+        self.wait_for(lambda: self.status()[2]["count"] == 5)
+        self.open_grid()
+        initial = self.frame()["height"]
+        self.ipc("heights")
+        self.click("Work calendar", "right")
+        self.click("Open", "probe")
+        self.wait_for(lambda: self.frame()["height"] > initial and self.frame()["settled"])
+        heights = json.loads(self.ipc("heights"))
+        self.assertEqual(heights, sorted(heights))
+        self.assertGreaterEqual(min(heights), initial)
+        self.assertTrue(any(initial < h < heights[-1] for h in heights))

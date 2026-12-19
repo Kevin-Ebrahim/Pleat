@@ -42,6 +42,10 @@ def call(connection, sender, path, interface, method, args, invocation):
             tree = node(0, "", [node(1, "Open"), node(2, " "), node(3, "Show\nsettings")]
                         + [node(i, f"Event {i}") for i in range(4, 104)])
         result = v.new_tuple(v("u", 1), tree)
+        if name == "Calendar":
+            # Deliver the layout after the navigation transition has finished.
+            GLib.timeout_add(300, lambda: invocation.return_value(result))
+            return
     elif method == "AboutToShow":
         result = v("(b)", (False,))
     else:
