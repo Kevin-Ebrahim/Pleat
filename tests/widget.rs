@@ -322,6 +322,73 @@ widgets:
 }
 
 #[test]
+fn unplaced_shortcuts_keep_their_popup_when_the_target_changes() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path();
+    let layout = root.join("pleat.yaml");
+    let original = "icon: N\npopup: {}";
+    fs::create_dir(root.join("note")).unwrap();
+    fs::write(root.join("note/widget.yaml"), original).unwrap();
+    fs::write(
+        &layout,
+        "islands: []\nwidgets: {shortcut: {use: timer, interactions: {left: 'popup:note'}}}",
+    )
+    .unwrap();
+    run(root, &["install", "note", "--config", "pleat.yaml"], true);
+    fs::write(root.join("note/widget.yaml"), "icon: N\naction: [echo]").unwrap();
+    for (operation, error) in [("update", "note has no popup"), ("remove", "still in use")] {
+        let args = [operation, "note", "--config", "pleat.yaml", "--dry-run"];
+        reject(root, &args, error);
+        reject(root, &args[..4], error);
+    }
+    assert_eq!(
+        fs::read_to_string(root.join("widgets/note/widget.yaml")).unwrap(),
+        original
+    );
+
+    fs::write(&layout, "islands: []\nprofiles: {work: work.yaml}").unwrap();
+    fs::write(
+        root.join("work.yaml"),
+        "widgets:
+  journal: {use: note}
+  shortcut: {use: timer, interactions: {left: 'popup:journal'}}",
+    )
+    .unwrap();
+    let update = ["update", "note", "--config", "pleat.yaml"];
+    reject(root, &update, "journal has no popup");
+
+    fs::write(root.join("widgets/broken.yaml"), "icon: [").unwrap();
+    fs::write(
+        root.join("work.yaml"),
+        "widgets: {shortcut: {use: timer, interactions: {left: 'popup:unrelated'}}}",
+    )
+    .unwrap();
+    run(root, &update, true);
+    run(root, &["remove", "note", "--config", "pleat.yaml"], true);
+}
+
+#[test]
+fn installed_shortcuts_protect_their_popup_before_init() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path();
+    run(root, &["new", "note", "--template", "popup"], true);
+    run(root, &["install", "note"], true);
+    fs::create_dir(root.join("shortcut")).unwrap();
+    fs::write(
+        root.join("shortcut/widget.yaml"),
+        "source: timer\ninteractions: {right: 'popup:note'}",
+    )
+    .unwrap();
+    run(root, &["install", "shortcut"], true);
+    fs::write(root.join("note/widget.yaml"), "icon: N\naction: [echo]").unwrap();
+    reject(root, &["update", "note"], "note has no popup");
+    reject(root, &["remove", "note"], "still in use");
+    assert!(!root.join(".config/pleat/pleat.yaml").exists());
+    run(root, &["remove", "shortcut"], true);
+    run(root, &["remove", "note"], true);
+}
+
+#[test]
 fn feedback_waits_only_for_missing_placed_packages() {
     let temp = tempfile::tempdir().unwrap();
     let root = temp.path();

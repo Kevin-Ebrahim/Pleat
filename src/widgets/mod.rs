@@ -116,27 +116,21 @@ pub fn validate_widget_change(
     id: &str,
     proposal: WidgetChange,
 ) -> Result<()> {
-    let has_layout = layout.try_exists()?;
     let library =
         || Library::directories(layout, defaults, Some((id.to_owned(), proposal.clone())));
-    if let WidgetChange::Install(path) | WidgetChange::Update(path) = &proposal {
-        let validate = || -> Result<()> {
-            let mut files = Files::new();
-            let mut preview = Catalog::standalone(path, "custom", &mut files)?;
-            if has_layout {
-                // Check defaults even if no instance is placed. The actual
-                // layout resolves popup links, including named instances.
-                preview.resolve(id, &mut files)?;
-            } else {
-                preview.library = library();
-                preview.load(&mut files)?;
-            }
-            Ok(())
-        };
-        validate().with_context(|| format!("invalid package '{id}'"))?;
+    // Check package defaults independently of any layout overrides.
+    let mut files = Files::new();
+    let catalog = Catalog {
+        library: library(),
+        layout: Layout::empty(layout, &mut files)?,
+    };
+    if !matches!(proposal, WidgetChange::Remove) {
+        catalog
+            .resolve(id, &mut files)
+            .with_context(|| format!("invalid package '{id}'"))?;
     }
-    if !has_layout {
-        return Ok(());
+    if !layout.try_exists()? {
+        return catalog.validate_unplaced(id, &proposal, &mut files);
     }
     let document = read(layout)?;
     let profiles = section(document.value(), "profiles", "profiles")?;
@@ -154,27 +148,10 @@ pub fn validate_widget_change(
             library: library(),
             layout: Layout::read(layout, &mut files, Some(profile))?,
         };
-        let validate = || -> Result<()> {
-            let overrides = catalog.layout.overrides.value();
-            if !matches!(proposal, WidgetChange::Remove) && !overrides.contains_key(id) {
-                catalog.validate_unplaced(id, &mut files)?;
-            }
-            for (name, settings) in overrides {
-                let alias = settings.get("use").and_then(Value::as_str);
-                ensure!(
-                    !matches!(proposal, WidgetChange::Install(_))
-                        || name != id
-                        || alias.is_none_or(|other| other == id),
-                    "'{id}' is already a named instance. Choose another ID with --as"
-                );
-                if alias.unwrap_or(name) == id {
-                    catalog.validate_unplaced(name, &mut files)?;
-                }
-            }
-            catalog.load(&mut files)?;
-            Ok(())
-        };
-        validate().with_context(|| format!("{} (profile {profile})", layout.display()))?;
+        catalog
+            .validate_unplaced(id, &proposal, &mut files)
+            .and_then(|()| catalog.load(&mut files))
+            .with_context(|| format!("{} (profile {profile})", layout.display()))?;
     }
     Ok(())
 }
@@ -336,11 +313,16 @@ impl Catalog {
         })
     }
 
-    fn describe(mut self) -> Vec<Entry> {
+    fn definition_names(&self) -> BTreeSet<String> {
         let mut names = BTreeSet::new();
         if let Library::Directories { roots, .. } = &self.library {
             DefinitionFile::discover(roots, &mut names);
         }
+        names
+    }
+
+    fn describe(mut self) -> Vec<Entry> {
+        let mut names = self.definition_names();
         let mut shadowed = Vec::new();
         for (id, settings) in self.layout.overrides.value() {
             if let Some(target) = settings.get("use").and_then(Value::as_str) {
@@ -399,18 +381,54 @@ impl Catalog {
         entries
     }
 
-    fn validate_unplaced(&self, name: &str, files: &mut Files) -> Result<()> {
-        // Placed buttons get these checks during load. Check the others
-        // without adding their popup providers to the running layout.
-        if self.layout.names.iter().any(|id| id == name) {
-            return Ok(());
+    fn validate_unplaced(
+        &self,
+        id: &str,
+        proposal: &WidgetChange,
+        files: &mut Files,
+    ) -> Result<()> {
+        let overrides = self.layout.overrides.value();
+        let uses_package = |name: &str| {
+            overrides
+                .get(name)
+                .and_then(|settings| settings["use"].as_str())
+                .unwrap_or(name)
+                == id
+        };
+        ensure!(
+            !matches!(proposal, WidgetChange::Install(_)) || uses_package(id),
+            "'{id}' is already a named instance. Choose another ID with --as"
+        );
+
+        let mut names = self.definition_names();
+        if matches!(proposal, WidgetChange::Remove) {
+            names.remove(id);
+        } else {
+            names.insert(id.to_owned());
         }
-        for (id, site) in self.resolve(name, files)?.targets {
-            if let Some(target) = self
-                .resolve_layout(&id, files)
-                .with_context(|| site.error(format!("popup target '{id}'")))?
-            {
-                target.widget.require_popup(&site)?;
+        names.extend(overrides.keys().cloned());
+        for placed in &self.layout.names {
+            names.remove(placed);
+        }
+
+        // Check both ends of each affected shortcut without making an
+        // unrelated broken definition a prerequisite for package changes.
+        for name in names {
+            let changed = uses_package(&name);
+            let found = match self.resolve(&name, files) {
+                Err(_) if !changed => continue,
+                result => result?,
+            };
+            for (target, site) in found.targets {
+                if !changed && !uses_package(&target) {
+                    continue;
+                }
+                if let Some(found) = self
+                    .resolve_layout(&target, files)
+                    .with_context(|| site.error(format!("popup target '{target}'")))?
+                {
+                    found.widget.require_popup(&site)?;
+                }
             }
         }
         Ok(())
