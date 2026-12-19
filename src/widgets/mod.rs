@@ -550,7 +550,9 @@ impl Catalog {
             .chain(self.layout.activities.keys())
             .collect::<BTreeSet<_>>()
         {
-            if !self.layout.placements.contains_key(id) {
+            // Workspaces have a placement without a provider. The implicit
+            // clock has a provider without an explicit placement.
+            if !widgets.iter().chain(&auxiliary).any(|w| w.id == *id) {
                 let site = self.layout.activities.get(id).or_else(|| targets.get(id));
                 if let Some(found) = resolve(id, report, site) {
                     auxiliary.push(found.widget);

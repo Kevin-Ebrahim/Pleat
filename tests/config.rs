@@ -284,6 +284,47 @@ fn custom_activity_options_require_a_compatible_provider() {
 }
 
 #[test]
+fn popup_shortcuts_share_the_visible_clock_provider() {
+    let f = Fixture::new();
+    let layout = "islands: [{widgets: [timer]}]\nwidgets: {timer: {interactions: {right: 'popup:bar.clock'}}}";
+    for yaml in [
+        layout.to_owned(),
+        layout.replace("[timer]", "[timer, bar.clock]"),
+    ] {
+        let config = f.load(&yaml);
+        let auxiliary = config["auxiliary"].as_array().unwrap();
+        assert_eq!(auxiliary.len(), 1);
+        assert_eq!(auxiliary[0]["id"], "bar.clock");
+    }
+    for yaml in [
+        format!("{layout}\nbar: {{clock: {{visible: false}}}}"),
+        layout.replace("[timer]", "[timer, clock]"),
+    ] {
+        f.invalid(&yaml, "popup target 'bar.clock'");
+    }
+}
+
+#[test]
+fn workspace_placement_cannot_supply_a_popup() {
+    Fixture::new().invalid(
+        "islands: [{widgets: [bar.workspaces, timer]}]\nwidgets: {timer: {interactions: {left: 'popup:bar.workspaces'}}}",
+        "popup target 'bar.workspaces'",
+    );
+}
+
+#[test]
+fn workspace_placement_cannot_supply_an_activity() {
+    Fixture::new().invalid(
+        "islands:
+  - widgets: [bar.workspaces]
+  - position: center
+    widgets: [bar.clock]
+    dynamic: {activities: [bar.workspaces]}",
+        "activity 'bar.workspaces'",
+    );
+}
+
+#[test]
 fn activities_share_providers_with_buttons_and_popup_shortcuts() {
     let f = Fixture::new();
     f.write("widgets/focus.yaml", "source: timer");
