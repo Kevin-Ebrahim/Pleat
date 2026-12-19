@@ -322,6 +322,48 @@ widgets:
 }
 
 #[test]
+fn shortcut_updates_resolve_popups_in_the_profile_that_places_them() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path();
+    fs::write(
+        root.join("pleat.yaml"),
+        "islands: []\nprofiles: {work: work.yaml}",
+    )
+    .unwrap();
+    let work = root.join("work.yaml");
+    let setup = "islands: [{widgets: [shortcut]}]\nwidgets: {journal: {use: timer}}";
+    fs::write(&work, setup).unwrap();
+    fs::create_dir(root.join("shortcut")).unwrap();
+    let manifest = root.join("shortcut/widget.yaml");
+    let original = "icon: S\naction: [echo]\ninteractions: {left: 'popup:journal'}";
+    fs::write(&manifest, original).unwrap();
+    run(
+        root,
+        &["install", "shortcut", "--config", "pleat.yaml"],
+        true,
+    );
+    let update = ["update", "shortcut", "--config", "pleat.yaml", "--dry-run"];
+    let revised = original.replace("icon: S", "icon: T");
+    fs::write(&manifest, &revised).unwrap();
+    run(root, &update, true);
+    run(root, &update[..4], true);
+    let installed = root.join("widgets/shortcut/widget.yaml");
+    assert_eq!(fs::read_to_string(&installed).unwrap(), revised);
+
+    fs::write(
+        &work,
+        "islands: [{widgets: [button]}]\nwidgets: {button: {use: shortcut}, journal: {use: timer}}",
+    )
+    .unwrap();
+    fs::write(&manifest, original).unwrap();
+    run(root, &update, true);
+    fs::write(&manifest, original.replace("journal", "missing")).unwrap();
+    reject(root, &update, "profile work");
+    reject(root, &update[..4], "popup target 'missing'");
+    assert_eq!(fs::read_to_string(installed).unwrap(), revised);
+}
+
+#[test]
 fn unplaced_shortcuts_keep_their_popup_when_the_target_changes() {
     let temp = tempfile::tempdir().unwrap();
     let root = temp.path();

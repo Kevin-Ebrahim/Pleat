@@ -124,16 +124,21 @@ pub fn validate_widget_change(
         library: library(),
         layout: Layout::empty(layout, &mut files)?,
     };
-    if !matches!(proposal, WidgetChange::Remove) {
+    let mut unplaced = catalog.definition_names();
+    if matches!(proposal, WidgetChange::Remove) {
+        unplaced.remove(id);
+    } else {
+        unplaced.insert(id.to_owned());
         catalog
             .resolve(id, &mut files)
             .with_context(|| format!("invalid package '{id}'"))?;
     }
     if !layout.try_exists()? {
-        return catalog.validate_unplaced(id, &proposal, &mut files);
+        return catalog.validate_unplaced(id, &proposal, &unplaced, &mut files);
     }
     let document = read(layout)?;
     let profiles = section(document.value(), "profiles", "profiles")?;
+    let mut catalogs = Vec::new();
     for profile in std::iter::once("base").chain(profiles.keys().map(String::as_str)) {
         // A shared layout can name a machine-specific file absent on this host.
         if profile != "base"
@@ -143,13 +148,25 @@ pub fn validate_widget_change(
             eprintln!("Skipped unavailable profile '{profile}'");
             continue;
         }
-        let mut files = Files::new();
         let catalog = Catalog {
             library: library(),
             layout: Layout::read(layout, &mut files, Some(profile))?,
         };
+        // Only check a definition as a standalone shortcut when no profile
+        // uses it. Each placement or explicit instance has its own bindings.
+        for name in catalog
+            .layout
+            .names
+            .iter()
+            .chain(catalog.layout.overrides.value().keys())
+        {
+            unplaced.remove(catalog.definition_id(name));
+        }
+        catalogs.push((profile, catalog));
+    }
+    for (profile, catalog) in catalogs {
         catalog
-            .validate_unplaced(id, &proposal, &mut files)
+            .validate_unplaced(id, &proposal, &unplaced, &mut files)
             .and_then(|()| catalog.load(&mut files))
             .with_context(|| format!("{} (profile {profile})", layout.display()))?;
     }
@@ -229,10 +246,7 @@ impl Catalog {
         ensure!(valid_widget_id(name), "invalid widget ID '{name}'");
         let mut overrides = self.layout.overrides.section(name)?;
         let reference = overrides.take("use");
-        let id = reference
-            .as_ref()
-            .and_then(|node| node.value().as_str())
-            .unwrap_or(name);
+        let id = self.definition_id(name);
         let (file, mut definition) = self.library.load(id, files).map_err(|error| {
             if let Some(node) = &reference {
                 error.context(
@@ -381,31 +395,29 @@ impl Catalog {
         entries
     }
 
+    fn definition_id<'a>(&'a self, name: &'a str) -> &'a str {
+        self.layout
+            .overrides
+            .value()
+            .get(name)
+            .and_then(|settings| settings["use"].as_str())
+            .unwrap_or(name)
+    }
+
     fn validate_unplaced(
         &self,
         id: &str,
         proposal: &WidgetChange,
+        unplaced: &BTreeSet<String>,
         files: &mut Files,
     ) -> Result<()> {
         let overrides = self.layout.overrides.value();
-        let uses_package = |name: &str| {
-            overrides
-                .get(name)
-                .and_then(|settings| settings["use"].as_str())
-                .unwrap_or(name)
-                == id
-        };
         ensure!(
-            !matches!(proposal, WidgetChange::Install(_)) || uses_package(id),
+            !matches!(proposal, WidgetChange::Install(_)) || self.definition_id(id) == id,
             "'{id}' is already a named instance. Choose another ID with --as"
         );
 
-        let mut names = self.definition_names();
-        if matches!(proposal, WidgetChange::Remove) {
-            names.remove(id);
-        } else {
-            names.insert(id.to_owned());
-        }
+        let mut names = unplaced.clone();
         names.extend(overrides.keys().cloned());
         for placed in &self.layout.names {
             names.remove(placed);
@@ -414,13 +426,13 @@ impl Catalog {
         // Check both ends of each affected shortcut without making an
         // unrelated broken definition a prerequisite for package changes.
         for name in names {
-            let changed = uses_package(&name);
+            let changed = self.definition_id(&name) == id;
             let found = match self.resolve(&name, files) {
                 Err(_) if !changed => continue,
                 result => result?,
             };
             for (target, site) in found.targets {
-                if !changed && !uses_package(&target) {
+                if !changed && self.definition_id(&target) != id {
                     continue;
                 }
                 if let Some(found) = self
