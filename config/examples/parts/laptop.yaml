@@ -1,0 +1,8 @@
+islands:
+  update:
+    system:
+      widgets:
+        insert:
+          - before: bluetooth
+            items: [brightness]
+        append: [battery]

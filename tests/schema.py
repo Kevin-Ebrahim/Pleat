@@ -23,7 +23,7 @@ class Conformance(unittest.TestCase):
             for kind in ("layout", "fragment", "widget")
         }
 
-    def check(self, kind, document, valid, *, runtime=None, base=None, completion=None):
+    def check(self, kind, document, valid, *, runtime=None, base=None, completion=None, profile=None):
         with self.subTest(kind=kind, document=document), tempfile.TemporaryDirectory() as tmp:
             try:
                 self.validate[kind](document)
@@ -44,14 +44,29 @@ class Conformance(unittest.TestCase):
                 layout = {"islands": [{"widgets": ["example"]}]}
             path = root / "pleat.yaml"
             path.write_text(json.dumps(layout))
+            env = os.environ.copy()
+            if profile is None:
+                env.pop("PLEAT_PROFILE", None)
+            else:
+                env["PLEAT_PROFILE"] = profile
+            env["XDG_STATE_HOME"] = tmp
             result = subprocess.run(
                 [BINARY, "check", "--json", "--config", path],
-                env={**os.environ, "XDG_STATE_HOME": tmp},
+                env=env,
                 capture_output=True, text=True,
             )
             expected = valid if runtime is None else runtime
             self.assertEqual(result.returncode, 0 if expected else 1, result.stdout + result.stderr)
             self.assertEqual("config" in json.loads(result.stdout), expected)
+
+    def test_profiles_and_machine_names(self):
+        profiles = {"laptop": "base.yaml"}
+        self.check("layout", {"profiles": profiles}, True, profile="laptop")
+        self.check("layout", {"profiles": {}}, False)
+        for path in ("https://example.org/layout.yaml", " \t ", "bad\0path"):
+            self.check("layout", {"islands": [], "profiles": {"laptop": path}}, False)
+        for host, valid in [("a", True), ("my-host", True), (" host", False), ("host ", False)]:
+            self.check("layout", {"islands": [], "profiles": profiles, "machines": {host: "laptop"}}, valid)
 
     def test_partial_fragments_and_definitions(self):
         self.check("layout", {"defaults": {"size": 16}}, False)

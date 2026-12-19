@@ -107,7 +107,13 @@ impl Installation {
             .output();
     }
 
-    pub fn launch(&self, snapshot: &Snapshot<'_>, detached: bool, fallback: bool) -> Result<()> {
+    pub fn launch(
+        &self,
+        snapshot: &Snapshot<'_>,
+        detached: bool,
+        fallback: bool,
+        profile: Option<&str>,
+    ) -> Result<()> {
         let mut qs = Command::new("qs");
         ensure!(
             self.legacy_instance().is_none(),
@@ -115,6 +121,11 @@ impl Installation {
         );
         if detached {
             qs.arg("-d");
+        }
+        // LiveConfig runs check again on each save. Keep explicit overrides
+        // but let automatic hostname selection follow edits to the layout.
+        if let Some(name) = profile {
+            qs.env("PLEAT_PROFILE", name);
         }
         let data = serde_json::to_string(snapshot)?;
         crate::state::migrate()?;

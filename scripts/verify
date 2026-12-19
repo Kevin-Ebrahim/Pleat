@@ -2,6 +2,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
+unset PLEAT_PROFILE
 python3 scripts/check-color-fades.py
 
 # Test the checkout launcher against the binary this run builds.
@@ -45,6 +46,9 @@ git ls-files -z -- ui config docs README.md PRODUCT.md AGENTS.md LICENSE |
     pleat/pleat widgets
     for layout in pleat/config/examples/*.yaml; do
         pleat/pleat check --config "$layout"
+    done
+    for profile in laptop focus; do
+        pleat/pleat check --config pleat/config/examples/profiles.yaml --profile "$profile"
     done
 )
 PLEAT_TEST_ROOT="$stage/pleat" python3 -B tests/desktop/run.py

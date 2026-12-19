@@ -94,7 +94,22 @@ impl Kind {
 
 pub fn layout_schema() -> Value {
     let mut schema = layout(Form::Complete, "Pleat layout");
-    schema["anyOf"] = json!([{"required":["islands"]},{"required":["imports"]}]);
+    let name = json!({"pattern":"^[a-z0-9][a-z0-9-]*$", "not":{"const":"base"}});
+    schema["properties"]["profiles"] = json!({
+        "description":"Named layout fragments to apply after the main layout.",
+        "type":"object", "propertyNames":name,
+        "additionalProperties":{"type":"string","pattern":r"\S","not":{"pattern":r"://|\u0000"}}
+    });
+    schema["properties"]["machines"] = json!({
+        "description":"Select a declared profile by exact hostname.",
+        "type":"object", "propertyNames":{"pattern":r"^\S(?:[\s\S]*\S)?$"},
+        "additionalProperties":{"type":"string","allOf":[name]}
+    });
+    schema["anyOf"] = json!([
+        {"required":["islands"]},
+        {"required":["imports"]},
+        {"required":["profiles"],"properties":{"profiles":{"minProperties":1}}}
+    ]);
     schema
 }
 

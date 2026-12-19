@@ -55,7 +55,7 @@ leaves it alone. When creating a layout, Pleat stops if `parts/` already
 exists. You can add `imports` to an existing layout by hand.
 
 Pleat reads local files in the order listed, applying each file's own
-imports first. Later files override earlier ones. The main file wins.
+imports first. Later files override earlier ones. The main file wins over its imports.
 Mappings merge field by field. A plain list replaces the entire earlier
 list, so move your existing `islands` list into the shared file before
 trying the edits above.
@@ -103,6 +103,51 @@ for imports, icons and QML start beside the YAML file that names them.
 Review shared files before running them. They can specify commands and QML.
 If a save breaks an import, the bar keeps its last working layout and
 checks again when you fix the file.
+
+## Share a layout across machines
+
+Keep the common layout in one file. Give each machine a profile only
+when its controls differ. The [profiles example](../config/examples/profiles.yaml)
+uses the same bar and colours on every machine.
+
+```yaml
+imports: [parts/bar.yaml, parts/appearance.yaml]
+
+profiles:
+  laptop: parts/laptop.yaml
+  focus: parts/focus.yaml
+
+machines:
+  my-laptop: laptop
+```
+
+Replace `my-laptop` with the exact output of `uname -n`. Quote hostnames
+that look like numbers or booleans. Other machines use the base layout.
+Several hostnames can share a profile.
+
+The [laptop profile](../config/examples/parts/laptop.yaml) adds Brightness
+and Battery. The [focus profile](../config/examples/parts/focus.yaml) keeps
+only Night Light and Audio on the right. Compare them without changing
+your running bar.
+
+```sh
+./pleat check --config config/examples/profiles.yaml --profile base
+./pleat check --config config/examples/profiles.yaml --profile laptop
+./pleat check --config config/examples/profiles.yaml --profile focus
+```
+
+Use `--profile` with `run`, `start`, `check` or `widgets`. It takes precedence
+over `PLEAT_PROFILE`, then the hostname match. `base` skips the profile.
+An explicit choice lasts for that launch, including reloads. With automatic
+selection, editing `machines` switches the running bar on save. After a
+hostname change, run `./pleat reload`.
+
+Declare `profiles` and `machines` only in the main file. Use lowercase
+letters, digits and internal hyphens for profile names. Pleat reserves
+`base`. Each profile points to a local [fragment](#get-completions-in-your-editor)
+and can use imports, resets and list edits. Pleat applies the selected
+fragment last. It reads and watches only that profile and its imports
+alongside the main layout. Check each profile separately before sharing.
 
 ## Write YAML values
 

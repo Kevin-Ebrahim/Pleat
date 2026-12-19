@@ -2,12 +2,10 @@ use super::{Document, Field, Site, compose, styles::Styles};
 use crate::{Files, mapping, text};
 use anyhow::{Context, Result, ensure};
 use serde_json::{Value, json};
-use std::{
-    collections::{BTreeMap, HashSet},
-    path::Path,
-};
+use std::{collections::BTreeMap, path::Path};
 
 pub struct Layout {
+    pub profile: Option<String>,
     pub styles: Styles,
     pub islands: Vec<Value>,
     pub names: Vec<String>,
@@ -69,23 +67,28 @@ fn dynamic(
 }
 
 impl Layout {
-    pub fn read(path: &Path, files: &mut Files) -> Result<Self> {
-        let document = compose::load(path, files)?;
+    pub fn read(path: &Path, files: &mut Files, requested: Option<&str>) -> Result<Self> {
+        let (document, profile) = compose::load(path, files, requested)?;
         let styles = Styles::new(&document, files)?;
-        Self::resolve(document, styles)
+        Self::resolve(document, styles, profile)
     }
 
-    fn resolve(mut document: Document, mut styles: Styles) -> Result<Self> {
+    fn resolve(
+        mut document: Document,
+        mut styles: Styles,
+        profile: Option<String>,
+    ) -> Result<Self> {
         let mut names = vec![];
         let mut activities = BTreeMap::new();
         let mut feedback = BTreeMap::new();
         let mut islands = vec![];
-        let mut seen = HashSet::new();
-        let mut ids = HashSet::new();
+        let mut seen = BTreeMap::new();
+        let mut ids = BTreeMap::new();
         let entries = document
             .take("islands")
-            .with_context(|| document.root().at("islands").error("must be a list"))?
-            .into_items()?;
+            .with_context(|| document.root().at("islands").error("must be a list"))?;
+        let island_list = entries.root().at("islands").site();
+        let entries = entries.into_items()?;
         let data = document.value();
         for (i, entry) in entries.into_iter().enumerate() {
             let entry = entry.into_mapping()?;
@@ -94,10 +97,13 @@ impl Layout {
             let default_id = format!("island-{}", i + 1);
             let id = text(island, "id", &default_id)
                 .with_context(|| at.child("id").error("must be a nonempty name"))?;
-            ensure!(
-                ids.insert(id.to_owned()),
-                at.child("id").error(format!("duplicate island ID '{id}'"))
-            );
+            let id_field = at.child("id");
+            if let Some(first) = ids.insert(id.to_owned(), id_field.site()) {
+                return Err(first
+                    .error(format!("duplicate island ID '{id}'"))
+                    .related(id_field)
+                    .into());
+            }
             let position = text(island, "position", "right")?;
             let shape = text(island, "shape", "capsule")?;
             let widgets = island
@@ -109,12 +115,13 @@ impl Layout {
                 let name = w
                     .as_str()
                     .with_context(|| format!("invalid widget ID {w}"))?;
-                ensure!(
-                    seen.insert(name.to_owned()),
-                    at.child("widgets")
-                        .index(j)
+                let placement = at.child("widgets").index(j);
+                if let Some(first) = seen.insert(name.to_owned(), placement.site()) {
+                    return Err(first
                         .error(format!("duplicate widget {name}"))
-                );
+                        .related(placement)
+                        .into());
+                }
                 if !ELEMENTS.iter().any(|(id, _)| *id == name) {
                     names.push(name.to_owned());
                 }
@@ -141,15 +148,27 @@ impl Layout {
             islands.push(group);
         }
         let mut implicit = vec![];
+        let visibility = |name: &str| {
+            document
+                .root()
+                .child("bar")
+                .child(&name[4..])
+                .child("visible")
+                .at(format!("{name}.visible"))
+        };
         for (name, position) in ELEMENTS {
             let mut skin = styles.bar[&name[4..]].clone();
             if skin["visible"] == false {
-                ensure!(
-                    !seen.contains(name),
-                    "{name} is hidden but also placed in an island"
-                );
-            } else if !seen.contains(name) {
-                ensure!(!ids.contains(name), "duplicate island ID '{name}'");
+                if let Some(placement) = seen.get(name) {
+                    return Err(placement
+                        .error(format!("{name} is hidden but also placed in an island"))
+                        .related(visibility(name))
+                        .into());
+                }
+            } else if !seen.contains_key(name) {
+                if let Some(id) = ids.get(name) {
+                    return Err(id.error(format!("duplicate island ID '{name}'")).into());
+                }
                 skin["padding"] = 0.into();
                 implicit.push(json!({"id":name,"position":position,"shape":"capsule","widgets":[name],"style":skin}));
             }
@@ -157,13 +176,17 @@ impl Layout {
         implicit.extend(islands);
         ensure!(
             !implicit.is_empty(),
-            "layout needs at least one visible island"
+            ELEMENTS.into_iter().fold(
+                island_list.error("layout needs at least one visible island"),
+                |error, (name, _)| error.related(visibility(name))
+            )
         );
 
         Ok(Self {
+            profile,
             styles,
             islands: implicit,
-            clock_placed: seen.contains("bar.clock"),
+            clock_placed: seen.contains_key("bar.clock"),
             names,
             activities,
             feedback,

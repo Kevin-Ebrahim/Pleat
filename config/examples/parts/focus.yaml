@@ -1,0 +1,4 @@
+islands:
+  update:
+    system:
+      widgets: [night-light, audio]

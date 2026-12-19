@@ -3,6 +3,7 @@ mod diagnostic;
 mod edits;
 mod layout;
 mod path;
+mod profiles;
 pub(crate) mod schema;
 pub use schema::{fragment_schema, layout_schema, widget_schema};
 mod document;
@@ -26,6 +27,8 @@ pub(crate) use {
 
 #[derive(Serialize)]
 pub struct Configuration {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub profile: Option<String>,
     pub(crate) theme: Value,
     pub(crate) bar: Object,
     pub(crate) islands: Vec<Value>,
@@ -50,9 +53,9 @@ pub struct Snapshot<'a> {
     watch: Files,
 }
 
-pub fn snapshot<'a>(path: &'a Path, defaults: &Path) -> Snapshot<'a> {
+pub fn snapshot<'a>(path: &'a Path, defaults: &Path, profile: Option<&str>) -> Snapshot<'a> {
     let mut files = Files::from([path.to_owned()]);
-    let outcome = match Catalog::open(path, defaults, &mut files)
+    let outcome = match Catalog::open(path, defaults, &mut files, profile)
         .and_then(|catalog| catalog.load(&mut files))
     {
         Ok(config) => Outcome::Config(Box::new(config)),

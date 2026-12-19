@@ -94,6 +94,9 @@ struct Args {
     command: Option<Action>,
     #[arg(long, global = true)]
     config: Option<PathBuf>,
+    /// Select a named profile or use base to skip machine overrides
+    #[arg(long, global = true)]
+    profile: Option<String>,
     /// Machine-readable output for check and widgets
     #[arg(long, global = true)]
     json: bool,
@@ -102,6 +105,11 @@ struct Args {
 fn run(args: Args) -> Result<ExitCode> {
     use Action::*;
     let command = args.command.unwrap_or(Run);
+    if args.profile.is_some() && !matches!(command, Run | Start | Check | Widgets) {
+        bail!("--profile requires run, start, check or widgets");
+    }
+    let requested = args.profile.or_else(|| std::env::var("PLEAT_PROFILE").ok());
+    let profile = requested.as_deref();
     if args.json && !matches!(command, Check | Widgets) {
         Args::command()
             .error(
@@ -179,7 +187,7 @@ fn run(args: Args) -> Result<ExitCode> {
         args.config.unwrap_or(personal)
     })?;
     if matches!(command, Widgets) {
-        let entries = entries(&path, defaults)?;
+        let entries = entries(&path, defaults, profile)?;
         if args.json {
             println!("{}", serde_json::to_string(&entries)?);
         } else {
@@ -202,7 +210,7 @@ fn run(args: Args) -> Result<ExitCode> {
             .any(|e| matches!(e.definition, Definition::Invalid { .. }));
         return Ok(ExitCode::from(failed as u8));
     }
-    let result = snapshot(&path, defaults);
+    let result = snapshot(&path, defaults, profile);
     if args.json {
         println!("{}", serde_json::to_string(&result)?);
         return Ok(ExitCode::from(
@@ -219,10 +227,13 @@ fn run(args: Args) -> Result<ExitCode> {
             .iter()
             .map(|w| w.id.as_str())
             .collect::<Vec<_>>();
+        if let Some(name) = &config.profile {
+            println!("Profile {name}");
+        }
         println!("{}: {}", path.display(), ids.join(", "));
         return Ok(ExitCode::SUCCESS);
     }
-    installation.launch(&result, matches!(command, Start), fallback)?;
+    installation.launch(&result, matches!(command, Start), fallback, profile)?;
     Ok(ExitCode::SUCCESS)
 }
 
