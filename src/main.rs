@@ -6,11 +6,12 @@ mod notifications;
 mod release;
 mod sonora;
 mod state;
+mod terminal;
 mod widget;
 mod world_zones;
 
 use anyhow::{Result, bail};
-use clap::{CommandFactory, Parser, Subcommand, error::ErrorKind};
+use clap::{CommandFactory, FromArgMatches, Parser, Subcommand, error::ErrorKind};
 use pleat::{Definition, Outcome, entries, snapshot};
 use std::{path::PathBuf, process::ExitCode};
 
@@ -53,6 +54,28 @@ enum Action {
     /// List placed and available widgets
     Widgets,
     /// Create, check, preview and manage widget packages
+    #[command(override_help = "Usage: pleat widget <COMMAND>
+
+Development
+  new        Create a widget from a template
+  check      Inspect a definition without running it
+  preview    Run a trusted widget in a separate bar
+
+Package management
+  install    Copy a folder or fetch an HTTPS Git repository
+  list       List managed packages and local edits
+  update     Refresh a package from its source
+  remove     Remove an unused package
+
+Package changes check all available profiles in the selected layout.
+
+Examples
+  pleat widget new reading-note --template popup
+  pleat widget preview reading-note
+  pleat widget install ./reading-note
+  pleat widget update reading-note --dry-run
+
+Use pleat widget <COMMAND> --help for options.")]
     Widget {
         #[command(subcommand)]
         operation: widget::Operation,
@@ -98,12 +121,13 @@ enum Action {
 struct Args {
     #[command(subcommand)]
     command: Option<Action>,
+    /// Use this layout file instead of the personal or bundled layout
     #[arg(long, global = true)]
     config: Option<PathBuf>,
     /// Select a named profile or use base to skip machine overrides
     #[arg(long, global = true)]
     profile: Option<String>,
-    /// Machine-readable output for check, widgets, widget check and widget list
+    /// Print machine-readable JSON
     #[arg(long, global = true)]
     json: bool,
 }
@@ -122,11 +146,11 @@ fn run(args: Args) -> Result<ExitCode> {
     }
     let requested = args.profile.or_else(|| std::env::var("PLEAT_PROFILE").ok());
     let profile = requested.as_deref();
-    if args.json && !matches!(command, Check | Widgets) {
+    if args.json && !matches!(command, Check | Widgets | Status) {
         Args::command()
             .error(
                 ErrorKind::ArgumentConflict,
-                "--json requires check or widgets",
+                "--json requires check, widgets or status",
             )
             .exit()
     }
@@ -243,7 +267,7 @@ fn run(args: Args) -> Result<ExitCode> {
                                 .collect::<Vec<_>>();
                             print!("settings [{}]  ", names.join(", "));
                         }
-                        println!("{}", path.display());
+                        println!("{}", terminal::path(path));
                     }
                     Definition::Invalid { error } => println!("{error}"),
                 }
@@ -272,7 +296,7 @@ fn run(args: Args) -> Result<ExitCode> {
             .map(|w| w.id.as_str())
             .collect::<Vec<_>>();
         if let Some(name) = &config.profile {
-            println!("Profile {name}");
+            println!("{} {name}", terminal::heading("Profile"));
         }
         if ids.is_empty() {
             println!("{}: layout valid", path.display());
@@ -285,9 +309,47 @@ fn run(args: Args) -> Result<ExitCode> {
     Ok(ExitCode::SUCCESS)
 }
 
+// Keep global flag placement compatible with existing shortcuts. Clap copies
+// globals into every subcommand during build, including commands that reject them.
+fn parse() -> Args {
+    let cmd = Args::command();
+    let globals = cmd
+        .get_arguments()
+        .filter(|arg| arg.is_global_set())
+        .cloned()
+        .collect::<Vec<_>>();
+    let options = |cmd: clap::Command, config: bool, profile: bool, json: bool| {
+        cmd.args(globals.iter().cloned().map(|arg| {
+            let visible = match arg.get_id().as_str() {
+                "config" => config,
+                "profile" => profile,
+                "json" => json,
+                _ => true,
+            };
+            arg.hide(!visible)
+        }))
+    };
+    let cmd = cmd.mut_subcommands(|cmd| match cmd.get_name() {
+        "help" => cmd,
+        "run" | "start" => options(cmd, true, true, false),
+        "check" | "widgets" => options(cmd, true, true, true),
+        "edit" | "init" => options(cmd, true, false, false),
+        "status" => options(cmd, false, false, true),
+        "widget" => cmd.mut_subcommands(|sub| match sub.get_name() {
+            "help" => sub,
+            "new" | "preview" => options(sub, false, false, false),
+            "check" => options(sub, false, false, true),
+            "list" => options(sub, true, false, true),
+            _ => options(sub, true, false, false),
+        }),
+        _ => options(cmd, false, false, false),
+    });
+    Args::from_arg_matches(&cmd.get_matches()).unwrap_or_else(|e| e.exit())
+}
+
 fn main() -> ExitCode {
-    run(Args::parse()).unwrap_or_else(|error| {
-        eprintln!("pleat: {error:#}");
+    run(parse()).unwrap_or_else(|error| {
+        terminal::error(&format!("{error:#}"));
         ExitCode::FAILURE
     })
 }
