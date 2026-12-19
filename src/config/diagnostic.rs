@@ -120,19 +120,20 @@ impl Diagnostic {
         self.related.push(field.site());
         self
     }
+
+    pub(crate) fn render(&self, site: impl Fn(&Site) -> String) -> String {
+        let mut text = format!("{} {}", site(&self.site), self.message);
+        if !self.related.is_empty() {
+            let related = self.related.iter().map(site).collect::<Vec<_>>();
+            text.push_str(&format!(" (see {})", related.join(", ")));
+        }
+        text
+    }
 }
 
 impl fmt::Display for Diagnostic {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "{} {}", self.site, self.message)?;
-        if let Some((first, rest)) = self.related.split_first() {
-            write!(f, " (see {first}")?;
-            for site in rest {
-                write!(f, ", {site}")?;
-            }
-            write!(f, ")")?;
-        }
-        Ok(())
+        f.write_str(&self.render(Site::to_string))
     }
 }
 

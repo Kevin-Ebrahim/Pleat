@@ -69,6 +69,19 @@ pub struct LayoutError {
 }
 
 impl LayoutError {
+    pub fn render(&self, site: impl Fn(&Site) -> String) -> String {
+        self.cause
+            .chain()
+            .map(
+                |part| match part.downcast_ref::<crate::config::Diagnostic>() {
+                    Some(diagnostic) => diagnostic.render(&site),
+                    None => part.to_string(),
+                },
+            )
+            .collect::<Vec<_>>()
+            .join(": ")
+    }
+
     pub fn missing_definition(&self) -> Option<&str> {
         self.cause
             .downcast_ref::<package::MissingDefinition>()
@@ -96,6 +109,13 @@ impl LayoutError {
 impl std::fmt::Display for LayoutError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(f, "{:#}", self.cause)
+    }
+}
+
+// The catalogue's JSON error remains a single string.
+impl Serialize for LayoutError {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.collect_str(self)
     }
 }
 

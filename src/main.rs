@@ -294,7 +294,7 @@ fn run(args: Args) -> Result<ExitCode> {
 
 fn main() -> ExitCode {
     cli::parse().and_then(run).unwrap_or_else(|error| {
-        terminal::error(&format!("{error:#}"));
+        terminal::error(&error);
         ExitCode::FAILURE
     })
 }

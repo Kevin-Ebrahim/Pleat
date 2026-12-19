@@ -273,8 +273,8 @@ pub(super) fn resolve(name: &Field, w: &mut Object) -> Result<Source> {
             let has_icon = w.get("icon").is_some_and(|v| v != "");
             ensure!(
                 has_icon && (w.contains_key("action") || w.contains_key("popup")),
-                "{} needs an icon and an action or popup",
                 name.child(if has_icon { "action" } else { "icon" })
+                    .error("needs an icon and an action or popup")
             );
         }
         Source::Clock

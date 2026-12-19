@@ -85,8 +85,19 @@ pub enum Definition {
         settings: Box<Widget>,
     },
     Invalid {
-        error: String,
+        error: LayoutError,
     },
+}
+
+impl Definition {
+    fn invalid(id: &str, cause: anyhow::Error) -> Self {
+        Self::Invalid {
+            error: LayoutError {
+                failure: Failure::Provider(id.into()),
+                cause,
+            },
+        }
+    }
 }
 
 pub fn entries(path: &Path, fallback: &Path, profile: Option<&str>) -> Result<Vec<Entry>> {
@@ -456,9 +467,7 @@ impl Catalog {
                         metadata: found.metadata,
                         settings: Box::new(found.widget),
                     },
-                    Err(e) => Definition::Invalid {
-                        error: format!("{e:#}"),
-                    },
+                    Err(e) => Definition::invalid(id, e),
                 };
                 Entry {
                     id: id.clone(),
@@ -475,12 +484,10 @@ impl Catalog {
             self.layout.overrides.take(&id);
             if let Err(e) = self.resolve(&id, &mut Files::new()).provider {
                 entries.push(Entry {
+                    definition: Definition::invalid(&id, e),
                     id,
                     placed: false,
                     activity: false,
-                    definition: Definition::Invalid {
-                        error: format!("{e:#}"),
-                    },
                 });
             }
         }

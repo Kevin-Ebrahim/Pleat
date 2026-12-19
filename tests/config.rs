@@ -3677,6 +3677,19 @@ fn invalid_popup_reports_every_gesture_together() {
     assert_eq!(report.errors[0].site().unwrap().line, 4);
 }
 
+fn failed_diagnostic(home: &Path, config: &Path, args: &[&str]) -> String {
+    let out = Command::new(env!("CARGO_BIN_EXE_pleat"))
+        .env_remove("PLEAT_PROFILE")
+        .env("HOME", home)
+        .args(args)
+        .arg("--config")
+        .arg(config)
+        .output()
+        .unwrap();
+    assert_eq!(out.status.code(), Some(1), "{out:?}");
+    String::from_utf8([out.stdout, out.stderr].concat()).unwrap()
+}
+
 #[test]
 fn only_human_diagnostics_shorten_home_paths() {
     let f = Fixture::new();
@@ -3685,18 +3698,7 @@ fn only_human_diagnostics_shorten_home_paths() {
         "my home/lab/bad file.yaml",
         "islands: [{widgets: [timer]}]\nwidgets: {timer: {interactions: {left: 'popup:absent'}}}",
     );
-    let run = |config: &Path, args: &[&str]| {
-        let out = Command::new(env!("CARGO_BIN_EXE_pleat"))
-            .env_remove("PLEAT_PROFILE")
-            .env("HOME", &home)
-            .args(args)
-            .arg("--config")
-            .arg(config)
-            .output()
-            .unwrap();
-        assert_eq!(out.status.code(), Some(1), "{out:?}");
-        String::from_utf8([out.stdout, out.stderr].concat()).unwrap()
-    };
+    let run = |config: &Path, args: &[&str]| failed_diagnostic(&home, config, args);
     let errors = run(&layout, &["check"]);
     assert!(errors.contains("~/lab/bad file.yaml:2"), "{errors}");
     assert_eq!(
@@ -3728,8 +3730,14 @@ fn only_human_diagnostics_shorten_home_paths() {
     );
     let errors = run(&layout, &["check"]);
     assert!(errors.contains("~/lab/bad file.yaml: line 2"), "{errors}");
-    let sibling = f.write("my home-extra/bad.yaml", "islands: wrong");
-    assert!(run(&sibling, &["check"]).contains(sibling.to_str().unwrap()));
+    f.write("my home/lab/bad file.yaml", "islands: wrong");
+    let errors = run(&layout, &["check"]);
+    assert!(errors.contains("~/lab/bad file.yaml: line 1"), "{errors}");
+    for dir in ["my home-extra", "my home:backup"] {
+        let sibling = f.write(&format!("{dir}/bad.yaml"), "islands: wrong");
+        let errors = run(&sibling, &["check"]);
+        assert!(errors.contains(sibling.to_str().unwrap()), "{errors}");
+    }
 }
 
 #[test]
@@ -3802,5 +3810,50 @@ widgets:
         ] {
             assert_eq!(errors.matches(message).count(), 1, "{errors}");
         }
+    }
+}
+
+#[test]
+fn rejected_values_are_literal_even_when_they_contain_a_source_path() {
+    let f = Fixture::new();
+    let home = f.root.path();
+    f.write(
+        "widgets/demo.yaml",
+        "source: timer\nsettings: {increment: {type: integer, default: 1}}",
+    );
+    let file = f.path("pleat.yaml");
+    let literal = format!(
+        "read {}/notes and {}: line 4: widgets.demo.settings.increment",
+        home.display(),
+        file.display()
+    );
+    let layout = format!(
+        "islands: [{{widgets: [demo]}}]\nwidgets:\n  demo:\n    settings: {{increment: '{literal}'}}"
+    );
+    f.write("pleat.yaml", &layout);
+    for command in ["check", "widgets"] {
+        let errors = failed_diagnostic(home, &file, &[command]);
+        assert!(
+            errors.contains(&format!("received {literal:?}")),
+            "{errors}"
+        );
+        assert!(
+            errors.contains("~/pleat.yaml: line 4: widgets.demo.settings.increment"),
+            "{errors}"
+        );
+        let json = failed_diagnostic(home, &file, &[command, "--json"]);
+        let result: Value = serde_json::from_str(&json).unwrap();
+        let message = if command == "check" {
+            &result["error"]
+        } else {
+            &result[0]["error"]
+        };
+        let error = message.as_str().unwrap();
+        assert!(error.contains(&format!("received {literal:?}")), "{error}");
+        assert!(
+            error.contains(&format!("{}: line 4:", file.display())),
+            "{error}"
+        );
+        assert!(!error.contains("~/pleat.yaml"), "{error}");
     }
 }

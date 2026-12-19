@@ -358,7 +358,7 @@ pub(crate) fn resolve(
             let spec = specs
                 .as_ref()
                 .and_then(|doc| doc.value().get(key))
-                .with_context(|| field.error("unknown widget setting"))?;
+                .ok_or_else(|| field.error("unknown widget setting"))?;
             Type::parse(spec, &field)?
                 .check_value(spec, value, &field)
                 .with_context(|| RejectedSetting {

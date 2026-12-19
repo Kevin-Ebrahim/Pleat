@@ -27,39 +27,35 @@ pub fn heading(message: &str) -> String {
     }
 }
 
-// Error chains can include several files. Only shorten whole path
-// prefixes, leaving quoted values, URLs and similarly named paths alone.
-pub fn diagnostic(message: &str) -> String {
-    let Some(home) = home() else {
-        return message.to_owned();
-    };
-    let home = home.to_string_lossy();
-    let home = home.trim_end_matches('/');
-    let mut text = String::new();
-    let mut start = 0;
-    for (at, _) in message.match_indices(home) {
-        let end = at + home.len();
-        let before = &message[..at];
-        let after = &message[end..];
-        if (before.is_empty() || before.ends_with(char::is_whitespace) || before.ends_with('('))
-            && (after.is_empty() || after.starts_with(['/', ':']))
-        {
-            text.push_str(&message[start..at]);
-            text.push('~');
-            start = end;
-        }
+// Some older validators and YAML errors still start with a plain filename.
+// Only abbreviate the leading path. The rest can include literal user input.
+fn leading_path(mut message: String) -> String {
+    if let Some(home) = home()
+        && let Some(rest) = message.strip_prefix(home.to_string_lossy().trim_end_matches('/'))
+        && rest.starts_with('/')
+    {
+        message.replace_range(..message.len() - rest.len(), "~");
     }
-    text.push_str(&message[start..]);
-    text
+    message
 }
 
-pub fn error(message: &str) {
+pub fn diagnostic(problem: &pleat::LayoutError) -> String {
+    leading_path(
+        problem.render(|site| format!("{}: line {}: {}", path(&site.file), site.line, site.path)),
+    )
+}
+
+pub fn error(error: &anyhow::Error) {
+    print_error(&leading_path(format!("{error:#}")));
+}
+
+fn print_error(message: &str) {
     let label = if io::stderr().is_terminal() && env::var_os("NO_COLOR").is_none() {
         "\x1b[31mpleat:\x1b[0m"
     } else {
         "pleat:"
     };
-    eprintln!("{label} {}", diagnostic(message));
+    eprintln!("{label} {message}");
 }
 
 pub fn value(v: &serde_json::Value) -> String {
@@ -126,7 +122,7 @@ pub fn diagnostics(layout: &Path, defaults: &Path, report: &pleat::Inspection) {
             continue;
         }
         blocked = true;
-        error(&problem.to_string());
+        print_error(&diagnostic(problem));
         if let Some(setting) = problem.rejected_setting()
             && ["min", "max", "step", "options"]
                 .iter()
