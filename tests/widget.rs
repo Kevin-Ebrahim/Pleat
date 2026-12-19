@@ -122,6 +122,11 @@ fn check_resolves_helpers_without_executing_anything() {
         result["config"]["widgets"][0]["action"],
         json!([script, "marker"])
     );
+    let checked = String::from_utf8(run(root, &["check", "audio"], true).stdout).unwrap();
+    assert!(
+        checked.contains("marker") && checked.contains("have not run"),
+        "{checked}"
+    );
     assert!(!root.join("marker").exists());
     fs::write(&file, "icon: X\npopup: {qml: Missing.qml}").unwrap();
     let failed = check(root, "audio", false);

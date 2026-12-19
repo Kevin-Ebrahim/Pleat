@@ -154,6 +154,7 @@ Loader {
                 id: view
                 width: parent.width
                 property string path: page.options.qml ?? ""
+                onStatusChanged: LiveConfig.componentStatus(path, status)
                 onPathChanged: if (path) setSource(path, {widget: page.widget})
             }
             Text {
