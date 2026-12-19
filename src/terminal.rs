@@ -101,16 +101,6 @@ pub fn reference(r: &pleat::Reference) -> String {
 }
 
 pub fn diagnostics(layout: &Path, defaults: &Path, report: &pleat::Inspection) {
-    for (alias, hint) in report.missing_unplaced(layout, defaults) {
-        eprintln!(
-            "Warning: {}:{}  Unplaced widget '{}' uses missing definition '{}'.{hint} See `pleat widgets`.",
-            path(&alias.site.file),
-            alias.site.line,
-            alias.instance,
-            alias.definition
-        );
-    }
-
     let mut missing = std::collections::BTreeMap::new();
     let mut blocked = false;
     for problem in &report.errors {
@@ -118,7 +108,7 @@ pub fn diagnostics(layout: &Path, defaults: &Path, report: &pleat::Inspection) {
             let hints = missing
                 .entry(id)
                 .or_insert_with(std::collections::BTreeSet::new);
-            hints.extend(problem.suggestion());
+            hints.extend(problem.suggestion().cloned());
             continue;
         }
         blocked = true;
@@ -131,6 +121,23 @@ pub fn diagnostics(layout: &Path, defaults: &Path, report: &pleat::Inspection) {
             eprintln!("  Declared as {}.", constraints(&setting.spec));
         }
     }
+    for (alias, hint) in report.missing_unplaced(layout, defaults) {
+        if let Some(hints) = missing.get_mut(alias.definition.as_str()) {
+            hints.extend(hint.map(pleat::WidgetSuggestion::Definition));
+            continue;
+        }
+        let hint = hint
+            .map(|name| format!(" Did you mean '{name}'?"))
+            .unwrap_or_default();
+        eprintln!(
+            "Warning: {}:{}  Unplaced widget '{}' uses missing definition '{}'.{hint} See `pleat widgets`.",
+            path(&alias.site.file),
+            alias.site.line,
+            alias.instance,
+            alias.definition
+        );
+    }
+
     if missing.is_empty() {
         return;
     }

@@ -364,6 +364,48 @@ fn shortcut_updates_resolve_popups_in_the_profile_that_places_them() {
 }
 
 #[test]
+fn reserved_overrides_protect_saved_aliases_but_cannot_supply_shortcuts() {
+    for name in ["bar.clock", "bar.workspaces"] {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path();
+        let layout = root.join("pleat.yaml");
+        let source = root.join("note/widget.yaml");
+        fs::create_dir(root.join("note")).unwrap();
+        fs::write(&source, "icon: N\npopup: {}").unwrap();
+        fs::write(&layout, "islands: []").unwrap();
+        run(root, &["install", "note", "--config", "pleat.yaml"], true);
+        let remove = ["remove", "note", "--config", "pleat.yaml", "--dry-run"];
+        for islands in ["[]", "[{widgets: [timer]}]"] {
+            fs::write(
+                &layout,
+                format!(
+                    "islands: {islands}
+widgets:
+  {name}: {{use: note}}
+  timer: {{interactions: {{right: 'popup:bar.clock'}}}}"
+                ),
+            )
+            .unwrap();
+            reject(root, &remove, "still in use");
+            reject(root, &remove[..4], "still in use");
+        }
+        assert!(root.join("widgets/note/widget.yaml").is_file());
+        fs::write(
+            &layout,
+            format!("islands: []\nwidgets: {{{name}: {{interactions: {{left: 'popup:note'}}}}}}"),
+        )
+        .unwrap();
+        fs::write(&source, "icon: N\naction: [echo]").unwrap();
+        let update = ["update", "note", "--config", "pleat.yaml", "--dry-run"];
+        for args in [&update, &remove] {
+            run(root, args, true);
+            run(root, &args[..4], true);
+        }
+        assert!(!root.join("widgets/note").exists());
+    }
+}
+
+#[test]
 fn unplaced_shortcuts_keep_their_popup_when_the_target_changes() {
     let temp = tempfile::tempdir().unwrap();
     let root = temp.path();

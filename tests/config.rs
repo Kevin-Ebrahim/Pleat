@@ -344,6 +344,18 @@ widgets:
 
     let visible = layout.replace("[timer, other]", "[timer]");
     assert_eq!(f.load(&visible)["auxiliary"][0]["id"], "bar.clock");
+    let output = Command::new(env!("CARGO_BIN_EXE_pleat"))
+        .env_remove("PLEAT_PROFILE")
+        .args(["check", "--config"])
+        .arg(f.path("pleat.yaml"))
+        .output()
+        .unwrap();
+    assert!(output.status.success());
+    let warning = String::from_utf8(output.stderr).unwrap();
+    assert!(
+        warning.contains("Unplaced widget 'bar.clock' uses missing definition 'absent'"),
+        "{warning}"
+    );
     f.invalid(
         &format!("{visible}\nbar: {{clock: {{visible: false}}}}"),
         "popup target 'bar.clock'",
@@ -3791,7 +3803,11 @@ fn suggestions_respect_the_selected_instance_and_definition_names() {
 #[test]
 fn grouped_missing_definitions_keep_both_kinds_of_suggestion() {
     let f = Fixture::new();
-    for (buttons, primary) in [("timex, chosen", "timea"), ("chosen, timex", "timer")] {
+    for (buttons, primary) in [
+        ("timex, chosen", "timea"),
+        ("chosen, timex", "timer"),
+        ("timex", "timea"),
+    ] {
         let yaml = format!(
             "islands: [{{widgets: [{buttons}]}}]
 widgets:
@@ -3800,10 +3816,14 @@ widgets:
         );
         f.invalid(&yaml, &format!("Did you mean '{primary}'?"));
         let errors = f.check_errors();
+        assert_eq!(
+            errors.contains("chosen  right island"),
+            buttons.contains("chosen")
+        );
+        assert!(!errors.contains("Unplaced"), "{errors}");
         for message in [
             "Missing definition 'timex'",
             "timex  right island",
-            "chosen  right island",
             "chosen  uses timex",
             "Instance 'timex': Did you mean 'timea'?",
             "Definition in `use`: Did you mean 'timer'?",

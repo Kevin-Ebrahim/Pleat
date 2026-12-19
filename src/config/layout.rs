@@ -295,6 +295,24 @@ impl Layout {
             )
         );
 
+        // A saved use remains a dependency even when a built-in owns the runtime ID.
+        for (id, value) in overrides.value() {
+            if let Some(definition) = value["use"].as_str() {
+                let site = overrides
+                    .root()
+                    .child(id)
+                    .child("use")
+                    .at(format!("widgets.{id}.use"))
+                    .site();
+                references.push(Reference {
+                    instance: id.clone(),
+                    definition: definition.into(),
+                    kind: ReferenceKind::DefinitionUse,
+                    site,
+                });
+            }
+        }
+
         Ok(Self {
             profile,
             styles,

@@ -222,6 +222,10 @@ enum Library {
     Single(String, DefinitionFile, Document),
 }
 
+fn still_in_use(id: &str) -> String {
+    format!("'{id}' is still in use. Remove its layout references first")
+}
+
 impl Library {
     fn roots(layout: &Path, defaults: &Path) -> [PathBuf; 2] {
         [layout.with_file_name("widgets"), defaults.join("widgets")]
@@ -249,7 +253,7 @@ impl Library {
                         DefinitionFile::standalone(path, files)?.1
                     }
                     Some((_, WidgetChange::Remove)) => {
-                        anyhow::bail!("'{id}' is still in use. Remove its layout references first")
+                        anyhow::bail!(still_in_use(id))
                     }
                     None => DefinitionFile::find(roots, id, files)?,
                 };
@@ -507,8 +511,24 @@ impl Catalog {
             "'{id}' is already a named instance. Choose another ID with --as"
         );
 
+        if matches!(proposal, WidgetChange::Remove)
+            && let Some(alias) = self
+                .layout
+                .references
+                .iter()
+                .find(|r| matches!(r.kind, ReferenceKind::DefinitionUse) && r.definition == id)
+        {
+            return Err(alias.site.error(still_in_use(id)).into());
+        }
+
+        // Reserved elements read their bindings from bar, never widgets.
         let mut names = unplaced.clone();
-        names.extend(overrides.keys().cloned());
+        names.extend(
+            overrides
+                .keys()
+                .filter(|name| !Layout::is_bar_element(name))
+                .cloned(),
+        );
         for placed in self.layout.buttons() {
             names.remove(placed);
         }

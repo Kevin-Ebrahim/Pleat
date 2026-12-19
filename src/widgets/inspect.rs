@@ -36,7 +36,7 @@ pub struct Reference {
     pub site: Site,
 }
 
-#[derive(Debug, Eq, Ord, PartialEq, PartialOrd)]
+#[derive(Clone, Debug, Eq, Ord, PartialEq, PartialOrd)]
 pub enum WidgetSuggestion {
     Instance(String),
     Definition(String),
@@ -182,29 +182,33 @@ impl Inspection {
 
     // Human checks can probe saved aliases without loading their providers or
     // adding dormant definitions to the running shell's watch list.
-    pub fn missing_unplaced(&self, layout: &Path, defaults: &Path) -> Vec<(&Reference, String)> {
+    pub fn missing_unplaced(
+        &self,
+        layout: &Path,
+        defaults: &Path,
+    ) -> Vec<(&Reference, Option<String>)> {
         let roots = Library::roots(layout, defaults);
         let mut names = None;
         let mut warnings = Vec::new();
         let missing = self.missing_definitions();
         for alias in &self.references {
             if !matches!(alias.kind, ReferenceKind::DefinitionUse)
-                || self
-                    .references
-                    .iter()
-                    .any(|r| r.instance == alias.instance && r.kind.needs_provider())
-                || missing.contains(alias.definition.as_str())
+                || self.references.iter().any(|r| {
+                    r.instance == alias.instance
+                        && r.definition == alias.definition
+                        && r.kind.needs_provider()
+                })
             {
                 continue;
             }
-            if let Err(error) = DefinitionFile::find(&roots, &alias.definition, &mut Files::new())
-                && error.is::<package::MissingDefinition>()
+            if missing.contains(alias.definition.as_str())
+                || DefinitionFile::find(&roots, &alias.definition, &mut Files::new())
+                    .is_err_and(|error| error.is::<package::MissingDefinition>())
             {
                 let available = names.get_or_insert_with(|| DefinitionFile::candidates(&roots));
-                let hint = crate::config::suggestion(
-                    &alias.definition,
-                    available.iter().map(String::as_str),
-                );
+                let hint =
+                    crate::config::closest(&alias.definition, available.iter().map(String::as_str))
+                        .map(str::to_owned);
                 warnings.push((alias, hint));
             }
         }
@@ -222,32 +226,14 @@ pub fn inspect(path: &Path, defaults: &Path, profile: Option<&str>) -> Result<In
 impl Catalog {
     pub(super) fn layout_references(&self) -> Inspection {
         let layout = &self.layout;
-        let mut report = Inspection {
+        Inspection {
             profile: layout.profile.clone(),
             islands: layout.explicit_islands,
             buttons: layout.explicit_buttons,
             activities: layout.activities().count(),
             references: layout.references.clone(),
             ..Default::default()
-        };
-        for (id, value) in layout.overrides.value() {
-            if let Some(definition) = value["use"].as_str() {
-                let site = layout
-                    .overrides
-                    .root()
-                    .child(id)
-                    .child("use")
-                    .at(format!("widgets.{id}.use"))
-                    .site();
-                report.references.push(Reference {
-                    instance: id.clone(),
-                    definition: definition.into(),
-                    kind: ReferenceKind::DefinitionUse,
-                    site,
-                });
-            }
         }
-        report
     }
 
     pub(super) fn shortcuts(
