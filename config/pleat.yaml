@@ -8,6 +8,9 @@ bar:
     interactions: {left: "popup:calendar"}
 
 islands:
+  - id: resources
+    position: right
+    widgets: [resources]
   - id: system
     position: right
     widgets: [media, notifications, brightness, bluetooth, network, night-light, audio, battery]

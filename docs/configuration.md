@@ -564,6 +564,38 @@ IDs from `/usr/share/zoneinfo/zone.tab`. The `cities` list sets the initial
 selection. Changing the list resets the saved cities, their order and
 the home city. See [World clock](usage.md#world-clock) for controls.
 
+## Resource monitors
+
+The default layout uses `resources` for CPU, RAM and GPU together.
+Add `resources` to an existing island to get the same controls.
+Use `cpu`, `ram` or `gpu` for individual percentages anywhere on the bar.
+
+This layout groups CPU and RAM on the right and puts GPU on the left.
+
+```yaml
+islands:
+  - position: left
+    widgets: [gpu]
+  - position: right
+    widgets: [resources]
+widgets:
+  resources:
+    metrics: [cpu, ram]
+```
+
+List each metric once, in display order. Changing this list resets the
+saved grouping for that widget. The [gear menu](usage.md#resource-monitors)
+lets you split and regroup the listed resources within their island.
+
+For the launcher, install `btop` and either `omarchy-launch-tui` or
+`xdg-terminal-exec`. To choose your own command, set
+`monitor: [foot, btop]` under the widget. The button and right-click
+shortcut both run that command.
+
+Pleat reads Linux CPU and memory counters and uses the primary supported
+graphics card. AMD readings come from the driver, Intel i915 activity is
+an estimate and NVIDIA readings require `nvidia-smi`.
+
 ## Widget definitions and overrides
 
 The [bundled definitions](../config/widgets/) supply each widget's icon,

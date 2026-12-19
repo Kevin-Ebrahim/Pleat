@@ -125,7 +125,7 @@ impl DefinitionFile {
         files: &mut Files,
     ) -> Result<()> {
         let mut helpers = Object::new();
-        for key in ["status", "action", "slider", "selection"] {
+        for key in ["status", "action", "slider", "selection", "monitor"] {
             let Some(value) = settings.get_mut(key) else {
                 continue;
             };

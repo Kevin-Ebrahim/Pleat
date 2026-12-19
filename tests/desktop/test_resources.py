@@ -1,0 +1,124 @@
+"""Exercise real resource samples and panel controls on a private Sway display."""
+
+import json
+import shutil
+
+from .pleat_cli import ROOT, snapshot
+from .sway import SwayTest
+
+
+class ResourceTest(SwayTest):
+    def test_grouping_history_and_monitor(self):
+        layout = self.home / "pleat.yaml"
+        layout.write_text("""
+islands: [{widgets: [resources, cpu, ram, gpu]}]
+defaults: {popup: {duration: 0}}
+""")
+        self.env.update(PATH=f"{self.home}:{self.env['PATH']}", PLEAT_EXECUTABLE=str(ROOT / "pleat"),
+                        OMARCHY_PATH=str(self.home))
+        launcher = self.home / "omarchy-launch-tui"
+        launcher.write_text('#!/bin/sh\necho "$1" >> "$HOME/launched"\n')
+        launcher.chmod(0o755)
+        (self.home / "btop").symlink_to(launcher)
+        self.env["PLEAT_SNAPSHOT"] = json.dumps(snapshot(layout, self.env))
+        ui = shutil.copytree(ROOT / "ui", self.home / "ui")
+        shell = ui / "shell.qml"
+        shell.write_text(shell.read_text().replace("import QtQuick", "import QtQuick\nimport QtTest")
+                         .replace("id: panel", "id: panel; TestCase { id: keys; when: false }")
+                         .replace('target: "pleat"', """
+            target: "pleat"
+            function drive(action: string): string {
+                const slot = bar.findWidget("resources")
+                const sheet = panel.popup.currentPage?.item
+                function find(item, test) {
+                    if (!item?.visible) return null
+                    if (test(item)) return item
+                    for (const child of item.children) {
+                        const match = find(child, test)
+                        if (match) return match
+                    }
+                }
+                const [kind, value] = action.split(":")
+                if (kind === "text") return find(sheet, item => item.text === value) ? "yes" : "no"
+                if (kind === "apps") return find(sheet, item => item.rows?.length > 0) ? "ready" : "waiting"
+                if (kind === "bar") {
+                    keys.mouseClick(slot, value === "gpu" ? slot.width - 15 : 15, slot.height/2,
+                                    value === "right" ? Qt.RightButton : Qt.LeftButton)
+                    return "ok"
+                }
+                const parent = kind === "mode" ? find(sheet, item => item.modelData === "gpu") : sheet
+                const hit = find(parent, item => kind === "dial" ? item.modelData === value
+                    : item.label === value && (kind !== "toggle" || item.displayedChecked !== undefined))
+                if (!hit) return "missing"
+                keys.mouseClick(hit)
+                return "ok"
+            }
+        """))
+
+        def launch():
+            self.host = self.start("qs", "-n", "-p", ui)
+            self.wait_for(lambda: self.ipc("status").returncode == 0)
+
+        def status():
+            return json.loads(self.ipc("status").stdout)
+
+        def data():
+            return status()["widgets"][0]["resources"]
+
+        def click(action):
+            self.assertEqual(self.ipc("drive", action).stdout.strip(), "ok", action)
+
+        def expect(text):
+            self.wait_for(lambda: self.ipc("drive", "text:" + text).stdout.strip() == "yes")
+
+        launch()
+        self.wait_for(lambda: data()["cpu"] and data()["cpu"]["percent"] is not None)
+        combined, cpu, ram, gpu = [w["resources"] for w in status()["widgets"]]
+        for key, solo in zip(("cpu", "ram", "gpu"), (cpu, ram, gpu)):
+            self.assertEqual(solo[key], combined[key])
+            self.assertEqual(solo["groups"], [[key]])
+        self.assertGreater(combined["ram"]["total"], 0)
+        click("bar:open")
+        expect("CPU load")
+        click("dial:ram")
+        expect("Reclaimable")
+        click("tab:Apps")
+        self.wait_for(lambda: self.ipc("drive", "apps").stdout.strip() == "ready")
+        click("tab:History")
+        click("range:5 minutes")
+        click("pause:Pause")
+        expect("Resume")
+        click("resume:Resume")
+        click("gear:Widget settings")
+        click("mode:Solo")
+        self.assertEqual(data()["groups"], [["cpu", "ram"], ["gpu"]])
+        click("done:Done")
+        expect("CPU + RAM")
+        click("bar:gpu")
+        expect("GPU")
+        self.assertEqual(data()["metric"], "gpu")
+        click("button:Open btop ↗")
+        log = self.home / "launched"
+        self.wait_for(lambda: log.exists() and not status()["popup"])
+        click("bar:right")
+        self.wait_for(lambda: log.read_text().splitlines() == ["btop", "btop"])
+        click("bar:open")
+        expect("CPU + RAM")
+        click("gear:Widget settings")
+        click("toggle:Right-click to open btop")
+        self.assertFalse(data()["shortcut"])
+
+        self.host.terminate()
+        self.host.wait(5)
+        launch()
+        self.assertEqual(data()["groups"], [["cpu", "ram"], ["gpu"]])
+        self.assertFalse(data()["shortcut"])
+        click("bar:open")
+        expect("CPU + RAM")
+        click("gear:Widget settings")
+        click("mode:Hide")
+        self.assertEqual(data()["groups"], [["cpu", "ram"]])
+        click("mode:Group")
+        self.assertEqual(data()["groups"], [["cpu", "ram", "gpu"]])
+        self.assertNotRegex((self.home / "test.log").read_text(),
+                            r"TypeError|ReferenceError|Binding loop|Unable to assign|Cannot assign|WARN.*\bqml\b")

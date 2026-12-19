@@ -157,6 +157,30 @@ Pleat shows one adapter of each type, preferring connected adapters.
 When both are connected, the bar shows Ethernet. A connected link does
 not guarantee internet access.
 
+## Resource monitors
+
+Click the dials on the bar, then choose CPU, RAM or GPU. **Details** shows
+the load on each CPU thread, a memory breakdown or the available GPU sensors.
+On Intel i915, **Estimated activity** measures the time the GPU spends
+outside its RC6 sleep state. A dash means a reading is unavailable.
+
+Open **History** to compare the last minute or five minutes of readings.
+Drag across the charts to pause at a particular time. Choose **Resume**
+to follow new readings. Pleat keeps this history in memory until it exits.
+
+**Apps** lists the top three apps for the selected resource. Expand the
+list to see up to ten. Pleat groups processes by name and only checks
+them while this tab is open. GPU rankings require per-process engine
+times from the driver.
+
+Open the gear and choose **Solo** to give a resource its own percentage
+on the bar. Choose **Group** for two or more resources to share dials.
+**Hide** removes a resource from the bar. Pleat remembers these choices.
+To put monitors in different islands, [edit the layout](configuration.md#resource-monitors).
+
+Choose **Open btop** or right-click the widget to launch btop in a
+terminal. You can turn off the right-click shortcut in the gear menu.
+
 ## Battery and power profiles
 
 While the battery drains, the icon and percentage turn amber at 20%.

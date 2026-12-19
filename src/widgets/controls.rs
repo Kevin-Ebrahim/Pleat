@@ -25,6 +25,7 @@ pub(super) enum Source {
     Network,
     NightLight,
     Notifications,
+    Resources,
 }
 
 const SOURCES: &[(&str, Source)] = &[
@@ -42,6 +43,7 @@ const SOURCES: &[(&str, Source)] = &[
     ("network", Source::Network),
     ("night-light", Source::NightLight),
     ("notifications", Source::Notifications),
+    ("resources", Source::Resources),
 ];
 
 pub(crate) fn sources() -> Vec<&'static str> {
@@ -241,9 +243,34 @@ pub(super) fn resolve(name: &Field, w: &mut Object) -> Result<Source> {
         activity(w, &name.child("activity"))?;
         w.entry("popup").or_insert(json!({}));
     }
+    if source == Source::Resources {
+        w.entry("metrics").or_insert(json!(["cpu", "ram", "gpu"]));
+        if !w.contains_key("monitor") {
+            let command = if env::var_os("OMARCHY_PATH").is_some_and(|p| !p.is_empty())
+                && has_helper("omarchy-launch-tui")
+            {
+                json!(["omarchy-launch-tui", "btop"])
+            } else {
+                json!(["xdg-terminal-exec", "--", "btop"])
+            };
+            w.insert(
+                "monitor_missing".into(),
+                json!(!has_helper("btop") || !has_helper(command[0].as_str().unwrap())),
+            );
+            w.insert("monitor".into(), command);
+        }
+    } else {
+        for key in ["metrics", "monitor"] {
+            ensure!(
+                !w.contains_key(key),
+                "{} needs a resources widget",
+                name.child(key)
+            );
+        }
+    }
     let builtin_action = matches!(
         source,
-        Source::Audio | Source::Clock | Source::Media | Source::Notifications
+        Source::Audio | Source::Clock | Source::Media | Source::Notifications | Source::Resources
     );
     match source {
         Source::Command | Source::NightLight => {
@@ -278,6 +305,7 @@ pub(super) fn resolve(name: &Field, w: &mut Object) -> Result<Source> {
         | Source::Audio
         | Source::Media
         | Source::Notifications
+        | Source::Resources
         | Source::Network
         | Source::Battery
         | Source::Bluetooth

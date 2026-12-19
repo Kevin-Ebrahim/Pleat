@@ -150,6 +150,17 @@ impl Section {
                         ACTIVITIES.check(value, &field)?;
                     }
                 }
+                Metrics => {
+                    let mut seen = std::collections::HashSet::new();
+                    ensure!(
+                        value.as_array().is_some_and(|keys| !keys.is_empty()
+                            && keys.iter().all(|k| k
+                                .as_str()
+                                .is_some_and(|name| METRICS.contains(&name) && seen.insert(name)))),
+                        "{} needs one or more unique metrics from cpu, ram, gpu",
+                        location()
+                    );
+                }
                 Strings => ensure!(
                     value
                         .as_array()
