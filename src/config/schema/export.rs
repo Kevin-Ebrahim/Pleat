@@ -101,14 +101,18 @@ pub fn layout_schema() -> Value {
     schema["properties"]["profiles"] = json!({
         "description":"Named layout fragments to apply after the main layout.",
         "type":"object", "propertyNames":name,
-        "additionalProperties":{"type":"string","minLength":1}
+        "additionalProperties":{"type":"string","pattern":r"\S","not":{"pattern":r"://|\u0000"}}
     });
     schema["properties"]["machines"] = json!({
         "description":"Select a declared profile by exact hostname.",
-        "type":"object", "propertyNames":{"minLength":1},
+        "type":"object", "propertyNames":{"pattern":r"^\S(?:[\s\S]*\S)?$"},
         "additionalProperties":{"type":"string","allOf":[name]}
     });
-    schema["anyOf"] = json!([{"required":["islands"]},{"required":["imports"]}]);
+    schema["anyOf"] = json!([
+        {"required":["islands"]},
+        {"required":["imports"]},
+        {"required":["profiles"],"properties":{"profiles":{"minProperties":1}}}
+    ]);
     schema
 }
 

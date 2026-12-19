@@ -1510,7 +1510,11 @@ fn schemas_distinguish_definitions_overrides_and_shared_styles() {
     let overrides = &root["widgets"]["additionalProperties"];
     assert_eq!(
         layout["anyOf"],
-        json!([{"required":["islands"]},{"required":["imports"]}])
+        json!([
+            {"required":["islands"]},
+            {"required":["imports"]},
+            {"required":["profiles"],"properties":{"profiles":{"minProperties":1}}}
+        ])
     );
     assert_eq!(
         layout["definitions"]["island"]["required"],
