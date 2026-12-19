@@ -2822,6 +2822,53 @@ fn setting_errors_point_to_the_declaration_or_the_imported_override() {
 }
 
 #[test]
+fn number_settings_preserve_large_integer_bounds() {
+    let f = Fixture::new();
+    let layout = "islands: [{widgets: [sample]}]";
+    let define = |spec: &str| {
+        f.write(
+            "widgets/sample.yaml",
+            &format!("icon: X\nsettings:\n  n: {{type: number, {spec}}}\naction: [echo, '{{settings.n}}']"),
+        )
+    };
+    define("default: 9007199254740992, max: 9007199254740992");
+    let override_n = |n: &str| format!("{layout}\nwidgets: {{sample: {{settings: {{n: {n}}}}}}}");
+    f.invalid(
+        &override_n("9007199254740993"),
+        "must be at most 9007199254740992",
+    );
+    define("default: 9007199254740993, min: 9007199254740993");
+    assert_eq!(
+        f.load(layout)["widgets"][0]["action"][1],
+        "9007199254740993"
+    );
+    f.invalid(
+        &override_n("9007199254740992.0"),
+        "must be at least 9007199254740993",
+    );
+    define("default: -9007199254740993, min: -9007199254740992");
+    f.invalid(layout, "must be at least -9007199254740992");
+    define("default: 0, min: 9007199254740993, max: 9007199254740992");
+    f.invalid(layout, "must be at least min");
+}
+
+#[test]
+fn integer_settings_apply_decimal_steps_and_expand_as_integers() {
+    let f = Fixture::new();
+    f.write(
+        "widgets/sample.yaml",
+        "icon: X\nsettings:\n  n: {type: integer, default: 3.0, min: 1.0, max: 9.0, step: 2.0}\naction: [echo, '{settings.n}']",
+    );
+    let layout = "islands: [{widgets: [sample]}]";
+    assert_eq!(f.load(layout)["widgets"][0]["action"][1], "3");
+    let config = |n: &str| format!("{layout}\nwidgets: {{sample: {{settings: {{n: {n}}}}}}}");
+    let widget = &f.load(&config("5.0"))["widgets"][0];
+    assert_eq!(widget["settings"]["n"], 5);
+    assert_eq!(widget["action"][1], "5");
+    f.invalid(&config("4.0"), "must follow step 2 starting at 1");
+}
+
+#[test]
 fn settings_are_substituted_once_as_single_command_arguments() {
     let f = Fixture::new();
     f.write(

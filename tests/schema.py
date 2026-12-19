@@ -98,6 +98,10 @@ class Conformance(unittest.TestCase):
         for spec, valid in [
             ({"type": "boolean", "default": True}, True),
             ({"type": "integer", "default": 1, "min": 1, "max": 9, "step": 2}, True),
+            ({"type": "integer", "default": 3.0, "min": 1.0, "max": 9.0, "step": 2.0}, True),
+            ({"type": "integer", "default": 1.5}, False),
+            ({"type": "integer", "default": 1, "min": 0.5}, False),
+            ({"type": "integer", "default": 1, "step": 1.5}, False),
             ({"type": "number", "default": 0.5, "min": 0, "max": 1}, True),
             ({"type": "choice", "default": "a", "options": {"a": "One"}}, True),
             ({"type": "string", "default": "", "description": "Search query"}, True),

@@ -27,6 +27,26 @@ const TYPES: &[(&str, Type)] = &[
     ("choice", Choice),
 ];
 
+// The schema accepts 1.0 as an integer. Widen before subtracting the step base.
+fn integer(value: &Value) -> Option<i64> {
+    let n = value.as_f64()?;
+    let whole = n as i32;
+    (f64::from(whole) == n).then_some(i64::from(whole))
+}
+
+fn exceeds(left: &Value, right: &Value) -> bool {
+    let (Value::Number(left), Value::Number(right)) = (left, right) else {
+        return false;
+    };
+    // Distinct integers can round to the same f64 above 2^53. Break ties
+    // with the exact integer, including when one bound is a float.
+    let key = |number: &serde_json::Number| {
+        let float = number.as_f64().unwrap();
+        (float, number.as_i128().unwrap_or(float as i128))
+    };
+    key(left) > key(right)
+}
+
 impl Type {
     fn parse(spec: &Value, at: &Field) -> Result<Self> {
         TYPES
@@ -85,7 +105,7 @@ impl Type {
         match self {
             Boolean => ensure!(value.is_boolean(), at.error("expected true or false")),
             Integer => ensure!(
-                value.as_i64().is_some_and(|n| i32::try_from(n).is_ok()),
+                integer(value).is_some(),
                 at.error("expected a 32-bit integer")
             ),
             Number => ensure!(value.is_number(), at.error("expected a number")),
@@ -96,20 +116,21 @@ impl Type {
 
     fn check_value(self, spec: &Value, value: &Value, at: &Field) -> Result<()> {
         self.check_type(value, at)?;
-        if let Some(n) = value.as_f64() {
-            if let Some(min) = spec["min"].as_f64() {
-                ensure!(n >= min, at.error(format!("must be at least {min}")));
-            }
-            if let Some(max) = spec["max"].as_f64() {
-                ensure!(n <= max, at.error(format!("must be at most {max}")));
-            }
-            if let Some(step) = spec["step"].as_i64() {
-                let base = spec["min"].as_i64().unwrap_or(0);
-                ensure!(
-                    (n as i64 - base) % step == 0,
-                    at.error(format!("must follow step {step} starting at {base}"))
-                );
-            }
+        let (min, max) = (&spec["min"], &spec["max"]);
+        ensure!(
+            !exceeds(min, value),
+            at.error(format!("must be at least {min}"))
+        );
+        ensure!(
+            !exceeds(value, max),
+            at.error(format!("must be at most {max}"))
+        );
+        if let Some(step) = integer(&spec["step"]) {
+            let base = integer(min).unwrap_or(0);
+            ensure!(
+                (integer(value).unwrap() - base) % step == 0,
+                at.error(format!("must follow step {step} starting at {base}"))
+            );
         }
         if self == Choice {
             let options = spec["options"].as_object().unwrap();
@@ -137,9 +158,7 @@ impl Type {
                     anyhow::bail!(field.error("unknown option for this setting type"))
                 }
                 "step" => ensure!(
-                    value
-                        .as_i64()
-                        .is_some_and(|v| (1..=i32::MAX as i64).contains(&v)),
+                    integer(value).is_some_and(|v| v > 0),
                     field.error("expected a positive integer")
                 ),
                 "min" | "max" => self.check_type(value, &field)?,
@@ -159,14 +178,12 @@ impl Type {
                 );
             }
         }
-        if let (Some(min), Some(max)) = (spec["min"].as_f64(), spec["max"].as_f64()) {
-            ensure!(
-                min <= max,
-                at.child("max")
-                    .error("must be at least min")
-                    .related(at.child("min"))
-            );
-        }
+        ensure!(
+            !exceeds(&spec["min"], &spec["max"]),
+            at.child("max")
+                .error("must be at least min")
+                .related(at.child("min"))
+        );
         let default = at.child("default");
         let value = fields
             .get("default")
@@ -223,8 +240,13 @@ pub(crate) struct Values {
 }
 
 impl Values {
-    fn insert(&mut self, key: &str, value: &Value, field: Field) {
-        self.data.insert(key.into(), value.clone());
+    fn insert(&mut self, key: &str, spec: &Value, value: &Value, field: Field) {
+        let value = if spec["type"] == "integer" {
+            Value::from(integer(value).unwrap())
+        } else {
+            value.clone()
+        };
+        self.data.insert(key.into(), value);
         self.sites.insert(key.into(), field.site());
     }
 
@@ -255,7 +277,12 @@ pub(crate) fn resolve(
     if let Some(specs) = &specs {
         let root = specs.root().at(format!("{definition_id}.settings"));
         for (key, spec) in specs.value() {
-            values.insert(key, &spec["default"], root.child(key).child("default"));
+            values.insert(
+                key,
+                spec,
+                &spec["default"],
+                root.child(key).child("default"),
+            );
         }
     }
     if let Some(supplied) = supplied {
@@ -267,7 +294,7 @@ pub(crate) fn resolve(
                 .and_then(|doc| doc.value().get(key))
                 .with_context(|| field.error("unknown widget setting"))?;
             Type::parse(spec, &field)?.check_value(spec, value, &field)?;
-            values.insert(key, value, field);
+            values.insert(key, spec, value, field);
         }
     }
     Ok((specs.map(Document::into_value).unwrap_or_default(), values))
