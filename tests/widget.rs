@@ -879,3 +879,20 @@ fn temporary_settings_and_managed_filters_do_not_change_files() {
         assert!(show.contains(text), "{show}")
     }
 }
+
+#[test]
+fn creation_never_prompts_in_a_pipe() {
+    let dir = tempfile::tempdir().unwrap();
+    let output = run(dir.path(), &["new"], false);
+    assert_eq!(output.status.code(), Some(2));
+    assert!(String::from_utf8_lossy(&output.stderr).contains("directory"));
+    assert!(output.stdout.is_empty());
+    let output = run(
+        dir.path(),
+        &["new", "reading-note", "--template", "popup"],
+        true,
+    );
+    let text = String::from_utf8(output.stdout).unwrap();
+    assert!(text.contains("Panel.qml") && text.contains("widget preview"));
+    assert!(!text.contains("Preview now?"));
+}
