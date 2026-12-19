@@ -46,7 +46,7 @@ impl Receipt {
     }
 }
 
-fn list(dir: &Path, json: bool) -> Result<()> {
+fn list(dir: &Path, layout: &Path, json: bool, unused: bool, modified: bool) -> Result<()> {
     #[derive(Serialize)]
     struct Installed {
         #[serde(flatten)]
@@ -75,24 +75,65 @@ fn list(dir: &Path, json: bool) -> Result<()> {
         }
     }
     rows.sort_by(|a, b| a.receipt.id.cmp(&b.receipt.id));
+    if modified {
+        rows.retain(|r| r.modified)
+    }
+    let mut usage = Usage::default();
+    let mut unknown = false;
+    if (unused || !json) && !rows.is_empty() {
+        match pleat::usage(layout, &Installation::locate()?.defaults) {
+            Ok(u) => {
+                warn_skipped(&u);
+                usage = u;
+            }
+            Err(e) => {
+                if unused {
+                    return Err(e.context("Cannot check usage"));
+                }
+                eprintln!("Usage unknown: {e:#}");
+                unknown = true;
+            }
+        }
+    }
+    let used = |id: &str| usage.references.iter().any(|(_, r)| r.definition == id);
+    if unused {
+        rows.retain(|r| !used(&r.receipt.id))
+    }
     if json {
         println!("{}", serde_json::to_string(&rows)?);
-    } else if rows.is_empty() {
-        println!("No managed widgets in {}", dir.display());
     } else {
+        println!(
+            "{} managed package{} in {}",
+            rows.len(),
+            if rows.len() == 1 { "" } else { "s" },
+            path(dir)
+        );
         for row in rows {
+            let id = &row.receipt.id;
+            let version = Manifest::read(&dir.join(id))
+                .ok()
+                .and_then(|m| m.fields.get("metadata")?.get("version").map(value))
+                .unwrap_or_default();
+            let state = if unknown {
+                "unknown"
+            } else if used(id) {
+                "in use"
+            } else if usage.skipped.is_empty() {
+                "unused"
+            } else {
+                "unused in checked profiles"
+            };
             let origin = row.receipt.origin;
-            print!("{:<20} {}", row.receipt.id, origin.source.escape_debug());
-            if let Some(reference) = origin.reference {
-                print!(" ({})", reference.escape_debug());
-            }
-            if let Some(revision) = origin.revision {
-                print!("  {}", revision.escape_debug());
-            }
-            if row.modified {
-                print!("  modified");
-            }
-            println!();
+            let source = origin
+                .source
+                .strip_prefix("https://")
+                .map(|s| s.trim_end_matches(".git").to_owned())
+                .unwrap_or_else(|| path(Path::new(&origin.source)));
+            println!(
+                "  {id:<18} {version:<10} {state}{}  {}",
+                if row.modified { ", modified" } else { "" },
+                source.escape_debug()
+            );
         }
     }
     Ok(())
@@ -111,7 +152,7 @@ pub(super) fn run(operation: Operation, layout: &Path, json: bool) -> Result<Exi
     );
     let dir = layout.with_file_name("widgets");
     match operation {
-        Operation::List => list(&dir, json)?,
+        Operation::List { unused, modified } => list(&dir, layout, json, unused, modified)?,
         Operation::Install {
             source,
             id,
@@ -470,4 +511,79 @@ impl Plan {
             missing: usage.missing.into_iter().collect(),
         })
     }
+}
+
+fn warn_skipped(usage: &Usage) {
+    if !usage.skipped.is_empty() {
+        eprintln!(
+            "Usage covers only {}. Skipped unavailable profiles: {}",
+            usage.checked.join(", "),
+            usage.skipped.join(", ")
+        );
+    }
+}
+
+pub(super) fn details(manifest: &Manifest, layout: &Path) -> Result<()> {
+    if !manifest.path.ends_with("widget.yaml") {
+        return Ok(());
+    }
+    let Some(dir) = manifest.path.parent() else {
+        return Ok(());
+    };
+    if !dir.join(RECEIPT).is_file() {
+        return Ok(());
+    }
+    let receipt = Receipt::read(dir, &manifest.id)?;
+    println!(
+        "\nManaged package\n  Directory    {}\n  Source       {}",
+        path(dir),
+        path(Path::new(&receipt.origin.source))
+    );
+    if let Some(reference) = &receipt.origin.reference {
+        println!("  Ref          {reference}")
+    }
+    if let Some(commit) = &receipt.origin.revision {
+        println!("  Commit       {commit}")
+    }
+    println!(
+        "  Local edits  {}",
+        if receipt.check(dir).is_err() {
+            "yes"
+        } else {
+            "no"
+        }
+    );
+    println!(
+        "  Files        {}",
+        tree::inventory(dir)?
+            .keys()
+            .map(|p| p.display().to_string().escape_debug().to_string())
+            .collect::<Vec<_>>()
+            .join(", ")
+    );
+    let installation = Installation::locate()?;
+    let personal = crate::layout::personal();
+    let selected = if layout == installation.defaults.join("pleat.yaml")
+        && dir.starts_with(personal.with_file_name("widgets"))
+    {
+        &personal
+    } else {
+        layout
+    };
+    let usage = pleat::usage(selected, &installation.defaults)?;
+    warn_skipped(&usage);
+    println!("\nUsage across profiles");
+    let mut any = false;
+    for (profile, r) in usage
+        .references
+        .iter()
+        .filter(|(_, r)| r.definition == manifest.id)
+    {
+        println!("  {profile:<14} {:<15} {}", r.instance, r.placement);
+        any = true;
+    }
+    if !any {
+        println!("  Unused in the checked profiles.")
+    }
+    Ok(())
 }

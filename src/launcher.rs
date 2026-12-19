@@ -135,6 +135,7 @@ impl Installation {
         snapshot: &Snapshot<'_>,
         manifest: &std::path::Path,
         verbose: bool,
+        overrides: &[String],
     ) -> Result<()> {
         let mut qs = Command::new("qs");
         // Keep the terminal process as the Quickshell IPC target. Its log
@@ -150,7 +151,8 @@ impl Installation {
         qs.arg("--no-color")
             .stdout(output.try_clone()?)
             .stderr(output);
-        qs.env("PLEAT_WIDGET_PREVIEW", "1")
+        qs.env("PLEAT_PREVIEW_OVERRIDES", serde_json::to_string(overrides)?)
+            .env("PLEAT_WIDGET_PREVIEW", "1")
             .env_remove("PLEAT_PROFILE")
             .env_remove("PLEAT_BUNDLED_LAYOUT");
         let result = self.exec(qs, snapshot, &self.shell.join("preview.qml"), false);

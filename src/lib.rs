@@ -8,7 +8,7 @@ mod widgets;
 pub use assets::file_url;
 pub use config::{
     Outcome, RejectedSetting, Site, Snapshot, fragment_schema, layout_schema, snapshot,
-    validate_starter, widget_schema, widget_snapshot,
+    validate_starter, widget_schema, widget_snapshot, widget_snapshot_with,
 };
 pub use widgets::{
     Definition, Entry, Inspection, Instance, Manifest, Origin, Reference, Usage, WidgetChange,

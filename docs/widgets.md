@@ -44,7 +44,18 @@ Both `widget check` and `widget preview` accept a package directory, its
 Pleat treats `widgets/widget.yaml` as a single file with the ID `widget`.
 For a package named `widgets`, pass the directory instead.
 
-Both commands use the widget's defaults and ignore personal layouts and profiles.
+Omit the path to use the current directory. Both commands ignore personal
+layouts and profiles. Try temporary settings from the checkout.
+
+```sh
+./pleat widget check config/examples/widgets/tally --set increment=5
+./pleat widget preview config/examples/widgets/tally --set increment=5 --set unit=rep
+```
+
+The preview checks your overrides again on each save. If you lower the
+maximum below 5, the previous revision stays visible. Restore the maximum
+to recover. The overrides disappear when you exit. Neither command writes
+them to the package.
 Run `pleat check` on the full layout to test overrides and links to other
 widgets.
 
@@ -99,6 +110,12 @@ last source and ref. Pleat fetches updates only when you ask.
 Run `pleat widget list --json` to see the source, Git commit and local
 edit status of each managed package. Run `pleat widgets` for the full
 catalogue, including bundled widgets and files you placed there yourself.
+
+Use `pleat widget list --modified` to find local edits or `--unused` to
+find packages without references in the profiles Pleat could check.
+Combine both filters to find edited packages you no longer use. For the
+installed files, source and references in each profile, run
+`pleat widget show reading-note`.
 
 ### Check a change or remove a widget
 

@@ -131,11 +131,32 @@ Item {
 
     def test_preview_loads_activity_in_the_island(self):
         self.cli("widget", "new", "counter", "--template", "activity")
-        preview = self.start("./pleat", "widget", "preview", self.home / "counter")
+        package = self.home / "counter"
+        manifest = package / "widget.yaml"
+        saved = manifest.read_text()
+        qml = package / "Tally.qml"
+        qml.write_text(qml.read_text().replace("id: tally", 'id: tally\n    Component.onCompleted: console.log("VALUES", increment, unit)'))
+        log = self.home / "test.log"
+        preview = self.start("./pleat", "widget", "preview", package, "--verbose",
+                             "--set", "increment=5", "--set", "unit=rep")
         self.wait_for(lambda: self.status(preview).get("activities", {}).get("shortcut") == "Add")
         state = self.status(preview)
         self.assertEqual(state["activities"]["left"]["current"], "counter")
         self.assertEqual(state["widgets"], [])
+        self.wait_for(lambda: "VALUES 5 rep" in log.read_text())
+        manifest.write_text(saved.replace("max: 10", "max: 4"))
+        self.wait_for(lambda: "integer from 1 to 4" in self.status(preview)["config"]["error"])
+        self.assertEqual(self.status(preview)["config"]["revision"], 1)
+        manifest.write_text(saved)
+        self.wait_for(lambda: "Recovered widget.yaml, revision 1" in log.read_text())
+        qml.write_text(qml.read_text() + "\n")
+        self.wait_for(lambda: log.read_text().count("VALUES 5 rep") >= 2)
+        preview.terminate()
+        preview.wait(5)
+        second = self.start("./pleat", "widget", "preview", package, "--verbose")
+        self.wait_for(lambda: "VALUES 1 mark" in log.read_text())
+        self.assertIsNone(second.poll())
+        self.assertEqual(manifest.read_text(), saved)
         self.assertFalse((self.home / ("pleat-osd-" + self.env["WAYLAND_DISPLAY"])).exists())
 
     def test_lazy_popup_reports_load_failure_only_when_opened(self):

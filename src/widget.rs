@@ -7,7 +7,7 @@ mod tree;
 use crate::{launcher::Installation, layout};
 use anyhow::{Context, Result, ensure};
 use clap::{Subcommand, ValueEnum};
-use pleat::{Outcome, valid_widget_id, widget_snapshot};
+use pleat::{Outcome, valid_widget_id, widget_snapshot_with};
 use rustix::fs::{CWD, RenameFlags, renameat_with};
 use std::{
     fs,
@@ -26,10 +26,20 @@ pub enum Operation {
         template: Template,
     },
     /// Validate a package or YAML file without running commands or QML
-    Check { path: PathBuf },
+    Check {
+        #[arg(default_value = ".")]
+        path: PathBuf,
+        /// Temporarily override a declared setting (repeatable)
+        #[arg(long, value_name = "KEY=VALUE")]
+        set: Vec<String>,
+    },
     /// Run a trusted widget in a separate bar until Ctrl+C
     Preview {
+        #[arg(default_value = ".")]
         path: PathBuf,
+        /// Temporarily override a declared setting (repeatable)
+        #[arg(long, value_name = "KEY=VALUE")]
+        set: Vec<String>,
         /// Include routine Quickshell logs
         #[arg(long)]
         verbose: bool,
@@ -66,7 +76,14 @@ pub enum Operation {
         dry_run: bool,
     },
     /// List installed packages, their sources and local changes
-    List,
+    List {
+        /// Show packages without references in the checked profiles
+        #[arg(long)]
+        unused: bool,
+        /// Show packages with local edits
+        #[arg(long)]
+        modified: bool,
+    },
 }
 
 #[derive(Clone, Copy, ValueEnum)]
@@ -82,7 +99,7 @@ pub enum Template {
 impl Operation {
     pub fn run(self, json: bool, config: Option<PathBuf>) -> Result<ExitCode> {
         ensure!(
-            !json || matches!(self, Self::Check { .. } | Self::List),
+            !json || matches!(self, Self::Check { .. } | Self::List { .. }),
             "--json requires widget check or widget list"
         );
         if !matches!(
@@ -96,7 +113,7 @@ impl Operation {
             config.is_none(),
             "this operation takes a widget path directly, without --config"
         );
-        let path = match &self {
+        let (path, overrides) = match &self {
             Self::New {
                 directory,
                 template,
@@ -104,10 +121,23 @@ impl Operation {
                 create(&std::path::absolute(directory)?, *template)?;
                 return Ok(ExitCode::SUCCESS);
             }
-            Self::Check { path } | Self::Preview { path, .. } => std::path::absolute(path)?,
+            Self::Check { path, set } | Self::Preview { path, set, .. } => {
+                (std::path::absolute(path)?, set)
+            }
             _ => unreachable!(),
         };
-        let result = widget_snapshot(&path);
+        let mut result = widget_snapshot_with(&path, overrides);
+        if !overrides.is_empty()
+            && let Some(problem) = &result.rejected
+        {
+            result.outcome = Outcome::Error(format!(
+                "Invalid setting '{}'\n  Expected   {}\n  Received   {}\n  Default    {}",
+                problem.key,
+                crate::terminal::constraints(&problem.spec),
+                problem.received,
+                problem.spec["default"]
+            ));
+        }
         if json {
             println!("{}", serde_json::to_string(&result)?);
             return Ok(ExitCode::from(
@@ -139,11 +169,11 @@ impl Operation {
             anyhow::bail!("{message}");
         }
         let manifest = pleat::Manifest::read(&path)?;
-        if let Self::Preview { verbose, .. } = self {
-            preview::intro(&manifest, &result);
-            Installation::locate()?.preview(&result, &manifest.path, verbose)?;
+        if let Self::Preview { verbose, .. } = &self {
+            preview::intro(&manifest, &result, overrides);
+            Installation::locate()?.preview(&result, &manifest.path, *verbose, overrides)?;
         } else {
-            preview::check(&manifest, &result)?;
+            preview::check(&manifest, &result, overrides)?;
         }
         Ok(ExitCode::SUCCESS)
     }
