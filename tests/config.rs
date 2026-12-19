@@ -3274,3 +3274,71 @@ widgets:
         assert_eq!(errors.matches(problem).count(), 1, "{errors}");
     }
 }
+
+#[test]
+fn invalid_clock_does_not_stop_independent_dependency_checks() {
+    let f = Fixture::new();
+    f.invalid(
+        "islands:
+  - position: center
+    widgets: [bar.clock]
+    dynamic: {activities: [missing-activity]}
+  - widgets: [timer, lost]
+widgets:
+  timer: {interactions: {right: 'popup:missing-target'}}
+bar:
+  clock: {interactions: {left: 'popup:from-clock', scroll: adjust}}",
+        "unsupported binding",
+    );
+    let errors = f.check_errors();
+    assert!(errors.contains("unsupported binding"), "{errors}");
+    for name in ["lost", "missing-activity", "missing-target", "from-clock"] {
+        assert_eq!(
+            errors
+                .matches(&format!("Missing definition '{name}'"))
+                .count(),
+            1,
+            "{errors}"
+        );
+    }
+}
+
+#[test]
+fn broken_providers_keep_their_effective_shortcuts_and_source_sites() {
+    let f = Fixture::new();
+    let check = |source: &str, reason: &str, file: &str, line: usize| {
+        f.invalid(
+            &format!("islands: [{{widgets: [lost]}}]\nwidgets:\n  lost:\n{source}"),
+            reason,
+        );
+        let report = pleat::inspect(&f.path("pleat.yaml"), Path::new("config"), None).unwrap();
+        let target = report.references_to("absent").next().unwrap();
+        assert!(target.site.file.ends_with(file));
+        assert_eq!(target.site.line, line);
+        assert!(report.references_to("disabled").next().is_none());
+        let errors = f.check_errors();
+        assert!(errors.contains("Missing definition 'absent'"), "{errors}");
+        assert!(errors.contains("lost.right opens popup"), "{errors}");
+        assert!(!errors.contains("disabled"), "{errors}");
+    };
+    let explicit = "    interactions: {right: 'popup:absent'}";
+    check(explicit, "Unknown definition 'lost'", "pleat.yaml", 4);
+    f.write("widgets/lost.yaml", "icon: [");
+    check(explicit, "lost.yaml", "pleat.yaml", 4);
+    f.write(
+        "widgets/lost.yaml",
+        "source: timer\ninteractions: {left: 'popup:disabled', right: 'popup:absent'}",
+    );
+    check(
+        "    settings: {nonexistent: 1}\n    interactions: {left: none}",
+        "unknown widget setting",
+        "lost.yaml",
+        2,
+    );
+    check(
+        "    settings: {nonexistent: 1}\n    interactions: {left: none, right: 'popup:absent'}",
+        "unknown widget setting",
+        "pleat.yaml",
+        5,
+    );
+}

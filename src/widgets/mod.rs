@@ -41,14 +41,18 @@ impl Widget {
     }
 }
 
-// Keep the referencing gesture's location until we have checked the target.
+// A button can identify its shortcuts even if its provider cannot load.
+struct Resolution {
+    targets: Vec<Reference>,
+    provider: Result<Resolved>,
+}
+
 struct Resolved {
     path: PathBuf,
     widget: Widget,
     metadata: Option<Object>,
     definition_id: String,
     setting_definitions: Object,
-    targets: Vec<Reference>,
     origins: BTreeMap<String, Origin>,
 }
 
@@ -120,6 +124,7 @@ pub fn validate_widget_change(
         unplaced.insert(id.to_owned());
         catalog
             .resolve(id, &mut files)
+            .provider
             .with_context(|| format!("invalid package '{id}'"))?;
     }
     if !layout.try_exists()? {
@@ -240,12 +245,24 @@ impl Catalog {
         })
     }
 
-    fn resolve(&self, name: &str, files: &mut Files) -> Result<Resolved> {
+    fn overrides(&self, name: &str) -> Result<Document> {
         ensure!(valid_widget_id(name), "invalid widget ID '{name}'");
-        let mut overrides = self.layout.overrides.section(name)?;
+        self.layout.overrides.section(name)
+    }
+
+    fn resolve(&self, name: &str, files: &mut Files) -> Resolution {
+        let mut overrides = match self.overrides(name) {
+            Ok(overrides) => overrides,
+            Err(error) => {
+                return Resolution {
+                    targets: Vec::new(),
+                    provider: Err(error),
+                };
+            }
+        };
         let reference = overrides.take("use");
         let id = self.definition_id(name);
-        let (file, mut definition) = self.library.load(id, files).map_err(|error| {
+        let loaded = self.library.load(id, files).map_err(|error| {
             let error = if error.is::<package::MissingDefinition>() {
                 let names = self.definition_names();
                 let hint = crate::config::suggestion(id, names.iter().map(String::as_str));
@@ -264,7 +281,22 @@ impl Catalog {
             } else {
                 error
             }
-        })?;
+        });
+        let targets = self.shortcuts(name, loaded.as_ref().ok(), &overrides);
+        let provider = loaded
+            .and_then(|(file, definition)| self.build(name, file, definition, overrides, files));
+        Resolution { targets, provider }
+    }
+
+    fn build(
+        &self,
+        name: &str,
+        file: DefinitionFile,
+        mut definition: Document,
+        mut overrides: Document,
+        files: &mut Files,
+    ) -> Result<Resolved> {
+        let id = self.definition_id(name);
         DEFINITION.check(&definition, id)?;
         let metadata = definition
             .take("metadata")
@@ -323,14 +355,12 @@ impl Catalog {
                 .with_context(|| format!("{field}: missing {key} {}", component.display()))?
                 .into();
         }
-        let targets = self.popup_targets(name, &widget.settings, &origin);
         Ok(Resolved {
             path: file.path,
             definition_id: id.to_owned(),
             setting_definitions,
             metadata,
             widget,
-            targets,
             origins,
         })
     }
@@ -363,7 +393,7 @@ impl Catalog {
             .chain(&names)
             .enumerate()
             .map(|(index, id)| {
-                let definition = match self.resolve(id, &mut Files::new()) {
+                let definition = match self.resolve(id, &mut Files::new()).provider {
                     Ok(found) => Definition::Resolved {
                         path: found.path,
                         definition_id: found.definition_id,
@@ -388,7 +418,7 @@ impl Catalog {
         // the unrelated definition that shares its name.
         for id in shadowed {
             self.layout.overrides.take(&id);
-            if let Err(e) = self.resolve(&id, &mut Files::new()) {
+            if let Err(e) = self.resolve(&id, &mut Files::new()).provider {
                 entries.push(Entry {
                     id,
                     placed: false,
@@ -434,18 +464,18 @@ impl Catalog {
         // unrelated broken definition a prerequisite for package changes.
         for name in names {
             let changed = self.definition_id(&name) == id;
-            let found = match self.resolve(&name, files) {
-                Err(_) if !changed => continue,
-                result => result?,
-            };
-            for reference in found.targets {
+            let resolution = self.resolve(&name, files);
+            if changed {
+                resolution.provider?;
+            }
+            for reference in resolution.targets {
                 let target = reference.instance;
                 let site = reference.site;
                 if !changed && reference.definition != id {
                     continue;
                 }
                 if let Some(found) = self
-                    .resolve_layout(&target, files)
+                    .allow_missing(self.resolve(&target, files).provider)
                     .with_context(|| site.error(format!("popup target '{target}'")))?
                 {
                     found.widget.require_popup(&site)?;
@@ -455,7 +485,7 @@ impl Catalog {
         Ok(())
     }
 
-    fn resolve_layout(&self, id: &str, files: &mut Files) -> Result<Option<Resolved>> {
+    fn allow_missing(&self, provider: Result<Resolved>) -> Result<Option<Resolved>> {
         // A copied layout can refer to several packages that have yet to be
         // installed. Only a new install may skip those absent definitions.
         let installing = matches!(
@@ -465,7 +495,7 @@ impl Catalog {
                 ..
             }
         );
-        match self.resolve(id, files) {
+        match provider {
             Err(error) if installing && error.is::<package::MissingDefinition>() => {
                 eprintln!("Still missing a widget: {error:#}");
                 Ok(None)
@@ -477,15 +507,15 @@ impl Catalog {
     fn provider(
         &self,
         id: &str,
-        files: &mut Files,
+        provider: Result<Resolved>,
         report: &mut Inspection,
         site: Option<&Site>,
-    ) -> Option<(Widget, Vec<Reference>)> {
-        match self.resolve_layout(id, files) {
+    ) -> Option<Widget> {
+        match self.allow_missing(provider) {
             Ok(Some(found)) => {
                 let instance = self.instance(&found.widget, found.definition_id, found.origins);
                 report.instances.insert(id.into(), instance);
-                Some((found.widget, found.targets))
+                Some(found.widget)
             }
             Ok(None) => None,
             Err(mut error) => {
@@ -521,8 +551,9 @@ impl Catalog {
     fn configuration(self, files: &mut Files, report: &mut Inspection) -> Configuration {
         let mut widgets = Vec::new();
         for id in &self.layout.names {
-            if let Some((widget, shortcuts)) = self.provider(id, files, report, None) {
-                report.references.extend(shortcuts);
+            let button = self.resolve(id, files);
+            report.references.extend(button.targets);
+            if let Some(widget) = self.provider(id, button.provider, report, None) {
                 widgets.push(widget);
             }
         }
@@ -583,7 +614,9 @@ impl Catalog {
                     .any(|e| matches!(&e.failure, Failure::Provider(name) if name == id))
             {
                 let site = self.layout.activities.get(id).or_else(|| targets.get(id));
-                if let Some((widget, _)) = self.provider(id, files, report, site) {
+                if let Some(widget) =
+                    self.provider(id, self.resolve(id, files).provider, report, site)
+                {
                     auxiliary.push(widget);
                 }
             }

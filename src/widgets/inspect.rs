@@ -236,6 +236,26 @@ impl Catalog {
         report
     }
 
+    pub(super) fn shortcuts(
+        &self,
+        name: &str,
+        loaded: Option<&(DefinitionFile, Document)>,
+        overrides: &Document,
+    ) -> Vec<Reference> {
+        let Some((file, definition)) =
+            loaded.filter(|(_, d)| d.value().contains_key("interactions"))
+        else {
+            let origin = overrides.root().at(format!("widgets.{name}"));
+            return self.popup_targets(name, overrides.value(), &origin);
+        };
+        // Use the provider's merge rules and winning source sites, even if
+        // an unrelated setting or asset prevents constructing the widget.
+        let mut bindings = definition.only("interactions");
+        bindings.apply_overrides(overrides.only("interactions"));
+        let origin = bindings.root().at(name).widget(&file.path);
+        self.popup_targets(name, bindings.value(), &origin)
+    }
+
     pub(super) fn popup_targets(
         &self,
         from: &str,
@@ -245,7 +265,10 @@ impl Catalog {
         let mut targets = Vec::new();
         if let Some(bindings) = settings.get("interactions").and_then(Value::as_object) {
             for (gesture, binding) in bindings {
-                if let Some(id) = binding.as_str().and_then(|s| s.strip_prefix("popup:")) {
+                if matches!(gesture.as_str(), "left" | "middle" | "right")
+                    && let Some(id) = binding.as_str().and_then(|s| s.strip_prefix("popup:"))
+                    && !id.is_empty()
+                {
                     targets.push(Reference {
                         instance: id.into(),
                         definition: self.definition_id(id).into(),

@@ -383,6 +383,16 @@ fn unplaced_shortcuts_keep_their_popup_when_the_target_changes() {
         reject(root, &args, error);
         reject(root, &args[..4], error);
     }
+    for referring in ["use: timer, settings: {nonexistent: 1}", "use: missing"] {
+        fs::write(
+            &layout,
+            format!("islands: []\nwidgets: {{shortcut: {{{referring}, interactions: {{right: 'popup:note'}}}}}}"),
+        )
+        .unwrap();
+        let args = ["remove", "note", "--config", "pleat.yaml", "--dry-run"];
+        reject(root, &args, "still in use");
+        reject(root, &args[..4], "still in use");
+    }
     assert_eq!(
         fs::read_to_string(root.join("widgets/note/widget.yaml")).unwrap(),
         original
