@@ -14,7 +14,7 @@ pub fn list(entries: &[Entry], report: &Inspection, defaults: &Path) {
                 definition_id,
                 ..
             } => {
-                if !places.is_empty() && places != "unplaced" {
+                if !places.is_empty() {
                     groups[0].push(format!("{id:<20} {definition_id:<16} {places}"));
                 } else {
                     let group = if file.starts_with(defaults.join("widgets")) {

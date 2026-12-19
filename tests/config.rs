@@ -3056,6 +3056,23 @@ fn lookup_explains_shadowed_definitions_and_popup_gestures() {
         "{list}"
     );
     assert!(!list.contains("widgets/clock.yaml"));
+
+    // A label override is a package dependency, not another placement.
+    f.write("widgets/journal.yaml", "source: timer");
+    f.write(
+        "pleat.yaml",
+        "islands: [{widgets: [clock]}]
+widgets:
+  clock: {use: timer, interactions: {right: 'popup:journal'}}
+  journal: {label: Clock}
+  dormant: {use: timer, interactions: {left: 'popup:journal'}}",
+    );
+    let popup = cli(&["widget", "show", "journal"]);
+    assert!(popup.contains("clock.right opens popup"), "{popup}");
+    assert!(
+        !popup.contains("unplaced") && !popup.contains("dormant.left"),
+        "{popup}"
+    );
 }
 
 #[test]
