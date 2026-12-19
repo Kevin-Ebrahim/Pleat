@@ -6,4 +6,17 @@ metadata:
 label: Tally
 icon: "󰎠"
 fallback: "#"
-activity: {qml: Tally.qml, shortcut: "+1"}
+activity: {qml: Tally.qml, shortcut: Add}
+settings:
+  increment:
+    type: integer
+    label: Increment
+    description: How many to add with each click.
+    default: 1
+    min: 1
+    max: 10
+  unit:
+    type: choice
+    label: Unit
+    default: mark
+    options: {mark: Marks, set: Sets, rep: Reps}

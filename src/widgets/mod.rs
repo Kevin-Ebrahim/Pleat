@@ -5,7 +5,10 @@ use package::DefinitionFile;
 
 use crate::{
     Files, Object, assets,
-    config::{Configuration, Field, Layout, Site, read, schema::DEFINITION},
+    config::{
+        Configuration, Field, Layout, Site, read,
+        schema::{DEFINITION, settings},
+    },
     section,
 };
 use anyhow::{Context, Result, ensure};
@@ -33,6 +36,7 @@ struct Resolved {
     widget: Widget,
     metadata: Option<Object>,
     definition_id: String,
+    setting_definitions: Object,
     targets: BTreeMap<String, Site>,
 }
 
@@ -67,7 +71,9 @@ pub enum Definition {
         definition_id: String,
         #[serde(skip_serializing_if = "Option::is_none")]
         metadata: Option<Object>,
-        settings: Widget,
+        #[serde(skip_serializing_if = "Object::is_empty")]
+        setting_definitions: Object,
+        settings: Box<Widget>,
     },
     Invalid {
         error: String,
@@ -129,6 +135,8 @@ impl Catalog {
             .take("metadata")
             .map(|node| node.into_mapping().map(|doc| doc.into_value()))
             .transpose()?;
+        let (setting_definitions, values) =
+            settings::resolve(name, id, &mut definition, &mut overrides)?;
         let mut appearance = self.layout.styles.widget(name, &definition, &overrides)?;
         let choices = icons::resolve(name, [&overrides, &definition], files)?;
 
@@ -143,7 +151,11 @@ impl Catalog {
         effective.overlay(appearance);
         let origin = effective.root().at(name).widget(&file.path);
         let mut settings = effective.value().clone();
-        file.resolve_commands(&mut settings, &origin, files)?;
+        file.resolve_commands(&mut settings, &origin, &values, files)?;
+        let values = values.into_value();
+        if !values.is_empty() {
+            settings.insert("settings".into(), Value::Object(values));
+        }
         let source = controls::resolve(&origin, &mut settings)?;
         if let Some(Value::Object(panel)) = settings.get_mut("popup")
             && let Some(style) = implicit_style
@@ -180,6 +192,7 @@ impl Catalog {
         Ok(Resolved {
             path: file.path,
             definition_id: id.to_owned(),
+            setting_definitions,
             metadata,
             widget,
             targets,
@@ -212,8 +225,9 @@ impl Catalog {
                     Ok(found) => Definition::Resolved {
                         path: found.path,
                         definition_id: found.definition_id,
+                        setting_definitions: found.setting_definitions,
                         metadata: found.metadata,
-                        settings: found.widget,
+                        settings: Box::new(found.widget),
                     },
                     Err(e) => Definition::Invalid {
                         error: format!("{e:#}"),

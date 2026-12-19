@@ -94,6 +94,42 @@ class Conformance(unittest.TestCase):
             self.check("layout", {"islands": [{"widgets": ["study"]}],
                                   "widgets": {"study": {"use": ref}}}, valid)
 
+    def test_setting_declarations_and_instance_values(self):
+        for spec, valid in [
+            ({"type": "boolean", "default": True}, True),
+            ({"type": "integer", "default": 1, "min": 1, "max": 9, "step": 2}, True),
+            ({"type": "integer", "default": 3.0, "min": 1.0, "max": 9.0, "step": 2.0}, True),
+            ({"type": "integer", "default": 1.5}, False),
+            ({"type": "integer", "default": 1, "min": 0.5}, False),
+            ({"type": "integer", "default": 1, "step": 1.5}, False),
+            ({"type": "number", "default": 0.5, "min": 0, "max": 1}, True),
+            ({"type": "choice", "default": "a", "options": {"a": "One"}}, True),
+            ({"type": "string", "default": "", "description": "Search query"}, True),
+            ({"type": "string", "default": "ok", "label": " "}, False),
+            ({"type": "boolean", "default": "true"}, False),
+            ({"type": "integer", "default": 2, "step": 0}, False),
+            ({"type": "integer", "default": 2**31}, False),
+            ({"type": "number", "default": 2, "step": 0.5}, False),
+            ({"type": "choice", "default": "a", "options": {}}, False),
+            ({"type": "choice", "default": "a", "options": {"a": ""}}, False),
+            ({"type": "choice", "default": "a"}, False),
+            ({"type": "string"}, False),
+            ({"type": "text", "default": ""}, False),
+            (False, False),
+        ]:
+            self.check("widget", {"source": "timer", "settings": {"option_1": spec}}, valid)
+        for settings, valid in [
+            ({"unit": "set", "active": False, "amount": 1.5}, True),
+            ({"bad-key": 1}, False),
+            ({"unit": {"type": "string", "default": ""}}, False),
+            ({"unit": ["rep"]}, False),
+            ({"unit": None}, False),
+        ]:
+            # The static layout schema cannot know which settings audio declares.
+            self.check("fragment", {"widgets": {"audio": {"settings": settings}}}, valid,
+                       runtime=False)
+        self.check("layout", {"islands": [], "defaults": {"settings": {}}}, False)
+
     def test_declarations_can_be_completed_by_later_updates(self):
         for island, patch in [
             ({"id": "extra"}, {"widgets": ["network"]}),

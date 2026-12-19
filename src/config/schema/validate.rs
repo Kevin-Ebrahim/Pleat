@@ -40,6 +40,9 @@ impl Section {
             };
             let location = || format!("{child}: {at}");
             match kind {
+                SettingDeclarations | SettingValues => {
+                    settings::validate(value, &child.at(at), matches!(kind, SettingDeclarations))?
+                }
                 Flag => ensure!(value.is_boolean(), "{} must be true or false", location()),
                 Nonblank => ensure!(
                     value.as_str().is_some_and(|s| !s.trim().is_empty()),

@@ -125,6 +125,33 @@ class ReloadTest(ReloadSession):
         self.layout.write_text("islands: [{widgets: [reading]}]")
         self.expect(5, ["reading"], False)
 
+    def test_package_setting_restarts_probe_with_one_literal_argument(self):
+        package = self.home / "widgets/search"
+        package.mkdir(parents=True)
+        (package / "widget.yaml").write_text("""
+icon: X
+action: ["true"]
+status: [./read, "{settings.query}"]
+settings:
+  query: {type: string, default: all}
+""")
+        script = package / "read"
+        script.write_text("""#!/bin/sh
+printf '%s\\n' "$#" "$1" > "$HOME/args"
+echo '{"enabled":true}'
+""")
+        script.chmod(0o755)
+        args = self.home / "args"
+        layout = "islands: [{widgets: [search]}]"
+        self.layout.write_text(layout)
+        self.expect(2, ["search"], False)
+        self.wait_for(lambda: args.exists() and args.read_text() == "1\nall\n")
+        query = """a "literal" $HOME * 'quoted'"""
+        self.layout.write_text(layout + "\nwidgets: {search: {settings: {query: "
+                               + json.dumps(query) + "}}}")
+        self.expect(3, ["search"], False)
+        self.wait_for(lambda: args.read_text() == f"1\n{query}\n")
+
     def test_machine_mapping_changes_reselect_the_profile(self):
         (self.home / "desk.yaml").write_text("islands: [{widgets: [audio]}]")
         layout = "islands: [{widgets: [network]}]\nprofiles: {desk: desk.yaml}\n"

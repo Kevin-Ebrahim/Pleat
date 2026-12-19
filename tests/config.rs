@@ -1549,6 +1549,17 @@ fn schemas_distinguish_definitions_overrides_and_shared_styles() {
     );
     let mut instance = overrides["properties"].clone();
     assert!(instance.as_object_mut().unwrap().remove("use").is_some());
+    let values = instance
+        .as_object_mut()
+        .unwrap()
+        .remove("settings")
+        .unwrap();
+    let specs = expected
+        .as_object_mut()
+        .unwrap()
+        .remove("settings")
+        .unwrap();
+    assert_ne!(values, specs);
     assert_eq!(instance, expected);
     let popup = &expected["popup"]["properties"];
     assert_eq!(popup["qml"]["type"], "string");
@@ -2559,8 +2570,9 @@ fn package_assets_follow_their_definition_and_overrides_follow_their_own_files()
         "widgets/display/widget.yaml",
         r#"
 icon: ./light.svg
+settings: {operation: {type: string, default: toggle}}
 status: [./helper, status]
-action: [./helper, toggle]
+action: [./helper, "{settings.operation}"]
 slider: {field: power, min: 0, max: 100, set: [./helper, power, "{value}"]}
 selection: {field: mode, options: {eco: Eco, normal: Normal}, set: [./helper, mode, "{value}"]}
 popup: {qml: Panel.qml}
@@ -2584,7 +2596,14 @@ popup: {qml: Panel.qml}
     }
     let widgets = &snapshot["config"]["widgets"];
     assert_eq!(widgets[0]["action"], json!(["./local"]));
+    assert!(widgets[0]["helper_versions"].get("action").is_none());
     assert_eq!(widgets[1]["action"], json!([helper, "toggle"]));
+    assert!(
+        widgets[1]["helper_versions"]["action"]
+            .as_str()
+            .unwrap()
+            .contains("/helper?v=")
+    );
     assert!(
         widgets[0]["icons"]["icon"][0]
             .as_str()
@@ -2672,4 +2691,275 @@ fn local_package_wins_over_bundled_and_conflicting_local_files_are_reported() {
     let error = f.invalid(layout, "ambiguous widget 'timer'");
     watched(&error, &manifest);
     watched(&error, &flat);
+}
+
+#[test]
+fn instances_resolve_settings_after_imports_profiles_and_resets() {
+    let f = Fixture::new();
+    f.write(
+        "widgets/counter/widget.yaml",
+        r#"
+source: timer
+settings:
+  increment: {type: integer, min: 1, max: 10, default: 1, label: Add, description: Amount to add}
+  unit: {type: choice, options: {rep: Reps, set: Sets}, default: set}
+"#,
+    );
+    f.write(
+        "shared.yaml",
+        "widgets: {reps: {use: counter, settings: {increment: 2, unit: rep}}}",
+    );
+    f.write(
+        "desk.yaml",
+        "reset: [widgets.reps.settings.increment]\nwidgets: {sets: {settings: {increment: 4}}}",
+    );
+    let config = f.load(
+        r#"
+imports: [shared.yaml]
+profiles: {desk: desk.yaml}
+islands: [{widgets: [reps, sets]}]
+widgets: {sets: {use: counter}}
+"#,
+    );
+    let widgets = &config["widgets"];
+    assert_eq!(widgets[0]["settings"], json!({"increment":2, "unit":"rep"}));
+    assert_eq!(widgets[1]["settings"], json!({"increment":1, "unit":"set"}));
+    assert!(widgets[0].get("setting_definitions").is_none());
+    let rows = f.run("widgets");
+    assert_eq!(rows[0]["settings"], widgets[0]);
+    let specs = &rows[0]["setting_definitions"];
+    assert_eq!(specs["increment"]["description"], "Amount to add");
+    assert_eq!(specs["unit"]["options"]["rep"], "Reps");
+    let result = f.with_profile("check", Some("desk"));
+    let widgets = &result["config"]["widgets"];
+    assert_eq!(
+        widgets[0]["settings"],
+        json!({"increment":1, "unit":"rep"}),
+        "{result}"
+    );
+    assert_eq!(widgets[1]["settings"], json!({"increment":4, "unit":"set"}));
+}
+
+#[test]
+fn setting_errors_point_to_the_declaration_or_the_imported_override() {
+    let f = Fixture::new();
+    let layout = "imports: [part.yaml]\nislands: [{widgets: [test]}]";
+    let definition = |spec: &str| {
+        f.write(
+            "widgets/unit.yaml",
+            &format!("source: timer\nsettings:\n  size: {{{spec}}}"),
+        )
+    };
+    let instance = |value: &str| {
+        f.write(
+            "part.yaml",
+            &format!("widgets:\n  test:\n    use: unit\n    settings:\n      size: {value}"),
+        )
+    };
+    instance("3");
+    for (spec, message) in [
+        ("type: integer", "default"),
+        ("type: integer, default: 0, min: 1", "must be at least 1"),
+        (
+            "type: integer, default: 2, min: 1, step: 2",
+            "must follow step 2",
+        ),
+        ("type: integer, default: 3, step: 0", "positive integer"),
+        (
+            "type: number, default: 3, min: 4, max: 2",
+            "must be at least min",
+        ),
+        ("type: number, default: 3, step: 1", "unknown option"),
+        (
+            "type: choice, default: bad, options: {a: A}",
+            "expected one of a",
+        ),
+    ] {
+        definition(spec);
+        let error = f.invalid(layout, message);
+        assert!(
+            error["error"]
+                .as_str()
+                .unwrap()
+                .contains("unit.yaml: line 3: unit.settings.size"),
+            "{error}"
+        );
+    }
+    for (spec, value, message) in [
+        (
+            "type: integer, default: 1, min: 1, step: 2",
+            "4",
+            "must follow step 2 starting at 1",
+        ),
+        ("type: integer, default: 1", "1.5", "32-bit integer"),
+        ("type: integer, default: 1", "2147483648", "32-bit integer"),
+        ("type: boolean, default: true", "'false'", "true or false"),
+        (
+            "type: number, default: 0, max: 1",
+            "1.5",
+            "must be at most 1",
+        ),
+        ("type: string, default: ''", "0", "expected text"),
+        (
+            "type: choice, default: a, options: {a: A}",
+            "A",
+            "expected one of a",
+        ),
+    ] {
+        definition(spec);
+        instance(value);
+        let error = f.invalid(layout, message);
+        assert!(
+            error["error"]
+                .as_str()
+                .unwrap()
+                .contains("part.yaml: line 5: widgets.test.settings.size"),
+            "{error}"
+        );
+    }
+    f.write("widgets/unit.yaml", "source: timer");
+    f.invalid(layout, "unknown widget setting");
+}
+
+#[test]
+fn number_settings_preserve_large_integer_bounds() {
+    let f = Fixture::new();
+    let layout = "islands: [{widgets: [sample]}]";
+    let define = |spec: &str| {
+        f.write(
+            "widgets/sample.yaml",
+            &format!("icon: X\nsettings:\n  n: {{type: number, {spec}}}\naction: [echo, '{{settings.n}}']"),
+        )
+    };
+    define("default: 9007199254740992, max: 9007199254740992");
+    let override_n = |n: &str| format!("{layout}\nwidgets: {{sample: {{settings: {{n: {n}}}}}}}");
+    f.invalid(
+        &override_n("9007199254740993"),
+        "must be at most 9007199254740992",
+    );
+    define("default: 9007199254740993, min: 9007199254740993");
+    assert_eq!(
+        f.load(layout)["widgets"][0]["action"][1],
+        "9007199254740993"
+    );
+    f.invalid(
+        &override_n("9007199254740992.0"),
+        "must be at least 9007199254740993",
+    );
+    define("default: -9007199254740993, min: -9007199254740992");
+    f.invalid(layout, "must be at least -9007199254740992");
+    define("default: 0, min: 9007199254740993, max: 9007199254740992");
+    f.invalid(layout, "must be at least min");
+}
+
+#[test]
+fn integer_settings_apply_decimal_steps_and_expand_as_integers() {
+    let f = Fixture::new();
+    f.write(
+        "widgets/sample.yaml",
+        "icon: X\nsettings:\n  n: {type: integer, default: 3.0, min: 1.0, max: 9.0, step: 2.0}\naction: [echo, '{settings.n}']",
+    );
+    let layout = "islands: [{widgets: [sample]}]";
+    assert_eq!(f.load(layout)["widgets"][0]["action"][1], "3");
+    let config = |n: &str| format!("{layout}\nwidgets: {{sample: {{settings: {{n: {n}}}}}}}");
+    let widget = &f.load(&config("5.0"))["widgets"][0];
+    assert_eq!(widget["settings"]["n"], 5);
+    assert_eq!(widget["action"][1], "5");
+    f.invalid(&config("4.0"), "must follow step 2 starting at 1");
+}
+
+#[test]
+fn settings_are_substituted_once_as_single_command_arguments() {
+    let f = Fixture::new();
+    f.write(
+        "widgets/sample.yaml",
+        r#"
+icon: X
+settings:
+  text: {type: string, default: '{settings.flag}'}
+  flag: {type: boolean, default: false}
+  amount: {type: number, min: 0, default: 0.5}
+status: [echo, '{settings.text}', '{settings.flag}']
+action: [echo, '{settings.amount}']
+slider: {field: level, min: 0, max: 100, set: [echo, '{settings.text}', '{value}']}
+selection: {field: mode, options: {a: A, b: B}, set: [echo, '{value}', '{settings.amount}']}
+"#,
+    );
+    let layout = "islands: [{widgets: [sample]}]";
+    let widget = &f.load(layout)["widgets"][0];
+    assert_eq!(
+        widget["status"],
+        json!(["echo", "{settings.flag}", "false"])
+    );
+    assert_eq!(widget["action"], json!(["echo", "0.5"]));
+    assert_eq!(
+        widget["slider"]["set"],
+        json!(["echo", "{settings.flag}", "{value}"])
+    );
+    assert_eq!(
+        widget["selection"]["set"],
+        json!(["echo", "{value}", "0.5"])
+    );
+    let config = |options: &str| format!("{layout}\nwidgets:\n  sample:\n    {options}");
+    let text = r#"one 'two' "$HOME" three"#;
+    let widget = &f.load(&config(&format!("settings: {{text: {}}}", json!(text))))["widgets"][0];
+    assert_eq!(widget["status"], json!(["echo", text, "false"]));
+    let widget = &f.load(&config("action: [local, '{settings.flag}']"))["widgets"][0];
+    assert_eq!(widget["action"], json!(["local", "false"]));
+    let widget = &f.load(&config(
+        "action: [echo, '{settings.text} {settings.flag}', '{settings.a}{settings.b}', '--name={settings.text}']",
+    ))["widgets"][0];
+    assert_eq!(
+        widget["action"],
+        json!([
+            "echo",
+            "{settings.text} {settings.flag}",
+            "{settings.a}{settings.b}",
+            "--name={settings.text}"
+        ])
+    );
+    f.invalid(&config("settings: {text: ''}"), "empty command argument");
+    f.invalid(&config(r#"settings: {text: "a\0b"}"#), "null character");
+    f.invalid(
+        &config("action: [echo, '{settings.bad}']"),
+        "unknown widget setting 'bad'",
+    );
+    f.invalid(
+        &config("status: ['{settings.text}']"),
+        "cannot select the executable",
+    );
+    f.invalid(
+        &config("settings: {text: '{value}'}"),
+        "conflicts with the {value} placeholder",
+    );
+}
+
+#[test]
+fn invalid_command_arguments_report_the_setting_and_the_command() {
+    let f = Fixture::new();
+    f.write(
+        "widgets/message.yaml",
+        "icon: M\nsettings:\n  text:\n    type: string\n    default: ''\naction: [echo, '{settings.text}']",
+    );
+    f.write(
+        "desk.yaml",
+        "widgets:\n  reminder:\n    settings:\n      text: ''",
+    );
+    f.write("pleat.yaml", "profiles: {desk: desk.yaml}\nislands: [{widgets: [reminder]}]\nwidgets: {reminder: {use: message}}");
+    for (profile, source) in [
+        (
+            Some("desk"),
+            "desk.yaml: line 4: widgets.reminder.settings.text",
+        ),
+        (None, "message.yaml: line 5: message.settings.text.default"),
+    ] {
+        let result = f.with_profile("check", profile);
+        let error = result["error"].as_str().unwrap();
+        assert!(error.contains(source), "{error}");
+        assert!(error.contains("empty command argument"), "{error}");
+        assert!(
+            error.contains("message.yaml: line 6: reminder.action[1]"),
+            "{error}"
+        );
+    }
 }
