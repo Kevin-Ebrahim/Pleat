@@ -198,6 +198,39 @@ fn edit_initialises_the_personal_layout_once_and_passes_a_single_path() {
 }
 
 #[test]
+fn install_checks_the_bundle_with_base_and_preserves_the_personal_profile() {
+    let dir = fixture();
+    let home = dir.path();
+    let config = home.join(".config/pleat");
+    fs::create_dir_all(&config).unwrap();
+    fs::write(
+        config.join("pleat.yaml"),
+        "islands: []\nprofiles: {laptop: laptop.yaml}",
+    )
+    .unwrap();
+    let install = || {
+        isolated(Path::new(BINARY), home)
+            .env("PLEAT_PROFILE", "laptop")
+            .arg("install")
+            .output()
+            .unwrap()
+    };
+    let profile = config.join("laptop.yaml");
+    fs::write(&profile, "bar: {height: 40}").unwrap();
+    let first = install();
+    assert!(first.status.success(), "{first:?}");
+    fs::write(&profile, "invalid: [").unwrap();
+    let replacement = install();
+    assert!(!replacement.status.success());
+    assert!(
+        String::from_utf8_lossy(&replacement.stderr).contains("personal layout failed validation")
+    );
+    fs::write(profile, "bar: {height: 40}").unwrap();
+    let repaired = install();
+    assert!(repaired.status.success(), "{repaired:?}");
+}
+
+#[test]
 fn managed_installation_preserves_personal_files_and_refuses_conflicts() {
     let dir = fixture();
     let home = dir.path();
