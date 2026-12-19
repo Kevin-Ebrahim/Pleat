@@ -46,7 +46,7 @@ class TraySession(SwayTest):
                     if (parent instanceof PanelTitle && name === "heading " + parent.text) return parent
                     if (parent instanceof PanelHint && name === "tip" && parent.active) return parent
                     if (parent instanceof TrayIcon && name === "icon") return parent
-                    if (parent instanceof Glyph && name === "check" && parent.fallback === "✓") return parent
+                    if (parent instanceof Glyph && name === "mark " + parent.fallback) return parent
                     if (parent instanceof TrayButton && name === (parent.inBar ? "pin " : "") + parent.name)
                         return parent
                     if (parent instanceof PanelButton && parent.label === name) return parent
@@ -91,9 +91,9 @@ class TraySession(SwayTest):
                 if (!target || !target.enabled) return "waiting"
                 if (button === "height") return String(target.height)
                 if (button === "checked") return String(target.Accessible.checked)
-                if (button === "checkX") {
-                    const check = find(target, "check")
-                    return String(check ? check.mapToItem(target, check.width / 2, 0).x / target.width : -1)
+                if (button.startsWith("mark ")) {
+                    const mark = find(target, button)
+                    return String(mark ? mark.mapToItem(target, mark.width / 2, 0).x / target.width : -1)
                 }
                 if (button === "tipWidth") return String(target.item?.width ?? 0)
                 if (button === "offset") {
@@ -189,7 +189,9 @@ class TrayTest(TraySession):
         self.assertGreater(float(self.ipc("Pin to bar", "offset")), 100)
         toggle = "Keep Mail running in the background after closing its window"
         self.assertGreater(float(self.ipc(toggle, "height")), 34)
-        self.assertGreater(float(self.ipc(toggle, "checkX")), 0.9)
+        self.assertGreater(float(self.ipc(toggle, "mark ✓")), 0.9)
+        self.assertGreater(float(self.ipc("Quit", "mark ⇥")), 0.9)
+        self.assertEqual(self.ipc("Mute", "mark ⇥"), "-1")
         self.click("key", "Tab")
         self.click("key", "Tab")
         self.assertEqual(self.ipc("focus"), "Pin to bar")

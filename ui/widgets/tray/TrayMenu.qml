@@ -136,7 +136,7 @@ Column {
                     readonly property string text: TrayText.line(modelData?.text)
                     // The app can drop its menu entries before the model removes their rows.
                     readonly property bool separator: modelData?.isSeparator ?? false
-                    enabled: !separator && !!modelData?.enabled && (!!text || icon.available)
+                    enabled: !separator && !!modelData?.enabled && (!!text || artwork.available)
                     visible: !!modelData
                     width: level.width
                     height: separator ? 9 : Math.max(34, caption.implicitHeight + 12)
@@ -151,7 +151,7 @@ Column {
                         anchors.fill: parent
                         visible: !row.separator
                         focus: true
-                        label: row.text || (icon.available ? "App action" : "Unavailable action")
+                        label: row.text || (artwork.available ? "App action" : "Unavailable action")
                         hoverEnabled: hover.hoverEnabled
                         onActiveFocusChanged: if (activeFocus) {
                             hover.keyboardNavigation = true
@@ -170,7 +170,7 @@ Column {
                             }
                         }
                         TrayIcon {
-                            id: icon
+                            id: artwork
                             source: row.modelData ? row.modelData.icon : ""
                             x: Style.rowInset
                             anchors.verticalCenter: parent.verticalCenter
@@ -178,10 +178,10 @@ Column {
                         }
                         Text {
                             id: caption
-                            x: icon.available ? Style.rowLabelX : Style.rowInset
+                            x: artwork.available ? Style.rowLabelX : Style.rowInset
                             width: Math.max(0, indicators.x - x - (indicators.width ? Style.rowInset : 0))
                             anchors.verticalCenter: parent.verticalCenter
-                            text: row.text || (icon.available ? "" : option.label)
+                            text: row.text || (artwork.available ? "" : option.label)
                             textFormat: Text.PlainText
                             wrapMode: Text.Wrap
                             elide: Text.ElideRight
@@ -205,9 +205,11 @@ Column {
                                 tint: root.tones.accent
                             }
                             Glyph {
-                                visible: row.modelData?.hasChildren ?? false
-                                icon: "󰅂"
-                                fallback: "›"
+                                readonly property bool submenu: row.modelData?.hasChildren ?? false
+                                visible: submenu || (!artwork.available && row.modelData?.buttonType === QsMenuButtonType.None
+                                    && /^(quit|exit)$/i.test(row.text))
+                                icon: submenu ? "󰅂" : "󰍃"
+                                fallback: submenu ? "›" : "⇥"
                                 family: root.tones.family
                                 size: 16
                                 tint: root.tones.muted

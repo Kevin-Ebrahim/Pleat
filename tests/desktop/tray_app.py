@@ -45,7 +45,7 @@ def call(connection, sender, path, interface, method, args, invocation):
         if name == "Mail" and args[0] == 0:
             toggle = node(4, "Keep Mail running in the background after closing its window",
                           **{"toggle-type": v("s", "checkmark"), "toggle-state": v("i", 1)})
-            tree = node(0, "", [node(1, "Mute"), more, toggle])
+            tree = node(0, "", [node(1, "Mute"), more, toggle, node(5, "Quit")])
         if name == "Calendar":
             settings = node(3, "Show\nsettings", **{"icon-name": v("s", "pleat-test-missing-icon")})
             tree = node(0, "", [node(1, "Open"), node(2, " "), settings]
