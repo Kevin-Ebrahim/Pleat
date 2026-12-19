@@ -37,14 +37,30 @@ def node(key, label, children=(), **extra):
     return v("(ia{sv}av)", (key, properties, children))
 
 
+mute_label = "Mute"
+background = 1
+
+
+def click(key):
+    global mute_label, background
+    if name == "Files" and key == 1:
+        mute_label = "Unmute" if mute_label == "Mute" else "Mute"
+        return {"label": v("s", mute_label)}
+    if name == "Mail" and key == 4:
+        background = 1 - background
+        return {"toggle-state": v("i", background)}
+    if name == "Mail" and key == 5:
+        loop.quit()
+
+
 def call(connection, sender, path, interface, method, args, invocation):
     result = None
     if method == "GetLayout":
         more = node(2, "More", [node(3, "Details")])
-        tree = more if args[0] == 2 else node(0, "", [node(1, "Mute"), more])
+        tree = more if args[0] == 2 else node(0, "", [node(1, mute_label), more])
         if name == "Mail" and args[0] == 0:
             toggle = node(4, "Keep Mail running in the background after closing its window",
-                          **{"toggle-type": v("s", "checkmark"), "toggle-state": v("i", 1)})
+                          **{"toggle-type": v("s", "checkmark"), "toggle-state": v("i", background)})
             tree = node(0, "", [node(1, "Mute"), more, toggle, node(5, "Quit")])
         if name == "Calendar":
             settings = node(3, "Show\nsettings", **{"icon-name": v("s", "pleat-test-missing-icon")})
@@ -63,6 +79,10 @@ def call(connection, sender, path, interface, method, args, invocation):
         if method == "Activate":
             props["Status"] = v("s", "Active")
             bus.emit_signal(None, path, item, "NewStatus", v("(s)", ("Active",)))
+        if method == "Event" and args[1] == "clicked":
+            if change := click(args[0]):
+                bus.emit_signal(None, path, interface, "ItemsPropertiesUpdated",
+                                v("(a(ia{sv})a(ias))", ([(args[0], change)], [])))
     invocation.return_value(result)
 
 
@@ -89,4 +109,5 @@ export("/Menu", "com.canonical.dbusmenu", {}, [
     ("AboutToShow", "i", "b"), ("Event", "isvu", ""),
 ])
 Gio.bus_watch_name_on_connection(bus, watcher, Gio.BusNameWatcherFlags.NONE, register, None)
-GLib.MainLoop().run()
+loop = GLib.MainLoop()
+loop.run()

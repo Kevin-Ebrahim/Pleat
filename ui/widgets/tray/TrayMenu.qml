@@ -30,6 +30,7 @@ Column {
 
     signal back(bool pointer)
     signal forward(bool pointer)
+    signal invoked(bool pointer)
 
     function reset() { path = [] }
     function pop() {
@@ -165,8 +166,8 @@ Column {
                                 root.forward(pointerActivation)
                                 root.path = [...root.path, row.modelData]
                             } else {
+                                root.invoked(pointerActivation)
                                 row.modelData.triggered()
-                                root.tray.dismissRequested(pointerActivation)
                             }
                         }
                         TrayIcon {

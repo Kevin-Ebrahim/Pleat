@@ -203,6 +203,13 @@ class TrayTest(TraySession):
         self.click("key", "Escape")
         self.assertEqual(json.loads(self.ipc("frame"))["width"], 176)
         self.assertEqual(self.ipc("focus"), "Mail")
+        self.click("Mail", "right")
+        self.click(toggle)
+        self.wait_for(lambda: self.ipc(toggle, "mark ✓") == "-1")
+        self.click(toggle)
+        self.wait_for(lambda: float(self.ipc(toggle, "mark ✓")) > 0.9)
+        self.click("Quit")
+        self.wait_for(lambda: self.status()[2]["count"] == 1 and not self.status()[3])
 
     def test_grid_skips_vacant_slots_without_moving_neighbours(self):
         apps = {}
@@ -308,6 +315,10 @@ class TrayTest(TraySession):
         self.assertEqual(self.ipc("Unpin from bar", "enabled"), "undefined")
         self.click("Details")
         self.action("Signal Event 3 clicked")
+        self.click("Details", "probe")
+        window = self.home / "details.qml"
+        window.write_text("import Quickshell\nFloatingWindow { visible: true }\n")
+        self.start("qs", "-n", "-p", window)
         self.wait_for(lambda: not self.status()[3])
         self.host.terminate()
         self.host.wait(5)
@@ -377,6 +388,12 @@ class TrayMotionTest(TraySession):
         self.assertEqual(self.ipc("focus"), "Mute")
         self.click("key", "Return")
         self.action("Files Event 1 clicked")
+        self.wait_for(lambda: self.ipc("focus") == "Unmute")
+        self.click("key", "Return")
+        self.wait_for(lambda: self.ipc("focus") == "Mute")
+        self.click("key", "Escape")
+        self.assertEqual(self.ipc("focus"), "Files")
+        self.click("key", "Escape")
         self.assertTrue(self.frame()["instant"])
 
     def test_pin_origin_hint_and_last_app_exit(self):

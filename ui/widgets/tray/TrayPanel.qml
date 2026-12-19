@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import Quickshell.Services.SystemTray
+import Quickshell.Wayland
 import "../.."
 
 NavigablePanel {
@@ -33,8 +34,22 @@ NavigablePanel {
     property real previousHeight: 0
     contentHeight: selected ? menu.measuredHeight || Math.max(menu.minimumHeight, previousHeight) : grid.height
 
+    // Tray commands don't say whether they open a window. Keep the menu
+    // usable until focus moves to an app or the selected tray item exits.
+    property bool actionTaken: false
+    property bool actionByPointer: false
+    onEnabledChanged: if (!enabled) actionTaken = false
+    Connections {
+        target: ToplevelManager
+        enabled: root.actionTaken
+        function onActiveToplevelChanged() {
+            if (ToplevelManager.activeToplevel) root.tray.dismissRequested(root.actionByPointer)
+        }
+    }
+
     // Keep the previous height until the app supplies the new menu rows.
     function switchView(pointer, forward) {
+        actionTaken = false
         hover.keyboardNavigation = true
         const currentWidth = surfaceWidth
         previousHeight = enabled ? implicitHeight : 0
@@ -68,6 +83,8 @@ NavigablePanel {
         return true
     }
     onSelectedChanged: if (!selected) {
+        // The app has already removed its menu. Don't flash the grid on exit.
+        if (actionTaken) tray.dismissRequested(false)
         animateLateResize = false
         pinCenter = -1
     }
@@ -160,5 +177,9 @@ NavigablePanel {
         x: (root.width - width) / 2 + root.slide
         onBack: pointer => root.goBack(pointer)
         onForward: pointer => root.switchView(pointer, true)
+        onInvoked: pointer => {
+            root.actionByPointer = pointer
+            root.actionTaken = true
+        }
     }
 }

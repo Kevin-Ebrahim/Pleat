@@ -29,6 +29,9 @@ Hover over a pinned icon in the bar to see its name and status.
 Click an app to open it. Some apps open a menu instead. Middle-click
 runs the app's secondary action if it has one.
 
+The menu stays open while you change settings or skip tracks. After a
+menu action, the tray closes when a window takes focus or the app quits.
+
 Right-click an app and click the pin in the top right of its menu to
 keep its icon beside the grid while it runs. The pin fills in and the
 menu stays open. Click the pin again to unpin the app. Pleat remembers
