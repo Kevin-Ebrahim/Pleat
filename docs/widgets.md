@@ -36,7 +36,10 @@ folder or a neighbouring YAML file with the same ID blocks creation.
 
 Both `widget check` and `widget preview` accept a package directory, its
 `widget.yaml` or a single-file definition such as `widgets/reading.yaml`.
-They use the widget's defaults and ignore personal layouts and profiles.
+Pleat treats `widgets/widget.yaml` as a single file with the ID `widget`.
+For a package named `widgets`, pass the directory instead.
+
+Both commands use the widget's defaults and ignore personal layouts and profiles.
 Run `pleat check` on the full layout to test overrides and links to other
 widgets.
 

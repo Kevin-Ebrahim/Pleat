@@ -28,6 +28,7 @@ QtObject {
     property string error: ""
     property int revision: 1
     property var paths: snapshot.watch
+    property bool refreshWatches: false
     property bool bundled: Quickshell.env("PLEAT_BUNDLED_LAYOUT") === "1"
     readonly property bool preview: Quickshell.env("PLEAT_WIDGET_PREVIEW") === "1"
 
@@ -93,6 +94,7 @@ QtObject {
             watchChanges: true
             onFileChanged: {
                 reload()
+                if (root.paths.some(p => p.startsWith(modelData + "/"))) root.refreshWatches = true
                 root.reload()
             }
         }
@@ -100,6 +102,12 @@ QtObject {
     property Timer debounce: Timer {
         interval: 120
         onTriggered: {
+            // A directory swap leaves the old files watched at unchanged paths.
+            if (root.refreshWatches) {
+                root.watchers.active = false
+                root.watchers.active = true
+                root.refreshWatches = false
+            }
             if (root.validator.running) restart()
             else root.validator.running = true
         }

@@ -72,16 +72,23 @@ impl Layout {
     pub(crate) fn preview(
         path: &Path,
         id: &str,
-        activity: bool,
+        definition: &Document,
+        theme_source: &str,
         files: &mut Files,
     ) -> Result<Self> {
-        let island = if activity {
-            json!({"position":"center", "widgets":["bar.clock"], "dynamic":{"activities":[id]}})
-        } else {
-            json!({"position":"center", "widgets":[id]})
-        };
+        let activity = definition.value().contains_key("activity");
+        let mut islands = Vec::new();
+        if activity {
+            islands.push(json!({"position":"center", "widgets":["bar.clock"], "dynamic":{"activities":[id]}}));
+        }
+        // A command activity needs a button even while its status is inactive.
+        if !activity || definition.value().contains_key("status") {
+            let position = if activity { "right" } else { "center" };
+            islands.push(json!({"position":position, "widgets":[id]}));
+        }
         let fields = [
-            ("islands".into(), json!([island])),
+            ("theme".into(), json!({"source":theme_source})),
+            ("islands".into(), Value::Array(islands)),
             (
                 "bar".into(),
                 json!({"workspaces":{"visible":false}, "clock":{"visible":activity}}),

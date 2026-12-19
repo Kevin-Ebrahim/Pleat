@@ -23,7 +23,7 @@ class Conformance(unittest.TestCase):
             for kind in ("layout", "fragment", "widget")
         }
 
-    def check(self, kind, document, valid, *, runtime=None, base=None, completion=None):
+    def check(self, kind, document, valid, *, runtime=None, base=None, completion=None, profile=None):
         with self.subTest(kind=kind, document=document), tempfile.TemporaryDirectory() as tmp:
             try:
                 self.validate[kind](document)
@@ -45,7 +45,10 @@ class Conformance(unittest.TestCase):
             path = root / "pleat.yaml"
             path.write_text(json.dumps(layout))
             env = os.environ.copy()
-            env.pop("PLEAT_PROFILE", None)
+            if profile is None:
+                env.pop("PLEAT_PROFILE", None)
+            else:
+                env["PLEAT_PROFILE"] = profile
             env["XDG_STATE_HOME"] = tmp
             result = subprocess.run(
                 [BINARY, "check", "--json", "--config", path],
@@ -55,6 +58,15 @@ class Conformance(unittest.TestCase):
             expected = valid if runtime is None else runtime
             self.assertEqual(result.returncode, 0 if expected else 1, result.stdout + result.stderr)
             self.assertEqual("config" in json.loads(result.stdout), expected)
+
+    def test_profiles_and_machine_names(self):
+        profiles = {"laptop": "base.yaml"}
+        self.check("layout", {"profiles": profiles}, True, profile="laptop")
+        self.check("layout", {"profiles": {}}, False)
+        for path in ("https://example.org/layout.yaml", " \t ", "bad\0path"):
+            self.check("layout", {"islands": [], "profiles": {"laptop": path}}, False)
+        for host, valid in [("a", True), ("my-host", True), (" host", False), ("host ", False)]:
+            self.check("layout", {"islands": [], "profiles": profiles, "machines": {host: "laptop"}}, valid)
 
     def test_partial_fragments_and_definitions(self):
         self.check("layout", {"defaults": {"size": 16}}, False)
@@ -86,6 +98,10 @@ class Conformance(unittest.TestCase):
         for spec, valid in [
             ({"type": "boolean", "default": True}, True),
             ({"type": "integer", "default": 1, "min": 1, "max": 9, "step": 2}, True),
+            ({"type": "integer", "default": 3.0, "min": 1.0, "max": 9.0, "step": 2.0}, True),
+            ({"type": "integer", "default": 1.5}, False),
+            ({"type": "integer", "default": 1, "min": 0.5}, False),
+            ({"type": "integer", "default": 1, "step": 1.5}, False),
             ({"type": "number", "default": 0.5, "min": 0, "max": 1}, True),
             ({"type": "choice", "default": "a", "options": {"a": "One"}}, True),
             ({"type": "string", "default": "", "description": "Search query"}, True),

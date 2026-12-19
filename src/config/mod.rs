@@ -58,7 +58,13 @@ pub fn snapshot<'a>(path: &'a Path, defaults: &Path, profile: Option<&str>) -> S
 }
 
 pub fn widget_snapshot(path: &Path) -> Snapshot<'_> {
-    load(path, |files| Catalog::standalone(path, files))
+    load(path, |files| Catalog::standalone(path, "omarchy", files))
+}
+
+pub fn validate_starter(path: &Path) -> anyhow::Result<()> {
+    let mut files = Files::new();
+    Catalog::standalone(path, "custom", &mut files)?.load(&mut files)?;
+    Ok(())
 }
 
 fn load(path: &Path, open: impl FnOnce(&mut Files) -> anyhow::Result<Catalog>) -> Snapshot<'_> {

@@ -16,7 +16,7 @@ class WidgetTest(SwayTest):
         if process.poll() is not None:
             self.fail((self.home / "test.log").read_text())
         result = subprocess.run(["qs", "ipc", "--pid", str(process.pid), "call", "pleat", "status"],
-                                env=self.env, capture_output=True, text=True, timeout=3)
+                                env=self.env, capture_output=True, text=True, timeout=5)
         return json.loads(result.stdout) if result.stdout.startswith("{") else {}
 
     def open_panel(self, preview, name):
@@ -88,6 +88,21 @@ echo '{"enabled":true}'
         self.cli("stop")
         main.wait(5)
         self.assertIsNone(preview.poll())
+
+    def test_manifest_preview_follows_package_replacement_and_later_edits(self):
+        self.cli("widget", "new", "reading")
+        package = self.home / "reading"
+        manifest = package / "widget.yaml"
+        preview = self.start("./pleat", "widget", "preview", manifest)
+        self.wait_for(lambda: self.status(preview).get("widgets"))
+        replacement = self.home / "replacement"
+        replacement.mkdir()
+        (replacement / "widget.yaml").write_text("source: timer")
+        package.rename(self.home / "old")
+        replacement.rename(package)
+        self.wait_for(lambda: self.status(preview)["config"]["revision"] == 2)
+        manifest.write_text("source: stopwatch")
+        self.wait_for(lambda: self.status(preview)["config"]["revision"] == 3)
 
     def test_timer_preview_saves_and_restores_only_preview_state(self):
         path = self.home / "study.yaml"

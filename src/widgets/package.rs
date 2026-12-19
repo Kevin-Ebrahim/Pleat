@@ -1,5 +1,8 @@
 // Flat files and package folders share a namespace and the same widget schema.
-use crate::{Files, Object, assets, config::Field};
+use crate::{
+    Files, Object, assets,
+    config::{Field, schema::settings::Values},
+};
 use anyhow::{Context, Result, bail, ensure};
 use rustix::fs::{Access, access};
 use serde_json::Value;
@@ -34,7 +37,11 @@ pub(super) struct DefinitionFile {
 
 impl DefinitionFile {
     pub fn standalone(input: &Path, files: &mut Files) -> Result<(String, Self)> {
-        let manifest = input.file_name().is_some_and(|n| n == MANIFEST) && !input.is_dir();
+        // In a widget library, widgets/widget.yaml is the flat widget "widget".
+        // Pass the directory explicitly for a package named "widgets".
+        let manifest = input.file_name().is_some_and(|n| n == MANIFEST)
+            && !input.parent().is_some_and(|p| p.ends_with("widgets"))
+            && !input.is_dir();
         let (name, path, packaged) = if manifest {
             (
                 input.parent().and_then(Path::file_name),
@@ -52,6 +59,9 @@ impl DefinitionFile {
             .with_context(|| {
                 format!("{}: expected a widget folder or <id>.yaml", input.display())
             })?;
+        if packaged && let Some(parent) = path.parent().and_then(Path::parent) {
+            files.insert(parent.to_owned());
+        }
         assets::watch_asset(&path, files);
         Ok((id.to_owned(), Self { path, packaged }))
     }
@@ -61,8 +71,8 @@ impl DefinitionFile {
         for dir in dirs {
             let flat = dir.join(format!("{id}.yaml"));
             let manifest = dir.join(id).join(MANIFEST);
-            // Watch both candidates so adding or removing a local definition
-            // also rechecks the choice of definition on the running bar.
+            // Moving a whole package changes the directory entry, not its manifest.
+            files.insert(dir.clone());
             assets::watch_asset(&flat, files);
             assets::watch_asset(&manifest, files);
             match (flat.is_file(), manifest.is_file()) {
@@ -111,7 +121,7 @@ impl DefinitionFile {
         &self,
         settings: &mut Object,
         origin: &Field,
-        values: &Object,
+        values: &Values,
         files: &mut Files,
     ) -> Result<()> {
         let mut helpers = Object::new();
@@ -169,39 +179,34 @@ impl DefinitionFile {
 
 // Substitute whole arguments once. Never split text, reparse a replacement
 // or turn a setting into a slider/selection placeholder.
-fn expand(args: &mut [Value], field: &Field, values: &Object, setter: bool) -> Result<()> {
+fn expand(args: &mut [Value], field: &Field, values: &Values, setter: bool) -> Result<()> {
     for (i, arg) in args.iter_mut().enumerate() {
         let Some(key) = arg
             .as_str()
             .and_then(|s| s.strip_prefix("{settings."))
             .and_then(|s| s.strip_suffix('}'))
+            .filter(|key| !key.contains(['{', '}']))
         else {
             continue;
         };
         let at = field.index(i);
         ensure!(i != 0, at.error("a setting cannot select the executable"));
-        let value = values
+        let (value, source) = values
             .get(key)
             .with_context(|| at.error(format!("unknown widget setting '{key}'")))?;
         let text = match value {
             Value::String(s) => s.clone(),
             _ => value.to_string(),
         };
+        let invalid = |message| source.error(message).related(field.index(i));
         ensure!(
             !text.is_empty(),
-            at.error(format!(
-                "setting '{key}' would produce an empty command argument"
-            ))
+            invalid("would produce an empty command argument")
         );
-        ensure!(
-            !text.contains('\0'),
-            at.error(format!("setting '{key}' contains a null character"))
-        );
+        ensure!(!text.contains('\0'), invalid("contains a null character"));
         ensure!(
             !setter || text != "{value}",
-            at.error(format!(
-                "setting '{key}' conflicts with the {{value}} placeholder"
-            ))
+            invalid("conflicts with the {value} placeholder")
         );
         *arg = Value::String(text);
     }

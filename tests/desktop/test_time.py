@@ -716,7 +716,14 @@ islands:
         self.drive("Next month")
         selected = self.drive("day")
         self.layout.write_text(self.layout.read_text().replace("[bar.clock,", "[calendar, bar.clock,"))
-        self.wait_for(lambda: json.loads(self.ipc("status").stdout)["config"]["revision"] == 2)
+        self.ipc("reload").check_returncode()
+
+        def calendar_placed():
+            state = json.loads(self.ipc("status").stdout)
+            self.assertFalse(state["config"]["error"], state["config"]["error"])
+            return any(widget["id"] == "calendar" for widget in state["widgets"])
+
+        self.wait_for(calendar_placed)
         self.assertEqual(self.drive("popup"), "calendar@bar.clock")
         self.assertEqual(self.drive("day"), selected)
         self.drive("Copy date")

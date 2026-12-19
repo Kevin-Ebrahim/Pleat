@@ -162,9 +162,7 @@ fn create(directory: &Path, template: Template) -> Result<()> {
     };
     let manifest = format!("metadata:\n  name: \"{label}\"\nlabel: \"{label}\"\n{body}");
     fs::write(package.join("widget.yaml"), manifest)?;
-    if let Outcome::Error(message) = widget_snapshot(&package).outcome {
-        anyhow::bail!("{message}");
-    }
+    pleat::validate_starter(&package)?;
     renameat_with(CWD, &package, CWD, directory, RenameFlags::NOREPLACE).with_context(|| {
         format!(
             "could not create {} without overwriting existing files",
