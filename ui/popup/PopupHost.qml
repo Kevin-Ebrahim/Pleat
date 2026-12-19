@@ -228,7 +228,8 @@ Surface {
             NumberAnimation {
                 property: "fold"; duration: root.openMs
                 easing.type: Easing.BezierSpline
-                easing.bezierCurve: root.widget instanceof BatteryState ? Style.feedbackEase : root.foldEase
+                easing.bezierCurve: root.widget instanceof BatteryState || root.currentPage?.headerless
+                    ? Style.feedbackEase : root.foldEase
             }
             NumberAnimation {
                 property: "dock"; duration: root.joined ? 0 : Math.round(215 * root.speed * Math.sqrt(root.travel))
@@ -275,7 +276,12 @@ Surface {
         opacity: root.moving ? root.pageBlend * root.pageBlend
                : root.joined ? Math.max(0, (root.reveal - 0.62) / 0.38)
                : root.widget instanceof BatteryState ? root.extent : Math.max(0, (root.extent - 0.38) / 0.62)
-        transformOrigin: root.moving ? (root.joined ? Item.Top : Item.TopRight) : Item.Center
+        transformOrigin: {
+            if (root.moving) return root.joined ? Item.Top : Item.TopRight
+            if (!root.currentPage?.headerless) return Item.Center
+            const anchor = root.origin - root.targetX
+            return anchor < width / 4 ? Item.TopLeft : anchor > 3 * width / 4 ? Item.TopRight : Item.Top
+        }
         scale: {
             if (!initial && root.currentPage?.headerless) return Style.popupScale(opacity)
             if (!initial) return root.joined ? 1 : root.width / width

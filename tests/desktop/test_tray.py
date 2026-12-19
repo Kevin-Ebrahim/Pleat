@@ -63,6 +63,7 @@ class TraySession(SwayTest):
                 if (name === "frame") {
                     const page = side.currentPage?.panel
                     return JSON.stringify({visible: side.visible, instant: side.instant, origin: side.origin,
+                        fromTop: [Item.TopLeft, Item.Top, Item.TopRight].includes(side.viewport.transformOrigin),
                         fold: side.fold, width: side.width, scale: side.viewport.scale, height: side.height, progress: page?.progress,
                         settled: page && page.progress === 1 && page.implicitHeight === page.contentHeight,
                         hint: !!find(panel.contentItem, "tip")})
@@ -439,6 +440,7 @@ class TrayMotionTest(TraySession):
         self.click("pin " + name, "right")
         opening = self.frame()
         self.assertAlmostEqual(opening["origin"], center)
+        self.assertTrue(opening["fromTop"])
         self.assertGreaterEqual(opening["scale"], 0.95)
         self.wait_for(lambda: self.frame()["fold"] == 1)
         self.assertFalse(self.frame()["hint"])

@@ -57,7 +57,10 @@ Column {
             text: root.path.length ? TrayText.line(root.path[root.path.length - 1]?.text) || "Submenu"
                 : TrayText.title(root.entry) || "Unknown app"
             elide: Text.ElideMiddle
-            HoverHandler { id: titleHover }
+            HoverHandler {
+                id: titleHover
+                acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
+            }
             PanelHint {
                 tones: root.tones
                 requested: root.hintsEnabled && titleHover.hovered && title.truncated
@@ -207,30 +210,29 @@ Column {
                         }
                         Row {
                             id: indicators
-                            readonly property int space: (check.visible ? check.width : 0)
-                                + (arrow.visible ? arrow.width : 0) + (check.visible || arrow.visible ? Style.rowInset : 0)
+                            // A pinned menu can be measured while its parent is invisible.
+                            readonly property bool checkable: row.buttonType !== QsMenuButtonType.None
+                            readonly property int space: (checkable ? check.width : 0)
+                                + (arrow.shown ? arrow.width : 0) + (checkable || arrow.shown ? Style.rowInset : 0)
                             anchors.right: parent.right
                             anchors.rightMargin: Style.rowInset
                             anchors.verticalCenter: parent.verticalCenter
-                            Item {
+                            Glyph {
                                 id: check
-                                visible: row.buttonType !== QsMenuButtonType.None
-                                width: 16; height: width
-                                Glyph {
-                                    visible: row.modelData?.checkState === Qt.Checked
-                                    readonly property bool radio: row.buttonType === QsMenuButtonType.RadioButton
-                                    icon: radio ? "●" : "󰄬"
-                                    fallback: radio ? "●" : "✓"
-                                    family: root.tones.family
-                                    size: parent.width
-                                    tint: root.tones.accent
-                                }
+                                visible: row.modelData?.checkState === Qt.Checked
+                                readonly property bool radio: row.buttonType === QsMenuButtonType.RadioButton
+                                icon: radio ? "●" : "󰄬"
+                                fallback: radio ? "●" : "✓"
+                                family: root.tones.family
+                                size: 16
+                                tint: root.tones.accent
                             }
                             Glyph {
                                 id: arrow
                                 readonly property bool submenu: row.modelData?.hasChildren ?? false
-                                visible: submenu || (!artwork.available && row.buttonType === QsMenuButtonType.None
+                                readonly property bool shown: submenu || (!artwork.available && !indicators.checkable
                                     && /^(quit|exit)$/i.test(row.text))
+                                visible: shown
                                 icon: submenu ? "󰅂" : "󰍃"
                                 fallback: submenu ? "›" : "⇥"
                                 family: root.tones.family
@@ -239,7 +241,10 @@ Column {
                             }
                         }
                     }
-                    HoverHandler { id: rowHover }
+                    HoverHandler {
+                        id: rowHover
+                        acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
+                    }
                     PanelHint {
                         tones: root.tones
                         requested: root.hintsEnabled && hover.hoverEnabled && rowHover.hovered && caption.truncated
