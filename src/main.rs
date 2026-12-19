@@ -1,3 +1,4 @@
+mod cli;
 mod install;
 mod integration;
 mod launcher;
@@ -6,11 +7,12 @@ mod notifications;
 mod release;
 mod sonora;
 mod state;
+mod terminal;
 mod widget;
 mod world_zones;
 
 use anyhow::{Result, bail};
-use clap::{CommandFactory, Parser, Subcommand, error::ErrorKind};
+use clap::{Parser, Subcommand};
 use pleat::{Definition, Outcome, entries, snapshot};
 use std::{path::PathBuf, process::ExitCode};
 
@@ -53,6 +55,28 @@ enum Action {
     /// List placed and available widgets
     Widgets,
     /// Create, check, preview and manage widget packages
+    #[command(override_help = "Usage: pleat widget <COMMAND>
+
+Development
+  new        Create a widget from a template
+  check      Inspect a definition without running it
+  preview    Run a trusted widget in a separate bar
+
+Package management
+  install    Copy a folder or fetch an HTTPS Git repository
+  list       List managed packages and local edits
+  update     Refresh a package from its source
+  remove     Remove an unused package
+
+Package changes check all available profiles in the selected layout.
+
+Examples
+  pleat widget new reading-note --template popup
+  pleat widget preview reading-note
+  pleat widget install ./reading-note
+  pleat widget update reading-note --dry-run
+
+Use pleat widget <COMMAND> --help for options.")]
     Widget {
         #[command(subcommand)]
         operation: widget::Operation,
@@ -98,12 +122,13 @@ enum Action {
 struct Args {
     #[command(subcommand)]
     command: Option<Action>,
+    /// Use this layout file instead of the personal or bundled layout
     #[arg(long, global = true)]
     config: Option<PathBuf>,
     /// Select a named profile or use base to skip machine overrides
     #[arg(long, global = true)]
     profile: Option<String>,
-    /// Machine-readable output for check, widgets, widget check and widget list
+    /// Print machine-readable JSON
     #[arg(long, global = true)]
     json: bool,
 }
@@ -112,24 +137,10 @@ fn run(args: Args) -> Result<ExitCode> {
     use Action::*;
     let command = args.command.unwrap_or(Run);
     if let Widget { operation } = command {
-        if args.profile.is_some() {
-            bail!("widget commands do not take --profile");
-        }
         return operation.run(args.json, args.config);
-    }
-    if args.profile.is_some() && !matches!(command, Run | Start | Check | Widgets) {
-        bail!("--profile requires run, start, check or widgets");
     }
     let requested = args.profile.or_else(|| std::env::var("PLEAT_PROFILE").ok());
     let profile = requested.as_deref();
-    if args.json && !matches!(command, Check | Widgets) {
-        Args::command()
-            .error(
-                ErrorKind::ArgumentConflict,
-                "--json requires check or widgets",
-            )
-            .exit()
-    }
     if let Schema { kind } = command {
         let schema = match kind {
             SchemaKind::Layout => pleat::layout_schema(),
@@ -140,16 +151,10 @@ fn run(args: Args) -> Result<ExitCode> {
         return Ok(ExitCode::SUCCESS);
     }
     if let Integration { operation, target } = command {
-        if args.config.is_some() {
-            bail!("--config cannot be used to manage integrations");
-        }
         integration::manage(operation, target)?;
         return Ok(ExitCode::SUCCESS);
     }
     if matches!(command, Install | Update | Uninstall) {
-        if args.config.is_some() {
-            bail!("--config cannot be used to manage an installation");
-        }
         let local = install::Local::locate()?;
         match command {
             Install => local.install(&launcher::Installation::locate()?)?,
@@ -243,7 +248,7 @@ fn run(args: Args) -> Result<ExitCode> {
                                 .collect::<Vec<_>>();
                             print!("settings [{}]  ", names.join(", "));
                         }
-                        println!("{}", path.display());
+                        println!("{}", terminal::path(path));
                     }
                     Definition::Invalid { error } => println!("{error}"),
                 }
@@ -272,7 +277,7 @@ fn run(args: Args) -> Result<ExitCode> {
             .map(|w| w.id.as_str())
             .collect::<Vec<_>>();
         if let Some(name) = &config.profile {
-            println!("Profile {name}");
+            println!("{} {name}", terminal::heading("Profile"));
         }
         if ids.is_empty() {
             println!("{}: layout valid", path.display());
@@ -286,8 +291,8 @@ fn run(args: Args) -> Result<ExitCode> {
 }
 
 fn main() -> ExitCode {
-    run(Args::parse()).unwrap_or_else(|error| {
-        eprintln!("pleat: {error:#}");
+    cli::parse().and_then(run).unwrap_or_else(|error| {
+        terminal::error(&format!("{error:#}"));
         ExitCode::FAILURE
     })
 }

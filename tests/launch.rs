@@ -503,3 +503,70 @@ fn modular_init_matches_the_default_and_preserves_existing_files() {
     assert!(!root.join("custom/other.yaml").exists());
     assert_eq!(fs::read_to_string(part).unwrap(), "custom");
 }
+
+#[test]
+fn help_matches_the_command() {
+    for (args, expected) in [
+        ("status", [false, false, true]),
+        ("reload", [false, false, false]),
+        ("check", [true, true, true]),
+        ("start", [true, true, false]),
+        ("widget preview", [false, false, false]),
+        ("widget check", [false, false, true]),
+        ("widget install", [true, false, false]),
+        ("widget list", [true, false, true]),
+    ] {
+        let result = Command::new(BINARY)
+            .args(args.split_whitespace())
+            .arg("--help")
+            .output()
+            .unwrap();
+        let help = String::from_utf8(result.stdout).unwrap();
+        assert!(
+            result.status.success(),
+            "{result:?}",
+            result = result.stderr
+        );
+        assert_eq!(
+            ["--config", "--profile", "--json"].map(|flag| help.contains(flag)),
+            expected,
+            "{help}"
+        );
+        assert!(!help.contains('\x1b'));
+    }
+}
+
+#[test]
+fn global_flags_follow_the_selected_command() {
+    let dir = fixture();
+    let run = |args: &[&str]| {
+        isolated(Path::new(BINARY), dir.path())
+            .args(args)
+            .output()
+            .unwrap()
+    };
+    let root = run(&["--help"]);
+    assert!(String::from_utf8_lossy(&root.stdout).contains("widget list"));
+    for args in [
+        &["--json", "widget", "list"][..],
+        &["widget", "--json", "list"],
+        &["widget", "list", "--json"],
+    ] {
+        let output = run(args);
+        assert!(output.status.success(), "{output:?}");
+        assert_eq!(output.stdout, b"[]\n");
+    }
+    for args in [
+        &["--config", "unused", "schema", "layout"][..],
+        &["widget", "--profile", "base", "list"],
+        &["widget", "preview", ".", "--json"],
+        &["reload", "--json"],
+    ] {
+        let output = run(args);
+        assert!(!output.status.success());
+        assert!(String::from_utf8_lossy(&output.stderr).contains("--"));
+    }
+    let literal = format!("/mnt{}/missing.yaml", dir.path().display());
+    let error = run(&["check", "--config", &literal]);
+    assert!(String::from_utf8_lossy(&error.stderr).contains(&literal));
+}
