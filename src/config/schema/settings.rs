@@ -2,7 +2,7 @@
 // the resolved scalar values travel to a running widget.
 use crate::{
     Object,
-    config::{Document, Field, Site},
+    config::{Document, Field, Site, compose::Resets},
     mapping,
 };
 use anyhow::{Context, Result, ensure};
@@ -232,30 +232,96 @@ pub(super) fn validate(value: &Value, at: &Field, declarations: bool) -> Result<
     Ok(())
 }
 
-// Keep the winning location until command arguments have been checked.
+pub enum Origin {
+    Default,
+    Reset(Site),
+    Override(Site),
+}
+
+impl Origin {
+    fn default_for(name: &str, key: &str, resets: &Resets) -> Self {
+        let path = ["widgets", name, "settings", key];
+        for (prefix, removed, site) in resets.iter().rev() {
+            if prefix.len() <= path.len()
+                && prefix.iter().zip(path).all(|(a, b)| a == b)
+                && path[prefix.len()..]
+                    .iter()
+                    .try_fold(removed, |v, field| v.get(*field))
+                    .is_some()
+            {
+                return Self::Reset(site.clone());
+            }
+        }
+        Self::Default
+    }
+}
+
+// A command error points to the value itself, even when a reset restored it.
+enum ValueSite {
+    Default(Site),
+    Override(Site),
+}
+
 #[derive(Default)]
 pub(crate) struct Values {
     data: Object,
-    sites: BTreeMap<std::string::String, Site>,
+    sites: BTreeMap<std::string::String, ValueSite>,
 }
 
 impl Values {
-    fn insert(&mut self, key: &str, spec: &Value, value: &Value, field: Field) {
+    fn insert(&mut self, key: &str, spec: &Value, value: &Value, site: ValueSite) {
         let value = if spec["type"] == "integer" {
             Value::from(integer(value).unwrap())
         } else {
             value.clone()
         };
         self.data.insert(key.into(), value);
-        self.sites.insert(key.into(), field.site());
+        self.sites.insert(key.into(), site);
     }
 
     pub(crate) fn get(&self, key: &str) -> Option<(&Value, &Site)> {
-        Some((self.data.get(key)?, &self.sites[key]))
+        let site = match self.sites.get(key)? {
+            ValueSite::Default(site) | ValueSite::Override(site) => site,
+        };
+        Some((self.data.get(key)?, site))
     }
 
-    pub(crate) fn into_value(self) -> Object {
-        self.data
+    pub(crate) fn into_parts(
+        self,
+        name: &str,
+        resets: &Resets,
+    ) -> (Object, BTreeMap<std::string::String, Origin>) {
+        let origins = self
+            .sites
+            .into_iter()
+            .map(|(key, site)| {
+                let origin = match site {
+                    ValueSite::Override(site) => Origin::Override(site),
+                    ValueSite::Default(_) => Origin::default_for(name, &key, resets),
+                };
+                (key, origin)
+            })
+            .collect();
+        (self.data, origins)
+    }
+}
+
+#[derive(Clone, Debug, serde::Serialize)]
+pub struct RejectedSetting {
+    pub instance: std::string::String,
+    pub key: std::string::String,
+    pub site: Site,
+    pub received: Value,
+    pub spec: Value,
+}
+
+impl std::fmt::Display for RejectedSetting {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(
+            f,
+            "{}.{} received {}",
+            self.instance, self.key, self.received
+        )
     }
 }
 
@@ -281,7 +347,7 @@ pub(crate) fn resolve(
                 key,
                 spec,
                 &spec["default"],
-                root.child(key).child("default"),
+                ValueSite::Default(root.child(key).child("default").site()),
             );
         }
     }
@@ -292,9 +358,17 @@ pub(crate) fn resolve(
             let spec = specs
                 .as_ref()
                 .and_then(|doc| doc.value().get(key))
-                .with_context(|| field.error("unknown widget setting"))?;
-            Type::parse(spec, &field)?.check_value(spec, value, &field)?;
-            values.insert(key, spec, value, field);
+                .ok_or_else(|| field.error("unknown widget setting"))?;
+            Type::parse(spec, &field)?
+                .check_value(spec, value, &field)
+                .with_context(|| RejectedSetting {
+                    instance: name.into(),
+                    key: key.clone(),
+                    site: field.site(),
+                    received: value.clone(),
+                    spec: spec.clone(),
+                })?;
+            values.insert(key, spec, value, ValueSite::Override(field.site()));
         }
     }
     Ok((specs.map(Document::into_value).unwrap_or_default(), values))

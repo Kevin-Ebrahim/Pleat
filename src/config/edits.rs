@@ -7,7 +7,11 @@ use crate::fields;
 use anyhow::{Context, Result, bail, ensure};
 use serde_json::Value;
 
-pub(super) fn apply(base: &mut Document, layer: &mut Document) -> Result<()> {
+pub(super) fn apply(
+    base: &mut Document,
+    layer: &mut Document,
+    history: &mut super::compose::Resets,
+) -> Result<()> {
     if let Some(resets) = layer.take("reset") {
         let at = resets.root();
         let paths = resets
@@ -20,8 +24,12 @@ pub(super) fn apply(base: &mut Document, layer: &mut Document) -> Result<()> {
                 .as_str()
                 .filter(|p| !p.is_empty())
                 .with_context(|| format!("{at}: expected a field path"))?;
-            base.reset(path)
+            let (keys, removed) = base
+                .reset(path)
                 .with_context(|| format!("{at}: cannot reset '{path}'"))?;
+            if keys.first().is_some_and(|k| k == "widgets") {
+                history.push((keys, removed, at.at(format!("reset[{index}]")).site()));
+            }
         }
     }
     if layer.value().get("islands").is_some_and(Value::is_object) {

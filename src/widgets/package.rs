@@ -15,14 +15,47 @@ use std::{
 const MANIFEST: &str = "widget.yaml";
 
 #[derive(Debug)]
-pub(super) struct MissingDefinition(String);
+pub(super) struct AmbiguousDefinition {
+    id: String,
+    flat: PathBuf,
+    manifest: PathBuf,
+}
+
+impl AmbiguousDefinition {
+    pub(super) fn render(&self, path: impl Fn(&Path) -> String) -> String {
+        format!(
+            "ambiguous widget '{}': both {} and {} exist. Rename or remove one.",
+            self.id,
+            path(&self.flat),
+            path(&self.manifest)
+        )
+    }
+}
+
+impl std::fmt::Display for AmbiguousDefinition {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.render(|p| p.display().to_string()))
+    }
+}
+
+impl std::error::Error for AmbiguousDefinition {}
+
+#[derive(Debug)]
+pub(super) struct MissingDefinition {
+    pub id: String,
+    pub suggestion: Option<super::WidgetSuggestion>,
+}
 
 impl std::fmt::Display for MissingDefinition {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        let id = &self.0;
+        let id = &self.id;
+        write!(f, "Unknown definition '{id}'.")?;
+        if let Some(suggestion) = &self.suggestion {
+            write!(f, " Did you mean '{}'?", suggestion.name())?;
+        }
         write!(
             f,
-            "{id}: no definition at widgets/{id}.yaml or widgets/{id}/{MANIFEST}"
+            " See `pleat widgets`: {id}: no definition at widgets/{id}.yaml or widgets/{id}/{MANIFEST}"
         )
     }
 }
@@ -76,11 +109,11 @@ impl DefinitionFile {
             assets::watch_asset(&flat, files);
             assets::watch_asset(&manifest, files);
             match (flat.is_file(), manifest.is_file()) {
-                (true, true) => bail!(
-                    "ambiguous widget '{id}': both {} and {} exist",
-                    flat.display(),
-                    manifest.display()
-                ),
+                (true, true) => bail!(AmbiguousDefinition {
+                    id: id.into(),
+                    flat,
+                    manifest
+                }),
                 (true, false) => {
                     return Ok(Self {
                         path: flat,
@@ -96,16 +129,22 @@ impl DefinitionFile {
                 _ => {}
             }
         }
-        Err(MissingDefinition(id.to_owned()).into())
+        Err(MissingDefinition {
+            id: id.to_owned(),
+            suggestion: None,
+        }
+        .into())
     }
 
-    pub fn discover(dirs: &[PathBuf], ids: &mut BTreeSet<String>) {
+    pub fn discover(dirs: &[PathBuf]) -> BTreeSet<String> {
+        let mut ids = BTreeSet::new();
         for dir in dirs {
             for entry in fs::read_dir(dir).into_iter().flatten().flatten() {
                 let filename = entry.file_name();
                 let Some(name) = filename.to_str().filter(|n| !n.starts_with('.')) else {
                     continue;
                 };
+                // A dangling link is a broken catalogue entry. Lookup reports why.
                 if let Some(id) = name.strip_suffix(".yaml") {
                     ids.insert(id.to_owned());
                 } else if entry.path().join(MANIFEST).is_file() {
@@ -113,6 +152,16 @@ impl DefinitionFile {
                 }
             }
         }
+        ids
+    }
+
+    // Catalogue entries include invalid IDs and ambiguous packages so users
+    // can diagnose them. Suggestions must resolve to a single file.
+    pub fn candidates(dirs: &[PathBuf]) -> BTreeSet<String> {
+        Self::discover(dirs)
+            .into_iter()
+            .filter(|id| Self::find(dirs, id, &mut Files::new()).is_ok())
+            .collect()
     }
 
     // Expand settings in argv before Quickshell compares provider identities.

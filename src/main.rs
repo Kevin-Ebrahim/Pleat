@@ -139,6 +139,7 @@ fn run(args: Args) -> Result<ExitCode> {
     if let Widget { operation } = command {
         return operation.run(args.json, args.config);
     }
+    let flag = args.profile.is_some();
     let requested = args.profile.or_else(|| std::env::var("PLEAT_PROFILE").ok());
     let profile = requested.as_deref();
     if let Schema { kind } = command {
@@ -250,7 +251,7 @@ fn run(args: Args) -> Result<ExitCode> {
                         }
                         println!("{}", terminal::path(path));
                     }
-                    Definition::Invalid { error } => println!("{error}"),
+                    Definition::Invalid { error } => println!("{}", terminal::diagnostic(error)),
                 }
             }
         }
@@ -266,25 +267,26 @@ fn run(args: Args) -> Result<ExitCode> {
             matches!(result.outcome, Outcome::Error(_)) as u8
         ));
     }
-    let config = match &result.outcome {
-        Outcome::Config(config) => config,
-        Outcome::Error(error) => bail!("{error}"),
-    };
     if matches!(command, Check) {
-        let ids = config
-            .widgets
-            .iter()
-            .map(|w| w.id.as_str())
-            .collect::<Vec<_>>();
-        if let Some(name) = &config.profile {
-            println!("{} {name}", terminal::heading("Profile"));
-        }
-        if ids.is_empty() {
-            println!("{}: layout valid", path.display());
+        let report = &result.inspection;
+        let origin = if flag {
+            "--profile"
+        } else if profile.is_some() {
+            "PLEAT_PROFILE"
+        } else if report.profile.as_deref().is_some_and(|name| name != "base") {
+            "hostname match"
         } else {
-            println!("{}: {}", path.display(), ids.join(", "));
+            "fallback"
+        };
+        terminal::diagnostics(&path, defaults, report, origin);
+        if !report.errors.is_empty() {
+            return Ok(ExitCode::FAILURE);
         }
+        terminal::check(&path, report, origin);
         return Ok(ExitCode::SUCCESS);
+    }
+    if let Outcome::Error(error) = &result.outcome {
+        bail!("{error}")
     }
     installation.launch(&result, matches!(command, Start), fallback, profile)?;
     Ok(ExitCode::SUCCESS)
@@ -292,7 +294,7 @@ fn run(args: Args) -> Result<ExitCode> {
 
 fn main() -> ExitCode {
     cli::parse().and_then(run).unwrap_or_else(|error| {
-        terminal::error(&format!("{error:#}"));
+        terminal::error(&error);
         ExitCode::FAILURE
     })
 }

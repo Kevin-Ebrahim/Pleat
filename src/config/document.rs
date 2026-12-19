@@ -106,6 +106,17 @@ impl Document {
         }
     }
 
+    pub(crate) fn only(&self, key: &str) -> Self {
+        let mut single = self.empty();
+        if let Some(value) = self.value.get(key) {
+            single.value.insert(key.into(), value.clone());
+            if let Some(lines) = self.lines.children.get(key) {
+                single.lines.children.insert(key.into(), lines.clone());
+            }
+        }
+        single
+    }
+
     pub(crate) fn take(&mut self, key: &str) -> Option<Node> {
         let value = self.value.shift_remove(key)?;
         Some(Located {
@@ -204,16 +215,18 @@ impl Document {
         self.value
     }
 
-    pub(super) fn reset(&mut self, path: &str) -> Result<()> {
+    pub(super) fn reset(&mut self, path: &str) -> Result<(Vec<String>, Value)> {
         let steps = path::resolve(&self.value, path)?;
+        let mut keys = Vec::new();
         let mut fields = &mut self.value;
         let mut lines = &mut self.lines;
         let mut steps = steps.iter().peekable();
         while let Some(Step::Key(key)) = steps.next() {
+            keys.push(key.clone());
             if steps.peek().is_none() {
-                fields.shift_remove(key);
+                let removed = fields.shift_remove(key).context("missing field")?;
                 lines.children.remove(key);
-                return Ok(());
+                return Ok((keys, removed));
             }
             let mut value = fields.get_mut(key).context("missing field")?;
             lines = lines.descend(key);
