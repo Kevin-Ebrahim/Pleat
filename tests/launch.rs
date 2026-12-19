@@ -535,3 +535,38 @@ fn help_matches_the_command() {
         assert!(!help.contains('\x1b'));
     }
 }
+
+#[test]
+fn global_flags_follow_the_selected_command() {
+    let dir = fixture();
+    let run = |args: &[&str]| {
+        isolated(Path::new(BINARY), dir.path())
+            .args(args)
+            .output()
+            .unwrap()
+    };
+    let root = run(&["--help"]);
+    assert!(String::from_utf8_lossy(&root.stdout).contains("widget list"));
+    for args in [
+        &["--json", "widget", "list"][..],
+        &["widget", "--json", "list"],
+        &["widget", "list", "--json"],
+    ] {
+        let output = run(args);
+        assert!(output.status.success(), "{output:?}");
+        assert_eq!(output.stdout, b"[]\n");
+    }
+    for args in [
+        &["--config", "unused", "schema", "layout"][..],
+        &["widget", "--profile", "base", "list"],
+        &["widget", "preview", ".", "--json"],
+        &["reload", "--json"],
+    ] {
+        let output = run(args);
+        assert!(!output.status.success());
+        assert!(String::from_utf8_lossy(&output.stderr).contains("--"));
+    }
+    let literal = format!("/mnt{}/missing.yaml", dir.path().display());
+    let error = run(&["check", "--config", &literal]);
+    assert!(String::from_utf8_lossy(&error.stderr).contains(&literal));
+}

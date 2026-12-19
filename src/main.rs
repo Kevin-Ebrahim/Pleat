@@ -1,3 +1,4 @@
+mod cli;
 mod install;
 mod integration;
 mod launcher;
@@ -11,7 +12,7 @@ mod widget;
 mod world_zones;
 
 use anyhow::{Result, bail};
-use clap::{CommandFactory, FromArgMatches, Parser, Subcommand, error::ErrorKind};
+use clap::{Parser, Subcommand};
 use pleat::{Definition, Outcome, entries, snapshot};
 use std::{path::PathBuf, process::ExitCode};
 
@@ -136,25 +137,11 @@ fn run(args: Args) -> Result<ExitCode> {
     use Action::*;
     let command = args.command.unwrap_or(Run);
     if let Widget { operation } = command {
-        if args.profile.is_some() {
-            bail!("widget commands do not take --profile");
-        }
         return operation.run(args.json, args.config);
-    }
-    if args.profile.is_some() && !matches!(command, Run | Start | Check | Widgets) {
-        bail!("--profile requires run, start, check or widgets");
     }
     let flag = args.profile.is_some();
     let requested = args.profile.or_else(|| std::env::var("PLEAT_PROFILE").ok());
     let profile = requested.as_deref();
-    if args.json && !matches!(command, Check | Widgets | Status) {
-        Args::command()
-            .error(
-                ErrorKind::ArgumentConflict,
-                "--json requires check, widgets or status",
-            )
-            .exit()
-    }
     if let Schema { kind } = command {
         let schema = match kind {
             SchemaKind::Layout => pleat::layout_schema(),
@@ -165,16 +152,10 @@ fn run(args: Args) -> Result<ExitCode> {
         return Ok(ExitCode::SUCCESS);
     }
     if let Integration { operation, target } = command {
-        if args.config.is_some() {
-            bail!("--config cannot be used to manage integrations");
-        }
         integration::manage(operation, target)?;
         return Ok(ExitCode::SUCCESS);
     }
     if matches!(command, Install | Update | Uninstall) {
-        if args.config.is_some() {
-            bail!("--config cannot be used to manage an installation");
-        }
         let local = install::Local::locate()?;
         match command {
             Install => local.install(&launcher::Installation::locate()?)?,
@@ -287,7 +268,7 @@ fn run(args: Args) -> Result<ExitCode> {
         ));
     }
     if matches!(command, Check) {
-        let report = pleat::inspect(&path, defaults, profile)?;
+        let report = &result.inspection;
         if !report.missing.is_empty() {
             for id in &report.missing {
                 eprintln!("Missing definition '{id}'");
@@ -301,16 +282,17 @@ fn run(args: Args) -> Result<ExitCode> {
                     );
                 }
                 if let Some(message) = report
-                    .errors
-                    .values()
-                    .find(|e| e.contains(&format!("Unknown definition '{id}'")))
+                    .references
+                    .iter()
+                    .filter(|r| r.definition == *id)
+                    .find_map(|r| report.errors.get(&r.instance))
                 {
                     terminal::error(message);
                 }
             }
             bail!(
-                "Install each missing package with `pleat widget install <folder-or-https-url> --config '{}'`",
-                path.display()
+                "Install each missing package with `pleat widget install <folder-or-https-url> --config {}`",
+                terminal::quote(&path)
             );
         }
         if let Some(problem) = &result.rejected {
@@ -333,7 +315,7 @@ fn run(args: Args) -> Result<ExitCode> {
         } else {
             "fallback"
         };
-        terminal::check(&path, &report, origin);
+        terminal::check(&path, report, origin);
         return Ok(ExitCode::SUCCESS);
     }
     if let Outcome::Error(error) = &result.outcome {
@@ -343,46 +325,8 @@ fn run(args: Args) -> Result<ExitCode> {
     Ok(ExitCode::SUCCESS)
 }
 
-// Keep global flag placement compatible with existing shortcuts. Clap copies
-// globals into every subcommand during build, including commands that reject them.
-fn parse() -> Args {
-    let cmd = Args::command();
-    let globals = cmd
-        .get_arguments()
-        .filter(|arg| arg.is_global_set())
-        .cloned()
-        .collect::<Vec<_>>();
-    let options = |cmd: clap::Command, config: bool, profile: bool, json: bool| {
-        cmd.args(globals.iter().cloned().map(|arg| {
-            let visible = match arg.get_id().as_str() {
-                "config" => config,
-                "profile" => profile,
-                "json" => json,
-                _ => true,
-            };
-            arg.hide(!visible)
-        }))
-    };
-    let cmd = cmd.mut_subcommands(|cmd| match cmd.get_name() {
-        "help" => cmd,
-        "run" | "start" => options(cmd, true, true, false),
-        "check" | "widgets" => options(cmd, true, true, true),
-        "edit" | "init" => options(cmd, true, false, false),
-        "status" => options(cmd, false, false, true),
-        "widget" => cmd.mut_subcommands(|sub| match sub.get_name() {
-            "help" => sub,
-            "new" | "preview" => options(sub, false, false, false),
-            "check" => options(sub, false, false, true),
-            "list" => options(sub, true, false, true),
-            _ => options(sub, true, false, false),
-        }),
-        _ => options(cmd, false, false, false),
-    });
-    Args::from_arg_matches(&cmd.get_matches()).unwrap_or_else(|e| e.exit())
-}
-
 fn main() -> ExitCode {
-    run(parse()).unwrap_or_else(|error| {
+    cli::parse().and_then(run).unwrap_or_else(|error| {
         terminal::error(&format!("{error:#}"));
         ExitCode::FAILURE
     })

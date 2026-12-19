@@ -2968,7 +2968,7 @@ fn invalid_command_arguments_report_the_setting_and_the_command() {
 fn partial_inspection_keeps_every_reference_and_reset() {
     use pleat::{Origin, inspect};
     let f = Fixture::new();
-    f.write("widgets/demo.yaml", "icon: D\naction: [echo]\nsettings:\n  step: {type: integer, default: 1}\n  time: {type: integer, default: 3}");
+    f.write("widgets/demo.yaml", "icon: D\naction: [echo]\nsettings:\n  step: {type: integer, default: 1}\n  time: {type: integer, default: 3}\n  untouched: {type: integer, default: 4}");
     f.write(
         "base.yaml",
         "widgets: {demo: {settings: {step: 2, time: 5}}}",
@@ -2992,6 +2992,7 @@ fn partial_inspection_keeps_every_reference_and_reset() {
         3
     );
     let origins = &report.instances["demo"].origins;
+    assert!(matches!(origins["untouched"], Origin::Default));
     assert!(
         matches!(&origins["time"], Origin::Reset(site) if site.line==1 && site.file.ends_with("desk.yaml"))
     );
@@ -3027,4 +3028,37 @@ fn human_check_explains_shared_activities_and_profile_source() {
             .unwrap()
             .contains("base (--profile)")
     );
+}
+
+#[test]
+fn check_uses_runtime_dependencies_in_both_formats() {
+    let f = Fixture::new();
+    let check = || {
+        Command::new(env!("CARGO_BIN_EXE_pleat"))
+            .env_remove("PLEAT_PROFILE")
+            .arg("check")
+            .arg("--config")
+            .arg(f.path("pleat.yaml"))
+            .output()
+            .unwrap()
+    };
+    for layout in [
+        "islands: [{widgets: [audio]}]\nwidgets: {unused: {use: missing}}",
+        "islands: [{widgets: [clock]}]\nbar: {clock: {interactions: {left: 'popup:missing'}}}",
+        "islands: [{widgets: [first]}]\nwidgets: {first: {use: timer, interactions: {left: 'popup:second'}}, second: {use: timer, interactions: {left: 'popup:missing'}}}",
+    ] {
+        f.load(layout);
+        let result = check();
+        assert!(result.status.success(), "{result:?}");
+    }
+    f.invalid("islands: [{widgets: [missing, other]}]", "missing");
+    let output = check();
+    assert!(!output.status.success());
+    let error = String::from_utf8(output.stderr).unwrap();
+    for name in ["missing", "other"] {
+        assert!(
+            error.contains(&format!("Missing definition '{name}'")),
+            "{error}"
+        );
+    }
 }
