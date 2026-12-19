@@ -86,7 +86,7 @@ echo '{"enabled":true}'
         self.wait_for(lambda: "EDIT One more page #7766bb" in log.read_text())
         self.wait_for(lambda: "Still showing revision 1" in log.read_text())
         self.wait_for(lambda: "Recovered widget.yaml, revision 2" in log.read_text())
-        self.wait_for(lambda: "Accepted Panel.qml, revision 3" in log.read_text())
+        self.wait_for(lambda: "Loaded Panel.qml, revision 3" in log.read_text())
         self.assertEqual(self.status(main)["config"]["revision"], 1)
         self.cli("stop")
         main.wait(5)
@@ -164,6 +164,10 @@ Item {
         package = self.home / "note"
         panel = package / "Panel.qml"
         original = panel.read_text()
+        manifest = package / "widget.yaml"
+        manifest.write_text(manifest.read_text().replace("Panel.qml", "nested dir/Panel.qml"))
+        panel = package / "nested dir/Panel.qml"
+        panel.parent.mkdir()
         panel.write_text("import QtQuick\nItem { bad: ] }")
         preview = self.start("./pleat", "widget", "preview", package)
         log = self.home / "test.log"
@@ -175,5 +179,11 @@ Item {
         self.wait_for(lambda: "2 │ Item" in log.read_text())
         self.assertEqual(self.status(preview)["config"]["error"], "")
         panel.write_text(original)
-        self.wait_for(lambda: "Loaded Panel.qml" in log.read_text())
+        self.wait_for(lambda: "Loaded Panel.qml, revision 2" in log.read_text())
         self.assertEqual(self.status(preview)["config"]["revision"], 2)
+        panel.write_text("import QtQuick\nItem { broken: ] }")
+        self.wait_for(lambda: "Could not load Panel.qml, revision 3" in log.read_text())
+        panel.write_text(original)
+        self.wait_for(lambda: "Loaded Panel.qml, revision 4" in log.read_text())
+        self.assertNotIn("Accepted Panel.qml, revision 3", log.read_text())
+        self.assertIn("2 │ Item { broken:", log.read_text())

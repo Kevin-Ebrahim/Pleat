@@ -12,7 +12,7 @@ pub use config::{
 };
 pub use widgets::{
     Definition, Entry, Inspection, Instance, Manifest, Origin, Reference, Usage, WidgetChange,
-    entries, inspect, usage, valid_widget_id, validate_widget_change,
+    catalogue, entries, inspect, usage, valid_widget_id, validate_widget_change,
 };
 
 type Object = Map<String, Value>;

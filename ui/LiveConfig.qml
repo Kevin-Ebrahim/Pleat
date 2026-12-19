@@ -104,8 +104,9 @@ QtObject {
     function componentStatus(path: string, status: int) {
         if (!preview || !path) return
         const file = path.split("?")[0].split("/").pop()
-        if (status === Loader.Error) previewEvent("Could not load " + file)
-        if (status === Loader.Ready) previewEvent("Loaded " + file)
+        const version = file + ", revision " + revision
+        if (status === Loader.Error) previewEvent("Could not load " + version)
+        if (status === Loader.Ready) previewEvent("Loaded " + version)
     }
 
     function reload() {
@@ -162,9 +163,14 @@ QtObject {
                 return
             }
             const diff = pending ? changes(config, next.config) : null
-            snapshot = next
+            // Assigning the snapshot can finish a Loader synchronously. Only
+            // the loader can confirm a component, including a lazy popup.
             revision++
-            previewEvent((recovery ? "Recovered " : "Accepted ") + (changedFile || "definition") + ", revision " + revision)
+            if (preview) {
+                const action = changedFile.endsWith(".qml") ? "Changed " : recovery ? "Recovered " : "Accepted "
+                previewEvent(action + (changedFile || "definition") + ", revision " + revision)
+            }
+            snapshot = next
             finish("applied", diff)
         } catch (failure) {
             error = String(failure)

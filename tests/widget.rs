@@ -86,7 +86,11 @@ fn new_refuses_conflicts_before_publishing_any_files() {
     run(root, &["new", "reading"], true);
     let file = root.join("reading/widget.yaml");
     fs::write(&file, "local changes").unwrap();
-    run(root, &["new", "reading", "--template", "activity"], false);
+    let existing = run(root, &["new", "reading", "--template", "activity"], false);
+    assert!(
+        String::from_utf8_lossy(&existing.stderr)
+            .contains(&format!("preview {}", root.join("reading").display()))
+    );
     assert_eq!(fs::read_to_string(file).unwrap(), "local changes");
     assert!(!root.join("reading/Tally.qml").exists());
     fs::write(root.join("flat.yaml"), "source: timer").unwrap();
@@ -878,4 +882,79 @@ fn temporary_settings_and_managed_filters_do_not_change_files() {
     ] {
         assert!(show.contains(text), "{show}")
     }
+    let layout = home.join(".config/pleat/pleat.yaml");
+    fs::write(&layout, "islands: []\nprofiles: {work: work.yaml}").unwrap();
+    fs::write(layout.with_file_name("work.yaml"), "broken: [").unwrap();
+    let lookup = run(home, &["show", "counts", "--profile", "base"], true);
+    assert!(String::from_utf8_lossy(&lookup.stdout).contains("Managed package"));
+    assert!(String::from_utf8_lossy(&lookup.stderr).contains("Usage unknown"));
+    reject(home, &["list", "--unused"], "Cannot check usage");
+}
+
+#[test]
+fn package_plans_protect_shortcuts_on_activities_and_incomplete_widgets() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let original = "icon: N\npopup: {}";
+    fs::create_dir(root.join("note")).unwrap();
+    fs::write(root.join("note/widget.yaml"), original).unwrap();
+    fs::write(
+        root.join("pleat.yaml"),
+        "islands: [{position: center, widgets: [bar.clock], dynamic: {activities: [counter]}}]",
+    )
+    .unwrap();
+    fs::create_dir(root.join("widgets")).unwrap();
+    let counter = root.join("widgets/counter.yaml");
+    fs::write(
+        &counter,
+        "source: timer\ninteractions: {left: 'popup:note'}",
+    )
+    .unwrap();
+    run(root, &["install", "note", "--config", "pleat.yaml"], true);
+    fs::write(root.join("note/widget.yaml"), "icon: N\naction: [echo]").unwrap();
+    for action in ["update", "remove"] {
+        let args = [action, "note", "--config", "pleat.yaml", "--dry-run"];
+        let reason = if action == "update" {
+            "note has no popup"
+        } else {
+            "counter.left"
+        };
+        reject(root, &args, reason);
+        reject(root, &args[..4], reason);
+    }
+    assert_eq!(
+        fs::read_to_string(root.join("widgets/note/widget.yaml")).unwrap(),
+        original
+    );
+    fs::write(root.join("pleat.yaml"), "islands: []").unwrap();
+    fs::write(
+        &counter,
+        "icon: C\ninteractions: {left: 'popup:note'}\npopup: {qml: Missing.qml}",
+    )
+    .unwrap();
+    let unused = run(
+        root,
+        &["list", "--config", "pleat.yaml", "--unused", "--json"],
+        true,
+    );
+    assert_eq!(
+        serde_json::from_slice::<Value>(&unused.stdout).unwrap(),
+        json!([])
+    );
+    reject(
+        root,
+        &["remove", "note", "--config", "pleat.yaml", "--dry-run"],
+        "counter.left",
+    );
+    fs::write(&counter, "icon: C\npopup: {qml: Missing.qml}").unwrap();
+    fs::write(
+        root.join("pleat.yaml"),
+        "islands: [{widgets: [clock]}]\nbar: {clock: {interactions: {left: 'popup:note'}}}",
+    )
+    .unwrap();
+    run(
+        root,
+        &["remove", "note", "--config", "pleat.yaml", "--dry-run"],
+        true,
+    );
 }

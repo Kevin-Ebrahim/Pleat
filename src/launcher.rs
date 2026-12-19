@@ -43,18 +43,7 @@ impl Installation {
     // Path-based selection stops working as soon as the old files disappear.
     // Match only this installation and prefer its current shell if both exist.
     fn legacy_instance(&self) -> Option<String> {
-        #[derive(serde::Deserialize)]
-        struct Instance {
-            config_path: PathBuf,
-            id: String,
-        }
-
-        let output = Command::new("qs")
-            .args(["list", "--all", "--json"])
-            .output()
-            .ok()?;
-        // Quickshell prints plain text instead of JSON when the list is empty.
-        let instances: Vec<Instance> = serde_json::from_slice(&output.stdout).ok()?;
+        let instances = runtime::instances().ok()?;
         let current = self.shell.join("shell.qml");
         if instances
             .iter()
@@ -70,11 +59,15 @@ impl Installation {
     }
 
     fn target(&self, action: &str) -> Command {
-        let Some(id) = self.legacy_instance() else {
+        self.target_for(action, self.legacy_instance().as_deref())
+    }
+
+    fn target_for(&self, action: &str, legacy: Option<&str>) -> Command {
+        let Some(id) = legacy else {
             return self.current_target(action);
         };
         let mut qs = Command::new("qs");
-        qs.args([action, "--id", &id]);
+        qs.args([action, "--id", id]);
         qs
     }
 
@@ -172,9 +165,24 @@ impl Installation {
             .env("PLEAT_EXECUTABLE", &self.executable)
             .args(["-n", "-p"])
             .arg(shell);
+        let launch_error = |error: io::Error| {
+            if error.kind() == io::ErrorKind::ArgumentListTooLong {
+                anyhow::anyhow!(
+                    "Quickshell launch exceeded the system argument or environment limit (PLEAT_SNAPSHOT is {} bytes). Reduce the layout or the environment size",
+                    data.len()
+                )
+            } else {
+                anyhow::Error::new(error).context(
+                    "could not launch Quickshell (qs). Install Quickshell 0.3.2 and put qs on PATH",
+                )
+            }
+        };
         if detached {
             let launch = format!("{}-{:?}", std::process::id(), std::time::SystemTime::now());
-            let output = qs.env("PLEAT_LAUNCH", &launch).output()?;
+            let output = qs
+                .env("PLEAT_LAUNCH", &launch)
+                .output()
+                .map_err(launch_error)?;
             ensure!(
                 output.status.success(),
                 "Could not start Pleat. {}",
@@ -182,15 +190,6 @@ impl Installation {
             );
             return self.started(&launch);
         }
-        let error = qs.exec();
-        if error.kind() == io::ErrorKind::ArgumentListTooLong {
-            anyhow::bail!(
-                "Quickshell launch exceeded the system argument or environment limit (PLEAT_SNAPSHOT is {} bytes). Reduce the layout or the environment size",
-                data.len()
-            );
-        }
-        Err(error).context(
-            "could not launch Quickshell (qs). Install Quickshell 0.3.2 and put qs on PATH",
-        )
+        Err(launch_error(qs.exec()))
     }
 }

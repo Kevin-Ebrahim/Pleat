@@ -12,7 +12,7 @@ mod theme;
 
 use crate::{
     Files, Object,
-    widgets::{Catalog, Widget},
+    widgets::{Catalog, Inspection, Widget},
 };
 use serde::Serialize;
 use serde_json::Value;
@@ -56,6 +56,8 @@ pub struct Snapshot<'a> {
     pub watch: Files,
     #[serde(skip)]
     pub rejected: Option<RejectedSetting>,
+    #[serde(skip)]
+    pub inspection: Inspection,
 }
 
 pub fn snapshot<'a>(path: &'a Path, defaults: &Path, profile: Option<&str>) -> Snapshot<'a> {
@@ -81,7 +83,10 @@ pub fn validate_starter(path: &Path) -> anyhow::Result<()> {
 fn load(path: &Path, open: impl FnOnce(&mut Files) -> anyhow::Result<Catalog>) -> Snapshot<'_> {
     let mut files = Files::from([path.to_owned()]);
     let mut rejected = None;
-    let outcome = match open(&mut files).and_then(|catalog| catalog.load(&mut files)) {
+    let mut inspection = Inspection::default();
+    let outcome = match open(&mut files)
+        .and_then(|catalog| catalog.load_with_report(&mut files, &mut inspection))
+    {
         Ok(config) => Outcome::Config(Box::new(config)),
         Err(e) => {
             rejected = e.downcast_ref::<RejectedSetting>().cloned();
@@ -101,5 +106,6 @@ fn load(path: &Path, open: impl FnOnce(&mut Files) -> anyhow::Result<Catalog>) -
         outcome,
         watch,
         rejected,
+        inspection,
     }
 }
