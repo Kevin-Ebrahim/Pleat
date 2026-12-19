@@ -1,4 +1,8 @@
-use crate::launcher::Installation;
+mod distribution;
+mod source;
+mod tree;
+
+use crate::{launcher::Installation, layout};
 use anyhow::{Context, Result, ensure};
 use clap::{Subcommand, ValueEnum};
 use pleat::{Outcome, valid_widget_id, widget_snapshot};
@@ -21,6 +25,39 @@ pub enum Operation {
     Check { path: PathBuf },
     /// Run a trusted widget in a separate bar until Ctrl+C
     Preview { path: PathBuf },
+    /// Install a trusted package folder or HTTPS Git repository beside the layout
+    Install {
+        source: String,
+        /// Choose an ID instead of using the folder or repository name
+        #[arg(long = "as")]
+        id: Option<String>,
+        /// Follow a Git branch or tag
+        #[arg(long = "ref")]
+        reference: Option<String>,
+        /// Fetch and validate without installing
+        #[arg(long)]
+        dry_run: bool,
+    },
+    /// Refresh an installed widget from its recorded source
+    Update {
+        id: String,
+        /// Switch to this Git branch or tag
+        #[arg(long = "ref")]
+        reference: Option<String>,
+        /// Fetch and check the update without replacing the installed files
+        #[arg(long)]
+        dry_run: bool,
+    },
+    /// Remove an unused package installed by Pleat
+    #[command(alias = "uninstall")]
+    Remove {
+        id: String,
+        /// Check for edits and layout references without removing files
+        #[arg(long)]
+        dry_run: bool,
+    },
+    /// List installed packages, their sources and local changes
+    List,
 }
 
 #[derive(Clone, Copy, ValueEnum)]
@@ -34,10 +71,21 @@ pub enum Template {
 }
 
 impl Operation {
-    pub fn run(self, json: bool) -> Result<ExitCode> {
+    pub fn run(self, json: bool, config: Option<PathBuf>) -> Result<ExitCode> {
         ensure!(
-            !json || matches!(self, Self::Check { .. }),
-            "--json requires widget check"
+            !json || matches!(self, Self::Check { .. } | Self::List),
+            "--json requires widget check or widget list"
+        );
+        if !matches!(
+            self,
+            Self::New { .. } | Self::Check { .. } | Self::Preview { .. }
+        ) {
+            let layout = std::path::absolute(config.unwrap_or_else(layout::personal))?;
+            return distribution::run(self, &layout, json);
+        }
+        ensure!(
+            config.is_none(),
+            "this operation takes a widget path directly, without --config"
         );
         let path = match &self {
             Self::New {
@@ -48,6 +96,7 @@ impl Operation {
                 return Ok(ExitCode::SUCCESS);
             }
             Self::Check { path } | Self::Preview { path } => std::path::absolute(path)?,
+            _ => unreachable!(),
         };
         let result = widget_snapshot(&path);
         if json {

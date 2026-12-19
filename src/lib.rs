@@ -10,7 +10,9 @@ pub use config::{
     Outcome, Snapshot, fragment_schema, layout_schema, snapshot, validate_starter, widget_schema,
     widget_snapshot,
 };
-pub use widgets::{Definition, Entry, entries, valid_widget_id};
+pub use widgets::{
+    Definition, Entry, WidgetChange, entries, valid_widget_id, validate_widget_change,
+};
 
 type Object = Map<String, Value>;
 type Files = BTreeSet<PathBuf>;

@@ -50,9 +50,66 @@ The check cannot catch QML syntax errors or missing programs on `PATH`.
 Review scripts and QML before using `widget preview`. It runs them with
 your permissions.
 
-To use the note on your bar, copy the whole `reading-note` folder into
-`widgets/` beside your layout. Add `reading-note` to an island's
-`widgets` list and save. To share the widget, send that same folder.
+## Install and update widgets
+
+Install the note from the starter above. From a checkout, use `./pleat`
+in place of `pleat`.
+
+```sh
+pleat widget install ./reading-note --dry-run
+pleat widget install ./reading-note
+pleat widget list
+```
+
+Pleat copies the package to `~/.config/pleat/widgets/reading-note/` and
+leaves your layout alone. Run `pleat edit`, add `reading-note` to an
+island's `widgets` list and save. For an activity such as Tally, add
+its ID to [the dynamic island](configuration.md#show-activities-around-the-clock) instead.
+
+Keep editing the original folder. Run `pleat widget update reading-note`
+to copy your changes to the bar. Keep personal settings in your layout.
+Pleat refuses to update or remove a package if you changed its installed
+files. Save those edits elsewhere and restore the installed files first.
+
+### Install from Git
+
+Review the widget and its updates before installing. Scripts and QML run
+with your permissions. A running bar can load the new code as soon as you
+install or update a widget that your layout already uses.
+
+Replace this example URL with a public HTTPS Git repository that has
+`widget.yaml` at its root. Leave credentials out of the URL.
+
+```sh
+pleat widget install https://example.org/widgets/reading.git --as books --ref v1
+pleat widget update books --ref main --dry-run
+pleat widget update books --ref main
+```
+
+By default, Pleat uses the folder or repository name as the ID and
+follows the repository's default branch. Use `--as` to avoid a name
+conflict. Use `--ref` to choose a branch or tag. Later updates reuse the
+last source and ref. Pleat fetches updates only when you ask.
+
+Run `pleat widget list --json` to see the source, Git commit and local
+edit status of each managed package. Run `pleat widgets` for the full
+catalogue, including bundled widgets and files you placed there yourself.
+
+### Check a change or remove a widget
+
+Add `--dry-run` to install, update or remove to check the change without
+altering the installed files. Git installs and updates still fetch a copy.
+Pleat checks the base layout and each available profile. When you copy a
+layout to a new machine, you can install missing packages one at a time.
+Run `pleat check` after the last install.
+
+For another setup, pass `--config path/to/pleat.yaml` to each command.
+Layouts in one directory share its `widgets/` folder. Pleat checks only
+the selected layout and its profiles.
+
+To remove the note, delete its references from your layout and profiles,
+including any `use: reading-note` instances, popup targets and activities.
+Then run `pleat widget remove reading-note`. Your source folder stays intact.
 
 ## Add a definition
 
@@ -104,10 +161,10 @@ controls. The bundled widgets open them on left-click. Set
 
 ## Share a widget folder
 
-Keep a widget's files together under `widgets/<id>/` beside the main
-layout. The [Tally package](../config/examples/widgets/tally) contains
-two files. Copy the whole `tally` directory to another machine to take
-the counter and its panel with you.
+Share the original source folder or publish it as a Git repository.
+The [Tally package](../config/examples/widgets/tally) contains two files.
+From a checkout, run `./pleat widget install config/examples/widgets/tally`
+to install the counter and its panel.
 
 ```text
 widgets/
@@ -116,7 +173,12 @@ widgets/
     Tally.qml
 ```
 
-The folder name supplies the ID. Write the same fields in `widget.yaml`
+Include only files the widget needs. Pleat copies hidden files too, except
+for the top-level `.git` directory. Leave out symlinks, Git submodules and
+the `.pleat-install.json` receipt that Pleat adds to installed copies.
+Validate the folder on its own with `pleat widget check ./tally`.
+
+The folder name supplies the default ID. Write the same fields in `widget.yaml`
 as in a single-file widget. Both formats accept optional metadata.
 
 ```yaml

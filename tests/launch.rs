@@ -83,6 +83,46 @@ fn moved_checkout_and_package_use_their_own_defaults_and_shell() {
 }
 
 #[test]
+fn catalogue_uses_the_active_layout_before_and_after_init() {
+    let dir = tempfile::tempdir().unwrap();
+    let home = dir.path();
+    let widgets = home.join(".config/pleat/widgets");
+    fs::create_dir_all(&widgets).unwrap();
+    let personal = widgets.join("audio.yaml");
+    fs::write(&personal, "source: timer").unwrap();
+    let read = |command: &str| -> Value {
+        let out = isolated(Path::new(BINARY), home)
+            .args([command, "--json"])
+            .output()
+            .unwrap();
+        assert!(out.status.success(), "{out:?}");
+        serde_json::from_slice(&out.stdout).unwrap()
+    };
+    fn audio(rows: &Value) -> &Value {
+        rows.as_array()
+            .unwrap()
+            .iter()
+            .find(|w| w["id"] == "audio")
+            .unwrap()
+    }
+    let check_audio = |initialized| {
+        let checked = read("check");
+        let listed = read("widgets");
+        let entry = audio(&listed);
+        assert_eq!(entry["placed"], true);
+        assert_eq!(&entry["settings"], audio(&checked["config"]["widgets"]));
+        assert_eq!(entry["path"] == personal.to_str().unwrap(), initialized);
+    };
+    check_audio(false);
+    let out = isolated(Path::new(BINARY), home)
+        .arg("init")
+        .output()
+        .unwrap();
+    assert!(out.status.success(), "{out:?}");
+    check_audio(true);
+}
+
+#[test]
 fn oversized_launch_snapshot_explains_the_environment_limit() {
     let dir = tempfile::tempdir().unwrap();
     symlink("/bin/true", dir.path().join("qs")).unwrap();
@@ -152,10 +192,11 @@ fn missing_defaults_preserve_recovery_commands_and_the_error_snapshot() {
 
 #[test]
 fn checkout_launcher_follows_symlinks_from_path() {
-    let dir = tempfile::tempdir().unwrap();
+    // Keep the hard link on the launcher's filesystem even with a separate target dir.
+    let dir = tempfile::tempdir_in(env!("CARGO_MANIFEST_DIR")).unwrap();
     let checkout = dir.path().join("my checkout");
     fs::create_dir_all(checkout.join("target/release")).unwrap();
-    fs::copy("pleat", checkout.join("pleat")).unwrap();
+    fs::hard_link("pleat", checkout.join("pleat")).unwrap();
     symlink("/bin/echo", checkout.join("target/release/pleat")).unwrap();
     symlink("my checkout/pleat", dir.path().join("pleat")).unwrap();
     let out = Command::new("pleat")

@@ -29,8 +29,17 @@ pub struct Widget {
     settings: Object,
 }
 
-// Only placed widgets trigger other popups. Keep the referencing gesture's
-// location until we have checked the target, then drop it before publication.
+impl Widget {
+    fn require_popup(&self, site: &Site) -> Result<()> {
+        ensure!(
+            self.settings.contains_key("popup"),
+            site.error(format!("{} has no popup", self.id))
+        );
+        Ok(())
+    }
+}
+
+// Keep the referencing gesture's location until we have checked the target.
 struct Resolved {
     path: PathBuf,
     widget: Widget,
@@ -80,8 +89,8 @@ pub enum Definition {
     },
 }
 
-pub fn entries(path: &Path, defaults: &Path, profile: Option<&str>) -> Result<Vec<Entry>> {
-    Ok(Catalog::open(path, defaults, &mut Files::new(), profile)?.describe())
+pub fn entries(path: &Path, fallback: &Path, profile: Option<&str>) -> Result<Vec<Entry>> {
+    Ok(Catalog::open(path, fallback, &mut Files::new(), profile)?.describe())
 }
 
 pub fn valid_widget_id(name: &str) -> bool {
@@ -92,17 +101,99 @@ pub fn valid_widget_id(name: &str) -> bool {
             .all(|(i, b)| b.is_ascii_lowercase() || b.is_ascii_digit() || i > 0 && b == b'-')
 }
 
+#[derive(Clone)]
+pub enum WidgetChange {
+    Install(PathBuf),
+    Update(PathBuf),
+    Remove,
+}
+
+// Resolve the proposed package at the point where normal lookup would find
+// it. Nothing under the live widget ID changes during these checks.
+pub fn validate_widget_change(
+    layout: &Path,
+    defaults: &Path,
+    id: &str,
+    proposal: WidgetChange,
+) -> Result<()> {
+    let library =
+        || Library::directories(layout, defaults, Some((id.to_owned(), proposal.clone())));
+    // Check package defaults independently of any layout overrides.
+    let mut files = Files::new();
+    let catalog = Catalog {
+        library: library(),
+        layout: Layout::empty(layout, &mut files)?,
+    };
+    let mut unplaced = catalog.definition_names();
+    if matches!(proposal, WidgetChange::Remove) {
+        unplaced.remove(id);
+    } else {
+        unplaced.insert(id.to_owned());
+        catalog
+            .resolve(id, &mut files)
+            .with_context(|| format!("invalid package '{id}'"))?;
+    }
+    if !layout.try_exists()? {
+        return catalog.validate_unplaced(id, &proposal, &unplaced, &mut files);
+    }
+    let document = read(layout)?;
+    let profiles = section(document.value(), "profiles", "profiles")?;
+    let mut catalogs = Vec::new();
+    for profile in std::iter::once("base").chain(profiles.keys().map(String::as_str)) {
+        // A shared layout can name a machine-specific file absent on this host.
+        if profile != "base"
+            && let Some(file) = profiles[profile].as_str()
+            && !layout.with_file_name(file).try_exists()?
+        {
+            eprintln!("Skipped unavailable profile '{profile}'");
+            continue;
+        }
+        let catalog = Catalog {
+            library: library(),
+            layout: Layout::read(layout, &mut files, Some(profile))?,
+        };
+        // Only check a definition as a standalone shortcut when no profile
+        // uses it. Each placement or explicit instance has its own bindings.
+        for name in catalog
+            .layout
+            .names
+            .iter()
+            .chain(catalog.layout.overrides.value().keys())
+        {
+            unplaced.remove(catalog.definition_id(name));
+        }
+        catalogs.push((profile, catalog));
+    }
+    for (profile, catalog) in catalogs {
+        catalog
+            .validate_unplaced(id, &proposal, &unplaced, &mut files)
+            .and_then(|()| catalog.load(&mut files))
+            .with_context(|| format!("{} (profile {profile})", layout.display()))?;
+    }
+    Ok(())
+}
+
 pub(crate) struct Catalog {
     library: Library,
     layout: Layout,
 }
 
 enum Library {
-    Directories([PathBuf; 2]),
+    Directories {
+        roots: [PathBuf; 2],
+        change: Option<(String, WidgetChange)>,
+    },
     Single(String, DefinitionFile, Document),
 }
 
 impl Library {
+    fn directories(layout: &Path, defaults: &Path, change: Option<(String, WidgetChange)>) -> Self {
+        Self::Directories {
+            roots: [layout.with_file_name("widgets"), defaults.join("widgets")],
+            change,
+        }
+    }
+
     fn load(&self, id: &str, files: &mut Files) -> Result<(DefinitionFile, Document)> {
         match self {
             Self::Single(only, file, definition) => {
@@ -112,8 +203,16 @@ impl Library {
                 );
                 Ok((file.clone(), definition.clone()))
             }
-            Self::Directories(directories) => {
-                let file = DefinitionFile::find(directories, id, files)?;
+            Self::Directories { roots, change } => {
+                let file = match change.as_ref().filter(|(name, _)| name == id) {
+                    Some((_, WidgetChange::Install(path) | WidgetChange::Update(path))) => {
+                        DefinitionFile::standalone(path, files)?.1
+                    }
+                    Some((_, WidgetChange::Remove)) => {
+                        anyhow::bail!("'{id}' is still in use. Remove its layout references first")
+                    }
+                    None => DefinitionFile::find(roots, id, files)?,
+                };
                 let definition = read(&file.path)?;
                 Ok((file, definition))
             }
@@ -138,10 +237,7 @@ impl Catalog {
         profile: Option<&str>,
     ) -> Result<Self> {
         Ok(Self {
-            library: Library::Directories([
-                path.with_file_name("widgets"),
-                defaults.join("widgets"),
-            ]),
+            library: Library::directories(path, defaults, None),
             layout: Layout::read(path, files, profile)?,
         })
     }
@@ -150,10 +246,7 @@ impl Catalog {
         ensure!(valid_widget_id(name), "invalid widget ID '{name}'");
         let mut overrides = self.layout.overrides.section(name)?;
         let reference = overrides.take("use");
-        let id = reference
-            .as_ref()
-            .and_then(|node| node.value().as_str())
-            .unwrap_or(name);
+        let id = self.definition_id(name);
         let (file, mut definition) = self.library.load(id, files).map_err(|error| {
             if let Some(node) = &reference {
                 error.context(
@@ -234,11 +327,16 @@ impl Catalog {
         })
     }
 
-    fn describe(mut self) -> Vec<Entry> {
+    fn definition_names(&self) -> BTreeSet<String> {
         let mut names = BTreeSet::new();
-        if let Library::Directories(directories) = &self.library {
-            DefinitionFile::discover(directories, &mut names);
+        if let Library::Directories { roots, .. } = &self.library {
+            DefinitionFile::discover(roots, &mut names);
         }
+        names
+    }
+
+    fn describe(mut self) -> Vec<Entry> {
+        let mut names = self.definition_names();
         let mut shadowed = Vec::new();
         for (id, settings) in self.layout.overrides.value() {
             if let Some(target) = settings.get("use").and_then(Value::as_str) {
@@ -297,11 +395,84 @@ impl Catalog {
         entries
     }
 
+    fn definition_id<'a>(&'a self, name: &'a str) -> &'a str {
+        self.layout
+            .overrides
+            .value()
+            .get(name)
+            .and_then(|settings| settings["use"].as_str())
+            .unwrap_or(name)
+    }
+
+    fn validate_unplaced(
+        &self,
+        id: &str,
+        proposal: &WidgetChange,
+        unplaced: &BTreeSet<String>,
+        files: &mut Files,
+    ) -> Result<()> {
+        let overrides = self.layout.overrides.value();
+        ensure!(
+            !matches!(proposal, WidgetChange::Install(_)) || self.definition_id(id) == id,
+            "'{id}' is already a named instance. Choose another ID with --as"
+        );
+
+        let mut names = unplaced.clone();
+        names.extend(overrides.keys().cloned());
+        for placed in &self.layout.names {
+            names.remove(placed);
+        }
+
+        // Check both ends of each affected shortcut without making an
+        // unrelated broken definition a prerequisite for package changes.
+        for name in names {
+            let changed = self.definition_id(&name) == id;
+            let found = match self.resolve(&name, files) {
+                Err(_) if !changed => continue,
+                result => result?,
+            };
+            for (target, site) in found.targets {
+                if !changed && self.definition_id(&target) != id {
+                    continue;
+                }
+                if let Some(found) = self
+                    .resolve_layout(&target, files)
+                    .with_context(|| site.error(format!("popup target '{target}'")))?
+                {
+                    found.widget.require_popup(&site)?;
+                }
+            }
+        }
+        Ok(())
+    }
+
+    fn resolve_layout(&self, id: &str, files: &mut Files) -> Result<Option<Resolved>> {
+        // A copied layout can refer to several packages that have yet to be
+        // installed. Only a new install may skip those absent definitions.
+        let installing = matches!(
+            self.library,
+            Library::Directories {
+                change: Some((_, WidgetChange::Install(_))),
+                ..
+            }
+        );
+        match self.resolve(id, files) {
+            Err(error) if installing && error.is::<package::MissingDefinition>() => {
+                eprintln!("Still missing a widget: {error:#}");
+                Ok(None)
+            }
+            result => result.map(Some),
+        }
+    }
+
     pub(crate) fn load(mut self, files: &mut Files) -> Result<Configuration> {
         let mut targets = BTreeMap::new();
         let mut widgets = Vec::new();
         for id in &self.layout.names {
-            let found = self.resolve(id, files)?;
+            let Some(found) = self.resolve_layout(id, files)? else {
+                self.layout.feedback.remove(id);
+                continue;
+            };
             targets.extend(found.targets);
             widgets.push(found.widget);
         }
@@ -340,13 +511,15 @@ impl Catalog {
             .collect::<BTreeSet<_>>()
         {
             if !widgets.iter().chain(&auxiliary).any(|w| w.id == *id) {
-                let found = self.resolve(id, files).map_err(|error| {
+                let found = self.resolve_layout(id, files).map_err(|error| {
                     match self.layout.activities.get(id) {
                         Some(site) => error.context(site.error(format!("activity '{id}'"))),
                         None => error.context(targets[id].error(format!("popup target '{id}'"))),
                     }
                 })?;
-                auxiliary.push(found.widget);
+                if let Some(found) = found {
+                    auxiliary.push(found.widget);
+                }
             }
         }
         for widget in widgets.iter().chain(&auxiliary) {
@@ -361,10 +534,7 @@ impl Catalog {
                 );
             }
             if let Some(site) = targets.get(id) {
-                ensure!(
-                    widget.settings.contains_key("popup"),
-                    site.error(format!("{id} has no popup"))
-                );
+                widget.require_popup(site)?;
             }
         }
         ensure!(
