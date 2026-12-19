@@ -17,6 +17,7 @@ pub struct Reference {
     pub instance: String,
     pub definition: String,
     pub placement: String,
+    pub active: bool,
     pub(super) popup_from: Option<String>,
     pub site: Site,
 }
@@ -38,7 +39,7 @@ impl Inspection {
     pub fn placements(&self, id: &str) -> String {
         self.references
             .iter()
-            .filter(|r| r.instance == id && !r.placement.starts_with("uses "))
+            .filter(|r| r.active && r.instance == id)
             .map(|r| r.placement.as_str())
             .collect::<Vec<_>>()
             .join(", ")
@@ -75,8 +76,10 @@ impl Catalog {
             let definition = self.definition_id(id);
             let (site, placement) = if value.get("use").is_some() {
                 (root.child("use").site(), format!("uses {definition}"))
-            } else if !self.layout.placements.contains_key(id)
-                && !self.layout.activities.contains_key(id)
+            } else if !report
+                .references
+                .iter()
+                .any(|r| r.active && r.instance == *id)
             {
                 (root.site(), "unplaced".into())
             } else {
@@ -87,6 +90,7 @@ impl Catalog {
                 definition: definition.into(),
                 placement,
                 site,
+                active: false,
                 popup_from: None,
             });
         }
@@ -168,6 +172,7 @@ impl Catalog {
                 instance: id.into(),
                 definition: self.definition_id(id).into(),
                 placement,
+                active: true,
                 popup_from: None,
                 site: site.clone(),
             });
@@ -207,10 +212,12 @@ impl Catalog {
     }
 
     pub(super) fn shortcuts(&self, report: &mut Inspection, id: &str, targets: &[(String, Site)]) {
+        let active = id == "bar.clock" || self.layout.placements.contains_key(id);
         for (target, site) in targets {
             report.references.push(Reference {
                 definition: self.definition_id(target).into(),
                 placement: shortcut(id, site),
+                active,
                 popup_from: Some(id.into()),
                 instance: target.clone(),
                 site: site.clone(),
