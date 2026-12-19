@@ -36,7 +36,13 @@ def run_batch(tests):
     runner = unittest.TextTestRunner(stream=log, verbosity=2, resultclass=TimedResult)
     result = runner.run(unittest.TestSuite(tests))
     passed = result.wasSuccessful() and not result.skipped and result.testsRun == len(tests)
-    return log.getvalue(), passed, result.timings
+    problems = [f"FAIL: {test.id()}" for test, _ in result.failures]
+    problems.extend(f"ERROR: {test.id()}" for test, _ in result.errors)
+    problems.extend(f"SKIP: {test.id()}" for test, _ in result.skipped)
+    problems.extend(f"UNEXPECTED SUCCESS: {test.id()}" for test in result.unexpectedSuccesses)
+    if result.testsRun != len(tests):
+        problems.append(f"Worker ran {result.testsRun} of {len(tests)} tests")
+    return log.getvalue(), passed, result.timings, problems
 
 
 def report_timings(elapsed, timings):
@@ -74,13 +80,17 @@ def main():
     print(f"Desktop tests: {len(tests)}, workers: {workers}", flush=True)
     success = True
     timings = []
+    problems = []
     with ProcessPoolExecutor(max_workers=workers) as pool:
-        for log, passed, batch_timings in pool.map(run_batch, batches):
+        for log, passed, batch_timings, batch_problems in pool.map(run_batch, batches):
             sys.stderr.write(log)
             success &= passed
             timings.extend(batch_timings)
+            problems.extend(batch_problems)
     report_timings(time.monotonic() - start, timings)
     if not success:
+        for problem in problems:
+            print(problem, file=sys.stderr)
         raise SystemExit("Desktop verification requires all tests to pass with no skips.")
 
 

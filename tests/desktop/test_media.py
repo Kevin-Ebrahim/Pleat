@@ -985,10 +985,11 @@ widgets: {media: {popup: {duration: DURATION}}}
                 offset = (dy * (size + 6) + dx + 6) * 3
                 return pixels[offset:offset + 3]
 
-            # The corner and the pixel just outside the cover must match the gradient.
             middle = size // 2
-            if pixel(0, middle) != red:
+            # The software renderer can round solid red down by one level.
+            if pixel(0, middle) not in (red, b"\xfe\x00\x00"):
                 return False
+            # The corner and the pixel just outside the cover must match the gradient.
             self.assertEqual(pixel(0, 0), pixel(-6, 0))
             self.assertEqual(pixel(-1, middle), pixel(-6, middle))
             return True
