@@ -13,7 +13,7 @@ pub(super) fn local_path(value: &Value) -> Option<&str> {
         .filter(|s| !s.trim().is_empty() && !s.contains('\0') && !s.contains("://"))
 }
 
-pub(super) type Resets = Vec<(Vec<String>, super::Site)>;
+pub(super) type Resets = Vec<(Vec<String>, Value, super::Site)>;
 
 pub(super) fn load(
     path: &Path,

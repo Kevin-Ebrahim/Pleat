@@ -151,15 +151,17 @@ fn oversized_launch_snapshot_explains_the_environment_limit() {
     cmd.arg("--config").arg(layout);
     let check = cmd.arg("check").output().unwrap();
     assert!(check.status.success(), "{check:?}");
-    let result = isolated(Path::new(BINARY), dir.path())
-        .args(["run", "--config", "large.yaml"])
-        .output()
-        .unwrap();
-    assert!(!result.status.success());
-    assert!(
-        String::from_utf8_lossy(&result.stderr).contains("PLEAT_SNAPSHOT"),
-        "{result:?}"
-    );
+    for action in ["run", "start"] {
+        let result = isolated(Path::new(BINARY), dir.path())
+            .args([action, "--config", "large.yaml"])
+            .output()
+            .unwrap();
+        assert!(!result.status.success());
+        assert!(
+            String::from_utf8_lossy(&result.stderr).contains("PLEAT_SNAPSHOT"),
+            "{result:?}"
+        );
+    }
 }
 
 #[test]
@@ -173,7 +175,19 @@ fn missing_defaults_preserve_recovery_commands_and_the_error_snapshot() {
     }
     let binary = root.join("pleat");
     fs::hard_link(BINARY, &binary).unwrap();
-    symlink("/bin/echo", root.join("qs")).unwrap();
+    use std::os::unix::fs::PermissionsExt;
+    let qs = root.join("qs");
+    fs::write(
+        &qs,
+        r#"#!/bin/sh
+case "$1" in
+    list) if [ -f broken ]; then echo "bad list"; else echo "No running instances."; fi ;;
+    *) echo "$*" ;;
+esac
+"#,
+    )
+    .unwrap();
+    fs::set_permissions(&qs, fs::Permissions::from_mode(0o755)).unwrap();
     let run = |args: &[&str]| isolated(&binary, root).args(args).output().unwrap();
     let shell = shell.display();
     for (command, expected) in [
@@ -184,6 +198,13 @@ fn missing_defaults_preserve_recovery_commands_and_the_error_snapshot() {
         assert!(out.status.success(), "{out:?}");
         assert_eq!(String::from_utf8_lossy(&out.stdout).trim(), expected);
     }
+    for args in [["status", "--json"], ["--json", "status"]] {
+        assert_eq!(run(&args).stdout, run(&["status"]).stdout);
+    }
+    fs::write(root.join("broken"), "").unwrap();
+    let failed = run(&["stop"]);
+    assert!(!failed.status.success());
+    assert!(!String::from_utf8_lossy(&failed.stdout).contains("Stopped Pleat"));
     fs::create_dir(root.join("config")).unwrap();
     let layout = root.join("config/pleat.yaml");
     let out = run(&["check", "--json"]);
@@ -545,4 +566,39 @@ fn help_matches_the_command() {
         );
         assert!(!help.contains('\x1b'));
     }
+}
+
+#[test]
+fn global_flags_follow_the_selected_command() {
+    let dir = fixture();
+    let run = |args: &[&str]| {
+        isolated(Path::new(BINARY), dir.path())
+            .args(args)
+            .output()
+            .unwrap()
+    };
+    let root = run(&["--help"]);
+    assert!(String::from_utf8_lossy(&root.stdout).contains("widget list"));
+    for args in [
+        &["--json", "widget", "list"][..],
+        &["widget", "--json", "list"],
+        &["widget", "list", "--json"],
+    ] {
+        let output = run(args);
+        assert!(output.status.success(), "{output:?}");
+        assert_eq!(output.stdout, b"[]\n");
+    }
+    for args in [
+        &["--config", "unused", "schema", "layout"][..],
+        &["widget", "--profile", "base", "list"],
+        &["widget", "preview", ".", "--json"],
+        &["reload", "--json"],
+    ] {
+        let output = run(args);
+        assert!(!output.status.success());
+        assert!(String::from_utf8_lossy(&output.stderr).contains("--"));
+    }
+    let literal = format!("/mnt{}/missing.yaml", dir.path().display());
+    let error = run(&["check", "--config", &literal]);
+    assert!(String::from_utf8_lossy(&error.stderr).contains(&literal));
 }

@@ -1,5 +1,4 @@
 use super::*;
-use std::collections::VecDeque;
 
 pub enum Origin {
     Default,
@@ -45,7 +44,12 @@ impl Inspection {
 }
 
 pub fn inspect(path: &Path, defaults: &Path, profile: Option<&str>) -> Result<Inspection> {
-    Ok(Catalog::open(path, defaults, &mut Files::new(), profile)?.inspect(&BTreeSet::new()))
+    let mut files = Files::new();
+    let catalog = Catalog::open(path, defaults, &mut files, profile)?;
+    let mut report = Inspection::default();
+    // A catalogue can describe the remaining instances even if one is invalid.
+    let _ = catalog.active(&mut files, &mut report);
+    Ok(report)
 }
 
 impl Catalog {
@@ -67,17 +71,21 @@ impl Catalog {
                     .site(),
             );
         }
-        for (prefix, site) in self.layout.resets.iter().rev() {
-            if prefix.len() <= path.len() && prefix.iter().zip(path).all(|(a, b)| a == b) {
+        for (prefix, removed, site) in self.layout.resets.iter().rev() {
+            if prefix.len() <= path.len()
+                && prefix.iter().zip(path).all(|(a, b)| a == b)
+                && path[prefix.len()..]
+                    .iter()
+                    .try_fold(removed, |v, field| v.get(*field))
+                    .is_some()
+            {
                 return Origin::Reset(site.clone());
             }
         }
         Origin::Default
     }
 
-    // Keep each incoming edge, even if its target is missing or was visited
-    // through another gesture. Only resolving a provider is deduplicated.
-    fn inspect(&self, extra: &BTreeSet<String>) -> Inspection {
+    pub(super) fn placements(&self) -> Inspection {
         let layout = &self.layout;
         let mut report = Inspection {
             profile: layout.profile.clone(),
@@ -86,7 +94,6 @@ impl Catalog {
             activities: layout.activities.len(),
             ..Default::default()
         };
-        let mut pending = VecDeque::new();
         let mut record = |id: &str, placement: String, site: &Site| {
             if id.starts_with("bar.") {
                 return;
@@ -97,7 +104,6 @@ impl Catalog {
                 placement,
                 site: site.clone(),
             });
-            pending.push_back(id.to_owned());
         };
         for group in &layout.islands {
             let position = group["position"].as_str().unwrap_or("right");
@@ -130,87 +136,50 @@ impl Catalog {
         for (id, site) in &layout.feedback {
             record(id, "feedback".into(), site);
         }
-        for (id, value) in layout.overrides.value() {
-            let root = layout
-                .overrides
-                .root()
-                .child(id)
-                .at(format!("widgets.{id}"));
-            if value.get("use").is_some() {
-                record(
-                    id,
-                    format!("uses {}", self.definition_id(id)),
-                    &root.child("use").site(),
-                );
-            } else if !layout.placements.contains_key(id) && !layout.activities.contains_key(id) {
-                record(id, "unplaced".into(), &root.site());
-            }
-        }
-        let clock = layout.clock.root().at("bar.clock");
-        if let Some(settings) = layout.styles.bar["clock"].as_object()
-            && settings.get("visible") != Some(&Value::Bool(false))
-        {
-            for (id, site) in popup_targets(settings, &clock) {
-                record(&id, shortcut("bar.clock", &site), &site);
-            }
-        }
-        pending.extend(extra.iter().cloned());
-        let mut visited = BTreeSet::new();
-        while let Some(id) = pending.pop_front() {
-            if !visited.insert(id.clone()) {
-                continue;
-            }
-            let found = match self.resolve(&id, &mut Files::new()) {
-                Ok(found) => found,
-                Err(e) => {
-                    if e.is::<package::MissingDefinition>() {
-                        report.missing.insert(self.definition_id(&id).to_owned());
-                    }
-                    report.errors.insert(id, format!("{e:#}"));
-                    continue;
-                }
-            };
-            for (target, site) in found.targets {
-                report.references.push(Reference {
-                    definition: self.definition_id(&target).into(),
-                    placement: shortcut(&id, &site),
-                    instance: target.clone(),
-                    site,
-                });
-                pending.push_back(target);
-            }
-            let origins = found
-                .setting_definitions
-                .keys()
-                .map(|key| (key.clone(), self.origin(&id, key)))
-                .collect();
-            let mut overrides = layout
-                .overrides
-                .value()
-                .get(&id)
-                .and_then(Value::as_object)
-                .cloned()
-                .unwrap_or_default();
-            overrides.shift_remove("use");
-            overrides.shift_remove("settings");
-            let settings = found
-                .widget
-                .settings
-                .get("settings")
-                .and_then(Value::as_object)
-                .cloned()
-                .unwrap_or_default();
-            report.instances.insert(
-                id,
-                Instance {
-                    definition: found.definition_id,
-                    settings,
-                    origins,
-                    overrides,
-                },
-            );
-        }
         report
+    }
+
+    pub(super) fn shortcuts(&self, report: &mut Inspection, id: &str, targets: &[(String, Site)]) {
+        for (target, site) in targets {
+            report.references.push(Reference {
+                definition: self.definition_id(target).into(),
+                placement: shortcut(id, site),
+                instance: target.clone(),
+                site: site.clone(),
+            });
+        }
+    }
+
+    pub(super) fn instance(&self, found: &Resolved) -> Instance {
+        let id = &found.widget.id;
+        let layout = &self.layout;
+        let origins = found
+            .setting_definitions
+            .keys()
+            .map(|key| (key.clone(), self.origin(id, key)))
+            .collect();
+        let mut overrides = layout
+            .overrides
+            .value()
+            .get(id)
+            .and_then(Value::as_object)
+            .cloned()
+            .unwrap_or_default();
+        overrides.shift_remove("use");
+        overrides.shift_remove("settings");
+        let settings = found
+            .widget
+            .settings
+            .get("settings")
+            .and_then(Value::as_object)
+            .cloned()
+            .unwrap_or_default();
+        Instance {
+            definition: found.definition_id.clone(),
+            settings,
+            origins,
+            overrides,
+        }
     }
 }
 
