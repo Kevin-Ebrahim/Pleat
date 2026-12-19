@@ -23,7 +23,8 @@ show fewer workspaces or turn off previews.
 
 Add `tray` to an island's widget list, for example `widgets: [tray, audio, battery]`.
 The tray appears when an app registers a status icon. Click the grid to
-see all tray apps. Hover over an icon for details.
+see all tray apps. If a name is cut off, hover over it to see the full name.
+Hover over a pinned icon in the bar to see its name and status.
 
 Click an app to open it. Some apps open a menu instead. Middle-click
 runs the app's secondary action if it has one. Right-click for the app's

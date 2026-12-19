@@ -15,11 +15,12 @@ MouseArea {
     readonly property var tones: inBar ? Style : tray.tones
     readonly property string name: TrayText.title(entry) || "Unknown app"
     readonly property bool attention: entry?.status === Status.NeedsAttention
-    readonly property string hint: {
-        const lines = [name, TrayText.tooltip(entry?.tooltipTitle), TrayText.tooltip(entry?.tooltipDescription),
+    readonly property string hint: inBar ? [name, details].filter(Boolean).join("\n") : caption.truncated ? name : ""
+    readonly property string details: {
+        const lines = [TrayText.tooltip(entry?.tooltipTitle), TrayText.tooltip(entry?.tooltipDescription),
             attention ? "Needs attention" : ""]
         return lines.filter((text, i) => text && lines.indexOf(text) === i
-            && (inBar || caption.truncated || TrayText.line(text) !== name)).join("\n")
+            && TrayText.line(text) !== name).join("\n")
     }
     readonly property int iconSize: inBar ? Math.min(height - 6, tray.spec.size ?? 20) : 28
     acceptedButtons: Qt.LeftButton | Qt.MiddleButton | Qt.RightButton
@@ -32,7 +33,7 @@ MouseArea {
     }
     Accessible.role: Accessible.Button
     Accessible.name: name
-    Accessible.description: hint
+    Accessible.description: details
     function activate(button = Qt.LeftButton, pointer = false) {
         tray.activate(entry, button, pointer, pinCenter)
     }

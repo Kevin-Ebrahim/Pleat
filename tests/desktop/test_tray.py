@@ -73,6 +73,7 @@ class TraySession(SwayTest):
                 if (name === "focus") return bar.Window.activeFocusItem?.name ?? bar.Window.activeFocusItem?.label ?? ""
                 const target = name === "tray" ? tray : find(panel.contentItem, name)
                 if (button === "enabled") return String(target?.enabled)
+                if (button === "description") return target?.Accessible.description ?? ""
                 if (button === "hint") return target?.hint ?? ""
                 if (button === "icon") return String(target && find(target, "icon")?.available)
                 if (!target || !target.enabled) return "waiting"
@@ -126,7 +127,7 @@ class TrayTest(TraySession):
         self.click("Mail", "probe")
         self.assertAlmostEqual(float(self.ipc("Mail", "offset")), -float(self.ipc("Music", "offset")))
         self.assertEqual(self.ipc("Music", "hint"), "")
-        self.assertEqual(self.ipc("Mail", "hint"), "Connected")
+        self.assertEqual(self.ipc("Mail", "hint"), "")
         self.click("key", "Tab")
         self.assertEqual(self.ipc("focus"), "Mail")
         self.click("key", "Right")
@@ -202,7 +203,8 @@ class TrayTest(TraySession):
         self.wait_for(lambda: self.status()[2]["count"] == 2)
         self.click("tray")
         self.click("Work calendar", "probe")
-        self.assertEqual(self.ipc("Work calendar", "hint"), "Work calendar\nSync paused & pending")
+        self.assertEqual(self.ipc("Work calendar", "hint"), "Work calendar")
+        self.assertEqual(self.ipc("Work calendar", "description"), "Sync paused & pending")
         self.wait_for(lambda: self.ipc("Mail", "icon") == "true")
         self.assertEqual(self.ipc("Work calendar", "icon"), "false")
         self.click("Work calendar", "right")
@@ -269,23 +271,26 @@ class TrayMotionTest(TraySession):
         self.wait_for(lambda: self.frame()["fold"] == 1)
 
     def test_key_navigation_clears_hover_and_settles_immediately(self):
-        self.app("Mail")
+        self.app("Personal mailbox")
         self.wait_for(lambda: self.status()[0])
-        self.app("Music")
+        self.app("Sonora")
         self.wait_for(lambda: self.status()[2]["count"] == 2)
         self.open_grid()
         self.click("key", "Tab")
-        self.click("Mail", "hover")
+        self.click("Sonora", "hover")
+        self.assertFalse(self.frame()["hint"])
+        self.assertEqual(self.ipc("Sonora", "description"), "Brian Eno - Always Returning")
+        self.click("Personal mailbox", "hover")
         self.wait_for(lambda: self.frame()["hint"])
         self.click("key", "Right")
-        self.assertEqual(self.ipc("focus"), "Music")
+        self.assertEqual(self.ipc("focus"), "Sonora")
         self.assertFalse(self.frame()["hint"])
         self.click("key", "menu")
         self.assertEqual(self.frame()["progress"], 1)
         self.click("Mute", "probe")
         self.click("key", "Escape")
         self.click("key", "Return")
-        self.action("Music Activate")
+        self.action("Sonora Activate")
         self.assertTrue(self.frame()["instant"])
 
     def test_keyboard_menu_only_app_and_action_skip_motion(self):

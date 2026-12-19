@@ -20,6 +20,9 @@ props = {
     "ToolTip": v("(sa(iiay)ss)", ("", [], name, "" if name == "Music" else "Connected")),
 }
 
+if name == "Sonora":
+    props["ToolTip"] = v("(sa(iiay)ss)", ("", [], name, "Brian Eno - Always Returning"))
+
 if name == "Calendar":
     props["Title"] = v("s", "  ")
     props["ToolTip"] = v("(sa(iiay)ss)", ("", [], " Work calendar ", "<b>Sync paused</b> &amp; pending"))
