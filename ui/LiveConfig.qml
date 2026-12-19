@@ -96,6 +96,18 @@ QtObject {
         return diff
     }
 
+    property string changedFile: ""
+    function previewEvent(message: string) {
+        if (preview) console.log("PLEAT_PREVIEW " + Qt.formatTime(new Date(), "hh:mm:ss") + "   " + message)
+    }
+
+    function componentStatus(path: string, status: int) {
+        if (!preview || !path) return
+        const file = path.split("?")[0].split("/").pop()
+        if (status === Loader.Error) previewEvent("Could not load " + file)
+        if (status === Loader.Ready) previewEvent("Loaded " + file)
+    }
+
     function reload() {
         debounce.restart()
     }
@@ -137,6 +149,7 @@ QtObject {
                 throw Error(next.error)
             }
             if (!next.config) throw Error("Missing configuration")
+            const recovery = Boolean(error)
             error = ""
             if (JSON.stringify(paths) !== JSON.stringify(next.watch)) paths = next.watch
             // Creating a state directory can move a watch closer to a missing
@@ -144,17 +157,22 @@ QtObject {
             if (next.path !== snapshot.path) bundled = false
             if (next.path === snapshot.path && sameSettings(snapshot.config, next.config)) {
                 snapshot.watch = next.watch
+                if (recovery) previewEvent("Recovered " + changedFile + ", revision " + revision)
                 finish("unchanged")
                 return
             }
             const diff = pending ? changes(config, next.config) : null
             snapshot = next
             revision++
+            previewEvent((recovery ? "Recovered " : "Accepted ") + (changedFile || "definition") + ", revision " + revision)
             finish("applied", diff)
         } catch (failure) {
             error = String(failure)
             finish("rejected", rejection)
-            console.warn("Pleat kept its previous configuration:", error)
+            if (preview) {
+                previewEvent("Rejected " + (changedFile || "definition") + "  " + error)
+                previewEvent("Still showing revision " + revision)
+            } else console.warn("Pleat kept its previous configuration:", error)
         }
     }
 
@@ -167,6 +185,8 @@ QtObject {
             watchChanges: true
             onFileChanged: {
                 reload()
+                if (root.preview && !root.paths.some(p => p.startsWith(modelData + "/")))
+                    root.changedFile = modelData.split("/").pop()
                 if (root.paths.some(p => p.startsWith(modelData + "/"))) root.refreshWatches = true
                 root.reload()
             }

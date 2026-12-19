@@ -111,6 +111,12 @@ Use pleat widget <COMMAND> --help for options.")]
     /// Stop this copy of the bar
     Stop,
     #[command(hide = true)]
+    PreviewLog {
+        manifest: PathBuf,
+        #[arg(long)]
+        verbose: bool,
+    },
+    #[command(hide = true)]
     NotificationFeed {
         #[arg(long)]
         metadata: bool,
@@ -156,6 +162,10 @@ fn run(args: Args) -> Result<ExitCode> {
         },
         action => action,
     };
+    if let PreviewLog { manifest, verbose } = command {
+        widget::preview::log(&manifest, verbose)?;
+        return Ok(ExitCode::SUCCESS);
+    }
     if let Widget { operation } = command {
         if args.profile.is_some() {
             bail!("widget commands do not take --profile");

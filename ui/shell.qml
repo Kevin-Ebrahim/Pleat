@@ -29,6 +29,8 @@ ShellRoot {
     // Quickshell creates this window even though its Qt metadata marks it abstract.
     PanelWindow { // qmllint disable uncreatable-type
         id: panel
+        Component.onCompleted: if (LiveConfig.preview)
+            Qt.callLater(() => LiveConfig.previewEvent("Ready, revision " + LiveConfig.revision))
         anchors { top: true; left: true; right: true }
         WlrLayershell.namespace: LiveConfig.preview ? "pleat-preview" : "pleat"
         // Exclusive keyboard focus cancels Hyprland's grab and dismisses the popup.

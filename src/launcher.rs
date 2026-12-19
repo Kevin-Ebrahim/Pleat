@@ -130,12 +130,32 @@ impl Installation {
         self.exec(qs, snapshot, &self.shell, detached)
     }
 
-    pub fn preview(&self, snapshot: &Snapshot<'_>) -> Result<()> {
+    pub fn preview(
+        &self,
+        snapshot: &Snapshot<'_>,
+        manifest: &std::path::Path,
+        verbose: bool,
+    ) -> Result<()> {
         let mut qs = Command::new("qs");
+        // Keep the terminal process as the Quickshell IPC target. Its log
+        // reader exits at EOF when the preview stops, including on Ctrl+C.
+        let (input, output) = io::pipe()?;
+        let mut reader = Command::new(&self.executable);
+        reader.arg("preview-log").arg(manifest).stdin(input);
+        if verbose {
+            reader.arg("--verbose");
+        }
+        let mut child = reader.spawn()?;
+        drop(reader);
+        qs.arg("--no-color")
+            .stdout(output.try_clone()?)
+            .stderr(output);
         qs.env("PLEAT_WIDGET_PREVIEW", "1")
             .env_remove("PLEAT_PROFILE")
             .env_remove("PLEAT_BUNDLED_LAYOUT");
-        self.exec(qs, snapshot, &self.shell.join("preview.qml"), false)
+        let result = self.exec(qs, snapshot, &self.shell.join("preview.qml"), false);
+        let _ = child.wait();
+        result
     }
 
     fn exec(

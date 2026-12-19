@@ -20,6 +20,11 @@ The preview runs alongside your bar and uses the current Omarchy theme.
 It keeps its own saved widget state. Press Ctrl+C in the preview terminal
 to close it. Commands such as `pleat stop` still target your regular bar.
 
+The terminal reports the revision the preview accepted. A rejected YAML
+edit leaves the previous revision visible. A popup loads when you open
+it, so a QML error may appear after the preview says it is ready. Use
+`pleat widget preview reading-note --verbose` to include Quickshell logs.
+
 Choose a starter with `--template`.
 
 | Starter | What you get |

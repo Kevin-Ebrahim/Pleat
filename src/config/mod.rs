@@ -53,7 +53,7 @@ pub struct Snapshot<'a> {
     path: &'a Path,
     #[serde(flatten)]
     pub outcome: Outcome,
-    watch: Files,
+    pub watch: Files,
     #[serde(skip)]
     pub rejected: Option<RejectedSetting>,
 }

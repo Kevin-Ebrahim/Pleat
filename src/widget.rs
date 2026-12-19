@@ -1,5 +1,6 @@
 mod distribution;
 pub(crate) mod lookup;
+pub(crate) mod preview;
 mod source;
 mod tree;
 
@@ -27,7 +28,12 @@ pub enum Operation {
     /// Validate a package or YAML file without running commands or QML
     Check { path: PathBuf },
     /// Run a trusted widget in a separate bar until Ctrl+C
-    Preview { path: PathBuf },
+    Preview {
+        path: PathBuf,
+        /// Include routine Quickshell logs
+        #[arg(long)]
+        verbose: bool,
+    },
     /// Install a trusted package folder or HTTPS Git repository beside the layout
     Install {
         source: String,
@@ -98,7 +104,7 @@ impl Operation {
                 create(&std::path::absolute(directory)?, *template)?;
                 return Ok(ExitCode::SUCCESS);
             }
-            Self::Check { path } | Self::Preview { path } => std::path::absolute(path)?,
+            Self::Check { path } | Self::Preview { path, .. } => std::path::absolute(path)?,
             _ => unreachable!(),
         };
         let result = widget_snapshot(&path);
@@ -109,12 +115,35 @@ impl Operation {
             ));
         }
         if let Outcome::Error(message) = &result.outcome {
+            if message.contains("needs another widget") {
+                let package = if path.is_file() {
+                    path.parent().unwrap_or(&path)
+                } else {
+                    &path
+                };
+                let command = if package.join(tree::RECEIPT).exists() {
+                    format!(
+                        "update {}",
+                        package.file_name().unwrap_or_default().to_string_lossy()
+                    )
+                } else {
+                    format!(
+                        "install {} --config path/to/pleat.yaml",
+                        preview::quote(package)
+                    )
+                };
+                anyhow::bail!(
+                    "{message}\nStandalone checks cannot resolve popups supplied by a layout. Try pleat widget {command} --dry-run"
+                );
+            }
             anyhow::bail!("{message}");
         }
-        if matches!(self, Self::Preview { .. }) {
-            Installation::locate()?.preview(&result)?;
+        let manifest = pleat::Manifest::read(&path)?;
+        if let Self::Preview { verbose, .. } = self {
+            preview::intro(&manifest, &result);
+            Installation::locate()?.preview(&result, &manifest.path, verbose)?;
         } else {
-            println!("{}: widget valid", path.display());
+            preview::check(&manifest, &result)?;
         }
         Ok(ExitCode::SUCCESS)
     }
@@ -129,6 +158,13 @@ fn create(directory: &Path, template: Template) -> Result<()> {
             "use a lowercase directory name such as reading-list, with letters, digits and hyphens",
         )?;
     let parent = directory.parent().context("missing widget directory")?;
+    if directory.is_dir() && !directory.is_symlink() && directory.join("widget.yaml").is_file() {
+        anyhow::bail!(
+            "{} already contains a widget. Try pleat widget preview {}",
+            crate::terminal::path(directory),
+            preview::quote(directory)
+        );
+    }
     let flat = directory.with_extension("yaml");
     ensure!(
         !flat.is_symlink() && !flat.try_exists()?,
@@ -172,6 +208,18 @@ fn create(directory: &Path, template: Template) -> Result<()> {
             directory.display()
         )
     })?;
-    println!("{}", directory.join("widget.yaml").display());
+    println!(
+        "Created {}\n\n  widget.yaml    Widget definition",
+        crate::terminal::path(directory)
+    );
+    match template {
+        Template::Command => (),
+        Template::Popup => println!("  Panel.qml      Popup interface"),
+        Template::Activity => println!("  Tally.qml      Activity and controls"),
+    }
+    println!(
+        "\nTry it with pleat widget preview {}",
+        preview::quote(directory)
+    );
     Ok(())
 }

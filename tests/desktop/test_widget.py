@@ -66,7 +66,7 @@ echo '{"enabled":true}'
         panel.write_text(panel.read_text().replace("id: panel", '''id: panel
     Component.onCompleted: console.log("PANEL", widget.spec.settings.message, widget.tones.accent)'''))
         self.env["PLEAT_PROFILE"] = "personal"
-        preview = self.start("./pleat", "widget", "preview", package)
+        preview = self.start("./pleat", "widget", "preview", package, "--verbose")
         self.wait_for(lambda: self.status(preview).get("widgets"))
         self.assertEqual([w["id"] for w in self.status(preview)["widgets"]], ["read"])
         self.assertEqual(json.loads(self.cli("status"))["config"]["path"], str(layout))
@@ -84,6 +84,9 @@ echo '{"enabled":true}'
         self.assertFalse(self.status(preview)["config"]["error"])
         panel.write_text(panel.read_text().replace("PANEL", "EDIT"))
         self.wait_for(lambda: "EDIT One more page #7766bb" in log.read_text())
+        self.wait_for(lambda: "Still showing revision 1" in log.read_text())
+        self.wait_for(lambda: "Recovered widget.yaml, revision 2" in log.read_text())
+        self.wait_for(lambda: "Accepted Panel.qml, revision 3" in log.read_text())
         self.assertEqual(self.status(main)["config"]["revision"], 1)
         self.cli("stop")
         main.wait(5)
@@ -134,3 +137,22 @@ Item {
         self.assertEqual(state["activities"]["left"]["current"], "counter")
         self.assertEqual(state["widgets"], [])
         self.assertFalse((self.home / ("pleat-osd-" + self.env["WAYLAND_DISPLAY"])).exists())
+
+    def test_lazy_popup_reports_load_failure_only_when_opened(self):
+        self.cli("widget", "new", "note", "--template", "popup")
+        package = self.home / "note"
+        panel = package / "Panel.qml"
+        original = panel.read_text()
+        panel.write_text("import QtQuick\nItem { bad: ] }")
+        preview = self.start("./pleat", "widget", "preview", package)
+        log = self.home / "test.log"
+        self.wait_for(lambda: "Ready, revision 1" in log.read_text())
+        self.assertNotIn("Launching config", log.read_text())
+        self.assertNotIn("Could not load Panel.qml", log.read_text())
+        self.open_panel(preview, "note")
+        self.wait_for(lambda: "Could not load Panel.qml" in log.read_text())
+        self.wait_for(lambda: "2 │ Item" in log.read_text())
+        self.assertEqual(self.status(preview)["config"]["error"], "")
+        panel.write_text(original)
+        self.wait_for(lambda: "Loaded Panel.qml" in log.read_text())
+        self.assertEqual(self.status(preview)["config"]["revision"], 2)
