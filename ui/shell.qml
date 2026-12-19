@@ -137,6 +137,15 @@ ShellRoot {
             function brightnessUp(): void { bar.adjustmentTarget("brightness")?.adjust(1) }
             function brightnessDown(): void { bar.adjustmentTarget("brightness")?.adjust(-1) }
             function reload(): void { LiveConfig.reload() }
+            function requestReload(): string { return LiveConfig.request() }
+            function reloadResult(request: string): string { return LiveConfig.result(request) }
+            function summary(): string {
+                const c = LiveConfig.config
+                return JSON.stringify({path: LiveConfig.snapshot.path, revision: LiveConfig.revision,
+                    profile: c.profile ?? "base", error: LiveConfig.error, screen: panel.screen.name,
+                    count: c.widgets.length + (c.auxiliary?.length ?? 0),
+                    launch: Quickshell.env("PLEAT_LAUNCH")})
+            }
             function status(): string {
                 const widgets = []
                 let audio = {}

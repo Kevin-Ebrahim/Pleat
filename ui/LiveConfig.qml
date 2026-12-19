@@ -32,6 +32,70 @@ QtObject {
     property bool bundled: Quickshell.env("PLEAT_BUNDLED_LAYOUT") === "1"
     readonly property bool preview: Quickshell.env("PLEAT_WIDGET_PREVIEW") === "1"
 
+    // A request identifies a validation attempt, not a revision. Freeze its
+    // outcome before another save can change the accepted settings.
+    readonly property string session: Quickshell.instanceId + "-" + Date.now()
+    property int sequence: 0
+    property string pending: ""
+    property var completed: []
+
+    function request(): string {
+        if (pending) finish("superseded")
+        pending = session + "/" + (++sequence)
+        reload()
+        return pending
+    }
+
+    function result(id: string): string {
+        if (!id.startsWith(session + "/")) return '{"state":"restarted"}'
+        if (pending === id) return '{"state":"pending"}'
+        return completed.find(r => r.id === id)?.data ?? '{"state":"expired"}'
+    }
+
+    function finish(state, details = null) {
+        if (!pending) return
+        const data = JSON.stringify({state, revision, profile: config.profile ?? "base",
+            path: snapshot.path, error, details})
+        completed.push({id: pending, data})
+        if (completed.length > 32) completed.shift()
+        pending = ""
+    }
+
+    function instances(layout: var): var {
+        const items = Object.create(null)
+        for (const spec of layout.widgets.concat(layout.auxiliary ?? []))
+            items[spec.id] = {spec, places: []}
+        for (const island of layout.islands) {
+            const activities = island.dynamic?.activities ?? []
+            const lists = [island.widgets, ...(Array.isArray(activities)
+                ? [activities] : [activities.left ?? [], activities.right ?? []])]
+            lists.forEach((list, side) => list.forEach((id, index) => {
+                if (items[id]) items[id].places.push([island.id, island.position, side, index])
+            }))
+        }
+        return items
+    }
+
+    function changes(before: var, after: var): var {
+        const a = instances(before)
+        const b = instances(after)
+        const diff = []
+        for (const id of new Set([...Object.keys(a), ...Object.keys(b)])) {
+            if (!a[id] || !b[id]) {
+                diff.push({id, action: a[id] ? "Removed" : "Added"})
+            } else if (!sameSettings(a[id], b[id])) {
+                const old = a[id].spec.settings ?? {}
+                const next = b[id].spec.settings ?? {}
+                const settings = []
+                for (const key of new Set([...Object.keys(old), ...Object.keys(next)])) {
+                    if (old[key] !== next[key]) settings.push({key, before: old[key], after: next[key]})
+                }
+                diff.push({id, action: "Updated", settings})
+            }
+        }
+        return diff
+    }
+
     function reload() {
         debounce.restart()
     }
@@ -59,12 +123,17 @@ QtObject {
     function receive(text) {
         // A newer save is already queued. Do not publish an intermediate edit.
         if (debounce.running) return
+        let rejection = null
         try {
             const next = JSON.parse(text)
             if (next.error) {
                 // Track new dependencies too, so adding a missing widget repairs the layout.
                 const union = Array.from(new Set([...snapshot.watch, ...next.watch]))
                 if (JSON.stringify(paths) !== JSON.stringify(union)) paths = union
+                if (next.rejected) {
+                    rejection = next.rejected
+                    rejection.accepted = instances(config)[rejection.instance]?.spec.settings?.[rejection.key]
+                }
                 throw Error(next.error)
             }
             if (!next.config) throw Error("Missing configuration")
@@ -75,12 +144,16 @@ QtObject {
             if (next.path !== snapshot.path) bundled = false
             if (next.path === snapshot.path && sameSettings(snapshot.config, next.config)) {
                 snapshot.watch = next.watch
+                finish("unchanged")
                 return
             }
+            const diff = pending ? changes(config, next.config) : null
             snapshot = next
             revision++
+            finish("applied", diff)
         } catch (failure) {
             error = String(failure)
+            finish("rejected", rejection)
             console.warn("Pleat kept its previous configuration:", error)
         }
     }
@@ -116,7 +189,7 @@ QtObject {
         command: {
             const pleat = Quickshell.env("PLEAT_EXECUTABLE") || Quickshell.shellDir + "/../pleat"
             if (root.preview) return [pleat, "widget", "check", root.snapshot.path, "--json"]
-            return [pleat, "check", "--json"].concat(root.bundled ? [] : ["--config", root.snapshot.path])
+            return [pleat, "check", "--json", "--runtime-report"].concat(root.bundled ? [] : ["--config", root.snapshot.path])
         }
         stdout: StdioCollector { onStreamFinished: root.receive(text) }
     }

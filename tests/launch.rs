@@ -48,7 +48,16 @@ fn moved_checkout_and_package_use_their_own_defaults_and_shell() {
     use std::os::unix::fs::PermissionsExt;
     let qs = dir.path().join("qs");
     let calls = dir.path().join("calls");
-    fs::write(&qs, "#!/bin/sh\necho \"$*\" >> calls\necho \"$*\"\n").unwrap();
+    fs::write(&qs, r#"#!/bin/sh
+echo "$*" >> calls
+case "$*" in
+    -d*) echo "$PLEAT_LAUNCH" > launch ;;
+    *summary) read -r launch < launch; printf '{"launch":"%s","screen":"test","profile":"base"}' "$launch" ;;
+    *requestReload) echo test/1 ;;
+    *reloadResult*) echo '{"state":"unchanged","revision":1}' ;;
+    *) echo "$*" ;;
+esac
+"#).unwrap();
     fs::set_permissions(&qs, fs::Permissions::from_mode(0o755)).unwrap();
     for name in ["target/release/pleat", "pleat"] {
         let binary = root.join(name);
@@ -62,11 +71,14 @@ fn moved_checkout_and_package_use_their_own_defaults_and_shell() {
         assert_eq!(snapshot["path"], layout.to_str().unwrap());
         assert_eq!(snapshot["config"]["widgets"][0]["id"], "local");
         let shell = root.join("ui");
-        assert_eq!(run(&["start"]), format!("-d -n -p {}\n", shell.display()));
-        assert_eq!(
-            run(&["reload"]),
-            format!("ipc -p {} call pleat reload\n", shell.display())
-        );
+        assert!(run(&["start"]).contains("Started Pleat on test"));
+        assert!(run(&["reload"]).contains("revision 1"));
+        let log = fs::read_to_string(&calls).unwrap();
+        assert!(log.contains(&format!("-d -n -p {}", shell.display())));
+        assert!(log.contains(&format!(
+            "ipc -p {} call pleat requestReload",
+            shell.display()
+        )));
         for (command, method) in [
             ("volume-up", "volumeUp"),
             ("volume-down", "volumeDown"),
@@ -166,8 +178,7 @@ fn missing_defaults_preserve_recovery_commands_and_the_error_snapshot() {
     let shell = shell.display();
     for (command, expected) in [
         ("status", format!("ipc -p {shell} call pleat status")),
-        ("reload", format!("ipc -p {shell} call pleat reload")),
-        ("stop", format!("kill -p {shell}")),
+        ("stop", format!("kill -p {shell}\nStopped Pleat.")),
     ] {
         let out = run(&[command]);
         assert!(out.status.success(), "{out:?}");
@@ -379,7 +390,7 @@ fn migrate_newest_valid_widget_state_once_without_replacing_preferences() {
     let hint = root.join("media-queue.ini");
     run("check");
     assert!(!hint.exists());
-    let report = run("start");
+    let report = run("run");
     assert!(report.contains("b/media-queue.ini"), "{report}");
     assert_eq!(
         fs::read_to_string(&hint).unwrap(),

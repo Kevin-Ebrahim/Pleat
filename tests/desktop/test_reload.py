@@ -38,6 +38,47 @@ class ReloadSession(SwayTest):
 
 
 class CustomLaunchTest(ReloadSession):
+    def test_reload_remembers_rejection_after_profile_recovery(self):
+        examples = ROOT / "config/examples"
+        shutil.copytree(examples / "widgets/tally", self.home / "widgets/tally")
+        self.layout.write_text("profiles: {desk: desk.yaml}\n" + (examples / "instances.yaml").read_text())
+        desk = self.home / "desk.yaml"
+
+        def save(value):
+            desk.write_text("widgets: {reps: {settings: {increment: %d}}}" % value)
+
+        def cli(*args):
+            return subprocess.run([ROOT / "pleat", *args], env=self.env, text=True,
+                                  capture_output=True, timeout=6, check=True)
+
+        save(2)
+        self.host = self.start("./pleat", "--config", self.layout, "--profile", "desk")
+        self.expect(1, [], False)
+        save(4)
+        output = cli("reload").stdout
+        self.assertIn("revision 2", output, output)
+        self.expect(2, [], False)
+        save(11)
+        failed = cli("reload").stderr
+        for text in ("desk.yaml:1", "reps.increment received 11", "revision 2", "set to 4"):
+            self.assertIn(text, failed)
+        request = self.ipc("requestReload").stdout.strip()
+        self.wait_for(lambda: json.loads(self.ipc("reloadResult", request).stdout)["state"] == "rejected")
+        desk.write_text("reset: [widgets.reps.settings.increment]")
+        self.expect(3, [], False)
+        earlier = json.loads(self.ipc("reloadResult", request).stdout)
+        self.assertEqual(earlier["details"]["received"], 11)
+        self.assertEqual(earlier["details"]["accepted"], 4)
+        self.assertEqual(earlier["revision"], 2)
+        save(12)
+        self.assertIn("set to 1", cli("reload").stderr)
+        save(3)
+        self.expect(4, [], False)
+        self.assertIn("Already up to date", cli("reload").stdout)
+        self.assertEqual(json.loads(cli("status").stdout)["config"], json.loads(cli("status", "--json").stdout)["config"])
+        self.assertEqual(json.loads(self.ipc("summary").stdout)["profile"], "desk")
+
+
     def test_editing_widget_and_shared_scroll_behavior_reloads_the_shell(self):
         shell = shutil.copytree(ROOT / "ui", self.home / "ui")
         self.env["PLEAT_EXECUTABLE"] = str(ROOT / "pleat")
