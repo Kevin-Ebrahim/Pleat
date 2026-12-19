@@ -1,3 +1,4 @@
+mod runtime;
 use anyhow::{Context, Result, ensure};
 use pleat::Snapshot;
 use std::{env, io, os::unix::process::CommandExt, path::PathBuf, process::Command};
@@ -91,10 +92,6 @@ impl Installation {
             .exec()
     }
 
-    pub fn stop(&self) -> io::Error {
-        self.target("kill").exec()
-    }
-
     pub fn call(&self, method: &str) -> io::Error {
         self.target("ipc").args(["call", "pleat", method]).exec()
     }
@@ -130,7 +127,7 @@ impl Installation {
         crate::state::migrate()?;
         qs.env("PLEAT_BUNDLED_LAYOUT", if fallback { "1" } else { "0" })
             .env_remove("PLEAT_WIDGET_PREVIEW");
-        self.exec(qs, snapshot, &self.shell)
+        self.exec(qs, snapshot, &self.shell, detached)
     }
 
     pub fn preview(&self, snapshot: &Snapshot<'_>) -> Result<()> {
@@ -138,7 +135,7 @@ impl Installation {
         qs.env("PLEAT_WIDGET_PREVIEW", "1")
             .env_remove("PLEAT_PROFILE")
             .env_remove("PLEAT_BUNDLED_LAYOUT");
-        self.exec(qs, snapshot, &self.shell.join("preview.qml"))
+        self.exec(qs, snapshot, &self.shell.join("preview.qml"), false)
     }
 
     fn exec(
@@ -146,14 +143,24 @@ impl Installation {
         mut qs: Command,
         snapshot: &Snapshot<'_>,
         shell: &std::path::Path,
+        detached: bool,
     ) -> Result<()> {
         let data = serde_json::to_string(snapshot)?;
-        let error = qs
-            .env("PLEAT_SNAPSHOT", &data)
+        qs.env("PLEAT_SNAPSHOT", &data)
             .env("PLEAT_EXECUTABLE", &self.executable)
             .args(["-n", "-p"])
-            .arg(shell)
-            .exec();
+            .arg(shell);
+        if detached {
+            let launch = format!("{}-{:?}", std::process::id(), std::time::SystemTime::now());
+            let output = qs.env("PLEAT_LAUNCH", &launch).output()?;
+            ensure!(
+                output.status.success(),
+                "Could not start Pleat. {}",
+                String::from_utf8_lossy(&output.stderr).trim()
+            );
+            return self.started(&launch);
+        }
+        let error = qs.exec();
         if error.kind() == io::ErrorKind::ArgumentListTooLong {
             anyhow::bail!(
                 "Quickshell launch exceeded the system argument or environment limit (PLEAT_SNAPSHOT is {} bytes). Reduce the layout or the environment size",

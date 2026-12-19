@@ -130,6 +130,8 @@ struct Args {
     /// Print machine-readable JSON
     #[arg(long, global = true)]
     json: bool,
+    #[arg(long, hide = true, global = true)]
+    runtime_report: bool,
 }
 
 fn run(args: Args) -> Result<ExitCode> {
@@ -192,7 +194,10 @@ fn run(args: Args) -> Result<ExitCode> {
         WorldZones => return world_zones::print_catalog(),
         SonoraQueue => return sonora::print_queue(),
         NotificationFeed { metadata } => return notifications::print_feed(metadata),
-        Stop => return Err(installation.stop().into()),
+        Stop => return installation.stop(),
+        Status if !args.json && std::io::IsTerminal::is_terminal(&std::io::stdout()) => {
+            return installation.status();
+        }
         Status => return Err(installation.call("status").into()),
         FocusIsland => return Err(installation.call("focusIsland").into()),
         VolumeUp => return Err(installation.adjust("volumeUp").into()),
@@ -200,7 +205,7 @@ fn run(args: Args) -> Result<ExitCode> {
         ToggleMute => return Err(installation.adjust("toggleMute").into()),
         BrightnessUp => return Err(installation.adjust("brightnessUp").into()),
         BrightnessDown => return Err(installation.adjust("brightnessDown").into()),
-        Reload => return Err(installation.call("reload").into()),
+        Reload => return installation.reload(),
         _ => {}
     }
     let defaults = &installation.defaults;
@@ -281,7 +286,15 @@ fn run(args: Args) -> Result<ExitCode> {
     }
     let result = snapshot(&path, defaults, profile);
     if args.json {
-        println!("{}", serde_json::to_string(&result)?);
+        if args.runtime_report
+            && let Some(rejected) = &result.rejected
+        {
+            let mut response = serde_json::to_value(&result)?;
+            response["rejected"] = serde_json::to_value(rejected)?;
+            println!("{response}");
+        } else {
+            println!("{}", serde_json::to_string(&result)?);
+        }
         return Ok(ExitCode::from(
             matches!(result.outcome, Outcome::Error(_)) as u8
         ));
@@ -358,7 +371,7 @@ fn parse() -> Args {
                 "config" => config,
                 "profile" => profile,
                 "json" => json,
-                _ => true,
+                _ => false,
             };
             arg.hide(!visible)
         }))

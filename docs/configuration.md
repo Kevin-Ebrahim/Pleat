@@ -21,6 +21,16 @@ definitions, local assets and the current Omarchy palette.
 `./pleat check --config config/examples/split.yaml` to check another file without
 applying it. Add `--json` to inspect resolved settings and watched paths.
 
+Run `./pleat status` to see the file, profile and revision the bar accepted.
+Use `./pleat status --json` for the full state. Piping `status` also gives
+you JSON.
+
+`./pleat reload` waits for the bar to finish checking. If the file watcher
+already applied your edit, the command reports the current revision. A
+rejected edit leaves the previous revision running. Pleat writes the
+reason to stderr. The exit code still reports whether the request reached
+the bar. Use `./pleat check` to test validity in a script.
+
 ## Split a layout across files
 
 Try the [modular layout](../config/examples/modular.yaml) in a fresh
@@ -263,7 +273,7 @@ meets the top edge. Try `shape: notch` with `bar.top` set to `0`. See
 The bar reserves 54 logical pixels by default. Opening a panel keeps the
 same reservation. On narrow screens Pleat shifts the centre group, then
 reduces gaps and finally scales the row. Unavailable widgets and empty
-islands take no space. Check `layout` in `./pleat status` for bounds and
+islands take no space. Check `layout` in `./pleat status --json` for bounds and
 scale. Moving a widget keeps its open panel and current reading.
 
 ## Show activities around the clock
@@ -344,7 +354,7 @@ dynamic:
     right: [media]
 ```
 
-Use each ID once. You can omit either side. Run `./pleat status` and
+Use each ID once. You can omit either side. Run `./pleat status --json` and
 look under `activities` for each side's widget, the shortcut and any
 waiting IDs.
 Use `./pleat widgets` to find widgets marked `activity` that have no bar button.
