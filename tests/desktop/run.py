@@ -35,8 +35,12 @@ def main():
         raise SystemExit("PLEAT_TEST_WORKERS must be positive.")
     workers = min(int(count), len(tests))
 
-    # Spread slow modules across processes while keeping each test's private desktop.
-    batches = [tests[i::workers] for i in range(workers)]
+    # Balance each module across workers, then stagger the expensive shell launches.
+    batches = []
+    for i in range(workers):
+        batch = tests[i::workers]
+        offset = len(batch) * i // workers
+        batches.append(batch[offset:] + batch[:offset])
     print(f"Desktop tests: {len(tests)}, workers: {workers}", flush=True)
     success = True
     with ProcessPoolExecutor(max_workers=workers) as pool:

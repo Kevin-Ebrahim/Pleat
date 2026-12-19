@@ -10,7 +10,9 @@ from .sway import SwayTest
 
 
 class BluetoothTest(SwayTest):
-    def run_panel(self, scenario, after="", *, setup="", reject=False, rfkill=None, next_rfkill=None):
+    def run_panel(self, scenario, after="", *, setup="", reject=False, rfkill=None, next_rfkill=None, delay=None):
+        if delay is None:
+            delay = 250 if after or rfkill is not None else 0
         shell = shutil.copytree(ROOT / "ui", self.home / "ui")
         shutil.copy(Path(__file__).with_name("bluetooth_fixture.qml"), shell / "MockService.qml")
         with (shell / "qmldir").open("a") as f:
@@ -70,7 +72,7 @@ ShellRoot {
     }
     Timer {
         id: finish
-        interval: 250
+        interval: """ + str(delay) + """
         onTriggered: {
 """ + after + """
             Qt.quit()
@@ -143,7 +145,7 @@ exit {int(reject)}
             report(provider.blocked, provider.canPower, provider.data.battery, page.item.devices.length)
             mock.defaultAdapter = null
             report(provider.data.available, provider.canPower)
-        """)
+        """, delay=250)
         self.assertEqual(results, [
             [{"available": True, "powered": True, "blocked": False, "discovering": False,
               "connected": True, "connectedCount": 1, "pairedCount": 2, "battery": 84},
@@ -416,7 +418,7 @@ exit {int(reject)}
             sample()
             row.colorChanged.connect(sample)
             button("Pair new device").forceActiveFocus()
-        """)
+        """, delay=250)
         rest, focused, highlight, *fade = samples
         self.assertEqual(focused, [True, True])
         self.assertGreater(len(fade), 1, samples)
@@ -479,7 +481,7 @@ exit {int(reject)}
             mock.adapters = {values: [mock.radio, {dbusPath: "/org/bluez/hci1"}]}
             mock.defaultAdapter = mock.radio
             report(provider.canPower, provider.busy)
-        """)
+        """, delay=250)
         self.assertEqual(results, [[False], [False], [True, False]])
         self.assertFalse((self.home / "calls").exists())
 

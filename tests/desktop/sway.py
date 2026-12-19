@@ -19,6 +19,12 @@ class SwayTest(unittest.TestCase):
         self.addCleanup(process.terminate)
         return process
 
+    def ipc(self, method, *args):
+        # The first status call can block while Quickshell loads the shell.
+        return subprocess.run(["qs", "ipc", "--pid", str(self.host.pid), "call", "pleat", method, *args],
+                              cwd=ROOT, env=self.env, capture_output=True, text=True,
+                              timeout=5 if method == "status" else 3)
+
     def wait_for(self, predicate):
         deadline = time.monotonic() + 5
         while time.monotonic() < deadline:

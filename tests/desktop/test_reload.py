@@ -10,17 +10,11 @@ from .pleat_cli import ROOT, snapshot
 from .sway import SwayTest
 
 
-class ReloadTest(SwayTest):
+class ReloadSession(SwayTest):
     def setUp(self):
         super().setUp()
         self.layout = self.home / "pleat.yaml"
         self.layout.write_text("islands: [{widgets: [audio, network]}]")
-        self.host = self.start("./pleat", "--config", self.layout)
-        self.expect(1, ["audio", "network"], False)
-
-    def ipc(self, method, *args):
-        return subprocess.run(["qs", "ipc", "--pid", str(self.host.pid), "call", "pleat", method, *args],
-                              cwd=ROOT, env=self.env, capture_output=True, text=True, timeout=3)
 
     def expect(self, revision, ids, opened, error=None):
         def matches():
@@ -37,9 +31,14 @@ class ReloadTest(SwayTest):
                     and [w["id"] for w in state["widgets"]] == ids)
         self.wait_for(matches)
 
+    def status(self):
+        result = self.ipc("status")
+        result.check_returncode()
+        return json.loads(result.stdout)
+
+
+class CustomLaunchTest(ReloadSession):
     def test_editing_widget_and_shared_scroll_behavior_reloads_the_shell(self):
-        self.host.terminate()
-        self.host.wait(5)
         shell = shutil.copytree(ROOT / "ui", self.home / "ui")
         self.env["PLEAT_EXECUTABLE"] = str(ROOT / "pleat")
         self.env["PLEAT_SNAPSHOT"] = json.dumps(snapshot(self.layout, self.env))
@@ -65,8 +64,6 @@ class ReloadTest(SwayTest):
         self.expect(1, ["audio", "network"], True)
 
     def test_upgrade_preserves_previous_layout_while_yaml_is_invalid(self):
-        self.host.terminate()
-        self.host.wait(5)
         self.layout.write_text("islands: [{widgets: [audio, network], gap: 12, padding: 4}]")
         saved = snapshot(self.layout, self.env)
         config = saved["config"]
@@ -85,6 +82,25 @@ class ReloadTest(SwayTest):
         self.layout.write_text("islands: [{widgets: [audio]}, {widgets: [network]}]")
         self.expect(2, ["audio", "network"], True)
         self.assertEqual(len(self.status()["layout"]["islands"]), 4)
+
+    def test_profile_override_survives_reload_and_missing_file(self):
+        self.layout.write_text("islands: [{widgets: [network]}]\nprofiles: {desk: desk.yaml}")
+        desk = self.home / "desk.yaml"
+        desk.write_text("islands: [{widgets: [audio]}]")
+        self.host = self.start("./pleat", "--config", self.layout, "--profile", "desk")
+        self.expect(1, ["audio"], False)
+        self.ipc("toggleAudio").check_returncode()
+        desk.unlink()
+        self.expect(1, ["audio"], True, "desk.yaml")
+        desk.write_text("islands: [{widgets: [network, audio]}]")
+        self.expect(2, ["network", "audio"], True)
+
+
+class ReloadTest(ReloadSession):
+    def setUp(self):
+        super().setUp()
+        self.host = self.start("./pleat", "--config", self.layout)
+        self.expect(1, ["audio", "network"], False)
 
     def test_invalid_edit_recovers_without_losing_open_panel(self):
         self.ipc("toggleAudio").check_returncode()
@@ -108,20 +124,6 @@ class ReloadTest(SwayTest):
 
         self.layout.write_text("islands: [{widgets: [reading]}]")
         self.expect(5, ["reading"], False)
-
-    def test_profile_override_survives_reload_and_missing_file(self):
-        self.host.terminate()
-        self.host.wait(5)
-        self.layout.write_text("islands: [{widgets: [network]}]\nprofiles: {desk: desk.yaml}")
-        desk = self.home / "desk.yaml"
-        desk.write_text("islands: [{widgets: [audio]}]")
-        self.host = self.start("./pleat", "--config", self.layout, "--profile", "desk")
-        self.expect(1, ["audio"], False)
-        self.ipc("toggleAudio").check_returncode()
-        desk.unlink()
-        self.expect(1, ["audio"], True, "desk.yaml")
-        desk.write_text("islands: [{widgets: [network, audio]}]")
-        self.expect(2, ["network", "audio"], True)
 
     def test_machine_mapping_changes_reselect_the_profile(self):
         (self.home / "desk.yaml").write_text("islands: [{widgets: [audio]}]")
@@ -287,11 +289,6 @@ status: [sh, -c, 'echo probe >> "$HOME/calls" && echo ''{"enabled":true}''']
         self.expect(4, ["audio", "reading"], False)
         self.wait_for(lambda: "replacement" in calls.read_text())
         self.assertEqual(calls.read_text().splitlines(), ["probe", "replacement"])
-
-    def status(self):
-        result = self.ipc("status")
-        result.check_returncode()
-        return json.loads(result.stdout)
 
     def test_night_light_status_without_temperature(self):
         self.layout.write_text("""

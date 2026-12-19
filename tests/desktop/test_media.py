@@ -508,10 +508,6 @@ class MediaTest(SwayTest):
         self.host = self.start("qs", "-n", "-p", shell)
         self.wait_for(lambda: self.ipc("status").returncode == 0)
 
-    def ipc(self, *args):
-        return subprocess.run(["qs", "ipc", "--pid", str(self.host.pid), "call", "pleat", *args],
-                              env=self.env, capture_output=True, text=True, timeout=3)
-
     def drive(self, action):
         result = self.ipc("drive", action)
         result.check_returncode()
@@ -1496,8 +1492,7 @@ else:
         expected = [[cached.as_uri(), True], [urls[1], False], [urls[2], False]]
         self.wait_for(lambda: json.loads(self.drive("queue covers")) == expected)
 
-    def test_queue_only_shows_play_pause(self):
-        self.open_queue()
+    def check_queue_playback(self):
         self.assertEqual(self.drive("queue transport"), '["Pause"]')
         self.drive("queue pause")
         self.expect(playing=False)
@@ -1506,10 +1501,11 @@ else:
         self.expect(playing=True)
         self.assertEqual(self.drive("queue state"), '[12,"Track 0",true,""]')
 
-    def test_queue_tint_follows_current_cover(self):
+    def test_queue_tint_and_playback_controls(self):
         (self.home / "cover.ppm").write_bytes(b"P6\n2 2\n255\n" + b"\xff\x00\x00" * 4)
         self.open_queue()
         self.wait_for(lambda: self.drive("popup red tint") == "true")
+        self.check_queue_playback()
         self.drive("escape")
         self.wait_for(lambda: self.drive("popup red tint") == "false")
 
@@ -1543,11 +1539,7 @@ else:
 
     def check_compact_queue(self):
         self.assertEqual(self.drive("queue first visible"), "true")
-        self.assertEqual(self.drive("queue transport"), '["Pause"]')
-        self.drive("queue pause")
-        self.expect(playing=False)
-        self.drive("queue play")
-        self.expect(playing=True)
+        self.check_queue_playback()
 
     def test_compact_island_queue_keeps_playback(self):
         path = self.dynamic_layout()
@@ -1601,14 +1593,6 @@ else:
         self.assertEqual(float(self.drive("queue offset")), 0)
         self.assertFalse((self.home / "edit").exists())
 
-    def test_queue_swipe_only_removes_on_commit(self):
-        self.open_queue()
-        self.assertEqual(self.drive("queue swipe 15"), '[12,"Track 0",true,""]')
-        self.drive("queue swipe -100")
-        self.wait_for(lambda: self.drive("queue state") == '[11,"Track 1",false,""]')
-        self.drive("queue undo")
-        self.assertEqual(self.drive("queue state"), '[12,"Track 0",true,""]')
-
     def configure_swipes(self, settings):
         path = self.home / "pleat.yaml"
         path.write_text(path.read_text().replace("show_label: true", "queue: {" + settings + "}"))
@@ -1646,8 +1630,14 @@ else:
         self.wait_for(lambda: self.drive("queue state") == '[12,"Track 1",true,""]')
         self.assertEqual((self.home / "edit").read_text(), "move id-0 12")
 
-    def test_queue_repeated_swipes_share_one_undo(self):
+    def test_queue_swipe_threshold_and_batch_undo(self):
         self.open_queue()
+        self.assertEqual(self.drive("queue swipe 15"), '[12,"Track 0",true,""]')
+        self.drive("queue swipe -100")
+        self.wait_for(lambda: self.drive("queue state") == '[11,"Track 1",false,""]')
+        self.drive("queue undo")
+        self.assertEqual(self.drive("queue state"), '[12,"Track 0",true,""]')
+
         for _ in range(3):
             self.drive("queue swipe -100")
         self.assertEqual(self.drive("queue permissions"), "[true,false,false,false]")

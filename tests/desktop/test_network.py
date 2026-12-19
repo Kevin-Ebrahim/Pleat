@@ -13,8 +13,10 @@ from .pleat_cli import DEFAULTS, ROOT, snapshot
 
 @unittest.skipUnless(shutil.which("qs"), "requires Quickshell")
 class NetworkTest(unittest.TestCase):
-    def run_panel(self, scenario, after="", setup="", *, delay=100, reject_radio=False, link_delay=0,
+    def run_panel(self, scenario, after="", setup="", *, delay=None, reject_radio=False, link_delay=0,
                   active_uuid="11111111-1111-1111-1111-111111111111", next_uuid=None, usb_uuid="", next_usb_uuid=None):
+        if delay is None:
+            delay = 100 if after else 0
         home = Path(self.enterContext(tempfile.TemporaryDirectory()))
         shell = shutil.copytree(ROOT / "ui", home / "ui")
         shutil.copy(Path(__file__).with_name("network_fixture.qml"), shell / "MockService.qml")
@@ -72,8 +74,8 @@ ShellRoot {
     Timer {
         interval: 100; running: true
         onTriggered: {
-            finish.start()
 """ + scenario + """
+            finish.start()
         }
     }
     Timer {
@@ -240,7 +242,7 @@ esac
             keys.keyClick(Qt.Key_Escape)
             keys.keyClick(Qt.Key_Escape)
             report(page.item.details, provider.busy, mock.home.connected)
-""")
+""", delay=100)
         self.assertEqual(results, [[1, "Keep", 0, True], [True, "Forget…", True, 1],
                                    ["Keep", 1], [False, False, True]])
         self.assertFalse(self.deleted)
