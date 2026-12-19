@@ -8,8 +8,9 @@ NavigablePanel {
     required property var tray
     property SystemTrayItem selected: null
     tones: tray.tones
-    contentHeight: selected ? menu.implicitHeight : grid.implicitHeight
-    ListHover { id: hover }
+    property PopupPage islandPage: null
+    readonly property real limit: islandPage && isFinite(islandPage.bodyLimit) ? islandPage.bodyLimit : 480
+    contentHeight: selected ? menu.implicitHeight : grid.height
 
     function showMenu(item) {
         navigate(true)
@@ -22,7 +23,10 @@ NavigablePanel {
         if (menu.pop()) return
         const index = tray.items.indexOf(selected)
         selected = null
-        if (!pointer && index >= 0) apps.itemAt(index)?.forceActiveFocus()
+        if (!pointer && index >= 0) {
+            grid.currentIndex = index
+            grid.forceActiveFocus()
+        }
     }
     function handleEscape() {
         if (!selected) return false
@@ -35,37 +39,43 @@ NavigablePanel {
             if (!root.tray.items.includes(root.selected)) root.selected = null
         }
     }
-    Grid {
+    GridView {
         id: grid
         visible: !root.selected
         width: root.width
-        columns: Math.max(1, Math.min(4, Math.floor(width / 60)))
-        rowSpacing: 4
+        height: Math.min(Math.max(cellHeight, root.limit), contentHeight)
+        readonly property int columns: Math.max(1, Math.min(4, Math.floor(width / 60)))
+        cellWidth: width / columns
+        cellHeight: 68
+        clip: true
+        boundsBehavior: Flickable.StopAtBounds
+        PanelScroll on contentY { id: motion; widget: root.tray }
+        ListHover { id: hover; scrollBehavior: motion }
+        activeFocusOnTab: true
+        onActiveFocusChanged: if (activeFocus) hover.keyboardNavigation = true
+        Keys.onPressed: event => {
+            if (event.key === Qt.Key_Home || event.key === Qt.Key_End) {
+                currentIndex = event.key === Qt.Key_Home ? 0 : count - 1
+                event.accepted = true
+            }
+        }
         opacity: root.progress
         x: root.slide
-        Repeater {
-            id: apps
-            model: root.tray.items
-            delegate: TrayButton {
-                required property var modelData
-                required property int index
-                tray: root.tray
-                entry: modelData
-                width: grid.width / grid.columns
-                height: 64
-                showHover: hover.hoverEnabled
-                onActiveFocusChanged: if (activeFocus) hover.keyboardNavigation = true
-                KeyNavigation.left: apps.itemAt(index - 1)
-                KeyNavigation.right: apps.itemAt(index + 1)
-                KeyNavigation.up: apps.itemAt(index - grid.columns)
-                KeyNavigation.down: apps.itemAt(index + grid.columns)
-            }
+        model: SystemTray.items
+        delegate: TrayButton {
+            required property SystemTrayItem modelData
+            tray: root.tray
+            entry: modelData
+            width: grid.cellWidth
+            height: grid.cellHeight - 4
+            showHover: hover.hoverEnabled
         }
     }
     TrayMenu {
         id: menu
         visible: !!root.selected
         tray: root.tray
+        limit: root.limit
         entry: root.selected
         width: root.width
         opacity: root.progress

@@ -3,12 +3,14 @@ import QtQuick
 import Quickshell
 import Quickshell.Services.SystemTray
 import "../.."
+import "TrayText.js" as TrayText
 
 Column {
     id: root
     required property TrayState tray
     required property SystemTrayItem entry
     readonly property var tones: tray.tones
+    required property real limit
     property var path: []
     signal back(bool pointer)
     signal forward(bool pointer)
@@ -21,6 +23,7 @@ Column {
     }
 
     Item {
+        id: heading
         width: root.width; height: 36
         PanelBackButton {
             id: previous
@@ -28,13 +31,23 @@ Column {
             onActivated: root.back(pointerActivation)
         }
         PanelTitle {
+            id: title
             x: previous.titleX
             width: parent.width - x
             tones: root.tones
-            text: root.path[root.path.length - 1]?.text ?? (root.entry?.title || root.entry?.id || "")
+            text: root.path.length ? TrayText.line(root.path[root.path.length - 1]?.text) || "Submenu"
+                : TrayText.title(root.entry) || "Unknown app"
+            elide: Text.ElideMiddle
+            HoverHandler { id: titleHover }
+            PanelHint {
+                tones: root.tones
+                requested: titleHover.hovered && title.truncated
+                label: title.text
+            }
         }
     }
     PanelButton {
+        id: pin
         visible: !root.path.length && !!root.entry && !!root.tray.key(root.entry)
         tones: root.tones
         width: root.width
@@ -60,13 +73,42 @@ Column {
                 id: opener
                 menu: level.index === 0 ? root.entry?.menu ?? null : root.path[level.index - 1] ?? null
             }
-            Repeater {
+            ListView {
+                id: actions
+                width: level.width
+                height: Math.min(contentHeight, Math.max(34,
+                    root.limit - heading.height - (pin.visible ? pin.height : 0) - level.topPadding))
+                clip: true
+                boundsBehavior: Flickable.StopAtBounds
+                PanelScroll on contentY { id: motion; widget: root.tray }
+                ListHover { id: hover; scrollBehavior: motion }
                 model: opener.children
-                delegate: Item {
+                keyNavigationEnabled: false
+                Keys.onPressed: event => {
+                    const key = event.key
+                    if (![Qt.Key_Up, Qt.Key_Down, Qt.Key_Home, Qt.Key_End].includes(key)) return
+                    event.accepted = true
+                    const step = key === Qt.Key_Up || key === Qt.Key_End ? -1 : 1
+                    const start = key === Qt.Key_Home ? 0 : key === Qt.Key_End ? count - 1 : currentIndex + step
+                    const previousIndex = currentIndex
+                    for (let i = start; i >= 0 && i < count; i += step) {
+                        currentIndex = i
+                        if (currentItem?.enabled) {
+                            currentItem.forceActiveFocus()
+                            return
+                        }
+                    }
+                    currentIndex = previousIndex
+                    currentItem?.forceActiveFocus()
+                }
+                delegate: FocusScope {
                     id: row
                     required property QsMenuEntry modelData
+                    required property int index
+                    readonly property string text: TrayText.line(modelData?.text)
                     // The app can drop its menu entries before the model removes their rows.
                     readonly property bool separator: modelData?.isSeparator ?? false
+                    enabled: !separator && !!modelData?.enabled && (!!text || icon.available)
                     visible: !!modelData
                     width: level.width; height: separator ? 9 : 34
                     Rectangle {
@@ -79,8 +121,14 @@ Column {
                         id: option
                         anchors.fill: parent
                         visible: !row.separator
-                        enabled: row.modelData?.enabled ?? false
-                        label: row.modelData?.text ?? ""
+                        focus: true
+                        label: row.text || (icon.available ? "App action" : "Unavailable action")
+                        hoverEnabled: hover.hoverEnabled
+                        onActiveFocusChanged: if (activeFocus) {
+                            hover.keyboardNavigation = true
+                            actions.currentIndex = row.index
+                            actions.positionViewAtIndex(row.index, ListView.Contain)
+                        }
                         labelOpacity: 0
                         tones: root.tones
                         onActivated: {
@@ -92,13 +140,13 @@ Column {
                                 root.tray.dismissRequested()
                             }
                         }
-                        Image {
+                        TrayIcon {
+                            id: icon
                             visible: row.modelData?.buttonType === QsMenuButtonType.None
-                            source: row.modelData ? row.modelData.icon : ""
+                            source: visible && row.modelData ? row.modelData.icon : ""
                             x: Style.rowInset
                             anchors.verticalCenter: parent.verticalCenter
                             width: 16; height: 16
-                            sourceSize: Qt.size(16, 16)
                         }
                         Text {
                             x: Style.rowInset
@@ -112,9 +160,9 @@ Column {
                             x: Style.rowLabelX
                             width: parent.width - x - 24
                             anchors.verticalCenter: parent.verticalCenter
-                            text: option.label
+                            text: row.text || (icon.available ? "" : option.label)
                             textFormat: Text.PlainText
-                            elide: Text.ElideRight
+                            elide: Text.ElideMiddle
                             maximumLineCount: 1
                             font.family: root.tones.family
                             font.pixelSize: 13
@@ -128,11 +176,12 @@ Column {
                             fallback: "›"
                             tint: root.tones.muted
                         }
-                        PanelHint {
-                            tones: root.tones
-                            requested: option.hovered && caption.truncated
-                            label: option.label
-                        }
+                    }
+                    HoverHandler { id: rowHover }
+                    PanelHint {
+                        tones: root.tones
+                        requested: hover.hoverEnabled && rowHover.hovered && caption.truncated
+                        label: option.label
                     }
                 }
             }

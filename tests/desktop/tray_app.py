@@ -11,7 +11,7 @@ watcher = "org.kde.StatusNotifierWatcher"
 bus = Gio.bus_get_sync(Gio.BusType.SESSION)
 v = GLib.Variant
 props = {
-    "Id": v("s", name), "Title": v("s", name),
+    "Id": v("s", sys.argv[2] if len(sys.argv) > 2 else name), "Title": v("s", name),
     "Status": v("s", "NeedsAttention" if name == "Signal" else "Active"),
     "Category": v("s", "Communications"),
     "IconPixmap": v("a(iiay)", [(16, 16, bytes([255, 110, 179, 155]) * 256)]),
@@ -19,6 +19,11 @@ props = {
     "ItemIsMenu": v("b", name == "Files"), "Menu": v("o", "/Menu"),
     "ToolTip": v("(sa(iiay)ss)", ("", [], name, "Connected")),
 }
+
+if name == "Calendar":
+    props["Title"] = v("s", "  ")
+    props["ToolTip"] = v("(sa(iiay)ss)", ("", [], " Work calendar ", "<b>Sync paused</b> &amp; pending"))
+    del props["IconPixmap"]
 
 
 def node(key, label, children=()):
@@ -33,6 +38,9 @@ def call(connection, sender, path, interface, method, args, invocation):
     if method == "GetLayout":
         more = node(2, "More", [node(3, "Details")])
         tree = more if args[0] == 2 else node(0, "", [node(1, "Mute"), more])
+        if name == "Calendar":
+            tree = node(0, "", [node(1, "Open"), node(2, " "), node(3, "Show\nsettings")]
+                        + [node(i, f"Event {i}") for i in range(4, 104)])
         result = v.new_tuple(v("u", 1), tree)
     elif method == "AboutToShow":
         result = v("(b)", (False,))

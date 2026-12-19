@@ -29,6 +29,7 @@ class TrayTest(SwayTest):
             function drive(name: string, button: string): string {
                 function find(parent, name) {
                     if (!parent.visible) return null
+                    if (parent instanceof TrayIcon && name === "icon") return parent
                     if (parent instanceof TrayButton && name === (parent.inBar ? "pin " : "") + parent.name)
                         return parent
                     if (parent instanceof PanelButton && parent.label === name) return parent
@@ -46,8 +47,11 @@ class TrayTest(SwayTest):
                     else keys.keyClick(Qt["Key_" + button])
                     return "ok"
                 }
-                if (name === "focus") return bar.Window.activeFocusItem?.name ?? ""
+                if (name === "focus") return bar.Window.activeFocusItem?.name ?? bar.Window.activeFocusItem?.label ?? ""
                 const target = name === "tray" ? tray : find(panel.contentItem, name)
+                if (button === "enabled") return String(target?.enabled)
+                if (button === "hint") return target?.hint ?? ""
+                if (button === "icon") return String(target && find(target, "icon")?.available)
                 if (!target || !target.enabled) return "waiting"
                 if (button !== "probe")
                     keys.mouseClick(target, name === "tray" ? target.iconCenter : target.width / 2,
@@ -73,8 +77,8 @@ class TrayTest(SwayTest):
     def status(self):
         return json.loads(self.ipc("status"))
 
-    def app(self, name):
-        return self.start(sys.executable, Path(__file__).with_name("tray_app.py"), name)
+    def app(self, name, *args):
+        return self.start(sys.executable, Path(__file__).with_name("tray_app.py"), name, *args)
 
     def action(self, command):
         log = self.home / "actions"
@@ -102,6 +106,57 @@ class TrayTest(SwayTest):
         two.terminate()
         one.terminate()
         self.wait_for(lambda: not self.status()[0] and not self.status()[3])
+
+    def test_pin_only_selected_account(self):
+        self.app("Personal", "dropbox")
+        self.wait_for(lambda: self.status()[0])
+        work = self.app("Work", "dropbox")
+        self.wait_for(lambda: self.status()[2]["count"] == 2)
+        self.click("tray")
+        self.click("Work", "right")
+        self.click("Pin to bar")
+        self.click("pin Work", "probe")
+        self.assertEqual(self.status()[2]["pinned"], 1)
+        work.terminate()
+        self.wait_for(lambda: self.status()[2]["count"] == 1)
+        self.assertEqual(self.status()[2]["pinned"], 0)
+        self.host.terminate()
+        self.host.wait(5)
+        self.launch()
+        self.app("Work", "dropbox")
+        self.click("pin Work", "probe")
+        self.assertEqual(self.status()[2]["pinned"], 1)
+        self.click("tray")
+        self.click("Personal", "right")
+        self.click("Pin to bar")
+        self.assertEqual(self.status()[2]["pinned"], 2)
+        self.click("pin Work", "right")
+        self.click("Unpin from bar")
+        self.click("pin Personal", "probe")
+        self.assertEqual(self.status()[2]["pinned"], 1)
+
+    def test_missing_fields_and_long_menu(self):
+        self.app("Calendar")
+        self.app("Mail")
+        self.wait_for(lambda: self.status()[2]["count"] == 2)
+        self.click("tray")
+        self.click("Work calendar", "probe")
+        self.assertEqual(self.ipc("Work calendar", "hint"), "Work calendar\nSync paused & pending")
+        self.wait_for(lambda: self.ipc("Mail", "icon") == "true")
+        self.assertEqual(self.ipc("Work calendar", "icon"), "false")
+        self.click("Work calendar", "right")
+        self.click("Show settings", "probe")
+        self.assertEqual(self.ipc("Unavailable action", "enabled"), "false")
+        self.assertEqual(self.ipc("Event 103", "enabled"), "undefined")
+        for label in ("Back", "Pin to bar", "Open"):
+            self.click("key", "Tab")
+            self.assertEqual(self.ipc("focus"), label)
+        self.click("key", "Down")
+        self.assertEqual(self.ipc("focus"), "Show settings")
+        self.click("key", "End")
+        self.assertEqual(self.ipc("focus"), "Event 103")
+        self.click("key", "Return")
+        self.action("Calendar Event 103 clicked")
 
     def test_pin_across_restart_and_use_app_menus(self):
         self.assertFalse(self.status()[0])
