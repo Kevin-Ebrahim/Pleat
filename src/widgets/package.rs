@@ -107,7 +107,9 @@ impl DefinitionFile {
                 let Some(name) = filename.to_str().filter(|n| !n.starts_with('.')) else {
                     continue;
                 };
-                if let Some(id) = name.strip_suffix(".yaml") {
+                if let Some(id) = name.strip_suffix(".yaml")
+                    && entry.path().is_file()
+                {
                     ids.insert(id.to_owned());
                 } else if entry.path().join(MANIFEST).is_file() {
                     ids.insert(name.to_owned());
@@ -115,6 +117,15 @@ impl DefinitionFile {
             }
         }
         ids
+    }
+
+    // Catalogue entries include invalid IDs and ambiguous packages so users
+    // can diagnose them. Suggestions must resolve to a single file.
+    pub fn candidates(dirs: &[PathBuf]) -> BTreeSet<String> {
+        Self::discover(dirs)
+            .into_iter()
+            .filter(|id| Self::find(dirs, id, &mut Files::new()).is_ok())
+            .collect()
     }
 
     // Expand settings in argv before Quickshell compares provider identities.

@@ -159,7 +159,7 @@ impl Inspection {
             if let Err(error) = DefinitionFile::find(&roots, &alias.definition, &mut Files::new())
                 && error.is::<package::MissingDefinition>()
             {
-                let available = names.get_or_insert_with(|| DefinitionFile::discover(&roots));
+                let available = names.get_or_insert_with(|| DefinitionFile::candidates(&roots));
                 let hint = crate::config::suggestion(
                     &alias.definition,
                     available.iter().map(String::as_str),

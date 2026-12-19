@@ -91,15 +91,13 @@ pub fn diagnostics(layout: &Path, defaults: &Path, report: &pleat::Inspection) {
             continue;
         }
         blocked = true;
-        if let Some(setting) = problem.rejected_setting() {
-            error(&format!(
-                "{} received {}. Expected {}.",
-                setting.site,
-                setting.received,
-                constraints(&setting.spec)
-            ));
-        } else {
-            error(&problem.to_string());
+        error(&problem.to_string());
+        if let Some(setting) = problem.rejected_setting()
+            && ["min", "max", "step", "options"]
+                .iter()
+                .any(|key| setting.spec.get(key).is_some())
+        {
+            eprintln!("  Declared as {}.", constraints(&setting.spec));
         }
     }
     if missing.is_empty() {

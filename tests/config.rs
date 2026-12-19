@@ -3058,6 +3058,20 @@ fn partial_inspection_keeps_every_reference_and_reset() {
     assert!(matches!(&origins["step"], Origin::Override(site)
             if site.line == 2 && site.file.ends_with("desk.yaml") && site.path == "widgets.demo.settings.step"));
     assert!(f.with_profile("check", Some("desk")).get("error").is_some());
+
+    f.write(
+        "restore.yaml",
+        "reset: [widgets.demo]\nwidgets: {demo: {label: Restored}}",
+    );
+    f.write(
+        "desk.yaml",
+        "imports: [restore.yaml]\nwidgets: {demo: {settings: {step: 1}}}",
+    );
+    let report = inspect(&path, Path::new("config"), Some("desk")).unwrap();
+    let origins = &report.instances["demo"].origins;
+    assert!(matches!(&origins["time"], Origin::Reset(site) if site.file.ends_with("restore.yaml")));
+    assert!(matches!(&origins["step"], Origin::Override(site) if site.file.ends_with("desk.yaml")));
+    assert!(matches!(origins["untouched"], Origin::Default));
 }
 
 #[test]
@@ -3392,4 +3406,85 @@ widgets:
             .collect::<Vec<_>>(),
         ["timer", "audio", "note"]
     );
+}
+
+#[test]
+fn human_setting_errors_keep_the_validator_reason_and_received_value() {
+    let f = Fixture::new();
+    f.write(
+        "widgets/plain.yaml",
+        "icon: D
+action: [echo]
+settings:
+  increment: {type: integer, default: 2}
+  stepper: {type: integer, default: 2, step: 2}
+  offset: {type: integer, default: 1, min: 1, step: 2}",
+    );
+    for (key, value, reason) in [
+        ("increment", 2147483648_i64, "expected a 32-bit integer"),
+        ("increment", -2147483649, "expected a 32-bit integer"),
+        ("stepper", 3, "must follow step 2 starting at 0"),
+        ("offset", 4, "must follow step 2 starting at 1"),
+    ] {
+        f.invalid(
+            &format!("islands: [{{widgets: [plain]}}]\nwidgets: {{plain: {{settings: {{{key}: {value}}}}}}}"),
+            reason,
+        );
+        let errors = f.check_errors();
+        assert!(errors.contains(reason), "{errors}");
+        assert!(errors.contains(&format!("received {value}")), "{errors}");
+        assert!(
+            errors.contains(&format!("widgets.plain.settings.{key}")),
+            "{errors}"
+        );
+    }
+}
+
+#[test]
+fn profile_suggestions_only_include_selectable_names() {
+    let f = Fixture::new();
+    let layout = "islands: []\nprofiles: {laptop: laptop.yaml}";
+    f.invalid(
+        &format!("{layout}\nmachines: {{desktop: bas}}"),
+        "needs a declared profile",
+    );
+    let errors = f.check_errors();
+    assert!(errors.contains("Available profiles: laptop."), "{errors}");
+    assert!(!errors.contains("base"), "{errors}");
+    f.invalid(
+        &format!("{layout}\nmachines: {{desktop: lapto}}"),
+        "Did you mean 'laptop'?",
+    );
+    f.invalid(
+        "islands: []\nmachines: {desktop: bas}",
+        "needs a declared profile",
+    );
+    assert!(!f.check_errors().contains("Available profiles"));
+    f.write("pleat.yaml", layout);
+    let explicit = f.with_profile("check", Some("bas"));
+    assert!(
+        explicit["error"]
+            .as_str()
+            .unwrap()
+            .contains("Did you mean 'base'?")
+    );
+}
+
+#[test]
+fn definition_suggestions_only_include_usable_paths() {
+    let f = Fixture::new();
+    let layout = "islands: [{widgets: [zaar]}]\nwidgets: {unused: {use: zaac}}";
+    fs::create_dir(f.path("widgets/zaab.yaml")).unwrap();
+    f.invalid(layout, "Unknown definition 'zaar'");
+    assert!(!f.check_errors().contains("Did you mean"));
+    f.write("widgets/zaab/widget.yaml", "source: timer");
+    f.invalid(layout, "Did you mean 'zaab'?");
+    assert_eq!(f.check_errors().matches("Did you mean 'zaab'?").count(), 2);
+    f.write("widgets/zaad.yaml", "source: timer");
+    f.write("widgets/zaad/widget.yaml", "source: timer");
+    f.invalid(
+        "islands: [{widgets: [zaadd]}]",
+        "Unknown definition 'zaadd'",
+    );
+    assert!(!f.check_errors().contains("Did you mean 'zaad'?"));
 }

@@ -19,6 +19,7 @@ pub(crate) use controls::sources;
 use serde::Serialize;
 use serde_json::Value;
 use std::{
+    cell::OnceCell,
     collections::{BTreeMap, BTreeSet},
     path::{Path, PathBuf},
 };
@@ -179,6 +180,7 @@ pub(crate) struct Catalog {
 enum Library {
     Directories {
         roots: [PathBuf; 2],
+        candidates: OnceCell<BTreeSet<String>>,
         change: Option<(String, WidgetChange)>,
     },
     Single(String, DefinitionFile, Document),
@@ -192,6 +194,7 @@ impl Library {
     fn directories(layout: &Path, defaults: &Path, change: Option<(String, WidgetChange)>) -> Self {
         Self::Directories {
             roots: Self::roots(layout, defaults),
+            candidates: OnceCell::new(),
             change,
         }
     }
@@ -205,7 +208,7 @@ impl Library {
                 );
                 Ok((file.clone(), definition.clone()))
             }
-            Self::Directories { roots, change } => {
+            Self::Directories { roots, change, .. } => {
                 let file = match change.as_ref().filter(|(name, _)| name == id) {
                     Some((_, WidgetChange::Install(path) | WidgetChange::Update(path))) => {
                         DefinitionFile::standalone(path, files)?.1
@@ -262,8 +265,12 @@ impl Catalog {
         let reference = overrides.take("use");
         let id = self.layout.definition_id(name);
         let loaded = self.library.load(id, files).map_err(|error| {
-            let error = if error.is::<package::MissingDefinition>() {
-                let names = self.definition_names();
+            let error = if error.is::<package::MissingDefinition>()
+                && let Library::Directories {
+                    roots, candidates, ..
+                } = &self.library
+            {
+                let names = candidates.get_or_init(|| DefinitionFile::candidates(roots));
                 let hint = crate::config::suggestion(id, names.iter().map(String::as_str));
                 error.context(format!(
                     "Unknown definition '{id}'.{hint} See `pleat widgets`"
