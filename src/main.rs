@@ -199,12 +199,14 @@ fn run(args: Args) -> Result<ExitCode> {
         args.config.unwrap_or_else(|| personal.clone())
     })?;
     if matches!(command, Widgets) {
-        let entries = entries(
-            &path,
-            defaults,
-            profile,
-            if fallback { &personal } else { &path },
-        )?;
+        // The active layout's directory always wins. Before init, also
+        // discover personal packages absent from the bundled catalogue.
+        let secondary = if fallback {
+            personal.parent().unwrap_or(defaults)
+        } else {
+            defaults
+        };
+        let entries = entries(&path, secondary, profile)?;
         if args.json {
             println!("{}", serde_json::to_string(&entries)?);
         } else {

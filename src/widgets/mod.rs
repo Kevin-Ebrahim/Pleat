@@ -29,8 +29,17 @@ pub struct Widget {
     settings: Object,
 }
 
-// Only placed widgets trigger other popups. Keep the referencing gesture's
-// location until we have checked the target, then drop it before publication.
+impl Widget {
+    fn require_popup(&self, site: &Site) -> Result<()> {
+        ensure!(
+            self.settings.contains_key("popup"),
+            site.error(format!("{} has no popup", self.id))
+        );
+        Ok(())
+    }
+}
+
+// Keep the referencing gesture's location until we have checked the target.
 struct Resolved {
     path: PathBuf,
     widget: Widget,
@@ -80,16 +89,8 @@ pub enum Definition {
     },
 }
 
-pub fn entries(
-    path: &Path,
-    defaults: &Path,
-    profile: Option<&str>,
-    local: &Path,
-) -> Result<Vec<Entry>> {
-    let mut catalog = Catalog::open(path, defaults, &mut Files::new(), profile)?;
-    // Before init, the bundled layout is active but personal packages are available.
-    catalog.library = Library::directories(local, defaults, None);
-    Ok(catalog.describe())
+pub fn entries(path: &Path, fallback: &Path, profile: Option<&str>) -> Result<Vec<Entry>> {
+    Ok(Catalog::open(path, fallback, &mut Files::new(), profile)?.describe())
 }
 
 pub fn valid_widget_id(name: &str) -> bool {
@@ -154,8 +155,11 @@ pub fn validate_widget_change(
             layout: Layout::read(layout, &mut files, Some(profile))?,
         };
         let validate = || -> Result<()> {
-            // Unplaced definitions and named instances both appear in the catalogue.
-            for (name, settings) in catalog.layout.overrides.value() {
+            let overrides = catalog.layout.overrides.value();
+            if !matches!(proposal, WidgetChange::Remove) && !overrides.contains_key(id) {
+                catalog.validate_unplaced(id, &mut files)?;
+            }
+            for (name, settings) in overrides {
                 let alias = settings.get("use").and_then(Value::as_str);
                 ensure!(
                     !matches!(proposal, WidgetChange::Install(_))
@@ -164,7 +168,7 @@ pub fn validate_widget_change(
                     "'{id}' is already a named instance. Choose another ID with --as"
                 );
                 if alias.unwrap_or(name) == id {
-                    catalog.resolve(name, &mut files)?;
+                    catalog.validate_unplaced(name, &mut files)?;
                 }
             }
             catalog.load(&mut files)?;
@@ -395,6 +399,23 @@ impl Catalog {
         entries
     }
 
+    fn validate_unplaced(&self, name: &str, files: &mut Files) -> Result<()> {
+        // Placed buttons get these checks during load. Check the others
+        // without adding their popup providers to the running layout.
+        if self.layout.names.iter().any(|id| id == name) {
+            return Ok(());
+        }
+        for (id, site) in self.resolve(name, files)?.targets {
+            if let Some(target) = self
+                .resolve_layout(&id, files)
+                .with_context(|| site.error(format!("popup target '{id}'")))?
+            {
+                target.widget.require_popup(&site)?;
+            }
+        }
+        Ok(())
+    }
+
     fn resolve_layout(&self, id: &str, files: &mut Files) -> Result<Option<Resolved>> {
         // A copied layout can refer to several packages that have yet to be
         // installed. Only a new install may skip those absent definitions.
@@ -483,10 +504,7 @@ impl Catalog {
                 );
             }
             if let Some(site) = targets.get(id) {
-                ensure!(
-                    widget.settings.contains_key("popup"),
-                    site.error(format!("{id} has no popup"))
-                );
+                widget.require_popup(site)?;
             }
         }
         ensure!(

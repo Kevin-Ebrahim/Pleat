@@ -282,6 +282,46 @@ fn package_popup_targets_use_the_destination_catalogue() {
 }
 
 #[test]
+fn unplaced_updates_check_popup_targets_before_replacing_the_package() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path();
+    let layout = root.join("pleat.yaml");
+    let manifest = root.join("shortcut/widget.yaml");
+    let original = "icon: S\naction: [echo]\ninteractions: {left: 'popup:countdown'}";
+    let setup = "islands: []\nwidgets: {countdown: {use: timer}}";
+    fs::write(&layout, setup).unwrap();
+    fs::create_dir(root.join("shortcut")).unwrap();
+    fs::write(&manifest, original).unwrap();
+    run(
+        root,
+        &["install", "shortcut", "--config", "pleat.yaml"],
+        true,
+    );
+    fs::write(root.join("widgets/plain.yaml"), "icon: P\naction: [echo]").unwrap();
+    fs::write(&manifest, original.replace("countdown", "plain")).unwrap();
+    let update = ["update", "shortcut", "--config", "pleat.yaml", "--dry-run"];
+    reject(root, &update, "plain has no popup");
+    reject(root, &update[..4], "plain has no popup");
+    assert_eq!(
+        fs::read_to_string(root.join("widgets/shortcut/widget.yaml")).unwrap(),
+        original
+    );
+
+    fs::write(&manifest, original.replace("icon: S", "icon: T")).unwrap();
+    fs::write(
+        &layout,
+        "islands: []
+widgets:
+  countdown: {use: timer}
+  other: {use: shortcut, interactions: {left: 'popup:plain'}}",
+    )
+    .unwrap();
+    reject(root, &update, "plain has no popup");
+    fs::write(&layout, setup).unwrap();
+    run(root, &update[..4], true);
+}
+
+#[test]
 fn feedback_waits_only_for_missing_placed_packages() {
     let temp = tempfile::tempdir().unwrap();
     let root = temp.path();

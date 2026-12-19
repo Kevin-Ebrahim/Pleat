@@ -83,6 +83,46 @@ fn moved_checkout_and_package_use_their_own_defaults_and_shell() {
 }
 
 #[test]
+fn catalogue_uses_the_active_layout_before_and_after_init() {
+    let dir = tempfile::tempdir().unwrap();
+    let home = dir.path();
+    let widgets = home.join(".config/pleat/widgets");
+    fs::create_dir_all(&widgets).unwrap();
+    let personal = widgets.join("audio.yaml");
+    fs::write(&personal, "source: timer").unwrap();
+    let read = |command: &str| -> Value {
+        let out = isolated(Path::new(BINARY), home)
+            .args([command, "--json"])
+            .output()
+            .unwrap();
+        assert!(out.status.success(), "{out:?}");
+        serde_json::from_slice(&out.stdout).unwrap()
+    };
+    fn audio(rows: &Value) -> &Value {
+        rows.as_array()
+            .unwrap()
+            .iter()
+            .find(|w| w["id"] == "audio")
+            .unwrap()
+    }
+    let check_audio = |initialized| {
+        let checked = read("check");
+        let listed = read("widgets");
+        let entry = audio(&listed);
+        assert_eq!(entry["placed"], true);
+        assert_eq!(&entry["settings"], audio(&checked["config"]["widgets"]));
+        assert_eq!(entry["path"] == personal.to_str().unwrap(), initialized);
+    };
+    check_audio(false);
+    let out = isolated(Path::new(BINARY), home)
+        .arg("init")
+        .output()
+        .unwrap();
+    assert!(out.status.success(), "{out:?}");
+    check_audio(true);
+}
+
+#[test]
 fn oversized_launch_snapshot_explains_the_environment_limit() {
     let dir = tempfile::tempdir().unwrap();
     symlink("/bin/true", dir.path().join("qs")).unwrap();
