@@ -1,5 +1,6 @@
 // All supplied fields share one description across the CLI and the editor.
 mod export;
+pub(crate) mod settings;
 mod validate;
 pub use export::{fragment_schema, layout_schema, widget_schema};
 
@@ -28,6 +29,8 @@ enum Kind {
     Text,
     Nonblank,
     WidgetId,
+    SettingDeclarations,
+    SettingValues,
     Flag,
     Integer(i32, i32),
     Number(i32, i32),
@@ -354,9 +357,16 @@ const METADATA: Section = section(
 )
 .requiring(&["name"]);
 
-const OVERRIDE: Section = section(&[("use", WidgetId)], Some(Control));
+const OVERRIDE: Section = section(
+    &[("use", WidgetId), ("settings", SettingValues)],
+    Some(Control),
+);
 pub(crate) const DEFINITION: Section = section(
-    &[("source", Source), ("metadata", Object(METADATA))],
+    &[
+        ("source", Source),
+        ("metadata", Object(METADATA)),
+        ("settings", SettingDeclarations),
+    ],
     Some(Control),
 );
 

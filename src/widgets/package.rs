@@ -1,5 +1,8 @@
 // Flat files and package folders share a namespace and the same widget schema.
-use crate::{Files, Object, assets, config::Field};
+use crate::{
+    Files, Object, assets,
+    config::{Field, schema::settings::Values},
+};
 use anyhow::{Context, Result, bail, ensure};
 use rustix::fs::{Access, access};
 use serde_json::Value;
@@ -62,24 +65,23 @@ impl DefinitionFile {
         }
     }
 
-    // Resolve only the program of a command supplied by the package. Arguments
-    // and commands supplied by a layout override belong to the user.
+    // Expand settings in argv before Quickshell compares provider identities.
+    // Only the package itself can opt into package-relative executables.
     pub fn resolve_commands(
         &self,
         settings: &mut Object,
         origin: &Field,
+        values: &Values,
         files: &mut Files,
     ) -> Result<()> {
-        if !self.packaged {
-            return Ok(());
-        }
         let mut helpers = Object::new();
         for key in ["status", "action", "slider", "selection"] {
             let Some(value) = settings.get_mut(key) else {
                 continue;
             };
             let field = origin.child(key);
-            let (args, field) = if matches!(key, "slider" | "selection") {
+            let setter = matches!(key, "slider" | "selection");
+            let (args, field) = if setter {
                 let Some(set) = value.get_mut("set") else {
                     continue;
                 };
@@ -87,10 +89,14 @@ impl DefinitionFile {
             } else {
                 (value, field)
             };
-            if field.location.file != self.path {
+            let Some(args) = args.as_array_mut() else {
+                continue;
+            };
+            expand(args, &field, values, setter)?;
+            if !self.packaged || field.location.file != self.path {
                 continue;
             }
-            let Some(Value::String(program)) = args.get_mut(0) else {
+            let Some(Value::String(program)) = args.first_mut() else {
                 continue;
             };
             if !program.starts_with("./") {
@@ -119,4 +125,40 @@ impl DefinitionFile {
         }
         Ok(())
     }
+}
+
+// Substitute whole arguments once. Never split text, reparse a replacement
+// or turn a setting into a slider/selection placeholder.
+fn expand(args: &mut [Value], field: &Field, values: &Values, setter: bool) -> Result<()> {
+    for (i, arg) in args.iter_mut().enumerate() {
+        let Some(key) = arg
+            .as_str()
+            .and_then(|s| s.strip_prefix("{settings."))
+            .and_then(|s| s.strip_suffix('}'))
+            .filter(|key| !key.contains(['{', '}']))
+        else {
+            continue;
+        };
+        let at = field.index(i);
+        ensure!(i != 0, at.error("a setting cannot select the executable"));
+        let (value, source) = values
+            .get(key)
+            .with_context(|| at.error(format!("unknown widget setting '{key}'")))?;
+        let text = match value {
+            Value::String(s) => s.clone(),
+            _ => value.to_string(),
+        };
+        let invalid = |message| source.error(message).related(field.index(i));
+        ensure!(
+            !text.is_empty(),
+            invalid("would produce an empty command argument")
+        );
+        ensure!(!text.contains('\0'), invalid("contains a null character"));
+        ensure!(
+            !setter || text != "{value}",
+            invalid("conflicts with the {value} placeholder")
+        );
+        *arg = Value::String(text);
+    }
+    Ok(())
 }

@@ -74,7 +74,20 @@ metadata:
 label: Tally
 icon: "󰎠"
 fallback: "#"
-activity: {qml: Tally.qml, shortcut: "+1"}
+activity: {qml: Tally.qml, shortcut: Add}
+settings:
+  increment:
+    type: integer
+    label: Increment
+    description: How many to add with each click.
+    default: 1
+    min: 1
+    max: 10
+  unit:
+    type: choice
+    label: Unit
+    default: mark
+    options: {mark: Marks, set: Sets, rep: Reps}
 ```
 
 If you include `metadata`, supply a `name`. You can add `description`,
@@ -87,8 +100,8 @@ Icons and QML resolve beside the file that names them. To ship a script
 with a package, make it executable and use a command such as
 `status: [./read, --json]` in `widget.yaml`. Pleat resolves a program
 starting with `./` beside the package manifest for `status`, `action`,
-`slider.set` and `selection.set`. It leaves the arguments alone. A script
-that needs a sibling file should locate it relative to the script itself.
+`slider.set` and `selection.set`. A script that needs a sibling file should
+locate it relative to the script itself.
 
 Review any scripts and QML before enabling a package. Widgets run with
 your permissions. If you move `widgets/tally.yaml` into a package, remove
@@ -121,19 +134,79 @@ and `rest`, use a [shared style](styling.md#inheritance). An explicit
 `use` takes precedence over the instance's own filename. It always looks
 up a definition directly, so instances cannot inherit from other instances.
 
-Try the [two counters example](../config/examples/instances.yaml) from a
-checkout. Inspect it first without starting another bar.
+## Configure a widget's settings
 
-```sh
-./pleat widgets --config config/examples/instances.yaml --json
+The [two counters example](../config/examples/instances.yaml) uses Tally
+twice. The left counter adds one set per click. The right adds two reps.
+
+```yaml
+widgets:
+  sets: {use: tally, label: Sets, settings: {unit: set}}
+  reps: {use: tally, label: Reps, settings: {unit: rep, increment: 2}}
 ```
 
-Look for `sets` and `reps`. Each has its own `id` and settings. Both show
-`tally` as the `definition_id` and point to the same `widget.yaml`.
+Use the option key (`rep`) in the layout. The label (`Reps`) is for
+display. Omit a setting to use its default. A profile can override just
+one value or use `reset: [widgets.reps.settings.increment]` to go back
+to the default.
+
+From a checkout, inspect the example without starting another bar.
+
+```sh
+./pleat widgets --config config/examples/instances.yaml
+```
+
+Look for `sets` and `reps`. Both list `increment` and `unit`. Add `--json`
+to see each entry's declarations in `setting_definitions` and the values
+the widget receives in `settings.settings`.
+
 [Preview the layout](configuration.md#preview-a-layout) with
-`./pleat --config config/examples/instances.yaml`. Click the left counter
-for sets or the right one for reps. Middle-click either to add a mark.
-Tally keeps counts until you restart the bar or reload its QML.
+`./pleat --config config/examples/instances.yaml`. Click a counter to
+open its panel or middle-click to add directly. Change `increment: 2`
+to `increment: 3` and save. The button changes to **Add 3** and both
+counts stay intact. Restarting the bar or editing Tally's QML resets them.
+
+### Declare settings in a definition
+
+Use `settings` in a widget file or package manifest as in the
+[Tally example](#share-a-widget-folder). Start each name with a lowercase
+letter and use lowercase ASCII letters, digits and underscores. Give each
+setting a `type` and a `default`. You can add a `label` and `description`.
+
+| Type | Accepted values |
+| --- | --- |
+| `boolean` | `true` or `false` |
+| `integer` | Signed 32-bit whole numbers. Optional `min`, `max` and positive whole `step`. Steps start at `min` or zero. |
+| `number` | Whole or decimal numbers. Optional `min` and `max`. |
+| `string` | Text. Quote values such as `"true"` to keep them as text. |
+| `choice` | One key from the required `options` map. Give each key a display label. |
+
+Pleat checks defaults even when the layout supplies a value. Run
+`./pleat check` with your layout to catch misspelled keys, wrong types
+and values outside the allowed range. A failed reload keeps the last
+working settings.
+
+### Use a setting in QML or a command
+
+Read `widget.spec.settings.increment` in a QML activity or panel. Bind
+the property so it follows edits while the widget is running.
+
+Command widgets can take a setting as one argument. For example, change
+the [Reading widget](#add-a-definition) to make its reminder configurable.
+
+```yaml
+icon: R
+settings:
+  message: {type: string, default: Time to read}
+action: [notify-send, "{settings.message}"]
+```
+
+Use a whole argument in `status`, `action`, `slider.set` or `selection.set`.
+Pleat expands it once and preserves spaces and quotes. Keep the executable
+fixed and pass the value as data. Embedded placeholders such as
+`"--name={settings.name}"` stay literal. Arguments must be nonempty and
+free of null characters. Setters reserve `"{value}"` for the control's
+current value. Changing a command argument restarts that widget's provider.
 
 ## Read status
 
@@ -195,7 +268,7 @@ Use [a custom panel](#custom-panels) for more controls.
 
 For a counter or another activity with its own logic, put the QML file
 beside the YAML file that names it. The [Tally definition](../config/examples/widgets/tally/widget.yaml)
-uses `activity: {qml: Tally.qml, shortcut: "+1"}`. The QML file supplies
+uses `activity: {qml: Tally.qml, shortcut: Add}`. The QML file supplies
 the state and action, so leave out `status`, `interval` and `action`.
 
 ```qml
@@ -206,7 +279,7 @@ QtObject {
     property int count: 0
     readonly property bool active: true
     readonly property string text: String(count)
-    function trigger() { count++ }
+    function trigger() { count += widget.spec.settings.increment }
 }
 ```
 

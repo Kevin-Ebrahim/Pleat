@@ -186,11 +186,12 @@ The fragment schema accepts files that supply just a few settings.
 In `widgets/reading.yaml`, use `# yaml-language-server: $schema=../widget.schema.json`.
 In `widgets/tally/widget.yaml`, use `# yaml-language-server: $schema=../../widget.schema.json`.
 The widget schema offers `source` in the definition. The layout schema leaves
-it out of widget overrides.
+it out of widget overrides. For [custom settings](widgets.md#configure-a-widgets-settings),
+the widget schema checks the declarations. The layout schema accepts scalar
+values. Run `./pleat check` to match each value to its widget's declaration.
 
-Regenerate the files after upgrading Pleat. Run `./pleat check` to catch
-problems that depend on other files or the widget provider, such as
-a missing panel or an unsupported action.
+The same check catches missing panels and unsupported actions.
+Regenerate the schema files after upgrading Pleat.
 
 ## Preview a layout
 

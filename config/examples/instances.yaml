@@ -1,4 +1,4 @@
-# Open either side of the clock to add or reset marks on that counter.
+# Middle-click the left counter to add one set or the right to add two reps.
 islands:
   - position: center
     widgets: [bar.clock]
@@ -8,5 +8,5 @@ islands:
         right: [reps]
 
 widgets:
-  sets: {use: tally, label: Sets, activity: {shortcut: "+set"}}
-  reps: {use: tally, label: Reps, activity: {shortcut: "+rep"}}
+  sets: {use: tally, label: Sets, settings: {unit: set}}
+  reps: {use: tally, label: Reps, settings: {unit: rep, increment: 2}}
