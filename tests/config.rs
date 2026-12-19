@@ -2714,6 +2714,41 @@ widgets:
 }
 
 #[test]
+fn dangling_definitions_fail_catalogue_checks_but_are_never_suggested() {
+    let f = Fixture::new();
+    symlink("missing.yaml", f.path("widgets/spare.yaml")).unwrap();
+    f.load("islands: []");
+    // The fixture checks the JSON catalogue's exit code against its errors.
+    let catalogue = f.run("widgets");
+    let spare = catalogue
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|row| row["id"] == "spare")
+        .unwrap();
+    assert_eq!(spare["placed"], false);
+    assert!(
+        spare["error"]
+            .as_str()
+            .unwrap()
+            .contains("widgets/spare.yaml")
+    );
+
+    let snapshot = f.invalid(
+        "islands: [{widgets: [sparr]}]",
+        "Unknown definition 'sparr'",
+    );
+    assert!(
+        !snapshot["error"]
+            .as_str()
+            .unwrap()
+            .contains("Did you mean 'spare'?")
+    );
+    f.write("widgets/missing.yaml", "source: timer");
+    f.invalid("islands: [{widgets: [sparr]}]", "Did you mean 'spare'?");
+}
+
+#[test]
 fn catalogue_reports_definitions_hidden_by_an_instance_alias() {
     let f = Fixture::new();
     let layout = "islands: [{widgets: [clock]}]\nwidgets: {clock: {use: timer}}";

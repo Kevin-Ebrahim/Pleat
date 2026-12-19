@@ -107,9 +107,8 @@ impl DefinitionFile {
                 let Some(name) = filename.to_str().filter(|n| !n.starts_with('.')) else {
                     continue;
                 };
-                if let Some(id) = name.strip_suffix(".yaml")
-                    && entry.path().is_file()
-                {
+                // A dangling link is a broken catalogue entry. Lookup reports why.
+                if let Some(id) = name.strip_suffix(".yaml") {
                     ids.insert(id.to_owned());
                 } else if entry.path().join(MANIFEST).is_file() {
                     ids.insert(name.to_owned());
