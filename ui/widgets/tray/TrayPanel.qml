@@ -65,11 +65,11 @@ NavigablePanel {
         if (opening) previousWidth = menuWidth
         selected = item
         menu.reset()
-        forceActiveFocus()
+        menu.forceActiveFocus()
     }
     function goBack(pointer) {
         switchView(pointer, false)
-        if (menu.pop()) return
+        if (menu.pop(pointer)) return
         const index = slots.indexOf(selected)
         selected = null
         if (!pointer && index >= 0) {

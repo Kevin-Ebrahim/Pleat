@@ -54,6 +54,7 @@ MouseArea {
         anchors.centerIn: parent
         width: root.inBar ? Math.min(root.width, height) : root.width
         height: root.inBar ? root.height - 6 : root.height
+        compact: true
         down: root.pressed && root.containsMouse
         motionEnabled: root.tray.tones.motionEnabled
         radius: root.inBar ? height / 2 : 9

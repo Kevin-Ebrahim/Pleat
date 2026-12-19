@@ -15,6 +15,7 @@ Column {
     property var path: []
     readonly property bool canPin: !path.length && !!entry && !!tray.key(entry)
     readonly property real minimumHeight: heading.height
+    readonly property int iconSize: 16
     property real measuredHeight: 0
     onPathChanged: {
         measuredHeight = 0
@@ -31,11 +32,22 @@ Column {
     signal back(bool pointer)
     signal forward(bool pointer)
     signal invoked(bool pointer)
+    signal moveFocus(int key, var fromEntry)
+
+    Keys.onPressed: event => {
+        if (event.key === Qt.Key_Left) back(false)
+        else if ([Qt.Key_Down, Qt.Key_Up, Qt.Key_Home, Qt.Key_End].includes(event.key)) moveFocus(event.key, null)
+        else return
+        event.accepted = true
+    }
 
     function reset() { path = [] }
-    function pop() {
+    function pop(pointer) {
         if (!path.length) return false
+        const parentEntry = path[path.length - 1]
         path = path.slice(0, -1)
+        forceActiveFocus()
+        if (!pointer) moveFocus(Qt.Key_Left, parentEntry)
         return true
     }
 
@@ -45,6 +57,7 @@ Column {
         PanelBackButton {
             id: previous
             x: 0
+            hoverEnabled: root.hintsEnabled
             anchors.verticalCenter: parent.verticalCenter
             tones: root.tones
             onActivated: root.back(pointerActivation)
@@ -72,6 +85,7 @@ Column {
             anchors.right: parent.right
             anchors.verticalCenter: parent.verticalCenter
             visible: root.canPin
+            hoverEnabled: root.hintsEnabled
             tones: root.tones
             accented: root.tray.isPinned(root.entry)
             Accessible.checkable: true
@@ -103,8 +117,13 @@ Column {
             Connections {
                 target: opener.menu
                 function onMenuChanged() {
-                    if (level.visible && !opener.children.values.length) root.measuredHeight = root.minimumHeight
+                    if (level.index === root.path.length && !opener.children.values.length) root.measuredHeight = root.minimumHeight
                 }
+            }
+            Connections {
+                target: root
+                enabled: level.index === root.path.length
+                function onMoveFocus(key, fromEntry) { actions.seek(key, fromEntry) }
             }
             onHeightChanged: if (index === root.path.length) Qt.callLater(root.measure)
             QsMenuOpener {
@@ -122,12 +141,11 @@ Column {
                 ListHover { id: hover; scrollBehavior: motion }
                 model: opener.children
                 keyNavigationEnabled: false
-                Keys.onPressed: event => {
-                    const key = event.key
-                    if (![Qt.Key_Up, Qt.Key_Down, Qt.Key_Home, Qt.Key_End].includes(key)) return
-                    event.accepted = true
+                function seek(key, fromEntry) {
                     const step = key === Qt.Key_Up || key === Qt.Key_End ? -1 : 1
-                    const start = key === Qt.Key_Home ? 0 : key === Qt.Key_End ? count - 1 : currentIndex + step
+                    let start = currentIndex + step
+                    if (fromEntry) start = opener.children.values.indexOf(fromEntry)
+                    else if (!activeFocus || key === Qt.Key_Home || key === Qt.Key_End) start = step > 0 ? 0 : count - 1
                     const previousIndex = currentIndex
                     for (let i = start; i >= 0 && i < count; i += step) {
                         currentIndex = i
@@ -168,6 +186,14 @@ Column {
                         visible: !row.separator
                         focus: true
                         label: row.text || (artwork.available ? "App action" : "Unavailable action")
+                        Accessible.checkable: indicators.checkable
+                        Accessible.checked: row.modelData?.checkState === Qt.Checked
+                        Accessible.role: check.radio ? Accessible.RadioButton
+                            : indicators.checkable ? Accessible.CheckBox : Accessible.Button
+                        Keys.onRightPressed: event => {
+                            event.accepted = !!row.modelData?.hasChildren
+                            if (event.accepted) option.activated()
+                        }
                         hoverEnabled: hover.hoverEnabled
                         onActiveFocusChanged: if (activeFocus) {
                             hover.keyboardNavigation = true
@@ -178,6 +204,7 @@ Column {
                         tones: root.tones
                         onActivated: {
                             if (row.modelData.hasChildren) {
+                                root.forceActiveFocus()
                                 root.forward(pointerActivation)
                                 root.path = [...root.path, row.modelData]
                             } else {
@@ -190,11 +217,11 @@ Column {
                             source: row.modelData ? row.modelData.icon : ""
                             x: Style.rowInset
                             anchors.verticalCenter: parent.verticalCenter
-                            width: 16; height: 16
+                            width: root.iconSize; height: width
                         }
                         Text {
                             id: caption
-                            x: row.modelData?.icon ? Style.rowLabelX : Style.rowInset
+                            x: row.text && row.modelData?.icon ? Style.rowLabelX : Style.rowInset
                             width: Math.max(0, row.width - x - Style.rowInset - indicators.space)
                             height: row.height ? Math.max(0, row.height - 12) : implicitHeight
                             verticalAlignment: Text.AlignVCenter
@@ -219,12 +246,12 @@ Column {
                             anchors.verticalCenter: parent.verticalCenter
                             Glyph {
                                 id: check
-                                visible: row.modelData?.checkState === Qt.Checked
+                                visible: option.Accessible.checked
                                 readonly property bool radio: row.buttonType === QsMenuButtonType.RadioButton
                                 icon: radio ? "●" : "󰄬"
                                 fallback: radio ? "●" : "✓"
                                 family: root.tones.family
-                                size: 16
+                                size: root.iconSize
                                 tint: root.tones.accent
                             }
                             Glyph {
@@ -236,7 +263,7 @@ Column {
                                 icon: submenu ? "󰅂" : "󰍃"
                                 fallback: submenu ? "›" : "⇥"
                                 family: root.tones.family
-                                size: 16
+                                size: root.iconSize
                                 tint: root.tones.muted
                             }
                         }
