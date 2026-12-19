@@ -27,11 +27,7 @@ pub fn error(message: &str) {
     } else {
         "pleat:"
     };
-    let mut text = message.to_owned();
-    if let Some(home) = env::home_dir().and_then(|p| p.to_str().map(str::to_owned)) {
-        text = text.replace(&format!("{home}/"), "~/");
-    }
-    eprintln!("{label} {text}");
+    eprintln!("{label} {message}");
 }
 
 pub fn value(v: &serde_json::Value) -> String {
@@ -106,4 +102,13 @@ pub fn check(layout: &Path, report: &pleat::Inspection, origin: &str) {
             println!("  {name:<12} {:<20} {settings}", report.placements(name));
         }
     }
+}
+pub fn quote(file: &Path) -> String {
+    let s = file.to_string_lossy();
+    if s.bytes()
+        .all(|b| b.is_ascii_alphanumeric() || b"./_-".contains(&b))
+    {
+        return s.into_owned();
+    }
+    format!("'{}'", s.replace('\'', "'\"'\"'"))
 }

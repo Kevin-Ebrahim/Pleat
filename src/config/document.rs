@@ -204,7 +204,7 @@ impl Document {
         self.value
     }
 
-    pub(super) fn reset(&mut self, path: &str) -> Result<Vec<String>> {
+    pub(super) fn reset(&mut self, path: &str) -> Result<(Vec<String>, Value)> {
         let steps = path::resolve(&self.value, path)?;
         let mut keys = Vec::new();
         let mut fields = &mut self.value;
@@ -213,9 +213,9 @@ impl Document {
         while let Some(Step::Key(key)) = steps.next() {
             keys.push(key.clone());
             if steps.peek().is_none() {
-                fields.shift_remove(key);
+                let removed = fields.shift_remove(key).context("missing field")?;
                 lines.children.remove(key);
-                return Ok(keys);
+                return Ok((keys, removed));
             }
             let mut value = fields.get_mut(key).context("missing field")?;
             lines = lines.descend(key);

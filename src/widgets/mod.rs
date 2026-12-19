@@ -48,7 +48,6 @@ struct Resolved {
     metadata: Option<Object>,
     definition_id: String,
     setting_definitions: Object,
-    targets: Vec<(String, Site)>,
 }
 
 fn popup_targets(settings: &Object, origin: &Field) -> Vec<(String, Site)> {
@@ -93,7 +92,15 @@ pub enum Definition {
 }
 
 pub fn entries(path: &Path, fallback: &Path, profile: Option<&str>) -> Result<Vec<Entry>> {
-    Ok(Catalog::open(path, fallback, &mut Files::new(), profile)?.describe())
+    Ok(catalogue(path, fallback, profile)?.0)
+}
+
+pub fn catalogue(
+    path: &Path,
+    fallback: &Path,
+    profile: Option<&str>,
+) -> Result<(Vec<Entry>, Inspection)> {
+    Catalog::open(path, fallback, &mut Files::new(), profile)?.describe()
 }
 
 pub fn valid_widget_id(name: &str) -> bool {
@@ -189,8 +196,23 @@ fn profiles(layout: &Path, defaults: &Path, change: Option<(&str, WidgetChange)>
     } else {
         catalogs.push(("base".into(), empty));
     }
+    let mut validation = Ok(());
     for (profile, catalog) in &catalogs {
-        let inspection = catalog.inspect(&unplaced);
+        let mut inspection = Inspection::default();
+        let result = catalog.dependencies(&unplaced, &mut files, &mut inspection);
+        // Removals report all incoming references across profiles first.
+        if let Some((id, proposal)) = &change
+            && validation.is_ok()
+        {
+            let checked = match proposal {
+                WidgetChange::Remove => result,
+                _ => catalog
+                    .validate_shortcuts(id, proposal, &mut inspection, &mut files)
+                    .and(result),
+            };
+            validation =
+                checked.with_context(|| format!("{} (profile {profile})", layout.display()));
+        }
         report.checked.push(profile.clone());
         report.references.extend(
             inspection
@@ -220,12 +242,7 @@ fn profiles(layout: &Path, defaults: &Path, change: Option<(&str, WidgetChange)>
                 issues.join("\n")
             );
         }
-        for (name, catalog) in catalogs {
-            catalog
-                .validate_unplaced(id, &proposal, &unplaced, &mut files)
-                .and_then(|()| catalog.load(&mut files))
-                .with_context(|| format!("{} (profile {name})", layout.display()))?;
-        }
+        validation?;
     }
     Ok(report)
 }
@@ -300,6 +317,15 @@ impl Catalog {
     }
 
     fn resolve(&self, name: &str, files: &mut Files) -> Result<Resolved> {
+        self.resolve_recording(name, files, None)
+    }
+
+    fn resolve_recording(
+        &self,
+        name: &str,
+        files: &mut Files,
+        report: Option<&mut Inspection>,
+    ) -> Result<Resolved> {
         ensure!(valid_widget_id(name), "invalid widget ID '{name}'");
         let mut overrides = self.layout.overrides.section(name)?;
         let reference = overrides.take("use");
@@ -345,6 +371,10 @@ impl Catalog {
         effective.overlay(appearance);
         let origin = effective.root().at(name).widget(&file.path);
         let mut settings = effective.value().clone();
+        // Missing helpers or QML do not erase a declared shortcut.
+        if let Some(report) = report {
+            self.shortcuts(report, name, &popup_targets(&settings, &origin));
+        }
         file.resolve_commands(&mut settings, &origin, &values, files)?;
         let values = values.into_value();
         if !values.is_empty() {
@@ -382,14 +412,12 @@ impl Catalog {
                 .with_context(|| format!("{field}: missing {key} {}", component.display()))?
                 .into();
         }
-        let targets = popup_targets(&widget.settings, &origin);
         Ok(Resolved {
             path: file.path,
             definition_id: id.to_owned(),
             setting_definitions,
             metadata,
             widget,
-            targets,
         })
     }
 
@@ -401,7 +429,9 @@ impl Catalog {
         names
     }
 
-    fn describe(mut self) -> Vec<Entry> {
+    fn describe(mut self) -> Result<(Vec<Entry>, Inspection)> {
+        let mut report = self.placements();
+        let mut has_clock = false;
         let mut names = self.definition_names();
         let mut shadowed = Vec::new();
         for (id, settings) in self.layout.overrides.value() {
@@ -422,14 +452,20 @@ impl Catalog {
             .chain(&names)
             .enumerate()
             .map(|(index, id)| {
-                let definition = match self.resolve(id, &mut Files::new()) {
-                    Ok(found) => Definition::Resolved {
-                        path: found.path,
-                        definition_id: found.definition_id,
-                        setting_definitions: found.setting_definitions,
-                        metadata: found.metadata,
-                        settings: Box::new(found.widget),
-                    },
+                let links = (index < placed.len()).then_some(&mut report);
+                let definition = match self.resolve_recording(id, &mut Files::new(), links) {
+                    Ok(found) => {
+                        if index < placed.len() {
+                            has_clock |= found.widget.source == Source::Clock;
+                        }
+                        Definition::Resolved {
+                            path: found.path,
+                            definition_id: found.definition_id,
+                            setting_definitions: found.setting_definitions,
+                            metadata: found.metadata,
+                            settings: Box::new(found.widget),
+                        }
+                    }
                     Err(e) => Definition::Invalid {
                         error: format!("{e:#}"),
                     },
@@ -458,7 +494,8 @@ impl Catalog {
                 });
             }
         }
-        entries
+        self.clock(has_clock, &mut report)?;
+        Ok((entries, report))
     }
 
     fn definition_id<'a>(&'a self, name: &'a str) -> &'a str {
@@ -470,76 +507,42 @@ impl Catalog {
             .unwrap_or(name)
     }
 
-    fn validate_unplaced(
+    fn validate_shortcuts(
         &self,
         id: &str,
         proposal: &WidgetChange,
-        unplaced: &BTreeSet<String>,
+        inspection: &mut Inspection,
         files: &mut Files,
     ) -> Result<()> {
-        let overrides = self.layout.overrides.value();
         ensure!(
             !matches!(proposal, WidgetChange::Install(_)) || self.definition_id(id) == id,
             "'{id}' is already a named instance. Choose another ID with --as"
         );
-
-        let mut names = unplaced.clone();
-        names.extend(overrides.keys().cloned());
-        for placed in &self.layout.names {
-            names.remove(placed);
-        }
-
-        // Check both ends of each affected shortcut without making an
-        // unrelated broken definition a prerequisite for package changes.
-        for name in names {
-            let changed = self.definition_id(&name) == id;
-            let found = match self.resolve(&name, files) {
-                Err(_) if !changed => continue,
-                result => result?,
+        for reference in &inspection.references {
+            let Some(from) = &reference.popup_from else {
+                continue;
             };
-            for (target, site) in found.targets {
-                if !changed && self.definition_id(&target) != id {
-                    continue;
-                }
-                if let Some(found) = self
-                    .resolve_layout(&target, files)
-                    .with_context(|| site.error(format!("popup target '{target}'")))?
+            if reference.definition != id && self.definition_id(from) != id {
+                continue;
+            }
+            let target = &reference.instance;
+            match self.resolve(target, files) {
+                Ok(found) => found.widget.require_popup(&reference.site)?,
+                Err(e)
+                    if matches!(proposal, WidgetChange::Install(_))
+                        && e.is::<package::MissingDefinition>() =>
                 {
-                    found.widget.require_popup(&site)?;
+                    inspection.missing.insert(reference.definition.clone());
+                }
+                Err(e) => {
+                    return Err(e.context(reference.site.error(format!("popup target '{target}'"))));
                 }
             }
         }
         Ok(())
     }
 
-    fn resolve_layout(&self, id: &str, files: &mut Files) -> Result<Option<Resolved>> {
-        // A copied layout can refer to several packages that have yet to be
-        // installed. Only a new install may skip those absent definitions.
-        let installing = matches!(
-            self.library,
-            Library::Directories {
-                change: Some((_, WidgetChange::Install(_))),
-                ..
-            }
-        );
-        match self.resolve(id, files) {
-            Err(error) if installing && error.is::<package::MissingDefinition>() => Ok(None),
-            result => result.map(Some),
-        }
-    }
-
-    pub(crate) fn load(mut self, files: &mut Files) -> Result<Configuration> {
-        let mut targets = BTreeMap::<String, Site>::new();
-        let mut widgets = Vec::new();
-        for id in &self.layout.names {
-            let Some(found) = self.resolve_layout(id, files)? else {
-                self.layout.feedback.remove(id);
-                continue;
-            };
-            targets.extend(found.targets);
-            widgets.push(found.widget);
-        }
-        let mut auxiliary = vec![];
+    fn clock(&self, has_clock: bool, report: &mut Inspection) -> Result<Option<Widget>> {
         let mut settings = section(&self.layout.styles.bar, "clock", "bar.clock")?.clone();
         let visible = settings.get("visible") != Some(&Value::Bool(false));
         settings.retain(|key, _| {
@@ -551,39 +554,93 @@ impl Catalog {
         settings.insert("source".into(), "clock".into());
         let clock = self.layout.clock.root().at("bar.clock");
         let source = controls::resolve(&clock, &mut settings)?;
-        if visible {
-            // Only replace a clock that the layout added implicitly.
-            if !self.layout.clock_placed && widgets.iter().any(|w| w.source == Source::Clock) {
-                self.layout
-                    .islands
-                    .retain(|island| island["id"] != "bar.clock");
-            } else {
-                targets.extend(popup_targets(&settings, &clock));
-                auxiliary.push(Widget {
-                    id: "bar.clock".into(),
-                    source,
-                    settings,
-                });
+        report.replaced_clock = visible && !self.layout.clock_placed && has_clock;
+        if !visible || report.replaced_clock {
+            return Ok(None);
+        }
+        let shortcuts = popup_targets(&settings, &clock);
+        self.shortcuts(report, "bar.clock", &shortcuts);
+        Ok(Some(Widget {
+            id: "bar.clock".into(),
+            source,
+            settings,
+        }))
+    }
+
+    // Resolve the providers the bar actually loads. Record every incoming
+    // gesture, but only follow shortcuts from buttons and the visible clock.
+    fn active(
+        &self,
+        files: &mut Files,
+        report: &mut Inspection,
+    ) -> Result<(Vec<Widget>, Vec<Widget>)> {
+        *report = self.placements();
+        let mut widgets = Vec::new();
+        let mut first_error = None;
+        let mut resolve = |id: &str, report: &mut Inspection, site: Option<&Site>| match self
+            .resolve_recording(id, files, Some(report))
+        {
+            Ok(found) => {
+                report.instances.insert(id.into(), self.instance(&found));
+                Some(found)
+            }
+            Err(mut error) => {
+                if error.is::<package::MissingDefinition>() {
+                    report.missing.insert(self.definition_id(id).to_owned());
+                    if matches!(
+                        self.library,
+                        Library::Directories {
+                            change: Some((_, WidgetChange::Install(_))),
+                            ..
+                        }
+                    ) {
+                        return None;
+                    }
+                }
+                if let Some(site) = site {
+                    let kind = if self.layout.activities.contains_key(id) {
+                        "activity"
+                    } else {
+                        "popup target"
+                    };
+                    error = error.context(site.error(format!("{kind} '{id}'")));
+                }
+                report.errors.insert(id.into(), format!("{error:#}"));
+                first_error.get_or_insert(error);
+                None
+            }
+        };
+        for id in &self.layout.names {
+            if let Some(found) = resolve(id, report, None) {
+                widgets.push(found.widget);
             }
         }
-
-        // A bar button, a popup shortcut and an activity share one provider by ID.
+        let mut auxiliary = Vec::new();
+        if let Some(clock) =
+            self.clock(widgets.iter().any(|w| w.source == Source::Clock), report)?
+        {
+            auxiliary.push(clock);
+        }
+        let targets: BTreeMap<_, _> = report
+            .references
+            .iter()
+            .filter(|r| r.popup_from.is_some())
+            .map(|r| (r.instance.clone(), r.site.clone()))
+            .collect();
         for id in targets
             .keys()
             .chain(self.layout.activities.keys())
             .collect::<BTreeSet<_>>()
         {
-            if !widgets.iter().chain(&auxiliary).any(|w| w.id == *id) {
-                let found = self.resolve_layout(id, files).map_err(|error| {
-                    match self.layout.activities.get(id) {
-                        Some(site) => error.context(site.error(format!("activity '{id}'"))),
-                        None => error.context(targets[id].error(format!("popup target '{id}'"))),
-                    }
-                })?;
-                if let Some(found) = found {
+            if !self.layout.placements.contains_key(id) {
+                let site = self.layout.activities.get(id).or_else(|| targets.get(id));
+                if let Some(found) = resolve(id, report, site) {
                     auxiliary.push(found.widget);
                 }
             }
+        }
+        if let Some(error) = first_error {
+            return Err(error);
         }
         for widget in widgets.iter().chain(&auxiliary) {
             let id = &widget.id;
@@ -609,13 +666,33 @@ impl Catalog {
                 <= 1,
             "only one audio control is supported"
         );
-        let layout = self.layout;
-        for (id, site) in &layout.feedback {
+        for (id, site) in &self.layout.feedback {
+            // Only restoration can leave a placed definition unresolved here.
+            if self.layout.names.contains(id) && !report.instances.contains_key(id) {
+                continue;
+            }
             ensure!(
                 widgets.iter().any(|w| w.id == *id
                     && matches!(w.source, Source::Audio | Source::Brightness | Source::NightLight)),
                 site.error(format!("dynamic feedback {id} must reference a placed audio, brightness or night-light widget"))
             );
+        }
+        Ok((widgets, auxiliary))
+    }
+
+    pub(crate) fn load(self, files: &mut Files) -> Result<Configuration> {
+        self.load_with_report(files, &mut Inspection::default())
+    }
+
+    pub(crate) fn load_with_report(
+        self,
+        files: &mut Files,
+        report: &mut Inspection,
+    ) -> Result<Configuration> {
+        let (widgets, auxiliary) = self.active(files, report)?;
+        let mut layout = self.layout;
+        if report.replaced_clock {
+            layout.islands.retain(|island| island["id"] != "bar.clock");
         }
         Ok(Configuration {
             profile: layout.profile,

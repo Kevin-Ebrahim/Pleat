@@ -75,10 +75,6 @@ pub enum Template {
 
 impl Operation {
     pub fn run(self, json: bool, config: Option<PathBuf>) -> Result<ExitCode> {
-        ensure!(
-            !json || matches!(self, Self::Check { .. } | Self::List),
-            "--json requires widget check or widget list"
-        );
         if !matches!(
             self,
             Self::New { .. } | Self::Check { .. } | Self::Preview { .. }
@@ -86,10 +82,6 @@ impl Operation {
             let layout = std::path::absolute(config.unwrap_or_else(layout::personal))?;
             return distribution::run(self, &layout, json);
         }
-        ensure!(
-            config.is_none(),
-            "this operation takes a widget path directly, without --config"
-        );
         let path = match &self {
             Self::New {
                 directory,

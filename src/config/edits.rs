@@ -24,11 +24,11 @@ pub(super) fn apply(
                 .as_str()
                 .filter(|p| !p.is_empty())
                 .with_context(|| format!("{at}: expected a field path"))?;
-            let keys = base
+            let (keys, removed) = base
                 .reset(path)
                 .with_context(|| format!("{at}: cannot reset '{path}'"))?;
             if keys.first().is_some_and(|k| k == "widgets") {
-                history.push((keys, at.at(format!("reset[{index}]")).site()));
+                history.push((keys, removed, at.at(format!("reset[{index}]")).site()));
             }
         }
     }
