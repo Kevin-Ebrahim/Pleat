@@ -172,7 +172,7 @@ impl Catalog {
             .map(|node| node.into_mapping().map(|doc| doc.into_value()))
             .transpose()?;
         let (setting_definitions, values) =
-            settings::resolve(name, &mut definition, &mut overrides)?;
+            settings::resolve(name, id, &mut definition, &mut overrides)?;
         let mut appearance = self.layout.styles.widget(name, &definition, &overrides)?;
         let choices = icons::resolve(name, [&overrides, &definition], files)?;
 
@@ -188,6 +188,7 @@ impl Catalog {
         let origin = effective.root().at(name).widget(&file.path);
         let mut settings = effective.value().clone();
         file.resolve_commands(&mut settings, &origin, &values, files)?;
+        let values = values.into_value();
         if !values.is_empty() {
             settings.insert("settings".into(), Value::Object(values));
         }
@@ -234,21 +235,26 @@ impl Catalog {
         })
     }
 
-    fn describe(&self) -> Vec<Entry> {
-        let mut names: BTreeSet<_> = self.layout.activities.keys().cloned().collect();
+    fn describe(mut self) -> Vec<Entry> {
+        let mut names = BTreeSet::new();
         if let Library::Directories(directories) = &self.library {
             DefinitionFile::discover(directories, &mut names);
         }
+        let mut shadowed = Vec::new();
         for (id, settings) in self.layout.overrides.value() {
-            if settings.get("use").is_some() {
+            if let Some(target) = settings.get("use").and_then(Value::as_str) {
+                if target != id && names.contains(id) {
+                    shadowed.push(id.clone());
+                }
                 names.insert(id.clone());
             }
         }
+        names.extend(self.layout.activities.keys().cloned());
         let placed = &self.layout.names;
         for id in placed {
             names.remove(id);
         }
-        placed
+        let mut entries: Vec<_> = placed
             .iter()
             .chain(&names)
             .enumerate()
@@ -272,7 +278,24 @@ impl Catalog {
                     definition,
                 }
             })
-            .collect()
+            .collect();
+
+        // Keep the instance's resolved settings and report any errors in
+        // the unrelated definition that shares its name.
+        for id in shadowed {
+            self.layout.overrides.take(&id);
+            if let Err(e) = self.resolve(&id, &mut Files::new()) {
+                entries.push(Entry {
+                    id,
+                    placed: false,
+                    activity: false,
+                    definition: Definition::Invalid {
+                        error: format!("{e:#}"),
+                    },
+                });
+            }
+        }
+        entries
     }
 
     pub(crate) fn load(mut self, files: &mut Files) -> Result<Configuration> {

@@ -1,5 +1,8 @@
 // Flat files and package folders share a namespace and the same widget schema.
-use crate::{Files, Object, assets, config::Field};
+use crate::{
+    Files, Object, assets,
+    config::{Field, schema::settings::Values},
+};
 use anyhow::{Context, Result, bail, ensure};
 use rustix::fs::{Access, access};
 use serde_json::Value;
@@ -46,8 +49,8 @@ impl DefinitionFile {
         for dir in dirs {
             let flat = dir.join(format!("{id}.yaml"));
             let manifest = dir.join(id).join(MANIFEST);
-            // Watch both candidates so adding or removing a local definition
-            // also rechecks the choice of definition on the running bar.
+            // Moving a whole package changes the directory entry, not its manifest.
+            files.insert(dir.clone());
             assets::watch_asset(&flat, files);
             assets::watch_asset(&manifest, files);
             match (flat.is_file(), manifest.is_file()) {
@@ -96,9 +99,10 @@ impl DefinitionFile {
         &self,
         settings: &mut Object,
         origin: &Field,
-        values: &Object,
+        values: &Values,
         files: &mut Files,
     ) -> Result<()> {
+        let mut helpers = Object::new();
         for key in ["status", "action", "slider", "selection"] {
             let Some(value) = settings.get_mut(key) else {
                 continue;
@@ -131,16 +135,21 @@ impl DefinitionFile {
                 .with_file_name(&*program)
                 .components()
                 .collect::<PathBuf>();
-            assets::watch_asset(&path, files);
-            ensure!(
-                path.is_file() && access(&path, Access::EXEC_OK).is_ok(),
-                "{field}: expected an executable at {}",
-                path.display()
-            );
+            let version = assets::versioned_url(&path, files)
+                .filter(|_| access(&path, Access::EXEC_OK).is_ok())
+                .with_context(|| {
+                    format!("{field}: expected an executable at {}", path.display())
+                })?;
+            // Replacing a helper changes the command's behaviour even if argv
+            // stays identical. Keep the version out of the actual executable path.
+            helpers.insert(key.into(), version.into());
             *program = path
                 .to_str()
                 .context("package command path must be UTF-8")?
                 .to_owned();
+        }
+        if !helpers.is_empty() {
+            settings.insert("helper_versions".into(), helpers.into());
         }
         Ok(())
     }
@@ -148,39 +157,34 @@ impl DefinitionFile {
 
 // Substitute whole arguments once. Never split text, reparse a replacement
 // or turn a setting into a slider/selection placeholder.
-fn expand(args: &mut [Value], field: &Field, values: &Object, setter: bool) -> Result<()> {
+fn expand(args: &mut [Value], field: &Field, values: &Values, setter: bool) -> Result<()> {
     for (i, arg) in args.iter_mut().enumerate() {
         let Some(key) = arg
             .as_str()
             .and_then(|s| s.strip_prefix("{settings."))
             .and_then(|s| s.strip_suffix('}'))
+            .filter(|key| !key.contains(['{', '}']))
         else {
             continue;
         };
         let at = field.index(i);
         ensure!(i != 0, at.error("a setting cannot select the executable"));
-        let value = values
+        let (value, source) = values
             .get(key)
             .with_context(|| at.error(format!("unknown widget setting '{key}'")))?;
         let text = match value {
             Value::String(s) => s.clone(),
             _ => value.to_string(),
         };
+        let invalid = |message| source.error(message).related(field.index(i));
         ensure!(
             !text.is_empty(),
-            at.error(format!(
-                "setting '{key}' would produce an empty command argument"
-            ))
+            invalid("would produce an empty command argument")
         );
-        ensure!(
-            !text.contains('\0'),
-            at.error(format!("setting '{key}' contains a null character"))
-        );
+        ensure!(!text.contains('\0'), invalid("contains a null character"));
         ensure!(
             !setter || text != "{value}",
-            at.error(format!(
-                "setting '{key}' conflicts with the {{value}} placeholder"
-            ))
+            invalid("conflicts with the {value} placeholder")
         );
         *arg = Value::String(text);
     }
