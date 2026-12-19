@@ -27,9 +27,5 @@ pub fn error(message: &str) {
     } else {
         "pleat:"
     };
-    let mut text = message.to_owned();
-    if let Some(home) = env::home_dir().and_then(|p| p.to_str().map(str::to_owned)) {
-        text = text.replace(&format!("{home}/"), "~/");
-    }
-    eprintln!("{label} {text}");
+    eprintln!("{label} {message}");
 }
