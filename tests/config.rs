@@ -3033,13 +3033,18 @@ fn partial_inspection_keeps_every_reference_and_reset() {
         3
     );
     let origins = &report.instances["demo"].origins;
+    assert_eq!(
+        &report.instances["demo"].settings,
+        json!({"step": 1, "time": 3, "untouched": 4})
+            .as_object()
+            .unwrap()
+    );
     assert!(matches!(origins["untouched"], Origin::Default));
     assert!(
         matches!(&origins["time"], Origin::Reset(site) if site.line==1 && site.file.ends_with("desk.yaml"))
     );
-    assert!(
-        matches!(&origins["step"], Origin::Override(site) if site.line==2 && site.file.ends_with("desk.yaml"))
-    );
+    assert!(matches!(&origins["step"], Origin::Override(site)
+            if site.line == 2 && site.file.ends_with("desk.yaml") && site.path == "widgets.demo.settings.step"));
     assert!(f.with_profile("check", Some("desk")).get("error").is_some());
 }
 

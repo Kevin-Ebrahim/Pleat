@@ -49,6 +49,7 @@ struct Resolved {
     definition_id: String,
     setting_definitions: Object,
     targets: Vec<Reference>,
+    origins: BTreeMap<String, Origin>,
 }
 
 #[derive(Serialize)]
@@ -286,7 +287,7 @@ impl Catalog {
         let origin = effective.root().at(name).widget(&file.path);
         let mut settings = effective.value().clone();
         file.resolve_commands(&mut settings, &origin, &values, files)?;
-        let values = values.into_value();
+        let (values, origins) = values.into_parts(name, &self.layout.resets);
         if !values.is_empty() {
             settings.insert("settings".into(), Value::Object(values));
         }
@@ -330,6 +331,7 @@ impl Catalog {
             metadata,
             widget,
             targets,
+            origins,
         })
     }
 
@@ -488,8 +490,9 @@ impl Catalog {
             .resolve_layout(id, files)
         {
             Ok(Some(found)) => {
-                report.instances.insert(id.into(), self.instance(&found));
-                Some(found)
+                let instance = self.instance(&found.widget, found.definition_id, found.origins);
+                report.instances.insert(id.into(), instance);
+                Some((found.widget, found.targets))
             }
             Ok(None) => None,
             Err(mut error) => {
@@ -510,9 +513,9 @@ impl Catalog {
             }
         };
         for id in &self.layout.names {
-            if let Some(found) = resolve(id, report, None) {
-                report.references.extend(found.targets);
-                widgets.push(found.widget);
+            if let Some((widget, shortcuts)) = resolve(id, report, None) {
+                report.references.extend(shortcuts);
+                widgets.push(widget);
             }
         }
         let mut auxiliary = vec![];
@@ -557,8 +560,8 @@ impl Catalog {
                 && !report.errors.contains_key(id)
             {
                 let site = self.layout.activities.get(id).or_else(|| targets.get(id));
-                if let Some(found) = resolve(id, report, site) {
-                    auxiliary.push(found.widget);
+                if let Some((widget, _)) = resolve(id, report, site) {
+                    auxiliary.push(widget);
                 }
             }
         }

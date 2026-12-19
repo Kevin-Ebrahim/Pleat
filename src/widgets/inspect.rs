@@ -1,10 +1,6 @@
 use super::*;
 
-pub enum Origin {
-    Default,
-    Reset(Site),
-    Override(Site),
-}
+pub use settings::Origin;
 
 pub struct Instance {
     pub definition: String,
@@ -99,38 +95,6 @@ pub fn inspect(path: &Path, defaults: &Path, profile: Option<&str>) -> Result<In
 }
 
 impl Catalog {
-    fn origin(&self, id: &str, key: &str) -> Origin {
-        let overrides = &self.layout.overrides;
-        let path = ["widgets", id, "settings", key];
-        if overrides
-            .value()
-            .get(id)
-            .is_some_and(|v| v["settings"].get(key).is_some())
-        {
-            return Origin::Override(
-                overrides
-                    .root()
-                    .child(id)
-                    .child("settings")
-                    .child(key)
-                    .at(path.join("."))
-                    .site(),
-            );
-        }
-        for (prefix, removed, site) in self.layout.resets.iter().rev() {
-            if prefix.len() <= path.len()
-                && prefix.iter().zip(path).all(|(a, b)| a == b)
-                && path[prefix.len()..]
-                    .iter()
-                    .try_fold(removed, |v, field| v.get(*field))
-                    .is_some()
-            {
-                return Origin::Reset(site.clone());
-            }
-        }
-        Origin::Default
-    }
-
     pub(super) fn layout_references(&self) -> Inspection {
         let layout = &self.layout;
         let mut report = Inspection {
@@ -234,32 +198,30 @@ impl Catalog {
         targets
     }
 
-    pub(super) fn instance(&self, found: &Resolved) -> Instance {
-        let id = &found.widget.id;
-        let layout = &self.layout;
-        let origins = found
-            .setting_definitions
-            .keys()
-            .map(|key| (key.clone(), self.origin(id, key)))
-            .collect();
-        let mut overrides = layout
+    pub(super) fn instance(
+        &self,
+        widget: &Widget,
+        definition: String,
+        origins: BTreeMap<String, Origin>,
+    ) -> Instance {
+        let mut overrides = self
+            .layout
             .overrides
             .value()
-            .get(id)
+            .get(&widget.id)
             .and_then(Value::as_object)
             .cloned()
             .unwrap_or_default();
         overrides.shift_remove("use");
         overrides.shift_remove("settings");
-        let settings = found
-            .widget
+        let settings = widget
             .settings
             .get("settings")
             .and_then(Value::as_object)
             .cloned()
             .unwrap_or_default();
         Instance {
-            definition: found.definition_id.clone(),
+            definition,
             settings,
             origins,
             overrides,
