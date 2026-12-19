@@ -1,0 +1,667 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Pleat · Resource monitors · Simulated readings</title>
+<link rel="icon" href="data:,">
+<style>
+/* Pleat Style.qml dimensions and Omarchy's Jade Horse palette. */
+:root {
+  --paper:#142620; --ink:#f0faf4; --muted:#bed6c9; --line:#2b5147;
+  --accent:#8bcbb1; --blue:#96b7d0; --orange:#d2ab8d;
+  --inset:21px; --radius:21px; --diameter:36px; --edge:14px;
+  --focus-width:1.5px; --hover:150ms cubic-bezier(.4,0,.2,1);
+  --ease:cubic-bezier(.23,1,.32,1);
+  color-scheme:dark;
+}
+body { margin:0; background:#264637; color:var(--ink); font:13px/1.4 "JetBrains Mono","JetBrainsMono Nerd Font",monospace }
+#wallpaper { position:fixed; inset:0; width:100%; height:100%; pointer-events:none }
+#desktop { position:relative; margin:10px var(--edge); display:flex; align-items:flex-start; gap:9px }
+#desktop * { box-sizing:border-box }
+#desktop svg { display:block; flex-shrink:0 }
+#desktop button {
+  border:0; background:transparent; color:inherit; cursor:pointer; padding:0;
+  font:inherit; border-radius:9px; display:flex; align-items:center; justify-content:center;
+  transition:background-color var(--hover), color var(--hover), transform 100ms cubic-bezier(0,0,.2,1)
+}
+#desktop button:hover { background:color-mix(in srgb,var(--ink) 12%,transparent) }
+#desktop button:focus-visible, #desktop input:focus-visible { outline:var(--focus-width) solid var(--accent); outline-offset:1px }
+#desktop button:active { transform:scale(.96); transition-duration:150ms }
+#desktop button[aria-pressed=true] { background:color-mix(in srgb,var(--accent) 22%, transparent) }
+#desktop button[aria-pressed=true]:hover { background:color-mix(in srgb,var(--accent) 32%,transparent) }
+.island { display:flex; align-items:center; height:var(--diameter); border-radius:30px; background:var(--paper); padding:3px }
+.spaces { padding:0 5px; gap:2px; font-size:14px }
+.spaces span { width:27px; line-height:27px; text-align:center; border-radius:50%; color:var(--muted) }
+.spaces .active { background:var(--accent); color:var(--paper); font-weight:bold }
+time { position:absolute; left:50%; transform:translateX(-50%); justify-content:center; width:86px; font-size:15px; font-weight:bold }
+.system { gap:18px; padding:0 14px 0 10px }
+.system span { display:flex; align-items:center; gap:4px }
+#stage { margin-left:auto; position:relative; display:flex; justify-content:flex-end; min-width:0 }
+#desktop .trigger { border-radius:30px; padding:0 9px; height:30px; gap:7px }
+.trigger b { font-weight:500; width:4ch; text-align:right }
+.trigger[aria-pressed=true] svg, .trigger:hover svg { color:var(--accent) }
+#desktop .dial-trigger { gap:6px; padding:0 6px }
+#desktop .trace-trigger { gap:16px }
+.trace-trigger span { display:flex; gap:6px; align-items:center }
+.popup {
+  background:var(--paper); width:min(322px,100vw - 2 * var(--edge)); position:absolute;
+  top:46px; right:0; max-height:calc(100dvh - 128px); overflow:auto; scrollbar-width:thin;
+  scrollbar-color:var(--line) transparent; padding:var(--inset); border-radius:var(--radius);
+  box-shadow:0 9px 24px #0003; transform-origin:var(--origin,75%) top;
+  animation:open 200ms var(--ease)
+}
+@keyframes open { from { opacity:0; transform:scale(.95) } }
+@keyframes fade { from { opacity:0 } }
+.popup header, .pair { display:flex; justify-content:space-between; align-items:center }
+.popup header { margin:-9px -9px 11px 0 }
+h1 { font-size:16px; margin:0 }
+#desktop .close { width:36px; height:36px; color:var(--muted); border-radius:50% }
+#desktop .close:hover { color:var(--accent) }
+small, .sub { font-size:12px; color:var(--muted) }
+hr { border:0; border-top:1px solid var(--line); margin:15px 0 }
+#desktop .disclose { font-size:12px; width:100%; height:32px; color:var(--muted); gap:5px; margin:12px 0 -9px }
+.disclose svg { transition:transform 180ms var(--ease) }
+.disclose[aria-expanded=true] svg { transform:rotate(180deg) }
+.summary { margin:1px 0 16px }
+.summary strong { font-size:33px; color:var(--accent); line-height:1.2 }
+.summary div { text-align:right }
+.summary span { display:block; font-size:15px }
+.cores { display:flex; gap:5px; margin-top:10px; text-align:center }
+.cores div { flex:1; font-size:11px; color:var(--muted) }
+.cores i {
+  display:block; height:60px; margin-bottom:5px; border-radius:3px;
+  background:linear-gradient(to top,var(--accent) var(--fill),var(--line) var(--fill));
+  mask:repeating-linear-gradient(to top,black 0 4px,transparent 4px 6px)
+}
+.meter { display:flex; height:10px; gap:2px; overflow:hidden; border-radius:6px; margin:8px 0 15px }
+.meter i { background:var(--tone,var(--line)) }
+.dot { display:inline-block; width:8px; height:8px; border-radius:50%; margin-right:8px; background:var(--tone) }
+.stat { margin-top:10px }
+.history { margin:18px 0 0; animation:fade 150ms ease-out }
+.plot { width:100%; height:56px; overflow:visible }
+#desktop .segments { display:flex; margin:0 0 16px; gap:2px; padding:3px; background:#0002; border-radius:10px }
+#desktop .segments button { flex:1; height:28px; font-size:12px; border-radius:7px }
+.traces { position:relative }
+#desktop .traces input:focus-visible { outline-offset:5px }
+.strip { margin-bottom:16px }
+.strip .pair { margin-bottom:5px; gap:8px }
+.strip strong { margin-right:auto; font-size:16px }
+.strip b { font-size:16px; color:var(--tone) }
+#desktop input[type=range] {
+  position:absolute; inset:0; width:100%; height:100%; margin:0; cursor:crosshair;
+  appearance:none; background:transparent; border-radius:5px
+}
+input::-webkit-slider-thumb { appearance:none; width:1px; background:transparent }
+input::-moz-range-thumb { background:transparent; border:0; width:1px }
+#desktop .live { font-size:12px; gap:6px; height:30px; padding:0 8px; background:#ffffff0c }
+#desktop .live:hover { background:#ffffff20 }
+.timeline { margin:0 -8px -6px 0 }
+.dials { display:flex; gap:4px; justify-content:space-between }
+#desktop .dial { flex:1; flex-direction:column; padding:8px 0; position:relative; gap:3px; border-radius:13px }
+.dial svg { width:min(66px,100%); height:58px }
+.dial b { position:absolute; top:30px; font-size:15px }
+.dial span { margin-top:-4px; font-size:12px }
+.dial[aria-pressed=true] span { font-weight:bold; text-decoration:underline; text-underline-offset:3px }
+.app { margin-top:14px }
+.track { height:4px; background:var(--line); border-radius:3px; margin-top:6px }
+.track div { background:var(--tone); height:100%; border-radius:inherit }
+@media (max-width:1140px) { #desktop .system > svg:nth-child(-n+3) { display:none } }
+@media (max-width:936px) { .system { display:none } }
+@media (max-width:622px) { time.island { display:none } }
+@media (max-width:490px) { .spaces { display:none } #desktop { justify-content:flex-end } }
+@media (max-width:345px) { :root { --edge:7px; --inset:15px } #desktop .trigger { padding:0 5px; gap:4px } }
+@media (prefers-reduced-motion:reduce) {
+  #desktop *, #desktop button, #desktop button:active { transition:none; animation:none }
+  #desktop button:active { transform:none }
+}
+.proto-picker {
+  position: fixed;
+  bottom: 24px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 2147483647;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 4px;
+  border-radius: 999px;
+  background: rgba(10, 10, 10, 0.82);
+  -webkit-backdrop-filter: blur(12px) saturate(1.4);
+  backdrop-filter: blur(12px) saturate(1.4);
+  box-shadow:
+    0 0 0 1px rgba(255, 255, 255, 0.08) inset,
+    0 8px 24px rgba(0, 0, 0, 0.24),
+    0 2px 6px rgba(0, 0, 0, 0.12);
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  font-size: 13px;
+  line-height: 1;
+  -webkit-font-smoothing: antialiased;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.proto-picker-highlight {
+  position: absolute;
+  top: 4px;
+  left: 0;
+  height: 28px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.12);
+}
+
+/* The slide is enabled only after first paint (data-ready), so load doesn't animate. */
+.proto-picker[data-ready] .proto-picker-highlight {
+  transition:
+    transform 250ms cubic-bezier(0.23, 1, 0.32, 1),
+    width 250ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .proto-picker[data-ready] .proto-picker-highlight { transition: none; }
+}
+
+.proto-picker-item {
+  position: relative; /* sits above the highlight */
+  display: flex;
+  align-items: center;
+  height: 28px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: rgba(255, 255, 255, 0.55);
+  font: inherit;
+  cursor: pointer;
+  transition:
+    color 150ms ease-out,
+    transform 160ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .proto-picker-item:hover {
+    color: rgba(255, 255, 255, 0.85);
+  }
+}
+
+.proto-picker-item:active {
+  transform: scale(0.97);
+}
+
+.proto-picker-item:focus-visible {
+  outline: 2px solid rgba(255, 255, 255, 0.4);
+  outline-offset: 2px;
+}
+
+.proto-picker-item[data-active] {
+  color: #fff;
+}
+
+.proto-picker-divider {
+  width: 1px;
+  height: 16px;
+  margin: 0 4px;
+  background: rgba(255, 255, 255, 0.12);
+}
+
+.proto-picker-replay {
+  padding: 0 10px;
+  font-size: 14px;
+}
+
+.proto-picker[data-position="top"] {
+  bottom: auto;
+  top: 24px;
+}
+</style>
+<svg id="wallpaper" viewBox="0 0 1600 1000" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+  <defs>
+    <linearGradient id="sky" x2="0" y2="1">
+      <stop stop-color="#759d93"/><stop offset=".49" stop-color="#e2deba"/><stop offset=".68" stop-color="#eac6a0"/><stop offset="1" stop-color="#618e82"/>
+    </linearGradient>
+    <linearGradient id="sun" x2="0" y2="1">
+      <stop stop-color="#fff0c5"/><stop offset="1" stop-color="#f6ad78"/>
+    </linearGradient>
+    <linearGradient id="mist" x2="0" y2="1">
+      <stop stop-color="#e6e1c8" stop-opacity="0"/><stop offset="1" stop-color="#e6e1c8" stop-opacity=".6"/>
+    </linearGradient>
+    <filter id="grain"><feTurbulence baseFrequency=".53" numOctaves="3" stitchTiles="stitch"/></filter>
+  </defs>
+  <path fill="url(#sky)" d="M0 0H1600V1000H0Z"/>
+  <circle cx="500" cy="365" r="145" fill="url(#sun)"/>
+  <g id="landscape"></g>
+  <path fill="#fff" d="M0 0H1600V1000H0Z" filter="url(#grain)" opacity=".17" style="mix-blend-mode:overlay"/>
+</svg>
+<main id="desktop">
+  <div class="island spaces" aria-hidden="true"><span>1</span><span>2</span><span class="active">3</span><span>4</span><span>5</span></div>
+  <time class="island"></time>
+  <div id="stage"></div>
+  <div class="island system" aria-hidden="true"></div>
+</main>
+<nav class="proto-picker" aria-label="Prototype variants">
+  <span class="proto-picker-highlight" aria-hidden="true"></span>
+  <button class="proto-picker-item" data-active aria-current="true">Readout</button>
+  <button class="proto-picker-item">Traces</button>
+  <button class="proto-picker-item">Dials</button>
+  <span class="proto-picker-divider" aria-hidden="true"></span>
+  <button class="proto-picker-item proto-picker-replay" aria-label="Replay animation (R)">↻</button>
+</nav>
+<script>
+// A static desktop behind the islands. Keep its geometry stable on replay.
+function landscape() {
+  let seed = 713
+  const random = () => (seed = seed * 16807 % 2147483647) / 2147483647
+  let scene = ''
+  function ridge(points, colour, roughness, trees = 0) {
+    let path = 'M0 1000V'+points[0][1]
+    function edge(x, y, end, height) {
+      if (end - x > 3) {
+        const mid = (end+x)/2
+        const z = (height+y)/2 + (random()-.5) * Math.pow(end-x,.72) * roughness
+        edge(x,y,mid,z)
+        edge(mid,z,end,height)
+      } else {
+        path += 'L'+end+' '+height.toFixed(1)
+        if (trees && random() < .6) {
+          const size = trees*(.12+random()**3)
+          const branches = []
+          for (let i=6;i>=1;i--) {
+            const w = size*i/36
+            const base = height-size*(6-i)/7
+            branches.push([w,base], [w*.48,base-size*.14])
+          }
+          for (const [w,y] of branches) path += 'L'+(end-w)+' '+y
+          path += 'L'+end+' '+(height-size)
+          for (const [w,y] of branches.reverse()) path += 'L'+(end+w)+' '+y
+          path += 'L'+end+' '+height
+        }
+      }
+    }
+    for (let i=1;i<points.length;i++) edge(...points[i-1],...points[i])
+    scene += '<path fill="'+colour+'" d="'+path+'V1000Z"/>'
+  }
+  function haze(top,bottom) {
+    scene += '<rect y="'+top+'" width="1600" height="'+(bottom-top)+'" fill="url(#mist)"/>'
+  }
+  ridge([[0,285],[310,420],[420,383],[600,496],[731,423],[805,441],[990,309],[1044,346],[1140,249],[1600,412]],'#8da897',1.3)
+  haze(355,702)
+  ridge([[0,336],[173,401],[315,506],[450,466],[720,594],[1020,440],[1230,465],[1600,235]],'#658d7d',1.1,9)
+  haze(432,746)
+  ridge([[0,397],[190,518],[344,569],[480,650],[714,699],[920,609],[1150,525],[1330,393],[1600,353]],'#3d6c60',.84,22)
+  haze(490,748)
+  ridge([[0,557],[255,660],[480,730],[650,755],[862,719],[1200,620],[1600,460]],'#30594d',.64,38)
+  haze(595,915)
+  ridge([[0,612],[130,684],[385,785],[862,887],[1140,742],[1600,608]],'#1d453b',.58,68)
+  ridge([[0,742],[310,832],[700,995],[1060,908],[1600,710]],'#0e3029',.8,102)
+  for (const [x,y,s] of [[585,305,1.2],[625,288,.8],[655,304,.6],[700,272,.85],[734,261,.48]]) {
+    scene += '<path transform="translate('+x+' '+y+')scale('+s+')" fill="#24483d" d="M-14 -4Q-5 -4 0 0Q4 -6 14 -7Q4 -4 0 4Q-6 -2 -14 -4"/>'
+  }
+  document.querySelector('#landscape').innerHTML = scene
+}
+landscape()
+
+const names = ['CPU','RAM','GPU']
+const tones = ['var(--accent)','var(--blue)','var(--orange)']
+const icons = {
+  CPU:'M5 5H19V19H5Z M9 9H15V15H9Z M9 2V5M15 2V5M9 19V22M15 19V22M2 9H5M2 15H5M19 9H22M19 15H22',
+  RAM:'M2 6H22V16H2Z M6 10V12M10 10V12M14 10V12M18 10V12M5 16V19M9 16V19M15 16V19M19 16V19',
+  GPU:'M2 5V20M2 7H22V17H2M7 17V20H16V17M6 11H8M6 14H8M19 12A3 3 0 1 1 13 12A3 3 0 1 1 19 12',
+  close:'M6 6L18 18M18 6L6 18', more:'M6 9L12 15L18 9',
+  bell:'M5 17H19L17 14V9A5 5 0 0 0 7 9V14ZM11 20H13M12 3V4',
+  bluetooth:'M5 6L18 17L12 22V2L18 7L5 18',
+  sun:'M17 12A5 5 0 1 1 7 12A5 5 0 1 1 17 12M12 2V4M12 20V22M2 12H4M20 12H22M5 5L6 6M18 18L19 19M5 19L6 18M18 6L19 5',
+  wifi:'M2 8Q12 -1 22 8M5 12Q12 5 19 12M8 16Q12 12 16 16M12 20H12.1',
+  sound:'M3 9H7L12 5V19L7 15H3ZM16 9Q19 12 16 15M19 6Q25 12 19 18',
+  battery:'M7 5H17V21H7ZM11 2H13M10 11H14V18H10ZM12 12V18',
+  pause:'M8 5V19M16 5V19', play:'M6 4V20L19 12Z'
+}
+function icon(key, size=18) {
+  return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" aria-hidden="true">
+    <path fill="none" stroke="currentColor" stroke-linejoin="round" stroke-linecap="round" stroke-width="2" d="${icons[key]}"/>
+  </svg>`
+}
+document.querySelector('.system').innerHTML =
+  ['bell','sun','bluetooth','wifi','sound'].map(k=>icon(k)).join('') + `<span>${icon('battery')}78%</span>`
+
+// One reproducible workload across views, with a five-minute lead-in.
+const start = Date.now()
+const now = () => Math.floor((Date.now()-start)/1000)
+const wave = (t,period) => Math.cos(t*Math.PI*2/period)
+function sample(t) {
+  const burst = Math.pow((1+wave(t+17,51))/2,5)
+  const render = Math.pow((1+wave(t+5,73))/2,2)
+  const cpu = Math.round(29+43*burst+9*wave(t+3,12)+6*wave(t,3.6)+5*wave(t+1,5.4))
+  const ram = Math.round(52+8*wave(t,95)+5*render+3*burst)
+  const gpu = Math.round(14+56*render+7*wave(t-3,16)+4*wave(t,5.5))
+  return [cpu,ram,gpu]
+}
+function series(resource,t,seconds) {
+  return Array.from({length:seconds+1},(_,i)=>sample(t-seconds+i)[resource])
+}
+const gib = percent => (percent*32/100).toFixed(1)+' GiB'
+const percent = n => n+'%'
+const timeAt = t => new Date(start+t*1000).toTimeString().slice(0,8)
+function plot(values, id, cursor=null, mini=false) {
+  const w = mini ? 40 : 280
+  const h = mini ? 18 : 56
+  const x = i => (i*(w-4)/(values.length-1)+2).toFixed(2)
+  const y = v => (h-2-v*(h-4)/100).toFixed(2)
+  const path = values.map((v,i)=>x(i)+','+y(v)).join(' ')
+  const i = cursor ?? values.length-1
+  return `<svg aria-hidden="true" ${mini?'width="40" height="18"':'class="plot"'} viewBox="0 0 ${w} ${h}" preserveAspectRatio="none">
+    <defs><linearGradient id="${id}" x2="0" y2="1">
+      <stop stop-color="currentColor" stop-opacity=".32"/><stop offset="1" stop-color="currentColor" stop-opacity=".02"/>
+    </linearGradient></defs>
+    ${mini?'':`<path d="M0 28H280" stroke="var(--line)" stroke-dasharray="2 4"/><path d="M0 56H280" stroke="var(--line)"/>`}
+    <polygon points="2,${h} ${path} ${w-2},${h}" fill="url(#${id})"/>
+    <polyline fill="none" stroke="currentColor" stroke-width="${mini?1.4:1.7}" stroke-linejoin="round" points="${path}"/>
+    ${cursor===null?'':`<path d="M${x(i)} 0V${h}" stroke="var(--muted)" stroke-dasharray="3 2"/>`}
+    <circle cx="${x(i)}" cy="${y(values[i])}" r="${mini?1.7:2.8}" fill="currentColor"/>
+  </svg>`
+}
+function meter(values) {
+  return '<div class="meter">'+values.map(([value,tone])=>
+    `<i style="flex:${value};--tone:${tone}"></i>`).join('')+'</div>'
+}
+function stat(key,value) {
+  return `<div class="pair stat"><span class="sub">${key}</span><span>${value}</span></div>`
+}
+function clock() {
+  document.querySelector('time').textContent = timeAt(now()).slice(0,5)
+}
+clock()
+
+let selected = 0
+let expanded = false
+let seconds = 60
+let frozen = null
+let cursor = null
+let open = true
+function disclosure(text) {
+  return `<button class="disclose" aria-expanded="${expanded}">${text}${icon('more',15)}</button>`
+}
+function readout(t) {
+  const [cpu,ram,gpu] = sample(t)
+  const value = [cpu,ram,gpu][selected]
+  const model = ['AMD Ryzen 7 7840HS','32 GiB · DDR5-5600','GeForce RTX 4060 Laptop GPU'][selected]
+  const status = [
+    [Math.round(43+cpu*.47)+' °C',(2.2+cpu*.025).toFixed(2)+' GHz'],
+    ['In use',gib(ram)],
+    [Math.round(39+gpu*.5)+' °C',Math.round(8+gpu*1.15)+' W']
+  ][selected]
+  let detail
+  if (selected===0) {
+    const cores = Array.from({length:8},(_,i)=>{
+      const offset = Math.round(Math.min(35,cpu,100-cpu)*wave(t+i%4*6.7,14+i%4*3))
+      return cpu+(i<4?offset:-offset)
+    })
+    detail = `<div class="pair sub"><span>Core usage</span><span>16 threads</span></div>
+      <div class="cores">${cores.map((v,i)=>`<div title="Core ${i+1} · ${v}%"><i style="--fill:${v}%"></i>${i+1}</div>`).join('')}</div>`
+      +stat('Package power',Math.round(7+cpu*.45)+' W')
+  } else if (selected===1) {
+    const cache = 19
+    const slices = [[ram,tones[0],'In use'],[cache,tones[1],'Reclaimable cache'],[100-ram-cache,'var(--line)','Free']]
+    detail = meter(slices)+slices.map(([n,colour,key])=>stat(`<i class="dot" style="--tone:${colour}"></i>${key}`,gib(n))).join('')
+      +stat('Swap','0.4 / 8 GiB')
+  } else {
+    const vram = 2.2+gpu*.048
+    detail = stat('Video memory',vram.toFixed(1)+' / 8 GiB')+meter([[vram,tones[0]],[8-vram,'var(--line)']])
+      +stat('Graphics clock',Math.round(975+gpu*17)+' MHz')+stat('Fan',Math.round(1200+gpu*29)+' RPM')
+  }
+  return `<div class="sub">${model}</div><div class="pair summary"><strong>${value}%</strong>
+    <div><small>${status[0]}</small><span>${status[1]}</span></div></div>${detail}`
+}
+function historyChart(t) {
+  const values = series(selected,t,60)
+  const avg = Math.round(values.reduce((a,b)=>a+b)/values.length)
+  return `<div class="pair sub"><span>Average ${avg}%</span><span>Peak ${Math.max(...values)}%</span></div>
+    <div style="color:var(--accent)">${plot(values,'past')}</div>`
+}
+function traces(t) {
+  const i = cursor ?? seconds
+  return names.map((name,k)=>{
+    const values = series(k,t,seconds)
+    return `<div class="strip" style="--tone:${tones[k]}">
+      <div class="pair"><strong>${name}</strong><small>Peak ${Math.max(...values)}%</small><b>${values[i]}%</b></div>
+      <div style="color:var(--tone)">${plot(values,'graph'+k,cursor)}</div></div>`
+  }).join('')
+}
+function dial(k,value,mini=false) {
+  const size = mini ? 21 : 66
+  return `<svg viewBox="0 0 66 58" width="${size}" height="${mini?20:58}" aria-hidden="true">
+    <g stroke-linecap="round" fill="none" stroke-width="${mini?8:5}" transform="rotate(135 33 33)">
+      <circle cx="33" cy="33" r="28" stroke="var(--line)" pathLength="100" stroke-dasharray="75 100"/>
+      <circle cx="33" cy="33" r="28" stroke="${tones[k]}" pathLength="100" stroke-dasharray="${value*.75} 100"/>
+    </g></svg>`
+}
+function apps(t) {
+  const value = sample(t)[selected]
+  const workloads = [
+    [['rustc',.46],['Chromium',.22],['Blender',.16],['Hyprland',.08],['Neovim',.05],['Other',.03]],
+    [['Chromium',.37],['Blender',.29],['rustc',.16],['Spotify',.07],['Neovim',.06],['Other',.05]],
+    [['Blender',.68],['Hyprland',.14],['Chromium',.11],['OBS Studio',.04],['kitty',.02],['Other',.01]]
+  ][selected]
+  const memory = selected===1
+  return `<div class="pair sub"><span>${names[selected]} by app</span><span>${memory?gib(value)+' used':value+'% busy'}</span></div>`
+    + workloads.slice(0,expanded?6:3).map(([name,share])=>{
+      const amount = share*value
+      return `<div class="app" style="--tone:${tones[selected]}">
+        <div class="pair"><span>${name}</span><span>${memory?gib(amount):percent(amount.toFixed(1))}</span></div>
+        <div class="track"><div style="width:${amount}%"></div></div></div>`
+    }).join('')
+}
+
+function triggers(t) {
+  const values = sample(t)
+  if (current!==0) {
+    const text = names.map((name,k)=>name+' '+values[k]+'%').join(', ')
+    const compact = current===2
+    const faces = values.map((v,k)=>compact ? dial(k,v,true) :
+      `<span>${icon(names[k],17)}<i style="color:${tones[k]}">${plot(series(k,t,24),'spark'+k,null,true)}</i></span>`)
+    return `<button class="trigger ${compact?'dial':'trace'}-trigger" aria-label="${text}" title="${text}"
+      aria-expanded="${open}" aria-pressed="${open}" data-resource="${selected}">${faces.join('')}</button>`
+  }
+  return names.map((name,k)=>{
+    const active = open && selected===k
+    return `<button class="trigger" data-resource="${k}" aria-expanded="${active}" aria-pressed="${active}"
+      aria-label="${name} ${values[k]}%" title="${name} · ${values[k]}%">
+      ${icon(name,17)}<b>${values[k]}%</b></button>`
+  }).join('')
+}
+function readoutPanel(t) {
+  return `<div id="readings">${readout(t)}</div><hr>
+    ${disclosure(expanded?'Hide history':'Last 60 seconds')}
+    ${expanded?`<div class="history">${historyChart(t)}</div>`:''}`
+}
+function tracesPanel(t) {
+  return `<div class="segments">
+      ${[60,300].map(n=>`<button data-seconds="${n}" aria-pressed="${n===seconds}">${n===60?'1 minute':'5 minutes'}</button>`).join('')}
+    </div>
+    <div class="traces"><div id="charts">${traces(frozen??t)}</div>
+      <input type="range" aria-label="Inspect usage history" title="Drag to compare readings at the same time"
+        min="0" max="${seconds}" value="${cursor??seconds}">
+    </div>
+    <div class="pair timeline"><small id="timestamp">${timeAt(t-seconds)} – ${timeAt(t)}</small>
+      <button class="live">${icon('pause',14)}Pause</button>
+    </div>`
+}
+function dialsPanel(t) {
+  return `<div class="dials">${names.map((name,k)=>`<button class="dial" data-dial="${k}" aria-pressed="${selected===k}">
+    ${dial(k,sample(t)[k])}<b>${sample(t)[k]}%</b><span>${name}</span></button>`).join('')}</div>
+    <hr><div id="readings">${apps(t)}</div>${disclosure(expanded?'Show fewer':'Show all')}`
+}
+let bodyFor
+function panel(t) {
+  const title = [names[selected],'Usage history','Resources'][current]
+  const origin = current===0 ? ['40%','65%','87%'][selected] : current===1 ? '62%' : '85%'
+  return `<section class="popup" style="--origin:${origin}" aria-label="${title}">
+    <header><h1>${title}</h1><button aria-label="Close ${title}" class="close">${icon('close',18)}</button></header>
+    <div id="content">${bodyFor(t)}</div></section>`
+}
+function preview(renderPanel) {
+  bodyFor = renderPanel
+  open = true
+  expanded = false
+  frozen = cursor = null
+  const t = now()
+  return `<div class="island monitors">${triggers(t)}</div>${panel(t)}`
+}
+const variants = [readoutPanel,tracesPanel,dialsPanel].map(render => () => preview(render))
+// `variants` is an array of render functions, one per variant, in picker order.
+const stage = document.getElementById('stage');
+const picker = document.querySelector('.proto-picker');
+const highlight = picker.querySelector('.proto-picker-highlight');
+const items = [...picker.querySelectorAll('.proto-picker-item:not(.proto-picker-replay)')];
+const replay = picker.querySelector('.proto-picker-replay');
+let current = 0;
+
+function moveHighlight() {
+  const el = items[current];
+  highlight.style.width = el.offsetWidth + 'px';
+  highlight.style.transform = `translateX(${el.offsetLeft}px)`;
+}
+
+function mount(i) {
+  stage.innerHTML = '';
+  // Clear first, render next frame, so entrance animations re-run.
+  requestAnimationFrame(() => { stage.innerHTML = variants[i](); });
+}
+
+function setActive(i) {
+  if (i < 0 || i >= variants.length) return;
+  current = i;
+  items.forEach((el, j) => {
+    el.toggleAttribute('data-active', j === i);
+    if (j === i) el.setAttribute('aria-current', 'true');
+    else el.removeAttribute('aria-current');
+  });
+  moveHighlight();
+  const url = new URL(location);
+  url.searchParams.set('v', i + 1);
+  history.replaceState(null, '', url);
+  mount(i);
+}
+
+items.forEach((el, i) => el.addEventListener('click', () => setActive(i)));
+replay?.addEventListener('click', () => mount(current));
+window.addEventListener('resize', moveHighlight);
+
+document.addEventListener('keydown', (e) => {
+  if (/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) || e.target.isContentEditable) return;
+  if (e.metaKey || e.ctrlKey || e.altKey) return;
+  const num = parseInt(e.key, 10);
+  if (num >= 1 && num <= variants.length) setActive(num - 1);
+  else if (e.key === 'ArrowRight') setActive((current + 1) % variants.length);
+  else if (e.key === 'ArrowLeft') setActive((current - 1 + variants.length) % variants.length);
+  else if (e.key === 'r' || e.key === 'R') mount(current);
+});
+
+const requested = parseInt(new URLSearchParams(location.search).get('v'), 10);
+setActive(requested >= 1 && requested <= variants.length ? requested - 1 : 0);
+// Enable the slide only after first paint, so load doesn't animate.
+requestAnimationFrame(() => requestAnimationFrame(() => picker.setAttribute('data-ready', '')));
+
+const find = selector => stage.querySelector(selector)
+function updateCharts(t) {
+  const end = frozen??t
+  find('#charts').innerHTML = traces(end)
+  const time = timeAt(end-seconds+(cursor??seconds))
+  find('input').value = cursor??seconds
+  find('input').setAttribute('aria-valuetext',time+' · '+sample(end-seconds+(cursor??seconds)).map((v,k)=>names[k]+' '+v+'%').join(', '))
+  find('#timestamp').textContent = cursor===null ? timeAt(end-seconds)+' – '+time : time
+  find('.live').innerHTML = frozen===null ? icon('pause',14)+'Pause' : icon('play',14)+'Resume'
+}
+function refresh() {
+  clock()
+  if (!find('.monitors')) return
+  const t = now()
+  // Keep button nodes and the range input stable under focus and pointer presses.
+  const next = document.createElement('div')
+  next.innerHTML = triggers(t)
+  stage.querySelectorAll('.trigger').forEach((button,i)=>{
+    const replacement = next.children[i]
+    for (const attr of replacement.attributes) button.setAttribute(attr.name,attr.value)
+    button.innerHTML = replacement.innerHTML
+  })
+  if (!open) return
+  if (current===0) {
+    find('#readings').innerHTML = readout(t)
+    if (expanded) find('.history').innerHTML = historyChart(t)
+  } else if (current===1) {
+    if (frozen===null) updateCharts(t)
+  } else {
+    stage.querySelectorAll('.dial').forEach((button,k)=>{
+      button.setAttribute('aria-pressed',k===selected)
+      button.querySelector('svg').outerHTML = dial(k,sample(t)[k])
+      button.querySelector('b').textContent = sample(t)[k]+'%'
+    })
+    find('#readings').innerHTML = apps(t)
+  }
+}
+setInterval(refresh,1000)
+
+function closePanel(restoreFocus) {
+  open = false
+  frozen = cursor = null
+  find('.popup')?.remove()
+  refresh()
+  if (restoreFocus) find(`[data-resource="${selected}"]`)?.focus()
+}
+function inspect(index) {
+  frozen ??= now()
+  cursor = Number(index)
+  updateCharts(now())
+}
+stage.addEventListener('input',e=>inspect(e.target.value))
+stage.addEventListener('pointerdown',e=>{
+  if (e.target.matches('input')) {
+    const rect = e.target.getBoundingClientRect()
+    inspect(Math.round((e.clientX-rect.left)*seconds/rect.width))
+  }
+})
+stage.addEventListener('click',e=>{
+  const button = e.target.closest('button')
+  if (!button) return
+  const {resource,dial,seconds:range} = button.dataset
+  if (resource!==undefined) {
+    if (open && Number(resource)===selected) return closePanel(false)
+    selected = Number(resource)
+    open = true
+    if (!find('.popup')) stage.insertAdjacentHTML('beforeend',panel(now()))
+    else if (current===0) {
+      find('h1').textContent = names[selected]
+      find('.popup').setAttribute('aria-label',names[selected])
+      find('.close').setAttribute('aria-label','Close '+names[selected])
+    }
+  } else if (button.matches('.close')) {
+    return closePanel(true)
+  } else if (button.matches('.disclose')) {
+    expanded = !expanded
+    button.setAttribute('aria-expanded',expanded)
+    if (current===0) {
+      button.innerHTML = (expanded?'Hide history':'Last 60 seconds')+icon('more',15)
+      if (expanded) button.insertAdjacentHTML('afterend','<div class="history"></div>')
+      else find('.history').remove()
+    } else button.innerHTML = (expanded?'Show fewer':'Show all')+icon('more',15)
+  } else if (dial!==undefined) {
+    selected = Number(dial)
+  } else if (range!==undefined) {
+    if (cursor!==null) cursor = Math.max(0,cursor+Number(range)-seconds)
+    seconds = Number(range)
+    find('input').max = seconds
+    stage.querySelectorAll('[data-seconds]').forEach(el=>el.setAttribute('aria-pressed',el===button))
+    return updateCharts(now())
+  } else if (button.matches('.live')) {
+    frozen = frozen===null ? now() : null
+    cursor = null
+    return updateCharts(now())
+  }
+  refresh()
+})
+document.addEventListener('pointerdown',e=>{
+  if (open && !stage.contains(e.target) && !picker.contains(e.target)) closePanel(false)
+})
+document.addEventListener('keydown',e=>{
+  if (e.key==='Escape' && open) closePanel(true)
+})
+</script>
+</html>
