@@ -47,7 +47,7 @@ background = 1
 def click(key):
     global mute_label, background
     if name == "Files" and key == 1:
-        mute_label = "Unmute" if mute_label == "Mute" else "Mute"
+        mute_label = "Unmute notifications for all shared folders" if mute_label == "Mute" else "Mute"
         return {"label": v("s", mute_label)}
     if name == "Mail" and key == 4:
         background = 1 - background
@@ -64,7 +64,7 @@ def call(connection, sender, path, interface, method, args, invocation):
         if name == "Sync":
             tree = node(0, "")
         if name == "Mail" and args[0] == 0:
-            toggle = node(4, "Keep Mail running in the background after closing its window",
+            toggle = node(4, "Keep running after closing window",
                           **{"toggle-type": v("s", "checkmark"), "toggle-state": v("i", background)})
             tree = node(0, "", [node(1, "Mute"), more, toggle, node(5, "Quit")])
         if name == "Calendar":

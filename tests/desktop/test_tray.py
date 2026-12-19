@@ -187,8 +187,9 @@ class TrayTest(TraySession):
         self.assertEqual(json.loads(self.ipc("frame"))["width"], 322)
         self.assertEqual(self.ipc("Mute", "height"), "34")
         self.assertGreater(float(self.ipc("Pin to bar", "offset")), 100)
-        toggle = "Keep Mail running in the background after closing its window"
-        self.assertGreater(float(self.ipc(toggle, "height")), 34)
+        toggle = "Keep running after closing window"
+        toggle_height = float(self.ipc(toggle, "height"))
+        self.assertGreater(toggle_height, 34)
         self.assertGreater(float(self.ipc(toggle, "mark ✓")), 0.9)
         self.assertGreater(float(self.ipc("Quit", "mark ⇥")), 0.9)
         self.assertEqual(self.ipc("Mute", "mark ⇥"), "-1")
@@ -206,6 +207,7 @@ class TrayTest(TraySession):
         self.click("Mail", "right")
         self.click(toggle)
         self.wait_for(lambda: self.ipc(toggle, "mark ✓") == "-1")
+        self.assertEqual(float(self.ipc(toggle, "height")), toggle_height)
         self.click(toggle)
         self.wait_for(lambda: float(self.ipc(toggle, "mark ✓")) > 0.9)
         self.click("Quit")
@@ -393,7 +395,9 @@ class TrayMotionTest(TraySession):
         self.assertEqual(self.ipc("focus"), "Mute")
         self.click("key", "Return")
         self.action("Files Event 1 clicked")
-        self.wait_for(lambda: self.ipc("focus") == "Unmute")
+        unmute = "Unmute notifications for all shared folders"
+        self.wait_for(lambda: self.ipc("focus") == unmute)
+        self.assertEqual(self.ipc(unmute, "height"), "34")
         self.click("key", "Return")
         self.wait_for(lambda: self.ipc("focus") == "Mute")
         self.click("key", "Escape")

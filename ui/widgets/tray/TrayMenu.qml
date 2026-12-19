@@ -146,7 +146,13 @@ Column {
                     enabled: !separator && !!modelData?.enabled && (!!text || artwork.available)
                     visible: !!modelData
                     width: level.width
-                    height: separator ? 9 : Math.max(34, caption.implicitHeight + 12)
+                    property int buttonType: QsMenuButtonType.None
+                    Component.onCompleted: {
+                        // A partial state update can omit the original toggle type.
+                        buttonType = modelData.buttonType
+                        // Live label updates must not move the actions below this one.
+                        height = separator ? 9 : Math.max(34, caption.implicitHeight + 12)
+                    }
                     Rectangle {
                         visible: row.separator
                         width: parent.width; height: 1
@@ -185,8 +191,10 @@ Column {
                         }
                         Text {
                             id: caption
-                            x: artwork.available ? Style.rowLabelX : Style.rowInset
-                            width: Math.max(0, indicators.x - x - (indicators.width ? Style.rowInset : 0))
+                            x: row.modelData?.icon ? Style.rowLabelX : Style.rowInset
+                            width: Math.max(0, row.width - x - Style.rowInset - indicators.space)
+                            height: row.height ? Math.max(0, row.height - 12) : implicitHeight
+                            verticalAlignment: Text.AlignVCenter
                             anchors.verticalCenter: parent.verticalCenter
                             text: row.text || (artwork.available ? "" : option.label)
                             textFormat: Text.PlainText
@@ -199,21 +207,29 @@ Column {
                         }
                         Row {
                             id: indicators
+                            readonly property int space: (check.visible ? check.width : 0)
+                                + (arrow.visible ? arrow.width : 0) + (check.visible || arrow.visible ? Style.rowInset : 0)
                             anchors.right: parent.right
                             anchors.rightMargin: Style.rowInset
                             anchors.verticalCenter: parent.verticalCenter
-                            Glyph {
-                                visible: row.modelData?.checkState === Qt.Checked
-                                readonly property bool radio: row.modelData?.buttonType === QsMenuButtonType.RadioButton
-                                icon: radio ? "●" : "󰄬"
-                                fallback: radio ? "●" : "✓"
-                                family: root.tones.family
-                                size: 16
-                                tint: root.tones.accent
+                            Item {
+                                id: check
+                                visible: row.buttonType !== QsMenuButtonType.None
+                                width: 16; height: width
+                                Glyph {
+                                    visible: row.modelData?.checkState === Qt.Checked
+                                    readonly property bool radio: row.buttonType === QsMenuButtonType.RadioButton
+                                    icon: radio ? "●" : "󰄬"
+                                    fallback: radio ? "●" : "✓"
+                                    family: root.tones.family
+                                    size: parent.width
+                                    tint: root.tones.accent
+                                }
                             }
                             Glyph {
+                                id: arrow
                                 readonly property bool submenu: row.modelData?.hasChildren ?? false
-                                visible: submenu || (!artwork.available && row.modelData?.buttonType === QsMenuButtonType.None
+                                visible: submenu || (!artwork.available && row.buttonType === QsMenuButtonType.None
                                     && /^(quit|exit)$/i.test(row.text))
                                 icon: submenu ? "󰅂" : "󰍃"
                                 fallback: submenu ? "›" : "⇥"
