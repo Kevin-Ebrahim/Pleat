@@ -127,14 +127,32 @@ impl Installation {
         if let Some(name) = profile {
             qs.env("PLEAT_PROFILE", name);
         }
-        let data = serde_json::to_string(snapshot)?;
         crate::state::migrate()?;
+        qs.env("PLEAT_BUNDLED_LAYOUT", if fallback { "1" } else { "0" })
+            .env_remove("PLEAT_WIDGET_PREVIEW");
+        self.exec(qs, snapshot, &self.shell)
+    }
+
+    pub fn preview(&self, snapshot: &Snapshot<'_>) -> Result<()> {
+        let mut qs = Command::new("qs");
+        qs.env("PLEAT_WIDGET_PREVIEW", "1")
+            .env_remove("PLEAT_PROFILE")
+            .env_remove("PLEAT_BUNDLED_LAYOUT");
+        self.exec(qs, snapshot, &self.shell.join("preview.qml"))
+    }
+
+    fn exec(
+        &self,
+        mut qs: Command,
+        snapshot: &Snapshot<'_>,
+        shell: &std::path::Path,
+    ) -> Result<()> {
+        let data = serde_json::to_string(snapshot)?;
         let error = qs
-            .env("PLEAT_BUNDLED_LAYOUT", if fallback { "1" } else { "0" })
             .env("PLEAT_SNAPSHOT", &data)
             .env("PLEAT_EXECUTABLE", &self.executable)
             .args(["-n", "-p"])
-            .arg(&self.shell)
+            .arg(shell)
             .exec();
         if error.kind() == io::ErrorKind::ArgumentListTooLong {
             anyhow::bail!(

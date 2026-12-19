@@ -1,0 +1,5 @@
+icon: "󰂺"
+fallback: R
+settings:
+  message: {type: string, label: Reminder, default: Time to read}
+action: [notify-send, "{settings.message}"]
