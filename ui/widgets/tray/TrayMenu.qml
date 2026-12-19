@@ -12,6 +12,7 @@ Column {
     readonly property var tones: tray.tones
     required property real limit
     required property bool hintsEnabled
+    readonly property real backOffset: previous.x
     property var path: []
     readonly property bool canPin: !path.length && !!entry && !!tray.key(entry)
     readonly property real minimumHeight: heading.height + (canPin ? pin.height : 0)

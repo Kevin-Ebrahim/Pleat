@@ -28,8 +28,13 @@ class TraySession(SwayTest):
                           .replace("id: panel", """
             id: panel; TestCase { id: keys; when: false }
             property var heights: []
+            property var widths: []
             Connections {
                 target: side
+                function onWidthChanged() {
+                    if (side.opened && side.fold === 1)
+                        panel.widths.push([side.width, side.viewport.width])
+                }
                 function onHeightChanged() { if (side.opened) panel.heights.push(side.height) }
             }
         """)
@@ -60,6 +65,11 @@ class TraySession(SwayTest):
                         settled: page && page.progress === 1 && page.implicitHeight === page.contentHeight,
                         hint: !!find(panel.contentItem, "tip")})
                 }
+                if (name === "widths") {
+                    const history = panel.widths
+                    panel.widths = []
+                    return JSON.stringify(history)
+                }
                 if (name === "heights") {
                     const history = panel.heights
                     panel.heights = []
@@ -77,12 +87,15 @@ class TraySession(SwayTest):
                 if (button === "hint") return target?.hint ?? ""
                 if (button === "icon") return String(target && find(target, "icon")?.available)
                 if (!target || !target.enabled) return "waiting"
+                if (button === "tipWidth") return String(target.item?.width ?? 0)
                 if (button === "offset") {
                     const page = side.currentPage.panel
                     return String(target.mapToItem(page, target.width / 2, 0).x - page.width / 2)
                 }
                 if (button === "center") return String(target.mapToItem(panel.contentItem, target.width / 2, 0).x)
                 if (button === "hover") keys.mouseMove(target, target.width / 2, target.height / 2)
+                else if (button === "press") keys.mousePress(target, target.width / 2, target.height / 2, Qt.RightButton)
+                else if (button === "release") keys.mouseRelease(target, target.width / 2, target.height / 2, Qt.RightButton)
                 else if (button !== "probe")
                     keys.mouseClick(target, name === "tray" ? target.iconCenter : target.width / 2,
                         target.height / 2, button === "right" ? Qt.RightButton :
@@ -167,6 +180,35 @@ class TrayTest(TraySession):
         self.click("key", "Escape")
         self.assertEqual(json.loads(self.ipc("frame"))["width"], 176)
         self.assertEqual(self.ipc("focus"), "Mail")
+
+    def test_grid_skips_vacant_slots_without_moving_neighbours(self):
+        apps = {}
+        for name in ("Mail", "Music", "Files"):
+            apps[name] = self.app(name)
+            self.wait_for(lambda: self.status()[2]["count"] == len(apps))
+        self.click("tray")
+        self.click("Mail", "probe")
+        left, middle, right = sorted(apps, key=lambda name: float(self.ipc(name, "center")))
+        self.click("key", "Tab")
+        self.click("key", "Right")
+        self.assertEqual(self.ipc("focus"), middle)
+        center = self.ipc(right, "center")
+        apps[middle].terminate()
+        self.wait_for(lambda: self.status()[2]["count"] == 2)
+        self.assertEqual(self.ipc(right, "center"), center)
+        self.click("key", "Home")
+        self.assertEqual(self.ipc("focus"), left)
+        self.click("key", "Right")
+        self.assertEqual(self.ipc("focus"), right)
+        self.click(right, "press")
+        self.app("New app")
+        self.wait_for(lambda: self.status()[2]["count"] == 3)
+        self.assertEqual(self.ipc("focus"), right)
+        self.click(right, "release")
+        self.click("Pin to bar", "probe")
+        self.click("key", "Escape")
+        self.click("key", "Left")
+        self.assertEqual(self.ipc("focus"), left)
 
     def test_pin_only_selected_account(self):
         self.app("Personal", "dropbox")
@@ -315,12 +357,22 @@ class TrayMotionTest(TraySession):
         self.open_grid()
         self.click(name, "hover")
         self.wait_for(lambda: self.frame()["hint"])
+        self.assertGreater(float(self.ipc("tip", "tipWidth")), self.frame()["width"])
         self.click(name, "right")
         self.click("Mute", "probe")
         self.wait_for(lambda: self.frame()["settled"])
         self.assertFalse(self.frame()["hint"])
         self.click("Pin to bar")
         self.click("pin " + name, "probe")
+        self.wait_for(lambda: self.frame()["settled"])
+        self.ipc("widths")
+        self.click("pin " + name, "right")
+        self.wait_for(lambda: self.frame()["settled"])
+        widths = json.loads(self.ipc("widths"))
+        expanding = [page for surface, page in widths if 100 < surface < 322]
+        self.assertTrue(expanding)
+        self.assertEqual(set(expanding), {322})
+        self.click("key", "Escape")
         self.click("tray")
         self.wait_for(lambda: not self.frame()["visible"])
         self.click("pin " + name, "hover")

@@ -80,11 +80,13 @@ Surface {
     property real dock: Style.reduced ? 1 : 0
     readonly property real maxWidth: parent.width - 2 * edge
     readonly property real targetWidth: joined ? joinedWidth
-        : Math.min(currentPage?.trayPanel?.popupWidth ?? requestedWidth, maxWidth)
+        : Math.min(currentPage?.trayPanel?.destinationWidth ?? requestedWidth, maxWidth)
     readonly property real targetHeight: currentPage?.height ?? 0
-    readonly property real targetX: Math.min(parent.width - edge - targetWidth,
-                                            Math.max(edge, origin - targetWidth / 2))
-    readonly property real fullWidth: interpolate(startWidth, targetWidth)
+    // The tray page lays out at its destination while the surface clips it.
+    readonly property real surfaceWidth: currentPage?.trayPanel?.surfaceWidth ?? targetWidth
+    readonly property real targetX: Math.min(parent.width - edge - surfaceWidth,
+                                            Math.max(edge, origin - surfaceWidth / 2))
+    readonly property real fullWidth: interpolate(startWidth, surfaceWidth)
     readonly property real fullHeight: interpolate(startHeight, targetHeight)
     property real startWidth: 0
     property real startHeight: 0
@@ -262,7 +264,7 @@ Surface {
 
     Item {
         id: content
-        width: root.joined ? root.targetWidth : root.fullWidth
+        width: root.joined || root.currentPage?.trayPanel ? root.targetWidth : root.fullWidth
         height: root.joined ? root.targetHeight : root.fullHeight
         readonly property var initial: !root.moving ? null
             : root.islandSurface ? root.motion.start.islandFrame : root.motion.start.sideFrame

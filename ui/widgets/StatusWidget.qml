@@ -93,9 +93,10 @@ PopupTarget {
             spec: root.spec
             onDismissRequested: pointer => root.page.host.dismiss(!pointer)
             onMenuRequested: (item, pointer, pinCenter) => {
-                if (!root.page.selected || !root.page.host.opened) root.popupRequested(root.spec.id, !pointer)
+                const opening = !root.page.selected || !root.page.host.opened
+                if (opening) root.popupRequested(root.spec.id, !pointer)
                 const panel = root.page.panel as TrayPanel
-                if (panel) panel.showMenu(item, pointer, pinCenter)
+                if (panel) panel.showMenu(item, pointer, pinCenter, opening)
             }
         }
     }

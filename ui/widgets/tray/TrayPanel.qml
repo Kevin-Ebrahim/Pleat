@@ -19,10 +19,16 @@ NavigablePanel {
     readonly property real destinationWidth: selected ? menuWidth : gridWidth
     property real previousWidth: 0
     property real startProgress: 0
-    readonly property real popupWidth: {
-        if (Style.reduced || pinCenter >= 0 || progress === 1) return destinationWidth
+    readonly property real surfaceWidth: {
+        if (Style.reduced || progress === 1) return destinationWidth
         const fraction = (progress - startProgress) / (1 - startProgress)
         return previousWidth + (destinationWidth - previousWidth) * fraction
+    }
+    // The back button extends into the padding. Begin the fade only when it fits.
+    readonly property real reveal: {
+        const margin = padding + (selected ? menu.backOffset : 0)
+        const remaining = (destinationWidth - surfaceWidth) / 2
+        return Math.min(progress, Math.max(0, 1 - remaining / margin))
     }
     property real pinCenter: -1
     property real previousHeight: 0
@@ -31,7 +37,7 @@ NavigablePanel {
     // Keep the previous height until the app supplies the new menu rows.
     function switchView(pointer, forward) {
         hover.keyboardNavigation = true
-        const currentWidth = popupWidth
+        const currentWidth = surfaceWidth
         previousHeight = enabled ? implicitHeight : 0
         animateLateResize = pointer
         navigate(pointer, forward)
@@ -39,9 +45,10 @@ NavigablePanel {
         startProgress = progress < 1 ? progress : 0
     }
 
-    function showMenu(item, pointer, center) {
+    function showMenu(item, pointer, center, opening) {
         pinCenter = center
         switchView(pointer, true)
+        if (opening) previousWidth = menuWidth
         selected = item
         menu.reset()
         forceActiveFocus()
@@ -49,7 +56,7 @@ NavigablePanel {
     function goBack(pointer) {
         switchView(pointer, false)
         if (menu.pop()) return
-        const index = apps.indexOf(selected)
+        const index = slots.indexOf(selected)
         selected = null
         if (!pointer && index >= 0) {
             grid.currentIndex = index
@@ -65,29 +72,30 @@ NavigablePanel {
         animateLateResize = false
         pinCenter = -1
     }
-    // Keep the same columns and delegates under the pointer until the tray closes.
+    // Leave gaps until close so neither exits nor registrations replace a target under the pointer.
     ListModel {
-        id: apps
+        id: slots
         function indexOf(item) {
             for (let i = 0; i < count; ++i)
-                if (get(i).entry === item) return i
+                if (!get(i).vacant && get(i).app === item) return i
             return -1
         }
         function sync(items) {
-            for (let i = count - 1; i >= 0; --i)
-                if (!items.includes(get(i).entry)) remove(i)
+            for (let i = 0; i < count; ++i)
+                if (!get(i).vacant && !items.includes(get(i).app)) setProperty(i, "vacant", true)
             for (const item of items)
-                if (indexOf(item) < 0) insert(count, {entry: item})
+                if (indexOf(item) < 0) insert(count, {app: item, vacant: false})
+            if (grid.currentIndex < 0 || get(grid.currentIndex).vacant) grid.seek(0, 1)
         }
     }
     Component.onCompleted: {
         columns = Math.max(1, Math.min(4, tray.items.length))
-        apps.sync(tray.items)
+        slots.sync(tray.items)
     }
     Connections {
         target: root.tray
         function onItemsChanged() {
-            apps.sync(root.tray.items)
+            slots.sync(root.tray.items)
             if (root.selected && !root.tray.items.includes(root.selected)) root.selected = null
         }
     }
@@ -105,18 +113,35 @@ NavigablePanel {
         PanelScroll on contentY { id: motion; widget: root.tray }
         activeFocusOnTab: true
         onActiveFocusChanged: if (activeFocus) hover.keyboardNavigation = true
-        Keys.onPressed: event => {
-            if ([Qt.Key_Left, Qt.Key_Right, Qt.Key_Up, Qt.Key_Down, Qt.Key_Home, Qt.Key_End].includes(event.key))
-                hover.keyboardNavigation = true
-            if (event.key === Qt.Key_Home || event.key === Qt.Key_End) {
-                currentIndex = event.key === Qt.Key_Home ? 0 : count - 1
-                event.accepted = true
+        function seek(start, step) {
+            for (let i = start; i >= 0 && i < count; i += step) {
+                if (slots.get(i).vacant) continue
+                currentIndex = i
+                return
             }
         }
-        opacity: root.progress
+        Keys.onPressed: event => {
+            switch (event.key) {
+            case Qt.Key_Home: seek(0, 1); break
+            case Qt.Key_End: seek(count - 1, -1); break
+            case Qt.Key_Left: seek(currentIndex - 1, -1); break
+            case Qt.Key_Right: seek(currentIndex + 1, 1); break
+            case Qt.Key_Up: seek(currentIndex - columns, -columns); break
+            case Qt.Key_Down: seek(currentIndex + columns, columns); break
+            default: return
+            }
+            hover.keyboardNavigation = true
+            event.accepted = true
+        }
+        opacity: root.reveal
+        enabled: opacity > 0
         x: (root.width - width) / 2 + root.slide
-        model: apps
+        model: slots
         delegate: TrayButton {
+            required property SystemTrayItem app
+            required property bool vacant
+            entry: vacant ? null : app
+            visible: !!entry
             tray: root.tray
             width: grid.cellWidth
             height: grid.cellHeight
@@ -131,7 +156,8 @@ NavigablePanel {
         hintsEnabled: hover.hoverEnabled
         entry: root.selected
         width: Math.max(1, root.menuWidth - 2 * root.padding)
-        opacity: root.progress
+        opacity: root.reveal
+        enabled: opacity > 0
         x: (root.width - width) / 2 + root.slide
         onBack: pointer => root.goBack(pointer)
         onForward: pointer => root.switchView(pointer, true)

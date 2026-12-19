@@ -121,6 +121,7 @@ MouseArea {
         tones: root.tones
         label: root.hint
         requested: root.hintsEnabled && root.highlighted && !root.pressed
+        useWindowBounds: true
         topBoundary: root
     }
 }
