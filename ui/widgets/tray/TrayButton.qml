@@ -59,7 +59,8 @@ MouseArea {
         color: fill.value
         ColorFade {
             id: fill
-            target: root.highlighted ? root.tones.line : "transparent"
+            target: !root.highlighted ? "transparent"
+                : root.inBar ? root.tones.line : Qt.alpha(root.tones.ink, 0.09)
             motionEnabled: face.motionEnabled && root.showHover
         }
         TrayIcon {
@@ -97,7 +98,12 @@ MouseArea {
             horizontalAlignment: Text.AlignHCenter
             font.family: root.tones.family
             font.pixelSize: 11
-            color: root.tones.ink
+            color: labelFade.value
+            ColorFade {
+                id: labelFade
+                target: root.highlighted || root.activeFocus ? root.tones.ink : root.tones.muted
+                motionEnabled: face.motionEnabled && root.showHover && !root.activeFocus
+            }
         }
         Glyph {
             visible: !root.inBar && root.tray.isPinned(root.entry)

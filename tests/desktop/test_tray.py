@@ -56,7 +56,7 @@ class TraySession(SwayTest):
                 if (name === "frame") {
                     const page = side.currentPage?.panel
                     return JSON.stringify({visible: side.visible, instant: side.instant, origin: side.origin,
-                        fold: side.fold, scale: side.viewport.scale, height: side.height, progress: page?.progress,
+                        fold: side.fold, width: side.width, scale: side.viewport.scale, height: side.height, progress: page?.progress,
                         settled: page && page.progress === 1 && page.implicitHeight === page.contentHeight,
                         hint: !!find(panel.contentItem, "tip")})
                 }
@@ -142,6 +142,30 @@ class TrayTest(TraySession):
         two.terminate()
         one.terminate()
         self.wait_for(lambda: not self.status()[0] and not self.status()[3])
+
+    def test_grid_keeps_targets_until_reopened(self):
+        self.app("Mail")
+        self.wait_for(lambda: self.status()[0])
+        self.click("tray")
+        self.click("Mail", "hover")
+        center = self.ipc("Mail", "center")
+        self.assertEqual(json.loads(self.ipc("frame"))["width"], 100)
+        self.app("Files")
+        self.click("Files", "probe")
+        self.assertEqual(self.ipc("Mail", "center"), center)
+        self.assertEqual(json.loads(self.ipc("frame"))["height"], 152)
+        self.click("tray")
+        self.wait_for(lambda: not json.loads(self.ipc("frame"))["visible"])
+        self.click("tray")
+        self.click("Mail", "probe")
+        frame = json.loads(self.ipc("frame"))
+        self.assertEqual((frame["width"], frame["height"]), (176, 88))
+        self.click("Mail", "right")
+        self.click("Mute", "probe")
+        self.assertEqual(json.loads(self.ipc("frame"))["width"], 322)
+        self.click("key", "Escape")
+        self.assertEqual(json.loads(self.ipc("frame"))["width"], 176)
+        self.assertEqual(self.ipc("focus"), "Mail")
 
     def test_pin_only_selected_account(self):
         self.app("Personal", "dropbox")
@@ -314,6 +338,7 @@ class TrayMotionTest(TraySession):
             self.app(name)
         self.wait_for(lambda: self.status()[2]["count"] == 5)
         self.open_grid()
+        self.assertEqual(self.frame()["width"], 328)
         initial = self.frame()["height"]
         self.ipc("heights")
         self.click("Work calendar", "right")

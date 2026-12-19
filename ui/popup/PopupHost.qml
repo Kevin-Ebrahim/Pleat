@@ -79,7 +79,8 @@ Surface {
     property real fold: Style.reduced ? 1 : 0
     property real dock: Style.reduced ? 1 : 0
     readonly property real maxWidth: parent.width - 2 * edge
-    readonly property real targetWidth: joined ? joinedWidth : Math.min(requestedWidth, maxWidth)
+    readonly property real targetWidth: joined ? joinedWidth
+        : Math.min(currentPage?.trayPanel?.popupWidth ?? requestedWidth, maxWidth)
     readonly property real targetHeight: currentPage?.height ?? 0
     readonly property real targetX: Math.min(parent.width - edge - targetWidth,
                                             Math.max(edge, origin - targetWidth / 2))
