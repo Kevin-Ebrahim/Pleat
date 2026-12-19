@@ -299,7 +299,10 @@ impl Change<'_> {
                 plan.missing.join(", ")
             );
         } else if !dry_run && !removing && layout.is_file() {
-            println!("Check with pleat check --config '{}'", layout.display());
+            println!(
+                "Check with pleat check --config {}",
+                crate::terminal::quote(layout)
+            );
         }
         Ok(())
     }

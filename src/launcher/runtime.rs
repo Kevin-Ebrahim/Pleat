@@ -4,7 +4,7 @@ use anyhow::{Context, Result, bail, ensure};
 use serde_json::Value;
 use std::{
     io::Read,
-    path::Path,
+    path::{Path, PathBuf},
     process::{Command, ExitCode, Stdio},
     thread,
     time::{Duration, Instant},
@@ -43,6 +43,23 @@ fn reply(mut cmd: Command, deadline: Instant) -> Result<String> {
     Ok(out.join().unwrap()?.trim().to_owned())
 }
 
+#[derive(serde::Deserialize)]
+pub(super) struct Instance {
+    pub(super) config_path: PathBuf,
+    pub(super) id: String,
+}
+
+pub(super) fn instances() -> Result<Vec<Instance>> {
+    let mut cmd = Command::new("qs");
+    cmd.args(["list", "--all", "--json"]);
+    let data = reply(cmd, Instant::now() + LIMIT)?;
+    // Quickshell 0.3.2 reports an empty list as plain text.
+    if data == "No running instances." {
+        return Ok(Vec::new());
+    }
+    serde_json::from_str(&data).context("Invalid Quickshell instance list")
+}
+
 impl Installation {
     fn rpc(&self, args: &[&str], deadline: Instant) -> Result<String> {
         let mut cmd = self.target("ipc");
@@ -77,19 +94,26 @@ impl Installation {
     }
 
     pub fn stop(&self) -> Result<ExitCode> {
-        let status = self.target("kill").status()?;
+        let legacy = self.legacy_instance();
+        let status = self.target_for("kill", legacy.as_deref()).status()?;
         if !status.success() {
             return Ok(ExitCode::from(status.code().unwrap_or(1) as u8));
         }
+        // A failed IPC call alone cannot distinguish a stopped bar from a
+        // running shell that does not implement the summary method.
         let deadline = Instant::now() + LIMIT;
-        while self.summary(deadline).is_ok() {
-            ensure!(
-                Instant::now() < deadline,
-                "Could not confirm that the bar stopped"
-            );
+        let current = self.shell.join("shell.qml");
+        while instances()
+            .context("Could not confirm shutdown")?
+            .iter()
+            .any(|instance| match &legacy {
+                Some(id) => instance.id == *id,
+                None => instance.config_path == current,
+            })
+        {
+            ensure!(Instant::now() < deadline, "Timed out confirming shutdown");
             thread::sleep(Duration::from_millis(40));
         }
-        ensure!(Instant::now() < deadline, "Timed out confirming shutdown");
         println!("Stopped Pleat.");
         Ok(ExitCode::SUCCESS)
     }

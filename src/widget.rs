@@ -81,10 +81,6 @@ pub enum Template {
 
 impl Operation {
     pub fn run(self, json: bool, config: Option<PathBuf>) -> Result<ExitCode> {
-        ensure!(
-            !json || matches!(self, Self::Check { .. } | Self::List),
-            "--json requires widget check or widget list"
-        );
         if !matches!(
             self,
             Self::New { .. } | Self::Check { .. } | Self::Preview { .. }
@@ -92,10 +88,6 @@ impl Operation {
             let layout = std::path::absolute(config.unwrap_or_else(layout::personal))?;
             return distribution::run(self, &layout, json);
         }
-        ensure!(
-            config.is_none(),
-            "this operation takes a widget path directly, without --config"
-        );
         let path = match &self {
             Self::New {
                 directory,
@@ -129,7 +121,7 @@ impl Operation {
                 } else {
                     format!(
                         "install {} --config path/to/pleat.yaml",
-                        preview::quote(package)
+                        crate::terminal::quote(package)
                     )
                 };
                 anyhow::bail!(
@@ -162,7 +154,7 @@ fn create(directory: &Path, template: Template) -> Result<()> {
         anyhow::bail!(
             "{} already contains a widget. Try pleat widget preview {}",
             crate::terminal::path(directory),
-            preview::quote(directory)
+            crate::terminal::quote(directory)
         );
     }
     let flat = directory.with_extension("yaml");
@@ -219,7 +211,7 @@ fn create(directory: &Path, template: Template) -> Result<()> {
     }
     println!(
         "\nTry it with pleat widget preview {}",
-        preview::quote(directory)
+        crate::terminal::quote(directory)
     );
     Ok(())
 }
