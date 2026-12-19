@@ -155,10 +155,6 @@ esac
         self.host = self.start("qs", "-n", "-p", shell)
         self.expect(False)
 
-    def ipc(self, *args):
-        return subprocess.run(["qs", "ipc", "--pid", str(self.host.pid), "call", "pleat", *args],
-                              env=self.env, capture_output=True, text=True, timeout=3, check=False)
-
     def drive(self, action):
         self.wait_for(lambda: self.ipc("drive", action).stdout.strip() == "ok")
 

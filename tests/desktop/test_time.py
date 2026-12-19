@@ -2,7 +2,6 @@
 
 import json
 import shutil
-import subprocess
 import time
 from datetime import date, datetime, timedelta, timezone
 
@@ -251,10 +250,6 @@ defaults: {popup: {duration: 0}}
         self.env["PLEAT_SNAPSHOT"] = json.dumps(snapshot(self.layout, self.env))
         self.host = self.start("qs", "-n", "-p", self.shell)
         self.wait_for(lambda: self.ipc("status").returncode == 0)
-
-    def ipc(self, *args):
-        return subprocess.run(["qs", "ipc", "--pid", str(self.host.pid), "call", "pleat", *args],
-                              env=self.env, capture_output=True, text=True, timeout=3)
 
     def drive(self, action):
         result = self.ipc("drive", action)
@@ -762,10 +757,10 @@ islands:
         self.wait_for(lambda: progress() < extended)
         self.drive("Cancel")
 
-    def start_shared_timer(self):
+    def start_shared_timer(self, seconds):
         self.drive("click:timer")
         self.drive("field:min:0")
-        self.drive("field:sec:4")
+        self.drive(f"field:sec:{seconds}")
         self.drive("Start")
         saved = self.home / "state/pleat/timer/timer.ini"
         self.wait_for(saved.exists)
@@ -776,7 +771,7 @@ islands:
         return first, self.host
 
     def test_concurrent_expiry_sends_one_notice(self):
-        first, second = self.start_shared_timer()
+        first, second = self.start_shared_timer(4)
         notices = self.home / "notices"
         self.wait_for(notices.exists)
         for self.host in [first, second]:
@@ -784,12 +779,15 @@ islands:
         self.assertEqual(notices.read_text().count("Timer finished"), 1)
 
     def test_second_bar_cannot_finish_an_extended_timer(self):
-        first, second = self.start_shared_timer()
+        first, second = self.start_shared_timer(8)
         self.host = first
+        saved = self.home / "state/pleat/timer/timer.ini"
+        original = saved.read_bytes()
         self.drive("+1 min")
+        self.wait_for(lambda: saved.read_bytes() != original)
         self.host = second
-        self.wait_for(lambda: self.drive("bar:timer") in ("01:00", "00:59", "00:58"))
-        self.assertTrue(self.drive("bar:timer"))
+        self.drive("expire:timer")
+        self.wait_for(lambda: self.drive("bar:timer").startswith("01:"))
         self.restart()
         self.assertTrue(self.drive("bar:timer"))
         self.assertFalse((self.home / "notices").exists())
@@ -801,8 +799,10 @@ islands:
         self.restart()
         self.drive("click:timer")
         self.drive("field:min:0")
-        self.drive("field:sec:2")
+        self.drive("field:sec:8")
         self.drive("Start")
+        self.assertTrue(self.drive("bar:timer"))
+        self.drive("expire:timer")
         notices = self.home / "notices"
         self.wait_for(notices.exists)
         self.assertNotIn("broken", saved.read_text())
@@ -942,7 +942,13 @@ widgets:
     def test_packaged_activities_keep_separate_counts_through_reload(self):
         examples = ROOT / "config/examples"
         shutil.copytree(examples / "widgets/tally", self.home / "widgets/tally")
-        layout = (examples / "instances.yaml").read_text()
+        shutil.copyfile(examples / "instances.yaml", self.home / "example.yaml")
+        # Keep edits to the example's increment independent of the test inputs.
+        layout = """imports: [example.yaml]
+widgets:
+  sets: {label: Sets}
+  reps: {settings: {increment: 2}}
+"""
         self.layout.write_text(layout)
         self.wait_for(lambda: self.drive("probe:sets") == "0" and self.drive("probe:reps") == "0")
         self.wait_for(lambda: self.drive("activity:ready") == "yes")

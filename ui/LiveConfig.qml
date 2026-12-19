@@ -30,6 +30,7 @@ QtObject {
     property var paths: snapshot.watch
     property bool refreshWatches: false
     property bool bundled: Quickshell.env("PLEAT_BUNDLED_LAYOUT") === "1"
+    readonly property bool preview: Quickshell.env("PLEAT_WIDGET_PREVIEW") === "1"
 
     function reload() {
         debounce.restart()
@@ -112,8 +113,11 @@ QtObject {
         }
     }
     property Process validator: Process {
-        command: [Quickshell.env("PLEAT_EXECUTABLE") || Quickshell.shellDir + "/../pleat",
-                  "check", "--json"].concat(root.bundled ? [] : ["--config", root.snapshot.path])
+        command: {
+            const pleat = Quickshell.env("PLEAT_EXECUTABLE") || Quickshell.shellDir + "/../pleat"
+            if (root.preview) return [pleat, "widget", "check", root.snapshot.path, "--json"]
+            return [pleat, "check", "--json"].concat(root.bundled ? [] : ["--config", root.snapshot.path])
+        }
         stdout: StdioCollector { onStreamFinished: root.receive(text) }
     }
 }
