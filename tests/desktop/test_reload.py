@@ -38,6 +38,29 @@ class ReloadSession(SwayTest):
 
 
 class CustomLaunchTest(ReloadSession):
+    def test_validator_start_failure_is_final_even_after_automatic_recovery(self):
+        validator = self.home / "validator"
+        self.env.update(PLEAT_EXECUTABLE=str(validator), PLEAT_SNAPSHOT=json.dumps(snapshot(self.layout, self.env)))
+        self.host = self.start("qs", "-n", "-p", ROOT / "ui")
+        self.expect(1, ["audio", "network"], False)
+
+        request = self.ipc("requestReload").stdout.strip()
+
+        def outcome():
+            return json.loads(self.ipc("reloadResult", request).stdout)
+
+        self.wait_for(lambda: outcome()["state"] != "pending")
+        failed = outcome()
+        self.assertEqual(failed["state"], "failed")
+        self.assertIn("validator", failed["error"])
+        self.expect(1, ["audio", "network"], False, "validator")
+
+        validator.symlink_to(ROOT / "pleat")
+        self.layout.write_text("islands: [{widgets: [stopwatch]}]")
+        self.expect(2, ["stopwatch"], False)
+        self.assertEqual(outcome(), failed)
+
+
     def test_reload_remembers_rejection_after_profile_recovery(self):
         examples = ROOT / "config/examples"
         shutil.copytree(examples / "widgets/tally", self.home / "widgets/tally")
@@ -1178,6 +1201,14 @@ class FirstLaunchTest(SwayTest):
         self.assertEqual(initial["config"]["path"], str(ROOT / "config/pleat.yaml"))
         layout = self.home / ".config/pleat/pleat.yaml"
         self.assertFalse(layout.exists())
+        layout.parent.mkdir(parents=True, exist_ok=True)
+        layout.write_text("islands: [")
+        rejected = subprocess.run([ROOT / "pleat", "reload"], env=self.env, text=True,
+                                  capture_output=True, check=True, timeout=6)
+        self.assertIn("Could not reload ~/.config/pleat/pleat.yaml", rejected.stderr)
+        self.assertEqual(state()["config"]["path"], initial["config"]["path"])
+        self.assertEqual(state()["config"]["revision"], initial["config"]["revision"])
+        layout.unlink()
         run("edit")
         self.wait_for(lambda: state()["config"]["path"] == str(layout))
         layout.write_text("islands: [{widgets: [audio]}]")

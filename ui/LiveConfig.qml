@@ -41,7 +41,7 @@ QtObject {
     property var completed: []
 
     function request(): string {
-        if (pending) finish("superseded")
+        if (pending) finish(pending, "superseded")
         pending = session + "/" + (++sequence)
         reload()
         return pending
@@ -53,11 +53,11 @@ QtObject {
         return completed.find(r => r.id === id)?.data ?? '{"state":"expired"}'
     }
 
-    function finish(state, details = null) {
-        if (!pending) return
+    function finish(id, state, details = null, path = snapshot.path) {
+        if (!id || id !== pending) return
         const data = JSON.stringify({state, revision, profile: config.profile ?? "base",
-            path: snapshot.path, error: diagnostic || error, details})
-        completed.push({id: pending, data})
+            path, error: diagnostic || error, details})
+        completed.push({id, data})
         if (completed.length > 32) completed.shift()
         pending = ""
     }
@@ -123,9 +123,19 @@ QtObject {
         return true
     }
 
-    function receive(text) {
-        // A newer save is already queued. Do not publish an intermediate edit.
-        if (debounce.running) return
+    function failed(id, message) {
+        error = message
+        diagnostic = ""
+        finish(id, "failed")
+        console.warn("Pleat kept its previous configuration:", error)
+    }
+
+    function receive(id, text) {
+        // Never let the next save answer a request for a discarded attempt.
+        if (debounce.running) {
+            finish(id, "superseded")
+            return
+        }
         diagnostic = ""
         try {
             const next = JSON.parse(text)
@@ -138,7 +148,7 @@ QtObject {
                     rejection.accepted = instances(snapshot)[rejection.instance]?.spec.settings?.[rejection.key]
                 error = String(Error(next.error))
                 diagnostic = next.diagnostic ?? ""
-                finish("rejected", rejection)
+                finish(id, "rejected", rejection, next.path)
                 console.warn("Pleat kept its previous configuration:", error)
                 return
             }
@@ -152,17 +162,15 @@ QtObject {
                     && (!snapshot.instances || sameSettings(snapshot.instances, next.instances))) {
                 snapshot.watch = next.watch
                 snapshot.instances = next.instances
-                finish("unchanged")
+                finish(id, "unchanged")
                 return
             }
-            const diff = pending ? changes(snapshot, next) : null
+            const diff = id ? changes(snapshot, next) : null
             snapshot = next
             revision++
-            finish("applied", diff)
+            finish(id, "applied", diff)
         } catch (failure) {
-            error = String(failure)
-            finish("failed")
-            console.warn("Pleat kept its previous configuration:", error)
+            failed(id, String(failure))
         }
     }
 
@@ -189,16 +197,40 @@ QtObject {
                 root.watchers.active = true
                 root.refreshWatches = false
             }
-            if (root.validator.running) restart()
-            else root.validator.running = true
+            if (checker.attempt) restart()
+            else checker.begin(root.pending)
         }
     }
     property Process validator: Process {
+        id: checker
         command: {
             const pleat = Quickshell.env("PLEAT_EXECUTABLE") || Quickshell.shellDir + "/../pleat"
             if (root.preview) return [pleat, "widget", "check", root.snapshot.path, "--json"]
             return [pleat, "check", "--json", "--runtime-report"].concat(root.bundled ? [] : ["--config", root.snapshot.path])
         }
-        stdout: StdioCollector { onStreamFinished: root.receive(text) }
+        // A failed start emits runningChanged(false) without output or exited.
+        // An empty request ID belongs to the file watcher.
+        property var attempt: null
+        function begin(id: string): void {
+            attempt = {id, started: false}
+            running = true
+        }
+        onStarted: attempt.started = true
+        onRunningChanged: {
+            if (!running && attempt && !attempt.started) {
+                const id = attempt.id
+                attempt = null
+                root.failed(id, "Could not start the layout validator at " + command[0])
+            }
+        }
+        stdout: StdioCollector { id: output }
+        onExited: (code, status) => {
+            const id = attempt.id
+            attempt = null
+            if (status !== 0 || code > 1)
+                root.failed(id, "Layout validator exited unexpectedly (code " + code + ")")
+            else
+                root.receive(id, output.text)
+        }
     }
 }
