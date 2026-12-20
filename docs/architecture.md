@@ -66,6 +66,20 @@ round them. If validation stops before the current declaration loads,
 the CLI can show the last accepted constraints and labels them as such.
 These details stay out of public `check --json` output.
 
+## Previewing a widget
+
+`widget check` and `widget preview` resolve the same standalone definition.
+The preview runs `ui/preview.qml` in its own Quickshell instance. On a save,
+`LiveConfig` associates the changed files with that validation attempt.
+The private `widget check --json --runtime-report` response includes the
+component URLs or, when available, the source line that failed validation.
+
+`ui/PreviewFeedback.qml` waits for the window and any eager QML activity
+before announcing readiness. Each loader reports its own result for the
+current revision. A popup can first load long after startup. The terminal
+reader in `src/widget/preview.rs` identifies JSON events by a per-launch
+prefix and handles Quickshell warnings separately.
+
 ## Changing a widget package
 
 `src/widgets/change.rs` uses the layout resolver to inspect the proposed
