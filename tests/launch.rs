@@ -76,6 +76,7 @@ esac"#,
         r#"{"state":"applied","revision":4,"details":[{"action":"Added"}]}"#,
         r#"{"state":"rejected","error":"bad input"}"#,
         r#"{"state":"unchanged","revision":0}"#,
+        r#"{"state":"failed","error":"validator exited"}"#,
         r#"{"state":"expired"}"#,
         r#"{"state":"restarted"}"#,
         r#"{"state":"superseded"}"#,
@@ -122,7 +123,7 @@ fn moved_checkout_and_package_use_their_own_defaults_and_shell() {
 echo "$*" >> calls
 case "$*" in
     list*) if [ -f launched ]; then read -r shell < launched; printf '[{"id":"active","config_path":"%s/shell.qml"}]' "$shell"; else echo '[]'; fi ;;
-    -d*) echo "$PLEAT_LAUNCH" > launch; echo "$4" > launched ;;
+    -d*) printf '%s' "$PLEAT_SNAPSHOT" > snapshot; echo "$PLEAT_LAUNCH" > launch; echo "$4" > launched ;;
     *summary) read -r launch < launch; printf '{"launch":"%s","screen":"test","profile":"base","revision":1,"path":"/running.yaml","count":2,"error":""}' "$launch" ;;
     *requestReload) echo test/1 ;;
     *reloadResult*) echo '{"state":"unchanged","revision":1}' ;;
@@ -142,7 +143,13 @@ esac
         assert_eq!(snapshot["path"], layout.to_str().unwrap());
         assert_eq!(snapshot["config"]["widgets"][0]["id"], "local");
         let shell = root.join("ui");
+        let report: Value =
+            serde_json::from_str(&run(&["check", "--json", "--runtime-report"])).unwrap();
         assert!(run(&["start"]).contains("Started Pleat on test"));
+        let launched: Value =
+            serde_json::from_slice(&fs::read(dir.path().join("snapshot")).unwrap()).unwrap();
+        assert_eq!(launched, report);
+        assert_eq!(launched["instances"]["local"]["definition"], "local");
         assert!(run(&["start", "--config", "missing.yaml"]).contains("already running"));
         assert!(run(&["reload"]).contains("revision 1"));
         let log = fs::read_to_string(&calls).unwrap();

@@ -287,12 +287,11 @@ fn run(args: Args) -> Result<ExitCode> {
     }
     let result = snapshot(&path, defaults, profile);
     if args.json {
-        if args.runtime_report
-            && let Some(rejected) = &result.rejected
-        {
-            let mut response = serde_json::to_value(&result)?;
-            response["rejected"] = serde_json::to_value(rejected)?;
-            println!("{response}");
+        if args.runtime_report {
+            println!(
+                "{}",
+                serde_json::to_string(&result.runtime_report(terminal::diagnostic))?
+            );
         } else {
             println!("{}", serde_json::to_string(&result)?);
         }

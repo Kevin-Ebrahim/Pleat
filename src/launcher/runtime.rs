@@ -173,6 +173,9 @@ enum ReloadReply {
     Superseded,
     Expired,
     Restarted,
+    Failed {
+        error: String,
+    },
     #[serde(untagged)]
     Complete(ReloadOutcome),
 }
@@ -314,6 +317,7 @@ impl Bar {
                 .context("Reload confirmation interrupted")?;
             match serde_json::from_str(&result).context("Invalid reload response")? {
                 ReloadReply::Pending => retry(self.deadline)?,
+                ReloadReply::Failed { error } => bail!("Could not validate the reload. {error}"),
                 ReloadReply::Superseded => bail!("A newer request superseded this reload."),
                 ReloadReply::Expired => bail!("The bar no longer has this reload result."),
                 ReloadReply::Restarted => bail!("The bar restarted before reload confirmation."),

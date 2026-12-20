@@ -2,7 +2,7 @@
 // the resolved scalar values travel to a running widget.
 use crate::{
     Object,
-    config::{Document, Field, Site, compose::Resets},
+    config::{Diagnostic, Document, Field, Site, compose::Resets},
     mapping,
 };
 use anyhow::{Context, Result, ensure};
@@ -312,6 +312,7 @@ pub struct RejectedSetting {
     pub key: std::string::String,
     pub site: Site,
     pub received: Value,
+    pub reason: std::string::String,
     pub spec: Value,
 }
 
@@ -361,12 +362,19 @@ pub(crate) fn resolve(
                 .ok_or_else(|| field.error("unknown widget setting"))?;
             Type::parse(spec, &field)?
                 .check_value(spec, value, &field)
-                .with_context(|| RejectedSetting {
-                    instance: name.into(),
-                    key: key.clone(),
-                    site: field.site(),
-                    received: value.clone(),
-                    spec: spec.clone(),
+                .map_err(|error| {
+                    let reason = error
+                        .downcast_ref::<Diagnostic>()
+                        .map(|d| d.message.clone())
+                        .unwrap_or_else(|| error.to_string());
+                    error.context(RejectedSetting {
+                        instance: name.into(),
+                        key: key.clone(),
+                        site: field.site(),
+                        received: value.clone(),
+                        reason,
+                        spec: spec.clone(),
+                    })
                 })?;
             values.insert(key, spec, value, ValueSite::Override(field.site()));
         }

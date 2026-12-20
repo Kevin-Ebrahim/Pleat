@@ -26,6 +26,7 @@ QtObject {
     }
     readonly property var config: snapshot.config
     property string error: ""
+    property string diagnostic: ""
     property int revision: 1
     property var paths: snapshot.watch
     property bool refreshWatches: false
@@ -55,23 +56,24 @@ QtObject {
     function finish(state, details = null) {
         if (!pending) return
         const data = JSON.stringify({state, revision, profile: config.profile ?? "base",
-            path: snapshot.path, error, details})
+            path: snapshot.path, error: diagnostic || error, details})
         completed.push({id: pending, data})
         if (completed.length > 32) completed.shift()
         pending = ""
     }
 
-    function instances(layout: var): var {
+    function instances(saved: var): var {
         const items = Object.create(null)
-        for (const spec of layout.widgets.concat(layout.auxiliary ?? []))
-            items[spec.id] = {spec, places: []}
-        for (const island of layout.islands) {
-            const activities = island.dynamic?.activities ?? []
-            const lists = [island.widgets, ...(Array.isArray(activities)
-                ? [activities] : [activities.left ?? [], activities.right ?? []])]
-            lists.forEach((list, side) => list.forEach((id, index) => {
-                if (items[id]) items[id].places.push([island.id, island.position, side, index])
-            }))
+        if (saved.instances) {
+            for (const [id, entry] of Object.entries(saved.instances)) {
+                const [group, index] = entry.provider
+                items[id] = {spec: saved.config[group][index],
+                    definition: entry.definition, placements: entry.placements}
+            }
+        } else {
+            // A shell hot reload can inherit a launch from before the index existed.
+            for (const spec of saved.config.widgets.concat(saved.config.auxiliary ?? []))
+                items[spec.id] = {spec}
         }
         return items
     }
@@ -79,11 +81,12 @@ QtObject {
     function changes(before: var, after: var): var {
         const a = instances(before)
         const b = instances(after)
+        const indexed = before.instances && after.instances
         const diff = []
         for (const id of new Set([...Object.keys(a), ...Object.keys(b)])) {
             if (!a[id] || !b[id]) {
                 diff.push({id, action: a[id] ? "Removed" : "Added"})
-            } else if (!sameSettings(a[id], b[id])) {
+            } else if (!(indexed ? sameSettings(a[id], b[id]) : sameSettings(a[id].spec, b[id].spec))) {
                 const old = a[id].spec.settings ?? {}
                 const next = b[id].spec.settings ?? {}
                 const settings = []
@@ -123,37 +126,42 @@ QtObject {
     function receive(text) {
         // A newer save is already queued. Do not publish an intermediate edit.
         if (debounce.running) return
-        let rejection = null
+        diagnostic = ""
         try {
             const next = JSON.parse(text)
             if (next.error) {
                 // Track new dependencies too, so adding a missing widget repairs the layout.
                 const union = Array.from(new Set([...snapshot.watch, ...next.watch]))
                 if (JSON.stringify(paths) !== JSON.stringify(union)) paths = union
-                if (next.rejected) {
-                    rejection = next.rejected
-                    rejection.accepted = instances(config)[rejection.instance]?.spec.settings?.[rejection.key]
-                }
-                throw Error(next.error)
+                const rejection = next.rejected ?? null
+                if (rejection)
+                    rejection.accepted = instances(snapshot)[rejection.instance]?.spec.settings?.[rejection.key]
+                error = String(Error(next.error))
+                diagnostic = next.diagnostic ?? ""
+                finish("rejected", rejection)
+                console.warn("Pleat kept its previous configuration:", error)
+                return
             }
-            if (!next.config) throw Error("Missing configuration")
+            if (!next.config || !Array.isArray(next.watch)) throw Error("Missing configuration")
             error = ""
             if (JSON.stringify(paths) !== JSON.stringify(next.watch)) paths = next.watch
             // Creating a state directory can move a watch closer to a missing
             // theme file without changing any of the resolved settings.
             if (next.path !== snapshot.path) bundled = false
-            if (next.path === snapshot.path && sameSettings(snapshot.config, next.config)) {
+            if (next.path === snapshot.path && sameSettings(snapshot.config, next.config)
+                    && (!snapshot.instances || sameSettings(snapshot.instances, next.instances))) {
                 snapshot.watch = next.watch
+                snapshot.instances = next.instances
                 finish("unchanged")
                 return
             }
-            const diff = pending ? changes(config, next.config) : null
+            const diff = pending ? changes(snapshot, next) : null
             snapshot = next
             revision++
             finish("applied", diff)
         } catch (failure) {
             error = String(failure)
-            finish("rejected", rejection)
+            finish("failed")
             console.warn("Pleat kept its previous configuration:", error)
         }
     }

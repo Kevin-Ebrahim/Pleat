@@ -119,7 +119,11 @@ impl Installation {
     }
 
     fn prepare(&self, qs: &mut Command, snapshot: &Snapshot<'_>, shell: &Path) -> Result<usize> {
-        let data = serde_json::to_string(snapshot)?;
+        let data = if shell == self.shell {
+            serde_json::to_string(&snapshot.runtime_report(crate::terminal::diagnostic))?
+        } else {
+            serde_json::to_string(snapshot)?
+        };
         qs.env("PLEAT_SNAPSHOT", &data)
             .env("PLEAT_EXECUTABLE", &self.executable)
             .args(["-n", "-p"])

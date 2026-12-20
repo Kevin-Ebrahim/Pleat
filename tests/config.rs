@@ -38,6 +38,10 @@ impl Fixture {
     }
 
     fn with_profile(&self, action: &str, profile: Option<&str>) -> Value {
+        self.json(&[action], profile)
+    }
+
+    fn json(&self, args: &[&str], profile: Option<&str>) -> Value {
         let mut cmd = Command::new(env!("CARGO_BIN_EXE_pleat"));
         cmd.env_remove("PLEAT_PROFILE");
         if let Some(name) = profile {
@@ -54,7 +58,7 @@ impl Fixture {
         if path.exists() {
             cmd.arg("--config").arg(path);
         }
-        let output = cmd.args([action, "--json"]).output().unwrap();
+        let output = cmd.args(args).arg("--json").output().unwrap();
         let data: Value =
             serde_json::from_slice(&output.stdout).unwrap_or_else(|e| panic!("{e}: {output:?}"));
         let failed = data.get("error").is_some()
@@ -3467,9 +3471,9 @@ widgets:
     let report = pleat::inspect(&f.path("pleat.yaml"), Path::new("config"), None).unwrap();
     let timer = report.placements_of("timer").collect::<Vec<_>>();
     assert_eq!(timer.len(), 2);
-    assert!(matches!(&timer[0].kind, Activity { side } if side.as_deref() == Some("left")));
+    assert!(matches!(&timer[0].kind, Activity { side, .. } if side.as_deref() == Some("left")));
     assert_eq!(timer[0].site.line, 4);
-    assert!(matches!(&timer[1].kind, Button { position } if position == "right"));
+    assert!(matches!(&timer[1].kind, Button { position, .. } if position == "right"));
     assert_eq!(timer[1].site.line, 5);
     assert_eq!(report.placements_of("audio").count(), 1);
     assert!(
@@ -3984,5 +3988,82 @@ fn nested_imports_and_ambiguous_definitions_shorten_only_human_paths() {
                 "{message}"
             );
         }
+    }
+}
+
+#[test]
+fn runtime_comparisons_point_to_the_resolved_providers_and_keep_each_placement() {
+    let f = Fixture::new();
+    let private = |yaml: &str| {
+        f.write("pleat.yaml", yaml);
+        let public = f.run("check");
+        let mut report = f.json(&["check", "--runtime-report"], None);
+        let map = report.as_object_mut().unwrap().remove("instances").unwrap();
+        assert_eq!(report, public);
+        for (id, item) in map.as_object().unwrap() {
+            let slot = &item["provider"];
+            let provider =
+                &report["config"][slot[0].as_str().unwrap()][slot[1].as_u64().unwrap() as usize];
+            assert_eq!(provider["id"], *id);
+            assert!(item.get("settings").is_none());
+        }
+        map
+    };
+    let layout = "islands:
+  - id: hub
+    position: center
+    widgets: [bar.clock]
+    dynamic: {activities: {left: [work]}, feedback: [audio]}
+  - id: tools
+    widgets: [audio, work]
+widgets:
+  work: {use: timer, interactions: {right: 'popup:note'}}
+  note: {use: timer}
+  dormant: {use: timer}
+bar: {clock: {interactions: {middle: 'popup:work'}}}";
+    let instances = private(layout);
+    assert_eq!(instances.as_object().unwrap().len(), 4);
+    assert_eq!(instances["work"]["definition"], "timer");
+    assert_eq!(
+        instances["work"]["placements"],
+        json!([
+            {"role":"activity","island":"hub","side":"left","index":0},
+            {"role":"button","island":"tools","position":"right","index":1}
+        ])
+    );
+    assert_eq!(
+        instances["audio"]["placements"].as_array().unwrap().len(),
+        1
+    );
+    assert_eq!(instances["note"]["placements"], json!([]));
+    assert_eq!(instances["bar.clock"]["placements"][0]["island"], "hub");
+    assert_eq!(instances, private(&format!("\n\n{layout}")));
+    assert_eq!(private("islands: []")["bar.clock"]["placements"], json!([]));
+}
+
+#[test]
+fn runtime_rejection_preserves_the_validator_reason_without_changing_check_json() {
+    let f = Fixture::new();
+    f.write(
+        "widgets/demo.yaml",
+        "source: timer\nsettings: {stepper: {type: integer, default: 2, step: 2}}",
+    );
+    for (value, reason) in [
+        ("2147483648", "expected a 32-bit integer"),
+        ("3", "must follow step 2 starting at 0"),
+    ] {
+        let yaml = format!(
+            "islands: [{{widgets: [demo]}}]\nwidgets: {{demo: {{settings: {{stepper: {value}}}}}}}"
+        );
+        let public = f.invalid(&yaml, reason);
+        let mut report = f.json(&["check", "--runtime-report"], None);
+        let fields = report.as_object_mut().unwrap();
+        let rejection = fields.remove("rejected").unwrap();
+        assert_eq!(rejection["reason"], reason);
+        assert_eq!(rejection["site"]["line"], 2);
+        assert_eq!(rejection["received"].to_string(), value);
+        let message = fields.remove("diagnostic").unwrap();
+        assert!(message.as_str().unwrap().contains("pleat.yaml: line 2"));
+        assert_eq!(report, public);
     }
 }

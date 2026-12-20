@@ -1,4 +1,4 @@
-use super::{constraints, path, print_error, value};
+use super::{declaration, path, print_error, value};
 use crate::launcher::runtime::{Change, ReloadOutcome, StartOutcome, Summary};
 
 pub fn started(outcome: &StartOutcome) {
@@ -67,12 +67,16 @@ pub fn reload(outcome: &ReloadOutcome) {
                 let setting = &details.setting;
                 let name = format!("{}.{}", setting.instance, setting.key);
                 reason = format!(
-                    "{}:{}  {name} received {}. Expected {}.",
+                    "{}:{}  {name} received {} ({}).",
                     path(&setting.site.file),
                     setting.site.line,
                     setting.received,
-                    constraints(&setting.spec)
+                    setting.reason
                 );
+                if let Some(detail) = declaration(setting) {
+                    reason.push('\n');
+                    reason.push_str(&detail);
+                }
                 if let Some(previous) = &details.accepted {
                     kept = format!("{name} set to {previous}")
                 }

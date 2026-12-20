@@ -4,6 +4,7 @@ mod edits;
 mod layout;
 mod path;
 mod profiles;
+mod runtime;
 pub(crate) mod schema;
 pub use schema::{fragment_schema, layout_schema, widget_schema};
 mod document;

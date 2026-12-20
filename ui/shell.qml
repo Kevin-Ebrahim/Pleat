@@ -141,9 +141,10 @@ ShellRoot {
             function reloadResult(request: string): string { return LiveConfig.result(request) }
             function summary(): string {
                 const c = LiveConfig.config
-                return JSON.stringify({path: LiveConfig.snapshot.path, revision: LiveConfig.revision,
-                    profile: c.profile ?? "base", error: LiveConfig.error, screen: panel.screen.name,
-                    count: c.widgets.length + (c.auxiliary?.length ?? 0),
+                const saved = LiveConfig.snapshot
+                return JSON.stringify({path: saved.path, revision: LiveConfig.revision,
+                    profile: c.profile ?? "base", error: LiveConfig.diagnostic || LiveConfig.error, screen: panel.screen.name,
+                    count: Object.keys(saved.instances ?? LiveConfig.instances(saved)).length,
                     launch: Quickshell.env("PLEAT_LAUNCH")})
             }
             function status(): string {

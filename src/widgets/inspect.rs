@@ -9,17 +9,29 @@ pub struct Instance {
     pub origins: BTreeMap<String, Origin>,
 }
 
-#[derive(Clone)]
+#[derive(Clone, Serialize)]
+#[serde(tag = "role", rename_all = "lowercase")]
 pub enum ReferenceKind {
-    Button { position: String },
-    Activity { side: Option<String> },
+    Button {
+        island: String,
+        position: String,
+        index: usize,
+    },
+    Activity {
+        island: String,
+        side: Option<String>,
+        index: usize,
+    },
     Feedback,
     DefinitionUse,
-    Popup { from: String, gesture: String },
+    Popup {
+        from: String,
+        gesture: String,
+    },
 }
 
 impl ReferenceKind {
-    fn is_placement(&self) -> bool {
+    pub(crate) fn is_placement(&self) -> bool {
         matches!(self, Self::Button { .. } | Self::Activity { .. })
     }
 
