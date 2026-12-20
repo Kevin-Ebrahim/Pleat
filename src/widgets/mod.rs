@@ -33,6 +33,23 @@ pub struct Widget {
 }
 
 impl Widget {
+    pub fn kind(&self) -> &'static str {
+        let activity = self.settings.get("activity");
+        let popup = self
+            .settings
+            .get("popup")
+            .is_some_and(|p| p.get("qml").is_some());
+        match (activity, popup) {
+            (Some(a), true) if a.get("qml").is_some() => "QML activity and popup",
+            (Some(a), false) if a.get("qml").is_some() => "QML activity",
+            (Some(_), true) => "Command activity and QML popup",
+            (Some(_), false) => "Command activity",
+            (None, true) => "QML popup",
+            (None, false) if self.source == Source::Command => "Command",
+            _ => self.source.name(),
+        }
+    }
+
     fn require_popup(&self, sites: &[Site]) -> Result<()> {
         if let Some((first, rest)) = sites.split_first() {
             ensure!(
@@ -90,6 +107,16 @@ pub enum Definition {
 }
 
 impl Definition {
+    fn resolved(found: Resolved) -> Self {
+        Self::Resolved {
+            path: found.path,
+            definition_id: found.definition_id,
+            setting_definitions: found.setting_definitions,
+            metadata: found.metadata,
+            settings: Box::new(found.widget),
+        }
+    }
+
     fn invalid(id: &str, cause: anyhow::Error) -> Self {
         Self::Invalid {
             error: LayoutError {
@@ -351,8 +378,7 @@ impl Catalog {
                 definition_error: loaded.err(),
             };
         }
-        let provider = loaded
-            .and_then(|(file, definition)| self.build(name, file, definition, overrides, files));
+        let provider = loaded.and_then(|loaded| self.build(name, id, loaded, overrides, files));
         Resolution {
             source,
             targets,
@@ -361,15 +387,20 @@ impl Catalog {
         }
     }
 
+    fn definition(&self, id: &str) -> Result<Resolved> {
+        let mut files = Files::new();
+        let loaded = self.library.load(id, &mut files)?;
+        self.build(id, id, loaded, self.layout.overrides.empty(), &mut files)
+    }
+
     fn build(
         &self,
         name: &str,
-        file: DefinitionFile,
-        mut definition: Document,
+        id: &str,
+        (file, mut definition): (DefinitionFile, Document),
         mut overrides: Document,
         files: &mut Files,
     ) -> Result<Resolved> {
-        let id = self.layout.definition_id(name);
         DEFINITION.check(&definition, id)?;
         let metadata = definition
             .take("metadata")
@@ -445,7 +476,7 @@ impl Catalog {
         }
     }
 
-    fn describe(mut self) -> Vec<Entry> {
+    fn describe(&self) -> Vec<Entry> {
         let mut names = self.definition_names();
         let mut shadowed = Vec::new();
         for (id, settings) in self.layout.overrides.value() {
@@ -468,13 +499,7 @@ impl Catalog {
             .chain(names.iter().map(|id| (id, false)))
             .map(|(id, placed)| {
                 let definition = match self.resolve(id, &mut Files::new()).provider {
-                    Ok(found) => Definition::Resolved {
-                        path: found.path,
-                        definition_id: found.definition_id,
-                        setting_definitions: found.setting_definitions,
-                        metadata: found.metadata,
-                        settings: Box::new(found.widget),
-                    },
+                    Ok(found) => Definition::resolved(found),
                     Err(e) => Definition::invalid(id, e),
                 };
                 Entry {
@@ -489,8 +514,7 @@ impl Catalog {
         // Keep the instance's resolved settings and report any errors in
         // the unrelated definition that shares its name.
         for id in shadowed {
-            self.layout.overrides.take(&id);
-            if let Err(e) = self.resolve(&id, &mut Files::new()).provider {
+            if let Err(e) = self.definition(&id) {
                 entries.push(Entry {
                     definition: Definition::invalid(&id, e),
                     id,

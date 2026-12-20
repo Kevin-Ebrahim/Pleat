@@ -168,6 +168,14 @@ fn has_helper(name: &str) -> bool {
 }
 
 impl Source {
+    pub(super) fn name(self) -> &'static str {
+        SOURCES
+            .iter()
+            .find(|(_, source)| *source == self)
+            .expect("registered widget source")
+            .0
+    }
+
     pub(super) fn from_definition(w: &Object) -> Option<Self> {
         match w.get("source") {
             None => Some(Self::Command),

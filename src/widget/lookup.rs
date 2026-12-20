@@ -1,6 +1,6 @@
 use crate::terminal::{constraints, heading, path, value};
 use anyhow::{Result, bail};
-use pleat::{Definition, Entry, Inspection, Manifest, Origin, Site};
+use pleat::{Definition, Entry, Inspection, Origin, Site};
 use std::path::Path;
 
 fn placements(report: &Inspection, id: &str) -> String {
@@ -62,11 +62,20 @@ fn site(at: &Site) -> String {
     format!("{}:{}", path(&at.file), at.line)
 }
 
-pub fn describe(manifest: &Manifest) {
-    let fields = &manifest.fields;
-    let metadata = fields.get("metadata").and_then(|v| v.as_object());
+fn describe(definition: &Definition) {
+    let Definition::Resolved {
+        path: file,
+        definition_id: id,
+        metadata,
+        setting_definitions,
+        settings,
+    } = definition
+    else {
+        return;
+    };
+    let metadata = metadata.as_ref();
     let meta = |k: &str| metadata.and_then(|m| m.get(k)).map(value);
-    let name = meta("name").unwrap_or_else(|| manifest.id.clone());
+    let name = meta("name").unwrap_or_else(|| id.clone());
     print!("{}", heading(&name));
     if let Some(v) = meta("version") {
         print!(" {v}")
@@ -87,17 +96,13 @@ pub fn describe(manifest: &Manifest) {
     }
     println!(
         "ID           {}\nDefinition   {}\nType         {}",
-        manifest.id,
-        path(&manifest.path),
-        manifest.kind()
+        id,
+        path(file),
+        settings.kind()
     );
-    if let Some(specs) = fields
-        .get("settings")
-        .and_then(|v| v.as_object())
-        .filter(|s| !s.is_empty())
-    {
+    if !setting_definitions.is_empty() {
         println!("\nSettings");
-        for (key, spec) in specs {
+        for (key, spec) in setting_definitions {
             println!(
                 "  {key:<14} {}    default {}",
                 constraints(spec),
@@ -111,7 +116,7 @@ pub fn describe(manifest: &Manifest) {
 }
 
 pub fn show(layout: &Path, defaults: &Path, profile: Option<&str>, id: &str) -> Result<()> {
-    let report = pleat::inspect(layout, defaults, profile)?;
+    let (report, definition) = pleat::lookup(layout, defaults, profile, id)?;
     let problem = report
         .errors
         .iter()
@@ -146,11 +151,20 @@ pub fn show(layout: &Path, defaults: &Path, profile: Option<&str>, id: &str) -> 
             }
         }
     }
-    if let Some(manifest) = Manifest::find(layout, defaults, id)? {
-        if instance.is_some() {
-            println!("\nDefinition · {id}")
+    if let Some(definition) = definition {
+        if let Definition::Invalid { error } = &definition {
+            let message = crate::terminal::diagnostic(error);
+            if instance.is_some_and(|i| i.definition == id) {
+                eprintln!("Warning: '{id}' needs layout overrides. Definition defaults: {message}");
+            } else {
+                bail!("{message}");
+            }
+        } else {
+            if instance.is_some() {
+                println!("\nDefinition · {id}")
+            }
+            describe(&definition);
         }
-        describe(&manifest);
         let mut used = report
             .instances
             .iter()

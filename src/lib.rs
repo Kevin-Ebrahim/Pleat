@@ -12,9 +12,9 @@ pub use config::{
     validate_starter, widget_schema, widget_snapshot,
 };
 pub use widgets::{
-    Definition, Entry, Failure, Inspection, Instance, LayoutError, Manifest, Origin, Reference,
-    ReferenceKind, WidgetChange, WidgetSuggestion, entries, inspect, render_error, valid_widget_id,
-    validate_widget_change,
+    Definition, Entry, Failure, Inspection, Instance, LayoutError, Origin, Reference,
+    ReferenceKind, WidgetChange, WidgetSuggestion, entries, inspect, lookup, render_error,
+    valid_widget_id, validate_widget_change,
 };
 
 type Object = Map<String, Value>;

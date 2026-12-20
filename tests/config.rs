@@ -4149,3 +4149,77 @@ fn runtime_rejection_preserves_the_validator_reason_without_changing_check_json(
         assert_eq!(report, public);
     }
 }
+
+impl Fixture {
+    fn lookup(&self, args: &[&str], code: i32) -> (String, String) {
+        let out = Command::new(env!("CARGO_BIN_EXE_pleat"))
+            .env_remove("PLEAT_PROFILE")
+            .env("HOME", self.root.path())
+            .args(args)
+            .arg("--config")
+            .arg(self.path("pleat.yaml"))
+            .output()
+            .unwrap();
+        assert_eq!(out.status.code(), Some(code), "{out:?}");
+        (
+            String::from_utf8(out.stdout).unwrap(),
+            String::from_utf8(out.stderr).unwrap(),
+        )
+    }
+}
+
+#[test]
+fn lookup_checks_definition_defaults_separately_from_instance_overrides() {
+    let f = Fixture::new();
+    f.write("pleat.yaml", "islands: []");
+    f.write("widgets/note.yaml", "icon: N");
+    let show = ["widget", "show", "note"];
+    let (_, error) = f.lookup(&show, 1);
+    assert!(
+        error.contains("needs an icon and an action or popup"),
+        "{error}"
+    );
+
+    f.load("islands: [{widgets: [note]}]\nwidgets: {note: {action: [echo]}}");
+    let (detail, warning) = f.lookup(&show, 0);
+    assert!(
+        detail.contains("Instance · note") && detail.contains("echo"),
+        "{detail}"
+    );
+    assert!(
+        warning.contains("default") && warning.contains("action"),
+        "{warning}"
+    );
+
+    f.write("widgets/note.yaml", "icon: N\npopup: {qml: Missing.qml}");
+    f.load("islands: [{widgets: [note]}]\nwidgets: {note: {use: timer}}");
+    let (detail, error) = f.lookup(&show, 1);
+    assert!(detail.contains("timer"), "{detail}");
+    assert!(
+        error.contains("Missing.qml") && error.contains("~/widgets/note.yaml"),
+        "{error}"
+    );
+    let rows = f.run("widgets");
+    assert_eq!(rows[0]["definition_id"], "timer");
+    assert!(
+        rows.as_array()
+            .unwrap()
+            .iter()
+            .any(|row| row["id"] == "note" && row["error"].is_string())
+    );
+}
+
+#[test]
+fn a_clock_error_does_not_discard_catalogue_json_or_activity_details() {
+    let f = Fixture::new();
+    f.write("pleat.yaml", "islands: [{position: center, widgets: [bar.clock], dynamic: {activities: [timer]}}]\nbar: {clock: {interactions: {left: adjust}}}");
+    let rows = f.run("widgets");
+    assert!(
+        rows.as_array()
+            .unwrap()
+            .iter()
+            .any(|r| r["id"] == "timer" && r["activity"] == true)
+    );
+    let (text, _) = f.lookup(&["widget", "show", "timer"], 0);
+    assert!(text.contains("dynamic island"), "{text}");
+}
