@@ -76,6 +76,8 @@ class Conformance(unittest.TestCase):
         self.check("fragment", {"bar": {"background": ["red"]}}, False)
         self.check("fragment", {"defaults": {"popup": {"qml": "Panel.qml"}}}, False)
         self.check("widget", {"source": "audio"}, True)
+        for metrics, valid in ((["cpu", "gpu"], True), (["disk"], False), ([], False), (["ram", "ram"], False)):
+            self.check("widget", {"source": "resources", "metrics": metrics}, valid)
         self.check("widget", {"source": "typo"}, False)
         self.check("fragment", {"widgets": {"audio": {"source": "audio"}}}, False)
 

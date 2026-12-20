@@ -10,7 +10,12 @@ Loader {
     required property bool selected
     required property PopupHost host
     property real previousWidth: 0
-    width: selected ? Math.max(0, host.targetWidth - 2 * Style.popupInset) : previousWidth
+    readonly property TrayPanel trayPanel: panel as TrayPanel
+    // A page can lay out its next view before the surface finishes resizing.
+    readonly property real requestedWidth: trayPanel?.destinationWidth ?? options.width ?? Style.popupWidth
+    readonly property real surfaceWidth: trayPanel?.surfaceWidth ?? host.targetWidth
+    readonly property real inset: trayPanel?.padding ?? Style.popupInset
+    width: selected ? Math.max(0, host.targetWidth - 2 * inset) : previousWidth
     height: Math.min(options.height ?? implicitHeight, host.maxHeight)
     // Keep the outgoing layout until the loader releases it. Switching back
     // at zero opacity would build the standalone panel on the final frame.
@@ -32,8 +37,8 @@ Loader {
     // midpoint while the outer surface keeps moving continuously.
     opacity: joined ? Math.max(0, (blend - 0.55) / 0.45) : Style.reduced ? blend : blend * blend
     x: joined ? (parent.width - width) / 2
-        : Style.reduced && !selected ? startX - host.x + Style.popupInset
-        : parent.width - width - Style.popupInset
+        : Style.reduced && !selected ? startX - host.x + inset
+        : parent.width - width - inset
     transformOrigin: joined ? Item.Top : Item.TopRight
     scale: Style.popupScale(blend)
 
@@ -41,11 +46,12 @@ Loader {
     onPanelChanged: if (panel && "islandPage" in panel) panel.islandPage = page
     readonly property var surfaceSkin: panel?.panelBackground
         ? Object.assign({}, options, {background: panel.panelBackground}) : options
+    readonly property bool headerless: widget instanceof TrayState && !options.qml
     property real bodyLimit: Infinity
     sourceComponent: Item {
         id: layout
         readonly property real headerHeight: page.joined && header.item ? 40 : 0
-        readonly property real chromeHeight: page.joined ? 22 + headerHeight : 80
+        readonly property real chromeHeight: page.joined ? 22 + headerHeight : page.headerless ? 2 * page.inset : 80
         implicitHeight: body.implicitHeight + chromeHeight
         Binding {
             target: page; property: "bodyLimit"
@@ -67,9 +73,10 @@ Loader {
             id: surface
             visible: Style.reduced && !page.joined
             skin: page.surfaceSkin
-            x: -Style.popupInset; width: parent.width + 2 * Style.popupInset; height: parent.height
+            x: -page.inset; width: parent.width + 2 * page.inset; height: parent.height
             baseRadius: Style.popupRadius
             PopupCloseButton {
+                visible: !page.headerless
                 tones: page.tones
                 title: page.widget?.title ?? ""
                 enabled: page.selected && page.blend >= 0.5
@@ -84,7 +91,7 @@ Loader {
         }
         PanelTitle {
             tones: page.tones
-            visible: !page.joined && !header.item
+            visible: !page.joined && !page.headerless && !header.item
             y: header.y; height: header.height
             width: header.width
             text: page.widget?.title ?? ""
@@ -94,15 +101,16 @@ Loader {
             Binding { target: page; property: "bodyY"; value: scroll.y - scroll.contentY }
             PanelScroll on contentY { id: motion; widget: page.widget }
             readonly property alias panelScroll: motion
-            y: page.joined ? 8 + parent.headerHeight : 59
+            y: page.joined ? 8 + parent.headerHeight : page.headerless ? parent.chromeHeight / 2 : 59
             // Let shadows reach into the side padding without widening the controls.
             x: -Style.hoverGlowBlur
             width: parent.width + 2 * Style.hoverGlowBlur
-            height: parent.height - y - (page.joined ? 6 : 13)
+            height: parent.height - y - (page.joined ? 6 : page.headerless ? page.inset : 13)
             contentWidth: width
-            contentHeight: body.implicitHeight + 8
+            contentHeight: body.implicitHeight + (page.headerless && !page.joined ? 0 : 8)
             boundsBehavior: Flickable.StopAtBounds
-            clip: true
+            // The host clips the outgoing tray menu while the grid already has its narrower layout.
+            clip: !page.trayPanel?.outgoing || Style.reduced
             readonly property Item focusedControl: body.activeFocus ? Window.activeFocusItem : null
             onFocusedControlChanged: revealFocus()
             onHeightChanged: revealFocus()

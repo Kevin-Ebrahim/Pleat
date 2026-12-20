@@ -37,6 +37,7 @@ enum Kind {
     Positive,
     Choices(&'static [&'static str]),
     Strings,
+    Metrics,
     Command,
     TextMap,
     Background,
@@ -319,8 +320,17 @@ const ACTIVITY: Section = section(
     ],
     None,
 );
+const LOCATION: Section = section(
+    &[
+        ("latitude", Number(-90, 90)),
+        ("longitude", Number(-180, 180)),
+    ],
+    None,
+)
+.requiring(&["latitude", "longitude"]);
 const SWIPE: Kind = Choices(&["remove", "play_next", "play_last", "none"]);
 const QUEUE: Section = section(&[("swipe_left", SWIPE), ("swipe_right", SWIPE)], None);
+const METRICS: &[&str] = &["cpu", "ram", "gpu"];
 const WIDGET_FIELDS: Fields = &[
     ("style", Text),
     ("label", Text),
@@ -341,6 +351,9 @@ const WIDGET_FIELDS: Fields = &[
     ("date_format", Text),
     ("week_start", Choices(&["monday", "sunday"])),
     ("cities", Strings),
+    ("location", Object(LOCATION)),
+    ("metrics", Metrics),
+    ("monitor", Command),
     ("queue", Object(QUEUE)),
 ];
 

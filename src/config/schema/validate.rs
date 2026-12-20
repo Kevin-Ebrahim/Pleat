@@ -9,7 +9,7 @@ use serde_json::Value;
 
 impl Section {
     pub(crate) fn check(self, doc: &Document, path: &str) -> Result<()> {
-        self.validate(doc.value(), doc.root(), path, Form::Complete)
+        self.validate(doc.value(), doc.root(), path, Form::Complete, None)
     }
 
     pub(in crate::config) fn check_item(self, item: &Node, path: &str) -> Result<()> {
@@ -17,14 +17,21 @@ impl Section {
             .value()
             .as_object()
             .with_context(|| item.root().at(path).error("expected a mapping"))?;
-        self.validate(fields, item.root(), path, Form::Complete)
+        self.validate(fields, item.root(), path, Form::Complete, None)
     }
 
     pub(in crate::config) fn fragment(self, doc: &Document, path: &str) -> Result<()> {
-        self.validate(doc.value(), doc.root(), path, Form::Fragment)
+        self.validate(doc.value(), doc.root(), path, Form::Fragment, None)
     }
 
-    fn validate(self, fields: &Map, lines: Location<'_>, path: &str, form: Form) -> Result<()> {
+    fn validate(
+        self,
+        fields: &Map,
+        lines: Location<'_>,
+        path: &str,
+        form: Form,
+        entry_name: Option<&str>,
+    ) -> Result<()> {
         for (key, value) in fields {
             let child = lines.child(key);
             let Some((_, kind)) = self.fields().find(|(k, _)| k == key) else {
@@ -40,8 +47,10 @@ impl Section {
             };
             let location = || format!("{child}: {at}");
             match kind {
-                SettingDeclarations | SettingValues => {
-                    settings::validate(value, &child.at(at), matches!(kind, SettingDeclarations))?
+                SettingDeclarations => settings::validate(value, &child.at(at), None)?,
+                SettingValues => {
+                    let instance = entry_name.context("setting overrides require a widget name")?;
+                    settings::validate(value, &child.at(at), Some(instance))?
                 }
                 Flag => ensure!(value.is_boolean(), "{} must be true or false", location()),
                 Nonblank => ensure!(
@@ -92,7 +101,7 @@ impl Section {
                         "{} must change a style property",
                         location()
                     );
-                    section.validate(obj, child, &at, form)?;
+                    section.validate(obj, child, &at, form, None)?;
                 }
                 Named(section) => {
                     let Some(map) = value.as_object() else {
@@ -103,7 +112,7 @@ impl Section {
                         let Some(obj) = entry.as_object() else {
                             bail!("{pos}: {at}.{name} must be a mapping")
                         };
-                        section.validate(obj, pos, &format!("{at}.{name}"), form)?;
+                        section.validate(obj, pos, &format!("{at}.{name}"), form, Some(name))?;
                     }
                 }
                 List(section) | Islands(section) => {
@@ -122,7 +131,7 @@ impl Section {
                         } else {
                             form
                         };
-                        section.validate(obj, pos, &format!("{at}[{i}]"), item_form)?;
+                        section.validate(obj, pos, &format!("{at}[{i}]"), item_form, None)?;
                     }
                 }
                 TextMap => ensure!(
@@ -136,7 +145,7 @@ impl Section {
                 Activities => {
                     let field = child.at(&at);
                     if let Some(sides) = value.as_object() {
-                        SIDES.validate(sides, child, &at, form)?;
+                        SIDES.validate(sides, child, &at, form, None)?;
                         ensure!(
                             sides
                                 .values()
@@ -149,6 +158,17 @@ impl Section {
                     } else {
                         ACTIVITIES.check(value, &field)?;
                     }
+                }
+                Metrics => {
+                    let mut seen = std::collections::HashSet::new();
+                    ensure!(
+                        value.as_array().is_some_and(|keys| !keys.is_empty()
+                            && keys.iter().all(|k| k
+                                .as_str()
+                                .is_some_and(|name| METRICS.contains(&name) && seen.insert(name)))),
+                        "{} needs one or more unique metrics from cpu, ram, gpu",
+                        location()
+                    );
                 }
                 Strings => ensure!(
                     value

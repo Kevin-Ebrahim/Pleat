@@ -157,72 +157,17 @@ Rectangle {
         }
     }
     // Scrubbing and blending use the painted traces without redrawing the lines.
-    component Trace: Canvas {
+    component Trace: PercentageTrace {
         id: plot
-        required property real span
+        now: root.now
+        maxGap: root.maxGap
+        tones: root.tones
         property real previousOpacity: 0
         opacity: previousOpacity * (1 - root.blend) + Number(root.trace === plot) * root.blend
-        readonly property var points: root.samples.filter(p => p[0] >= root.now - span && p[0] <= root.now)
-        readonly property color accent: root.accent
+        points: root.samples.filter(p => p[0] >= root.now - span && p[0] <= root.now)
+        accent: root.accent
         anchors.fill: parent
         visible: points.length > 1 && opacity > 0
-        function xPos(point) {
-            return (1 - (root.now - point[0]) / span) * width
-        }
-        function yPos(point) {
-            return height - 3 - point[1] / 100 * (height - 6)
-        }
-        onPointsChanged: if (visible) requestPaint()
-        onAccentChanged: if (visible) requestPaint()
-        onVisibleChanged: if (visible) requestPaint()
-        onPaint: {
-            const ctx = getContext("2d")
-            ctx.clearRect(0, 0, width, height)
-            ctx.fillStyle = Qt.alpha(root.tones.ink, 0.1)
-            for (let y of [3, height / 2, height - 3])
-                for (let x = 0; x < width; x += 6) ctx.fillRect(x, y, 3, 1)
-
-            const fill = ctx.createLinearGradient(0, 0, 0, height)
-            fill.addColorStop(0, Qt.alpha(root.accent, 0.32))
-            fill.addColorStop(1, Qt.alpha(root.accent, 0.02))
-            ctx.strokeStyle = root.accent
-            ctx.lineWidth = 1.6
-            ctx.lineJoin = "round"
-            // Leave breaks in the trace when the machine was asleep.
-            for (let i = 0; i < points.length; ++i) {
-                const first = xPos(points[i])
-                const start = i
-                ctx.beginPath()
-                ctx.moveTo(first, yPos(points[i]))
-                while (i + 1 < points.length && points[i + 1][0] - points[i][0] <= root.maxGap) {
-                    ++i
-                    ctx.lineTo(xPos(points[i]), yPos(points[i]))
-                }
-                if (i === start) {
-                    ctx.fillStyle = root.accent
-                    ctx.fillRect(first - 1, yPos(points[i]) - 1, 2, 2)
-                    continue
-                }
-                ctx.stroke()
-                ctx.fillStyle = fill
-                ctx.lineTo(xPos(points[i]), height)
-                ctx.lineTo(first, height)
-                ctx.fill()
-
-                // Shade only intervals bounded by charging samples.
-                for (let j = start; j < i; ++j) {
-                    if (points[j][2] !== 1) continue
-                    const left = xPos(points[j])
-                    while (j < i && points[j + 1][2] === 1) ++j
-                    const spanWidth = xPos(points[j]) - left
-                    if (!spanWidth) continue
-                    ctx.fillStyle = Qt.alpha(root.accent, 0.10)
-                    ctx.fillRect(left, 0, spanWidth, height)
-                    ctx.fillStyle = root.accent
-                    ctx.fillRect(left, height - 2, spanWidth, 2)
-                }
-            }
-        }
         Rectangle {
             readonly property var point: (root.trace === plot && root.sample) || plot.points[plot.points.length - 1]
             visible: !!point && (root.trace === plot && !!root.sample || root.now - point[0] <= root.maxGap)

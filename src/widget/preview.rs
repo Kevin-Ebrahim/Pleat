@@ -1,10 +1,10 @@
 use crate::terminal::value;
 use anyhow::Result;
-use pleat::{Manifest, Snapshot};
+use pleat::{Snapshot, Standalone};
 use std::{fs, io, path::Path};
 
-fn files(manifest: &Manifest, snapshot: &Snapshot) -> Vec<String> {
-    let root = manifest.path.parent().unwrap();
+fn files(manifest: &Standalone, snapshot: &Snapshot) -> Vec<String> {
+    let root = manifest.definition.path.parent().unwrap();
     snapshot
         .watch
         .iter()
@@ -13,10 +13,11 @@ fn files(manifest: &Manifest, snapshot: &Snapshot) -> Vec<String> {
         .collect()
 }
 
-pub fn intro(manifest: &Manifest, snapshot: &Snapshot) {
+pub fn intro(manifest: &Standalone, snapshot: &Snapshot) {
     let name = manifest
-        .fields
-        .get("metadata")
+        .definition
+        .metadata
+        .as_ref()
         .and_then(|meta| meta.get("name"))
         .map(value)
         .unwrap_or_else(|| manifest.id.clone());
@@ -30,12 +31,12 @@ pub fn intro(manifest: &Manifest, snapshot: &Snapshot) {
     };
     println!(
         "Previewing {name}\n\n  Type       {}\n  Theme      {theme}\n  Watching   {}\n",
-        manifest.kind(),
+        manifest.definition.kind,
         files(manifest, snapshot).join(", ")
     );
-    let hint = if manifest.fields.contains_key("activity") {
+    let hint = if manifest.definition.activity {
         "Click the activity beside the clock."
-    } else if manifest.fields.contains_key("popup") {
+    } else if manifest.definition.kind == "QML popup" {
         "Click to open the popup."
     } else {
         "Try the widget's action."
@@ -43,8 +44,8 @@ pub fn intro(manifest: &Manifest, snapshot: &Snapshot) {
     println!("{hint} Save to reload. Ctrl+C to stop.");
 }
 
-pub fn check(manifest: &Manifest, snapshot: &Snapshot) -> Result<()> {
-    super::lookup::describe(manifest);
+pub fn check(manifest: &Standalone, snapshot: &Snapshot) -> Result<()> {
+    super::lookup::describe(&manifest.id, &manifest.definition);
     println!("Files        {}", files(manifest, snapshot).join(", "));
     let data = serde_json::to_value(snapshot)?;
     let config = &data["config"];

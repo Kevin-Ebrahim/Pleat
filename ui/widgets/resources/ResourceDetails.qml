@@ -1,0 +1,205 @@
+pragma ComponentBehavior: Bound
+import QtQuick
+import "../.."
+
+Column {
+    id: root
+    required property ResourceState source
+    readonly property var tones: source.tones
+    readonly property var info: source.reading
+    readonly property string key: source.metric
+    readonly property bool ram: key === "ram"
+    readonly property bool gpu: key === "gpu"
+    readonly property bool hasTemperature: !ram && !info.suspended && !info.estimated && Number.isFinite(info.temperature)
+    spacing: 9
+
+    function gib(kib) { return Number.isFinite(kib) ? (kib / 1048576).toFixed(1) + " GiB" : "—" }
+
+    component Label: Text {
+        font.family: root.tones.family
+        font.pixelSize: 12
+        color: root.tones.muted
+        textFormat: Text.PlainText
+        elide: Text.ElideRight
+    }
+    component Stat: Item {
+        id: stat
+        required property string name
+        required property string value
+        width: root.width; height: 18
+        Label { text: stat.name; width: Math.max(0, output.x - 5) }
+        Label {
+            id: output
+            text: stat.value
+            color: root.tones.ink
+            anchors.right: parent.right
+        }
+    }
+
+    Label {
+        width: root.width
+        text: root.ram ? root.gib(root.info.total) + " RAM" : root.gpu ? root.info.model || "No GPU readings available"
+            : (root.info.model ?? "Processor").replace(/\((R|TM)\)/gi, "").replace(/ CPU @ .*/, "")
+        wrapMode: Text.Wrap
+        maximumLineCount: 2
+    }
+    Row {
+        width: root.width
+        Label {
+            id: total
+            visible: !root.source.combined
+            font.pixelSize: 33
+            font.bold: true
+            color: root.tones.accent
+            text: root.source.percentage(root.key)
+        }
+        Item {
+            width: root.width - (total.visible ? total.width : 0)
+            height: total.visible ? total.height : 21
+            Row {
+                visible: root.hasTemperature
+                anchors.right: total.visible ? parent.right : undefined
+                anchors.baseline: total.visible ? undefined : speed.baseline
+                baselineOffset: degrees.baselineOffset
+                spacing: 3
+                Glyph {
+                    anchors.verticalCenter: parent.verticalCenter
+                    family: root.tones.family
+                    choices: ["󰔏", ""]
+                    fallback: "🌡"
+                    size: 16
+                    tint: Style.config.theme.palette.orange
+                }
+                Label {
+                    id: degrees
+                    text: root.hasTemperature ? root.info.temperature + " °C" : ""
+                    font.pixelSize: speed.font.pixelSize
+                    color: root.tones.ink
+                }
+            }
+            Label {
+                visible: !root.hasTemperature
+                width: parent.width - (total.visible ? 0 : speed.width + 4)
+                anchors.verticalCenter: total.visible ? undefined : parent.verticalCenter
+                horizontalAlignment: total.visible ? Text.AlignRight : Text.AlignLeft
+                text: root.ram ? "Available" : root.info.suspended ? "Suspended" : root.info.estimated ? "Estimated activity"
+                    : root.gpu ? "GPU usage" : "CPU usage"
+            }
+            Label {
+                id: speed
+                anchors.right: parent.right
+                anchors.bottom: parent.bottom
+                font.pixelSize: 14
+                color: root.tones.ink
+                text: root.ram ? root.gib(root.info.available) : Number.isFinite(root.info.mhz) ?
+                    (root.info.mhz / 1000).toFixed(2) + " GHz" : ""
+            }
+        }
+    }
+    Loader {
+        width: parent.width
+        sourceComponent: root.ram ? memory : root.gpu ? graphics : processor
+    }
+    Component {
+        id: processor
+        Column {
+            spacing: 7
+            Stat { visible: Number.isFinite(root.info.watts); name: "Package power"; value: (root.info.watts ?? 0).toFixed(1) + " W" }
+            Stat { name: "CPU load"; value: cores.values.length + " threads" }
+            Grid {
+                id: cores
+                readonly property var values: root.info.cores ?? []
+                columns: Math.max(1, Math.min(values.length, Math.floor(root.width / 18)))
+                spacing: 3
+                Repeater {
+                    model: cores.values.length
+                    delegate: Column {
+                        id: bar
+                        required property int index
+                        readonly property var load: cores.values[index]
+                        width: (root.width + cores.spacing) / cores.columns - cores.spacing
+                        spacing: 4
+                        ResourceLevel {
+                            id: level
+                            targetValue: Number.isFinite(bar.load) ? Math.ceil(bar.load / 10) : -1
+                            motionEnabled: bar.visible && root.tones.motionEnabled
+                        }
+                        Column {
+                            spacing: 2
+                            Repeater {
+                                model: 10
+                                delegate: Rectangle {
+                                    id: segment
+                                    required property int index
+                                    width: bar.width; height: 4
+                                    radius: 1
+                                    color: root.tones.line
+                                    Rectangle {
+                                        anchors.fill: parent
+                                        radius: parent.radius
+                                        color: root.tones.accent
+                                        opacity: Math.max(0, Math.min(1, level.value - (9 - segment.index)))
+                                    }
+                                }
+                            }
+                        }
+                        Label {
+                            width: bar.width
+                            horizontalAlignment: Text.AlignHCenter
+                            font.pixelSize: 10
+                            text: String(bar.index + 1)
+                        }
+                        HoverHandler { id: hover }
+                        PanelHint {
+                            tones: root.tones
+                            requested: hover.hovered && Number.isFinite(bar.load)
+                            label: "Thread " + (bar.index + 1) + " · " + bar.load + "%"
+                        }
+                    }
+                }
+            }
+        }
+    }
+    Component {
+        id: memory
+        Column {
+            spacing: 10
+            Row {
+                spacing: 2
+                Repeater {
+                    model: ["used", "reclaimable", "free"]
+                    delegate: Rectangle {
+                        required property int index
+                        required property string modelData
+                        width: (root.width - 4) * (root.info[modelData] ?? 0) / (root.info.total || 1)
+                        height: 10; radius: 4
+                        color: [root.tones.accent, root.source.colors.ram, root.tones.line][index]
+                    }
+                }
+            }
+            Stat { name: "In use"; value: root.gib(root.info.used) }
+            Stat { name: "Reclaimable"; value: root.gib(root.info.reclaimable) }
+            Stat { name: "Free"; value: root.gib(root.info.free) }
+            Stat { name: "Swap"; value: root.gib(root.info.swap) + " / " + root.gib(root.info.swapTotal) }
+        }
+    }
+    Component {
+        id: graphics
+        Column {
+            spacing: 9
+            Stat {
+                visible: !!root.info.capacity && Number.isFinite(root.info.vram)
+                name: "Video memory"
+                value: root.gib(root.info.vram * 1024) + " / " + root.gib(root.info.capacity * 1024)
+            }
+            Stat { visible: Number.isFinite(root.info.watts); name: "Power"; value: root.info.watts + " W" }
+            Stat { visible: Number.isFinite(root.info.fan); name: "Fan"; value: root.info.fan + " RPM" }
+            Label {
+                width: root.width
+                wrapMode: Text.Wrap
+                visible: !!root.info.estimated || !Number.isFinite(root.info.percent)
+                text: root.info.estimated ? "Shows time outside the GPU’s RC6 sleep state." : "GPU usage unavailable"
+            }
+        }
+    }
+}

@@ -2,7 +2,7 @@
 // the resolved scalar values travel to a running widget.
 use crate::{
     Object,
-    config::{Document, Field, Site},
+    config::{Diagnostic, Document, Field, Site, compose::Resets},
     mapping,
 };
 use anyhow::{Context, Result, ensure};
@@ -209,7 +209,7 @@ pub(super) fn schema(declarations: bool) -> Value {
     json!({"type":"object","propertyNames":{"pattern":"^[a-z][a-z0-9_]*$"},"additionalProperties":items})
 }
 
-pub(super) fn validate(value: &Value, at: &Field, declarations: bool) -> Result<()> {
+pub(super) fn validate(value: &Value, at: &Field, instance: Option<&str>) -> Result<()> {
     for (key, v) in mapping(value, &at.to_string())? {
         let field = at.child(key);
         ensure!(
@@ -219,53 +219,148 @@ pub(super) fn validate(value: &Value, at: &Field, declarations: bool) -> Result<
                     .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_'),
             field.error("expected a lowercase setting name, e.g. count_step")
         );
-        if declarations {
-            ensure!(v.is_object(), field.error("expected a setting declaration"));
-            Type::parse(v, &field)?.check_spec(v, &field)?;
-        } else {
+        if let Some(name) = instance {
             ensure!(
                 v.is_boolean() || v.is_number() || v.is_string(),
-                field.error("expected a boolean, number or text")
+                field
+                    .error("expected a boolean, number or text")
+                    .reject(name, key, v, None)
             );
+        } else {
+            ensure!(v.is_object(), field.error("expected a setting declaration"));
+            Type::parse(v, &field)?.check_spec(v, &field)?;
         }
     }
     Ok(())
 }
 
-// Keep the winning location until command arguments have been checked.
+pub enum Origin {
+    Default,
+    Reset(Site),
+    Override(Site),
+}
+
+impl Origin {
+    fn default_for(name: &str, key: &str, resets: &Resets) -> Self {
+        let path = ["widgets", name, "settings", key];
+        for (prefix, removed, site) in resets.iter().rev() {
+            if prefix.len() <= path.len()
+                && prefix.iter().zip(path).all(|(a, b)| a == b)
+                && path[prefix.len()..]
+                    .iter()
+                    .try_fold(removed, |v, field| v.get(*field))
+                    .is_some()
+            {
+                return Self::Reset(site.clone());
+            }
+        }
+        Self::Default
+    }
+}
+
+// A command error points to the value itself, even when a reset restored it.
+enum ValueSite {
+    Default(Site),
+    Override(Site),
+}
+
 #[derive(Default)]
 pub(crate) struct Values {
     data: Object,
-    sites: BTreeMap<std::string::String, Site>,
+    sites: BTreeMap<std::string::String, ValueSite>,
 }
 
 impl Values {
-    fn insert(&mut self, key: &str, spec: &Value, value: &Value, field: Field) {
+    pub(crate) fn data(&self) -> &Object {
+        &self.data
+    }
+
+    fn insert(&mut self, key: &str, spec: &Value, value: &Value, site: ValueSite) {
         let value = if spec["type"] == "integer" {
             Value::from(integer(value).unwrap())
         } else {
             value.clone()
         };
         self.data.insert(key.into(), value);
-        self.sites.insert(key.into(), field.site());
+        self.sites.insert(key.into(), site);
     }
 
     pub(crate) fn get(&self, key: &str) -> Option<(&Value, &Site)> {
-        Some((self.data.get(key)?, &self.sites[key]))
+        let site = match self.sites.get(key)? {
+            ValueSite::Default(site) | ValueSite::Override(site) => site,
+        };
+        Some((self.data.get(key)?, site))
     }
 
-    pub(crate) fn into_value(self) -> Object {
-        self.data
+    pub(crate) fn into_parts(
+        self,
+        name: &str,
+        resets: &Resets,
+    ) -> (Object, BTreeMap<std::string::String, Origin>) {
+        let origins = self
+            .sites
+            .into_iter()
+            .map(|(key, site)| {
+                let origin = match site {
+                    ValueSite::Override(site) => Origin::Override(site),
+                    ValueSite::Default(_) => Origin::default_for(name, &key, resets),
+                };
+                (key, origin)
+            })
+            .collect();
+        (self.data, origins)
     }
 }
 
-#[derive(Clone, Debug, serde::Serialize)]
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
 pub struct RejectedSetting {
     pub instance: std::string::String,
     pub key: std::string::String,
     pub site: Site,
+    #[serde(rename = "receivedJson", with = "literal")]
     pub received: Value,
-    pub spec: Value,
+    pub reason: std::string::String,
+    #[serde(
+        default,
+        rename = "specJson",
+        with = "literal",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub spec: Option<Value>,
+}
+
+// JSON literals cross the private QML interface as strings so JavaScript
+// cannot round numbers in values, bounds or choices.
+pub mod literal {
+    use serde::{Deserialize, Deserializer, Serialize, Serializer, de::DeserializeOwned};
+
+    pub fn serialize<T: Serialize, S: Serializer>(
+        value: &T,
+        serializer: S,
+    ) -> Result<S::Ok, S::Error> {
+        let text = serde_json::to_string(value).map_err(serde::ser::Error::custom)?;
+        serializer.serialize_str(&text)
+    }
+
+    pub fn deserialize<'de, T: DeserializeOwned, D: Deserializer<'de>>(
+        input: D,
+    ) -> Result<T, D::Error> {
+        serde_json::from_str(&String::deserialize(input)?).map_err(serde::de::Error::custom)
+    }
+}
+
+impl Diagnostic {
+    fn reject(mut self, name: &str, key: &str, received: &Value, spec: Option<&Value>) -> Self {
+        self.rejection = Some(Box::new(RejectedSetting {
+            instance: name.into(),
+            key: key.into(),
+            site: self.site.clone(),
+            received: received.clone(),
+            reason: self.message.clone(),
+            spec: spec.cloned(),
+        }));
+        self
+    }
 }
 
 impl std::fmt::Display for RejectedSetting {
@@ -300,7 +395,7 @@ pub(crate) fn resolve(
                 key,
                 spec,
                 &spec["default"],
-                root.child(key).child("default"),
+                ValueSite::Default(root.child(key).child("default").site()),
             );
         }
     }
@@ -311,17 +406,16 @@ pub(crate) fn resolve(
             let spec = specs
                 .as_ref()
                 .and_then(|doc| doc.value().get(key))
-                .with_context(|| field.error("unknown widget setting"))?;
-            Type::parse(spec, &field)?
-                .check_value(spec, value, &field)
-                .with_context(|| RejectedSetting {
-                    instance: name.into(),
-                    key: key.clone(),
-                    site: field.site(),
-                    received: value.clone(),
-                    spec: spec.clone(),
+                .ok_or_else(|| {
+                    field
+                        .error("unknown widget setting")
+                        .reject(name, key, value, None)
                 })?;
-            values.insert(key, spec, value, field);
+            if let Err(error) = Type::parse(spec, &field)?.check_value(spec, value, &field) {
+                let diagnostic = error.downcast::<Diagnostic>()?;
+                return Err(diagnostic.reject(name, key, value, Some(spec)).into());
+            }
+            values.insert(key, spec, value, ValueSite::Override(field.site()));
         }
     }
     Ok((specs.map(Document::into_value).unwrap_or_default(), values))

@@ -130,12 +130,16 @@ impl Operation {
             }
             anyhow::bail!("{message}");
         }
-        let manifest = pleat::Manifest::read(&path)?;
+        let manifest = result
+            .inspection
+            .standalone
+            .as_ref()
+            .context("missing standalone definition")?;
         if let Self::Preview { verbose, .. } = self {
-            preview::intro(&manifest, &result);
-            Installation::locate()?.preview(&result, &manifest.path, verbose)?;
+            preview::intro(manifest, &result);
+            Installation::locate()?.preview(&result, &manifest.definition.path, verbose)?;
         } else {
-            preview::check(&manifest, &result)?;
+            preview::check(manifest, &result)?;
         }
         Ok(ExitCode::SUCCESS)
     }

@@ -1,0 +1,5 @@
+label: RAM
+fallback: R
+source: resources
+metrics: [ram]
+popup: {width: 322}
