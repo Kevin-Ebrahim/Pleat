@@ -111,6 +111,36 @@ To remove the note, delete its references from your layout and profiles,
 including any `use: reading-note` instances, popup targets and activities.
 Then run `pleat widget remove reading-note`. Your source folder stays intact.
 
+## Inspect a widget
+
+Run `pleat widgets` to see which instances the selected layout uses.
+Each row shows the instance ID, its definition and where it appears.
+For a popup, look for the widget and gesture that open it. The catalogue
+also lists unplaced instances and available local and bundled definitions.
+
+Try the two counters from a checkout.
+
+```sh
+./pleat widgets --config config/examples/instances.yaml
+./pleat widget show tally --config config/examples/instances.yaml
+./pleat widget show reps --config config/examples/instances.yaml
+```
+
+`tally` is the definition. Its detail view lists the allowed settings and
+both counters under **Used by**. The `reps` instance shows why a click
+adds two reps. Look for the file and line beside `increment`. A reset
+shows where the layout restored the default.
+
+`pleat widgets show` is an alias for `pleat widget show`. Both read the
+files on disk and accept the same `--config` and `--profile` as
+`pleat widgets`. Use `pleat status` to check what the bar last accepted.
+
+If an instance and a definition share an ID, Pleat shows the instance
+first. An override can supply a field the definition lacks. In that
+case the instance can work even if Pleat warns about the defaults.
+An invalid instance still appears under **Used by**. Run
+`pleat widget show <instance-id>` to see its error.
+
 ## Add a definition
 
 Create `widgets/reading.yaml` beside your [layout](configuration.md).
@@ -270,11 +300,16 @@ From a checkout, inspect the example without starting another bar.
 
 ```sh
 ./pleat widgets --config config/examples/instances.yaml
+./pleat widget show tally --config config/examples/instances.yaml
+./pleat widget show reps --config config/examples/instances.yaml
 ```
 
-Look for `sets` and `reps`. Both list `increment` and `unit`. Add `--json`
-to see each entry's declarations in `setting_definitions` and the values
-the widget receives in `settings.settings`.
+The catalogue puts `sets` to the left of the clock and `reps` to the right.
+`widget show tally` lists the settings and their defaults. Run `widget show reps`
+to see where the example sets `increment` to `2` and `unit` to `rep`.
+
+For scripts, add `--json` to `widgets`. Each entry lists declarations in
+`setting_definitions` and the values the widget receives in `settings.settings`.
 
 [Preview the layout](configuration.md#preview-a-layout) with
 `./pleat --config config/examples/instances.yaml`. Click a counter to

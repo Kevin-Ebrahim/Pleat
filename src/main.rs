@@ -24,6 +24,12 @@ enum SchemaKind {
 }
 
 #[derive(Subcommand)]
+enum Lookup {
+    /// Inspect an instance or definition
+    Show { id: String },
+}
+
+#[derive(Subcommand)]
 enum Action {
     /// Run in the foreground
     Run,
@@ -53,7 +59,10 @@ enum Action {
     /// Validate the layout
     Check,
     /// List placed and available widgets
-    Widgets,
+    Widgets {
+        #[command(subcommand)]
+        operation: Option<Lookup>,
+    },
     /// Create, check, preview and manage widget packages
     #[command(override_help = "Usage: pleat widget <COMMAND>
 
@@ -61,6 +70,9 @@ Development
   new        Create a widget from a template
   check      Inspect a definition without running it
   preview    Run a trusted widget in a separate bar
+
+Lookup
+  show       Inspect a definition or instance by ID
 
 Package management
   install    Copy a folder or fetch an HTTPS Git repository
@@ -73,6 +85,7 @@ Package changes check all available profiles in the selected layout.
 Examples
   pleat widget new reading-note --template popup
   pleat widget preview reading-note
+  pleat widget show timer
   pleat widget install ./reading-note
   pleat widget update reading-note --dry-run
 
@@ -137,7 +150,14 @@ struct Args {
 
 fn run(args: Args) -> Result<ExitCode> {
     use Action::*;
-    let command = args.command.unwrap_or(Run);
+    let command = match args.command.unwrap_or(Run) {
+        Widget {
+            operation: widget::Operation::Show { id },
+        } => Widgets {
+            operation: Some(Lookup::Show { id }),
+        },
+        action => action,
+    };
     if let Widget { operation } = command {
         return operation.run(args.json, args.config);
     }
@@ -226,7 +246,7 @@ fn run(args: Args) -> Result<ExitCode> {
     } else {
         args.config.unwrap_or_else(|| personal.clone())
     })?;
-    if matches!(command, Widgets) {
+    if let Widgets { operation } = command {
         // The active layout's directory always wins. Before init, also
         // discover personal packages absent from the bundled catalogue.
         let secondary = if fallback {
@@ -234,49 +254,16 @@ fn run(args: Args) -> Result<ExitCode> {
         } else {
             defaults
         };
-        let entries = entries(&path, secondary, profile)?;
-        if args.json {
-            println!("{}", serde_json::to_string(&entries)?);
-        } else {
-            for entry in &entries {
-                let id = &entry.id;
-                let state = match (entry.placed, entry.activity) {
-                    (true, _) => "placed",
-                    (false, true) => "activity",
-                    (false, false) => "available",
-                };
-                print!("{id:<20} {state:<10} ");
-                match &entry.definition {
-                    Definition::Resolved {
-                        path,
-                        definition_id,
-                        metadata,
-                        setting_definitions,
-                        ..
-                    } => {
-                        if definition_id != id {
-                            print!("uses {definition_id}  ");
-                        }
-                        if let Some(info) = metadata {
-                            for key in ["name", "version"] {
-                                if let Some(text) = info.get(key).and_then(|v| v.as_str()) {
-                                    print!("{}  ", text.escape_debug());
-                                }
-                            }
-                        }
-                        if !setting_definitions.is_empty() {
-                            let names = setting_definitions
-                                .keys()
-                                .map(String::as_str)
-                                .collect::<Vec<_>>();
-                            print!("settings [{}]  ", names.join(", "));
-                        }
-                        println!("{}", terminal::path(path));
-                    }
-                    Definition::Invalid { error } => println!("{}", terminal::diagnostic(error)),
-                }
-            }
+        if let Some(Lookup::Show { id }) = operation {
+            return widget::lookup::show(&path, secondary, profile, &id);
         }
+        if !args.json {
+            let listing = pleat::catalogue(&path, secondary, profile)?;
+            widget::lookup::list(&listing, defaults);
+            return Ok(ExitCode::from(listing.failed as u8));
+        }
+        let entries = entries(&path, secondary, profile)?;
+        println!("{}", serde_json::to_string(&entries)?);
         let failed = entries
             .iter()
             .any(|e| matches!(e.definition, Definition::Invalid { .. }));

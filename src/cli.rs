@@ -6,7 +6,7 @@ use clap::{Command, CommandFactory, FromArgMatches, error::ErrorKind};
 // complete command path, including the implicit run when it is omitted.
 fn supported(command: &str, operation: Option<&str>) -> &'static [&'static str] {
     match (command, operation) {
-        ("run" | "start", _) => &["config", "profile"],
+        ("run" | "start", _) | ("widget" | "widgets", Some("show")) => &["config", "profile"],
         ("check" | "widgets", None) => &["config", "profile", "json"],
         ("edit" | "init", _) => &["config"],
         ("status", _) | ("widget", Some("check")) => &["json"],
@@ -65,7 +65,7 @@ pub(super) fn parse() -> Result<Args> {
     );
     if args.json && !flags.contains(&"json") {
         let message = format!("{label} does not take --json");
-        if name == "widget" {
+        if name == "widget" && operation != Some("show") {
             anyhow::bail!(message);
         }
         command().error(ErrorKind::ArgumentConflict, message).exit()

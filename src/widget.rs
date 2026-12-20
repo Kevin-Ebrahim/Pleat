@@ -1,4 +1,5 @@
 mod distribution;
+pub(crate) mod lookup;
 mod source;
 mod tree;
 
@@ -15,6 +16,8 @@ use std::{
 
 #[derive(Subcommand)]
 pub enum Operation {
+    /// Inspect a definition or instance in the selected layout
+    Show { id: String },
     /// Create a shareable package in a new directory
     New {
         directory: PathBuf,

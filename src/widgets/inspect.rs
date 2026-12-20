@@ -3,6 +3,7 @@ use super::*;
 pub use settings::Origin;
 
 pub struct Instance {
+    pub metadata: Option<Object>,
     pub definition: String,
     pub settings: Object,
     pub overrides: Object,
@@ -24,6 +25,7 @@ pub enum ReferenceKind {
     },
     Feedback,
     DefinitionUse,
+    Override,
     Popup {
         from: String,
         gesture: String,
@@ -80,6 +82,7 @@ pub enum Failure {
 #[derive(Debug)]
 pub struct LayoutError {
     pub failure: Failure,
+    pub(super) context: Option<Box<crate::config::Diagnostic>>,
     pub(super) cause: anyhow::Error,
 }
 
@@ -96,6 +99,16 @@ pub fn render_error(
                 diagnostic.render(|site| {
                     format!("{}: line {}: {}", path(&site.file), site.line, site.path)
                 })
+            } else if let Some(missing) = part.downcast_ref::<MissingComponent>() {
+                let site = &missing.site;
+                format!(
+                    "{}: line {}: {}: missing {} {}",
+                    path(&site.file),
+                    site.line,
+                    site.path,
+                    missing.kind,
+                    path(&missing.path)
+                )
             } else if let Some(context) = part.downcast_ref::<FileContext>() {
                 context.render(&path)
             } else if let Some(conflict) = part.downcast_ref::<package::AmbiguousDefinition>() {
@@ -114,7 +127,23 @@ impl LayoutError {
         path: impl Fn(&Path) -> String,
         legacy: impl Fn(String) -> String,
     ) -> String {
-        render_error(&self.cause, path, legacy)
+        let reason = render_error(&self.cause, &path, legacy);
+        if let Some(context) = &self.context {
+            let at = context.render(|s| format!("{}: line {}: {}", path(&s.file), s.line, s.path));
+            format!("{at}: {reason}")
+        } else {
+            reason
+        }
+    }
+
+    pub(super) fn same_cause(&self, other: &Self) -> bool {
+        use crate::config::Diagnostic;
+        if let Some(a) = self.cause.downcast_ref::<MissingComponent>() {
+            return Some(a) == other.cause.downcast_ref::<MissingComponent>();
+        }
+        matches!((self.cause.downcast_ref::<Diagnostic>(), other.cause.downcast_ref::<Diagnostic>()),
+            (Some(a), Some(b)) if a.site == b.site && a.message == b.message
+                && a.rejection.is_none() && b.rejection.is_none())
     }
 
     pub fn missing_definition(&self) -> Option<&str> {
@@ -139,6 +168,9 @@ impl LayoutError {
     }
 
     pub fn site(&self) -> Option<&Site> {
+        if let Some(context) = &self.context {
+            return Some(&context.site);
+        }
         self.cause
             .downcast_ref::<crate::config::Diagnostic>()
             .map(|diagnostic| &diagnostic.site)
@@ -147,6 +179,9 @@ impl LayoutError {
 
 impl std::fmt::Display for LayoutError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        if let Some(context) = &self.context {
+            write!(f, "{context}: ")?;
+        }
         write!(f, "{:#}", self.cause)
     }
 }
@@ -166,14 +201,21 @@ pub struct Inspection {
     pub activities: usize,
     pub references: Vec<Reference>,
     pub instances: BTreeMap<String, Instance>,
+    pub(crate) incomplete: BTreeMap<String, Instance>,
     pub(crate) declarations: BTreeMap<String, Object>,
     pub errors: Vec<LayoutError>,
 }
 
 impl Inspection {
+    // Only complete providers belong to the runtime instance map.
+    pub fn details(&self, id: &str) -> Option<&Instance> {
+        self.instances.get(id).or_else(|| self.incomplete.get(id))
+    }
+
     pub(crate) fn record(&mut self, failure: Failure, cause: impl Into<anyhow::Error>) {
         self.errors.push(LayoutError {
             failure,
+            context: None,
             cause: cause.into(),
         });
     }
@@ -187,7 +229,10 @@ impl Inspection {
 
     pub(crate) fn validate(self) -> Result<()> {
         match self.errors.into_iter().next() {
-            Some(problem) => Err(problem.cause),
+            Some(problem) => Err(match problem.context {
+                Some(context) => problem.cause.context(*context),
+                None => problem.cause,
+            }),
             None => Ok(()),
         }
     }
@@ -200,6 +245,71 @@ impl Inspection {
             }
             Some((r.instance.as_str(), self.instances.get(&r.instance)?))
         })
+    }
+
+    // Reference identity survives failed construction. Resolve the definition
+    // before grouping an instance's placements and incoming gestures.
+    pub fn users_of(&self, id: &str) -> BTreeSet<&str> {
+        self.references_to(id)
+            .map(|r| r.instance.as_str())
+            .collect()
+    }
+
+    pub fn instance_names(&self) -> BTreeMap<&str, &str> {
+        self.references
+            .iter()
+            .filter(|r| {
+                !Layout::is_bar_element(&r.instance) && !matches!(r.kind, ReferenceKind::Feedback)
+            })
+            .map(|r| (r.instance.as_str(), r.definition.as_str()))
+            .collect()
+    }
+
+    pub fn requires_provider(&self, id: &str) -> bool {
+        self.references
+            .iter()
+            .any(|r| r.instance == id && r.kind.needs_provider())
+    }
+
+    pub fn problems_for(&self, id: &str) -> impl Iterator<Item = &LayoutError> {
+        self.errors
+            .iter()
+            .filter(move |error| self.affects(error, id))
+    }
+
+    pub(super) fn affects(&self, error: &LayoutError, id: &str) -> bool {
+        match &error.failure {
+            Failure::Layout => false,
+            Failure::Activity(name) | Failure::Feedback(name) => name == id,
+            Failure::MultipleAudio(names) => names.iter().any(|name| name == id),
+            Failure::Provider(name) | Failure::Popup(name) => {
+                name == id
+                    || self
+                        .incoming_shortcuts(name)
+                        .any(|r| matches!(&r.kind, ReferenceKind::Popup { from, .. } if from == id))
+            }
+        }
+    }
+
+    // Keep the set of targets fixed. Only the diagnostic sites depend on
+    // whether lookup selected a sender, a target or its missing definition.
+    pub(super) fn popup_sites(&self, focus: Option<&str>) -> BTreeMap<String, Vec<Site>> {
+        let mut all = BTreeMap::<String, Vec<Site>>::new();
+        let mut sent = BTreeMap::<String, Vec<Site>>::new();
+        for r in &self.references {
+            if let ReferenceKind::Popup { from, .. } = &r.kind {
+                all.entry(r.instance.clone())
+                    .or_default()
+                    .push(r.site.clone());
+                if focus == Some(from) && from != &r.instance && from != &r.definition {
+                    sent.entry(r.instance.clone())
+                        .or_default()
+                        .push(r.site.clone());
+                }
+            }
+        }
+        all.extend(sent);
+        all
     }
 
     pub fn placements_of(&self, id: &str) -> impl Iterator<Item = &Reference> {
@@ -260,10 +370,16 @@ impl Inspection {
 pub fn inspect(path: &Path, defaults: &Path, profile: Option<&str>) -> Result<Inspection> {
     let mut files = Files::new();
     let catalog = Catalog::open(path, defaults, &mut files, profile, &mut None)?;
-    Ok(catalog.analyze(&mut files).inspection)
+    Ok(catalog.inspect(&mut files))
 }
 
 impl Catalog {
+    pub(super) fn inspect(&self, files: &mut Files) -> Inspection {
+        let mut report = self.layout_references();
+        self.providers(files, &mut report, None);
+        report
+    }
+
     pub(super) fn layout_references(&self) -> Inspection {
         let layout = &self.layout;
         Inspection {
@@ -324,30 +440,21 @@ impl Catalog {
         targets
     }
 
-    pub(super) fn instance(
-        &self,
-        widget: &Widget,
-        definition: String,
-        origins: BTreeMap<String, Origin>,
-    ) -> Instance {
+    pub(super) fn instance(&self, id: &str, values: settings::Values) -> Instance {
+        let (settings, origins) = values.into_parts(id, &self.layout.resets);
         let mut overrides = self
             .layout
             .overrides
             .value()
-            .get(&widget.id)
+            .get(id)
             .and_then(Value::as_object)
             .cloned()
             .unwrap_or_default();
         overrides.shift_remove("use");
         overrides.shift_remove("settings");
-        let settings = widget
-            .settings
-            .get("settings")
-            .and_then(Value::as_object)
-            .cloned()
-            .unwrap_or_default();
         Instance {
-            definition,
+            metadata: None,
+            definition: self.layout.definition_id(id).into(),
             settings,
             origins,
             overrides,

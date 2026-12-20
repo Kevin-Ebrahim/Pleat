@@ -3208,6 +3208,34 @@ fn human_check_explains_shared_activities_and_profile_source() {
 }
 
 #[test]
+fn lookup_explains_shadowed_definitions_and_popup_gestures() {
+    let f = Fixture::new();
+    let file = f.write("pleat.yaml", "islands: [{widgets: [clock]}]\nwidgets:\n  clock: {use: timer, interactions: {right: 'popup:journal'}}\n  journal: {use: timer}");
+    f.write("widgets/clock.yaml", "source: clock");
+    let cli = |args: &[&str]| {
+        let output = Command::new(env!("CARGO_BIN_EXE_pleat"))
+            .args(args)
+            .arg("--config")
+            .arg(&file)
+            .args(["--profile", "base"])
+            .output()
+            .unwrap();
+        assert!(output.status.success(), "{output:?}");
+        String::from_utf8(output.stdout).unwrap()
+    };
+    let show = cli(&["widget", "show", "clock"]);
+    assert_eq!(show, cli(&["widgets", "show", "clock"]));
+    let (instance, definition) = show.split_once("Definition · clock").unwrap();
+    assert!(instance.contains("timer") && definition.contains("widgets/clock.yaml"));
+    let list = cli(&["widgets"]);
+    assert!(
+        list.contains("journal") && list.contains("clock.right opens popup"),
+        "{list}"
+    );
+    assert!(!list.contains("widgets/clock.yaml"));
+}
+
+#[test]
 fn check_warns_about_unplaced_aliases_without_loading_them() {
     let f = Fixture::new();
     let path = f.write("pleat.yaml", "islands: []\nprofiles: {desk: desk.yaml}");
@@ -4120,4 +4148,566 @@ fn runtime_rejection_preserves_the_validator_reason_without_changing_check_json(
         assert!(message.as_str().unwrap().contains("pleat.yaml: line 2"));
         assert_eq!(report, public);
     }
+}
+
+impl Fixture {
+    fn lookup(&self, args: &[&str], code: i32) -> (String, String) {
+        let out = Command::new(env!("CARGO_BIN_EXE_pleat"))
+            .env_remove("PLEAT_PROFILE")
+            .env("HOME", self.root.path())
+            .args(args)
+            .arg("--config")
+            .arg(self.path("pleat.yaml"))
+            .output()
+            .unwrap();
+        assert_eq!(out.status.code(), Some(code), "{out:?}");
+        (
+            String::from_utf8(out.stdout).unwrap(),
+            String::from_utf8(out.stderr).unwrap(),
+        )
+    }
+}
+
+#[test]
+fn lookup_checks_definition_defaults_separately_from_instance_overrides() {
+    let f = Fixture::new();
+    f.write("pleat.yaml", "islands: []");
+    f.write("widgets/note.yaml", "icon: N");
+    let show = ["widget", "show", "note"];
+    let (_, error) = f.lookup(&show, 1);
+    assert!(
+        error.contains("needs an icon and an action or popup"),
+        "{error}"
+    );
+
+    f.load("islands: [{widgets: [note]}]\nwidgets: {note: {action: [echo]}}");
+    let (detail, warning) = f.lookup(&show, 0);
+    assert!(
+        detail.contains("Instance · note") && detail.contains("echo"),
+        "{detail}"
+    );
+    assert!(
+        warning.contains("default") && warning.contains("action"),
+        "{warning}"
+    );
+
+    f.write("widgets/note.yaml", "icon: N\npopup: {qml: Missing.qml}");
+    f.load("islands: [{widgets: [note]}]\nwidgets: {note: {use: timer}}");
+    let (detail, error) = f.lookup(&show, 1);
+    assert!(detail.contains("timer"), "{detail}");
+    assert!(
+        error.contains("Missing.qml") && error.contains("~/widgets/note.yaml"),
+        "{error}"
+    );
+    let rows = f.run("widgets");
+    assert_eq!(rows[0]["definition_id"], "timer");
+    assert!(
+        rows.as_array()
+            .unwrap()
+            .iter()
+            .any(|row| row["id"] == "note" && row["error"].is_string())
+    );
+}
+
+#[test]
+fn a_clock_error_does_not_discard_catalogue_json_or_activity_details() {
+    let f = Fixture::new();
+    f.write("pleat.yaml", "islands: [{position: center, widgets: [bar.clock], dynamic: {activities: [timer]}}]\nbar: {clock: {interactions: {left: adjust}}}");
+    let rows = f.run("widgets");
+    assert!(
+        rows.as_array()
+            .unwrap()
+            .iter()
+            .any(|r| r["id"] == "timer" && r["activity"] == true)
+    );
+    let (text, _) = f.lookup(&["widget", "show", "timer"], 0);
+    assert!(text.contains("dynamic island"), "{text}");
+}
+
+#[test]
+fn lookup_groups_multiple_roles_and_keeps_failed_instances() {
+    let f = Fixture::new();
+    f.write(
+        "widgets/counter.yaml",
+        "source: timer\nsettings: {n: {type: integer, default: 1, max: 3}}",
+    );
+    f.write(
+        "pleat.yaml",
+        r#"
+islands:
+  - {id: tasks, widgets: [reps, stopwatch]}
+  - {id: tools, widgets: [sets]}
+  - position: center
+    widgets: [bar.clock]
+    dynamic: {activities: {left: [sets]}}
+widgets:
+  reps: {use: counter, settings: {n: 4}, interactions: {left: 'popup:sets'}}
+  sets: {use: counter, label: Sets}
+  stopwatch: {interactions: {right: 'popup:sets', middle: 'popup:sets'}}
+  spare: {use: counter}
+"#,
+    );
+    let (show, _) = f.lookup(&["widget", "show", "counter"], 0);
+    let used = show.split_once("Used by").unwrap().1;
+    let sets = used
+        .lines()
+        .filter(|l| l.trim_start().starts_with("sets "))
+        .collect::<Vec<_>>();
+    assert_eq!(sets.len(), 1, "{used}");
+    for part in [
+        "tools",
+        "left of clock",
+        "reps.left",
+        "stopwatch.right",
+        "stopwatch.middle",
+    ] {
+        assert!(sets[0].contains(part), "{used}");
+    }
+    assert!(
+        used.lines()
+            .any(|l| l.contains("reps") && l.contains("tasks") && l.contains("invalid")),
+        "{used}"
+    );
+    assert!(
+        used.lines()
+            .any(|l| l.contains("spare") && l.contains("unplaced")),
+        "{used}"
+    );
+    let (text, problem) = f.lookup(&["widget", "show", "reps"], 1);
+    assert!(text.contains("counter") && text.contains("tasks"), "{text}");
+    assert!(
+        problem.contains("at most 3") && problem.contains("~/pleat.yaml"),
+        "{problem}"
+    );
+}
+
+#[test]
+fn lookup_keeps_dormant_provenance_without_registering_a_provider() {
+    let f = Fixture::new();
+    let def = f.write("widgets/counter.yaml", "source: timer\nsettings: {n: {type: integer, default: 1, min: 1, max: 5, step: 2}, unit: {type: choice, default: set, options: {set: Sets, rep: Reps}}}");
+    f.write(
+        "shared.yaml",
+        "widgets:\n  spare:\n    use: counter\n    settings: {n: 3}",
+    );
+    f.write(
+        "desk.yaml",
+        "reset: [widgets.spare.settings.n]\nwidgets: {spare: {settings: {unit: rep}}}",
+    );
+    let snapshot = f.snapshot("imports: [shared.yaml]\nprofiles: {desk: desk.yaml}\nislands: []");
+    assert!(!snapshot["watch"].as_array().unwrap().contains(&json!(def)));
+    let (show, _) = f.lookup(&["widget", "show", "spare"], 0);
+    for part in ["unplaced", "shared.yaml:4", "default"] {
+        assert!(show.contains(part), "{show}");
+    }
+    let (show, _) = f.lookup(&["widgets", "show", "spare", "--profile", "desk"], 0);
+    assert!(
+        show.contains("default (reset at ~/desk.yaml:1)")
+            && show.contains("rep")
+            && show.contains("desk.yaml:2"),
+        "{show}"
+    );
+    let (description, _) = f.lookup(&["widget", "show", "counter"], 0);
+    assert!(
+        description.contains("step 2") && description.contains("rep (Reps)"),
+        "{description}"
+    );
+}
+
+#[test]
+fn lookup_diagnoses_only_relationships_involving_the_requested_widget() {
+    let f = Fixture::new();
+    f.write("widgets/plain.yaml", "icon: P\naction: [echo]");
+    f.write("pleat.yaml", "islands: [{widgets: [timer]}, {position: center, widgets: [bar.clock], dynamic: {activities: [battery]}}]\nwidgets: {timer: {interactions: {right: 'popup:plain'}}}");
+    let (_, problem) = f.lookup(&["widget", "show", "battery"], 1);
+    assert!(
+        problem.contains("dynamic activity") && !problem.contains("no popup"),
+        "{problem}"
+    );
+    for id in ["plain", "timer"] {
+        let (_, problem) = f.lookup(&["widget", "show", id], 1);
+        assert!(
+            problem.contains("plain has no popup") && !problem.contains("battery"),
+            "{problem}"
+        );
+    }
+    let (_, problem) = f.lookup(&["widget", "show", "stopwatch"], 0);
+    assert!(problem.is_empty());
+    let (_, problems) = f.lookup(&["widgets"], 0);
+    assert!(
+        problems.contains("no popup") && problems.contains("dynamic activity"),
+        "{problems}"
+    );
+    f.run("widgets");
+}
+
+#[test]
+fn catalogue_distinguishes_aliases_shadowed_definitions_and_dormant_instances() {
+    let f = Fixture::new();
+    f.write(
+        "widgets/clock.yaml",
+        "source: clock\nmetadata: {name: Wrist, version: '1.2.3'}",
+    );
+    f.write(
+        "pleat.yaml",
+        "islands: [{widgets: [clock]}]\nwidgets: {clock: {use: timer}, spare: {use: timer}}",
+    );
+    let (text, _) = f.lookup(&["widgets"], 0);
+    let (instances, definitions) = text.split_once("Local definitions").unwrap();
+    assert!(
+        instances.contains("clock") && instances.contains("timer") && instances.contains("spare"),
+        "{text}"
+    );
+    assert!(
+        definitions.contains("clock")
+            && definitions.contains("Wrist")
+            && definitions.contains("1.2.3")
+            && !definitions.contains("spare"),
+        "{text}"
+    );
+    assert!(!text.contains("widgets/clock.yaml"));
+    let rows = f.run("widgets");
+    assert_eq!(
+        rows.as_array()
+            .unwrap()
+            .iter()
+            .filter(|r| r["id"] == "clock")
+            .count(),
+        1
+    );
+    assert_eq!(rows[0]["definition_id"], "timer");
+}
+
+#[test]
+fn lookup_keeps_reserved_aliases_separate_from_clock_shortcuts() {
+    let f = Fixture::new();
+    f.load("islands: [{widgets: [timer]}]\nwidgets: {timer: {interactions: {left: 'popup:bar.clock'}}, bar.clock: {use: timer}}");
+    let (text, _) = f.lookup(&["widget", "show", "timer"], 0);
+    assert!(
+        text.contains("bar.clock") && !text.contains("timer.left opens popup"),
+        "{text}"
+    );
+    let (text, _) = f.lookup(&["widgets"], 1);
+    assert!(text.contains("invalid widget ID 'bar.clock'"), "{text}");
+    f.run("widgets");
+}
+
+#[test]
+fn lookup_preserves_missing_definition_sites_and_shadowed_symlink_errors() {
+    let f = Fixture::new();
+    f.write("pleat.yaml", "islands: []\nwidgets:\n  spare: {use: timee}");
+    let (text, error) = f.lookup(&["widget", "show", "timee"], 1);
+    assert!(
+        text.contains("spare")
+            && error.contains("line 3")
+            && error.contains("Did you mean 'timer'?"),
+        "{text}\n{error}"
+    );
+    f.write(
+        "pleat.yaml",
+        "islands: [{widgets: [timee]}]\nwidgets: {timee: {use: timer}}",
+    );
+    symlink("lost.yaml", f.path("widgets/timee.yaml")).unwrap();
+    let rows = f.run("widgets");
+    let shadow = rows.as_array().unwrap().last().unwrap();
+    assert!(
+        shadow["error"]
+            .as_str()
+            .unwrap()
+            .contains("Did you mean 'timer'?")
+    );
+    let (text, error) = f.lookup(&["widget", "show", "timee"], 1);
+    assert!(
+        text.contains("timer") && error.contains("Unknown definition 'timee'"),
+        "{text}\n{error}"
+    );
+}
+
+#[test]
+fn lookup_reports_missing_definition_even_when_the_instance_is_valid() {
+    let f = Fixture::new();
+    f.write("pleat.yaml", "islands: [{widgets: [timee, note]}]\nwidgets:\n  timee: {use: timer}\n  note: {use: timee}\n  spare: {use: timee}");
+    for dangling in [false, true] {
+        if dangling {
+            symlink("lost.yaml", f.path("widgets/timee.yaml")).unwrap();
+        }
+        let (text, error) = f.lookup(&["widget", "show", "timee"], 1);
+        for part in ["Instance · timee", "timer", "note", "spare"] {
+            assert!(text.contains(part), "{text}");
+        }
+        for part in [
+            "line 4: widgets.note.use",
+            "line 5: widgets.spare.use",
+            "Did you mean 'timer'?",
+        ] {
+            assert!(error.contains(part), "{error}");
+        }
+        assert_eq!(
+            error.matches("Unknown definition 'timee'").count(),
+            2,
+            "{error}"
+        );
+    }
+}
+
+#[test]
+fn lookup_retains_declarations_when_only_an_override_makes_the_widget_valid() {
+    let f = Fixture::new();
+    for (defaults, fix, kind) in [
+        ("icon: N", "action: [echo]", "Command"),
+        (
+            "icon: N\npopup: {qml: Missing.qml}",
+            "popup: {qml: Fixed.qml}",
+            "QML popup",
+        ),
+    ] {
+        f.write("Fixed.qml", "import QtQuick\nItem {}");
+        f.write("widgets/note.yaml", &format!("metadata: {{name: Reading Note, version: '1.2.0'}}\n{defaults}\nsettings: {{pages: {{type: integer, default: 2, min: 1, max: 10}}}}"));
+        for (name, code) in [("note", 0), ("reader", 1)] {
+            f.load(&format!(
+                "islands: [{{widgets: [{name}]}}]\nwidgets: {{{name}: {{use: note, {fix}}}}}"
+            ));
+            let (text, error) = f.lookup(&["widget", "show", "note"], code);
+            for part in [
+                "Reading Note 1.2.0",
+                "widgets/note.yaml",
+                kind,
+                "pages",
+                "integer from 1 to 10",
+                "default 2",
+                "Used by",
+                name,
+            ] {
+                assert!(text.contains(part), "{part}: {text}");
+            }
+            assert_eq!(error.contains("Warning:"), code == 0, "{error}");
+            assert!(
+                error.contains("action") || error.contains("Missing.qml"),
+                "{error}"
+            );
+        }
+    }
+}
+
+#[test]
+fn lookup_scopes_shared_popup_errors_to_the_requested_sender_or_target() {
+    let f = Fixture::new();
+    f.write(
+        "parts.yaml",
+        "widgets:\n  timer: {interactions: {right: 'popup:lost'}}",
+    );
+    f.write("pleat.yaml", "imports: [parts.yaml]\nislands: [{widgets: [timer, stopwatch]}]\nwidgets:\n  stopwatch: {interactions: {middle: 'popup:lost'}}");
+    for malformed in [false, true] {
+        if malformed {
+            f.write("widgets/lost.yaml", "icon: [");
+        }
+        let primary = f.run("check")["error"].as_str().unwrap().to_owned();
+        let first = "parts.yaml: line 2: widgets.timer.interactions.right";
+        let second = "pleat.yaml: line 4: widgets.stopwatch.interactions.middle";
+        assert!(
+            primary.contains(first) && !primary.contains(second),
+            "{primary}"
+        );
+        for (id, timer, stopwatch) in [
+            ("timer", true, false),
+            ("stopwatch", false, true),
+            ("lost", true, true),
+        ] {
+            let (_, error) = f.lookup(&["widget", "show", id], 1);
+            assert_eq!(error.contains(first), timer, "{id}: {error}");
+            assert_eq!(error.contains(second), stopwatch, "{id}: {error}");
+        }
+    }
+}
+
+#[test]
+fn catalogue_includes_unavailable_saved_overrides_only_in_human_output() {
+    let f = Fixture::new();
+    f.write(
+        "pleat.yaml",
+        "islands: []\nwidgets: {spare: {label: Spare}}",
+    );
+    let (text, error) = f.lookup(&["widgets"], 0);
+    assert!(
+        text.contains("Unplaced instances")
+            && text
+                .lines()
+                .any(|line| line.trim_start().starts_with("spare ")
+                    && line.contains("unplaced, invalid")),
+        "{text}"
+    );
+    assert!(error.contains("Unknown definition 'spare'"), "{error}");
+    let (json, error) = f.lookup(&["widgets", "--json"], 0);
+    let entries: Vec<Value> = serde_json::from_str(&json).unwrap();
+    assert!(entries.iter().all(|row| row["id"] != "spare"));
+    assert!(error.is_empty(), "{error}");
+}
+
+#[test]
+fn catalogue_escapes_control_characters_in_choice_keys_and_labels() {
+    let f = Fixture::new();
+    f.write("pleat.yaml", "islands: []");
+    let spec = json!({"type":"choice", "default":"k", "options":{"k":"K", "a\nb\u{1b}":"A\nB"}});
+    f.write(
+        "widgets/note.yaml",
+        &json!({"source":"timer", "settings":{"unit":spec}}).to_string(),
+    );
+    let (text, _) = f.lookup(&["widget", "show", "note"], 0);
+    assert!(text.contains(r"a\nb\u{1b} (A\nB)"), "{text:?}");
+    assert!(!text.contains('\u{1b}') && !text.contains("a\nb"));
+    let rows = f.run("widgets");
+    let note = rows
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|r| r["id"] == "note")
+        .unwrap();
+    assert_eq!(note["setting_definitions"]["unit"], spec);
+}
+
+#[test]
+fn lookup_keeps_saved_overrides_and_only_validated_settings() {
+    let f = Fixture::new();
+    f.write(
+        "widgets/book.yaml",
+        "icon: B\npopup: {qml: Missing.qml}\nsettings: {n: {type: integer, default: 1, max: 5}}",
+    );
+    for n in [3, 6] {
+        let layout = format!(
+            "islands: [{{widgets: [reader]}}]
+widgets:
+  reader: {{use: book, label: Reader, settings: {{n: {n}}}}}"
+        );
+        f.write("pleat.yaml", &layout);
+        let (text, error) = f.lookup(&["widget", "show", "reader"], 1);
+        assert!(
+            text.contains("Reader") && text.contains("invalid"),
+            "{text}"
+        );
+        if n == 3 {
+            assert!(
+                text.contains("3 ")
+                    && text.contains("~/pleat.yaml:3")
+                    && error.contains("Missing.qml"),
+                "{text} {error}"
+            );
+        } else {
+            assert!(
+                !text.contains("Settings") && error.contains("received 6"),
+                "{text} {error}"
+            );
+        }
+    }
+}
+
+#[test]
+fn lookup_scopes_alias_gestures_and_shortens_each_site() {
+    let f = Fixture::new();
+    f.write(
+        "first.yaml",
+        "widgets:\n  timer: {interactions: {right: 'popup:reader'}}",
+    );
+    for buttons in ["timer, stopwatch", "timer, stopwatch, reader"] {
+        let layout = format!(
+            "imports: [first.yaml]
+islands: [{{widgets: [{buttons}]}}]
+widgets:
+  stopwatch: {{interactions: {{middle: 'popup:reader'}}}}
+  reader: {{use: lost}}"
+        );
+        f.write("pleat.yaml", &layout);
+        for id in ["lost", "reader", "timer", "stopwatch"] {
+            let (_, error) = f.lookup(&["widget", "show", id], 1);
+            assert!(error.contains("widgets.reader.use"), "{error}");
+            assert_eq!(
+                error.contains("~/first.yaml: line 2"),
+                id != "stopwatch",
+                "{error}"
+            );
+            assert_eq!(
+                error.contains("~/pleat.yaml: line 4"),
+                id != "timer",
+                "{error}"
+            );
+            assert!(!error.contains(f.root.path().to_str().unwrap()), "{error}");
+        }
+    }
+}
+
+#[test]
+fn lookup_reports_equivalent_failures_once_and_distinguishes_different_defaults() {
+    let f = Fixture::new();
+    f.write(
+        "pleat.yaml",
+        "islands: [{widgets: [note]}]\nwidgets: {note: {label: Note}}",
+    );
+    for definition in ["icon: N", "icon: N\npopup: {qml: Missing.qml}"] {
+        f.write("widgets/note.yaml", definition);
+        let (_, error) = f.lookup(&["widget", "show", "note"], 1);
+        assert_eq!(error.matches("pleat:").count(), 1, "{error}");
+    }
+    f.write(
+        "pleat.yaml",
+        "islands: [{widgets: [note]}]\nwidgets: {note: {popup: {qml: Other.qml}}}",
+    );
+    let (_, error) = f.lookup(&["widget", "show", "note"], 1);
+    assert!(
+        error.contains("Definition defaults")
+            && error.contains("Missing.qml")
+            && error.contains("Other.qml"),
+        "{error}"
+    );
+}
+
+#[test]
+fn lookup_recognises_builtin_clock_without_a_definition_file() {
+    let f = Fixture::new();
+    for buttons in ["timer", "timer, bar.clock"] {
+        let layout = format!(
+            "islands: [{{widgets: [{buttons}]}}]
+widgets:
+  timer:
+    interactions: {{right: 'popup:bar.clock'}}"
+        );
+        f.write("pleat.yaml", &layout);
+        let (text, error) = f.lookup(&["widget", "show", "bar.clock"], 0);
+        assert!(
+            text.contains("bar.clock") && text.contains("timer.right") && error.is_empty(),
+            "{text} {error}"
+        );
+    }
+}
+
+#[test]
+fn lookup_escapes_identifiers_and_rejected_options_in_both_streams() {
+    let f = Fixture::new();
+    f.write(
+        "pleat.yaml",
+        r#"islands: []
+widgets: {"a\nb\e[31m": {label: Spare}}"#,
+    );
+    let (out, err) = f.lookup(&["widgets"], 0);
+    for stream in [out, err] {
+        assert!(
+            stream.contains(r"a\nb") && !stream.contains('\x1b'),
+            "{stream:?}"
+        );
+    }
+    let key = "b\nZ\x1b[31m";
+    let spec = json!({"type": "choice", "default": "a", "options": {"a": "A", (key): "Other"}});
+    f.write(
+        "widgets/note.yaml",
+        &json!({"source": "timer", "settings": {"unit": spec}}).to_string(),
+    );
+    f.write(
+        "pleat.yaml",
+        "islands: [{widgets: [note]}]\nwidgets: {note: {settings: {unit: bad}}}",
+    );
+    let (out, err) = f.lookup(&["widget", "show", "note"], 1);
+    for stream in [out, err] {
+        assert!(
+            stream.contains(r"b\nZ") && !stream.contains('\x1b'),
+            "{stream:?}"
+        );
+    }
+    assert!(f.run("check")["error"].as_str().unwrap().contains(key));
 }

@@ -252,6 +252,15 @@ fn catalogue_uses_the_active_layout_before_and_after_init() {
     fs::create_dir_all(&widgets).unwrap();
     let personal = widgets.join("audio.yaml");
     fs::write(&personal, "source: timer").unwrap();
+    fs::write(widgets.join("spare.yaml"), "source: timer").unwrap();
+    let human = |args: &[&str]| {
+        let out = isolated(Path::new(BINARY), home)
+            .args(args)
+            .output()
+            .unwrap();
+        assert!(out.status.success(), "{out:?}");
+        String::from_utf8(out.stdout).unwrap()
+    };
     let read = |command: &str| -> Value {
         let out = isolated(Path::new(BINARY), home)
             .args([command, "--json"])
@@ -274,6 +283,22 @@ fn catalogue_uses_the_active_layout_before_and_after_init() {
         assert_eq!(entry["placed"], true);
         assert_eq!(&entry["settings"], audio(&checked["config"]["widgets"]));
         assert_eq!(entry["path"] == personal.to_str().unwrap(), initialized);
+        let detail = human(&["widget", "show", "audio"]);
+        assert_eq!(
+            detail.contains("~/.config/pleat/widgets/audio.yaml"),
+            initialized,
+            "{detail}"
+        );
+        let spare = human(&["widgets", "show", "spare"]);
+        assert!(
+            spare.contains("~/.config/pleat/widgets/spare.yaml"),
+            "{spare}"
+        );
+        let catalogue = human(&["widgets"]);
+        assert!(
+            catalogue.contains("Local definitions\n  spare") && !catalogue.contains("widgets/"),
+            "{catalogue}"
+        );
     };
     check_audio(false);
     let out = isolated(Path::new(BINARY), home)
@@ -699,6 +724,8 @@ fn help_matches_the_command() {
         ("widget preview", [false, false, false]),
         ("widget check", [false, false, true]),
         ("widget install", [true, false, false]),
+        ("widget show", [true, true, false]),
+        ("widgets show", [true, true, false]),
         ("widget list", [true, false, true]),
     ] {
         let result = Command::new(BINARY)
@@ -745,6 +772,8 @@ fn global_flags_follow_the_selected_command() {
         &["--config", "unused", "schema", "layout"][..],
         &["widget", "--profile", "base", "list"],
         &["widget", "preview", ".", "--json"],
+        &["widget", "show", "timer", "--json"],
+        &["--json", "widgets", "show", "timer"],
         &["reload", "--json"],
     ] {
         let output = run(args);
@@ -754,4 +783,42 @@ fn global_flags_follow_the_selected_command() {
     let literal = format!("/mnt{}/missing.yaml", dir.path().display());
     let error = run(&["check", "--config", &literal]);
     assert!(String::from_utf8_lossy(&error.stderr).contains(&literal));
+}
+
+#[test]
+fn lookup_honours_the_selected_profile_and_both_spellings() {
+    let dir = fixture();
+    let home = dir.path();
+    fs::write(home.join("pleat.yaml"), "profiles: {desk: desk.yaml}\nislands: [{widgets: [study]}]\nwidgets: {study: {use: timer}}").unwrap();
+    fs::write(home.join("desk.yaml"), "widgets: {study: {use: stopwatch}}").unwrap();
+    let run = |args: &[&str]| {
+        let out = isolated(Path::new(BINARY), home)
+            .env("PLEAT_PROFILE", "desk")
+            .args(args)
+            .output()
+            .unwrap();
+        assert!(out.status.success() && out.stderr.is_empty(), "{out:?}");
+        let text = String::from_utf8(out.stdout).unwrap();
+        assert!(!text.contains('\x1b'));
+        text
+    };
+    let desk = run(&["--config", "pleat.yaml", "widget", "show", "study"]);
+    assert!(desk.contains("stopwatch"), "{desk}");
+    assert_eq!(
+        desk,
+        run(&["widgets", "show", "study", "--config", "pleat.yaml"])
+    );
+    let base = run(&[
+        "--profile",
+        "base",
+        "widgets",
+        "--config",
+        "pleat.yaml",
+        "show",
+        "study",
+    ]);
+    assert!(
+        base.contains("timer") && !base.contains("stopwatch"),
+        "{base}"
+    );
 }

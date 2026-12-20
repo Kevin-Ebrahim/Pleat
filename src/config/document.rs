@@ -31,7 +31,7 @@ impl<T> Located<T> {
             lines: self.lines,
         }
     }
-    pub(super) fn empty(&self) -> Document {
+    pub(crate) fn empty(&self) -> Document {
         Document {
             value: Object::new(),
             lines: self.lines.here(),
