@@ -9,12 +9,28 @@ QtObject {
     id: root
     required property var snapshot
     required property int revision
-    readonly property string address: Quickshell.env("PLEAT_PREVIEW_SOCKET") || ""
+    readonly property string address: Quickshell.env("PLEAT_WIDGET_PREVIEW") === "1"
+        ? Quickshell.env("PLEAT_PREVIEW_SOCKET") || "" : ""
     property var pending: []
+    property int sequence: 0
+    signal verified(int attempt, bool current)
+
+    function verify(url: string): int {
+        const attempt = ++sequence
+        send("verify", {attempt, url})
+        return attempt
+    }
+
     readonly property Socket socket: Socket {
         path: root.address
         connected: path !== ""
         onConnectedChanged: if (connected) root.flushEvents()
+        parser: SplitParser {
+            onRead: data => {
+                const reply = JSON.parse(data)
+                root.verified(reply.attempt, reply.current)
+            }
+        }
         onError: error => console.warn("Preview feedback socket error", error)
     }
 
@@ -58,7 +74,7 @@ QtObject {
             if (revision !== current || snapshot[role] !== path) return
             if (role === "activity") loadedActivity = loaded ? path : ""
             const file = decodeURIComponent(path.split("?")[0].split("/").pop())
-            send(loaded ? "loaded" : "loadFailed", {file, reason})
+            send(loaded ? "loaded" : "loadFailed", {file, reason, url: path})
             confirm()
         })
     }

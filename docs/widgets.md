@@ -24,9 +24,13 @@ The terminal shows which file changed and which revision the preview
 accepted. If Pleat rejects an edit to `widget.yaml`, the previous revision
 stays on screen. Fix the highlighted line and save again.
 
-A QML activity must load and supply its boolean `active` property before
-the preview reports `Ready`. A popup loads when you open it. If you break
-`Panel.qml`, Pleat can accept the definition and then report a load error
+Before the preview reports `Ready`, a QML activity must load and supply a
+boolean `active` property. If you name a shortcut, the activity must also
+supply `trigger()`.
+
+A popup loads when you open it. If you edit the panel while the definition
+is invalid, Pleat waits for a valid save before opening the edited panel.
+If you break `Panel.qml`, Pleat can accept the definition and report an error
 when you click the note. Save the fix with the popup open to see it reload.
 Use `pleat widget preview reading-note --verbose` to include Quickshell logs.
 

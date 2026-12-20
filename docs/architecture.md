@@ -71,14 +71,20 @@ These details stay out of public `check --json` output.
 `widget check` and `widget preview` resolve the same standalone definition.
 The preview runs `ui/preview.qml` in its own Quickshell instance. On a save,
 `LiveConfig` associates the changed files with that validation attempt.
-The private `widget check --json --runtime-report` response includes the
-component URLs or, when available, the source line that failed validation.
+The private `widget check --json --runtime-report` response carries the
+effective snapshot and component URLs. On failure, the validator quotes
+the offending line from the same buffer it parsed.
 
-`ui/PreviewFeedback.qml` waits for the window and any eager QML activity
-before announcing readiness. Each loader reports its own result for the
-current revision. A popup can first load long after startup. The terminal
-reader in `src/widget/preview.rs` identifies JSON events by a per-launch
-prefix and handles Quickshell warnings separately.
+The preview process keeps its PID when it launches Quickshell. A child
+process reads Quickshell logs and owns a private Unix socket.
+`ui/PreviewFeedback.qml` sends revision and component events over that
+socket, so Qt logging rules cannot suppress confirmations.
+
+`ui/WidgetLoader.qml` compiles each preview component at its original
+URL so relative imports work. Before it creates an instance, the reader
+checks the file version against the accepted URL. This matters for a popup
+first opened after a rejected save. The preview can report readiness once
+the window and any eager activity are ready. Popups load on demand.
 
 ## Changing a widget package
 

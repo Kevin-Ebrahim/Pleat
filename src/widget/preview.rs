@@ -170,6 +170,7 @@ enum EventKind {
     LoadFailed {
         file: String,
         reason: Option<String>,
+        url: String,
     },
 }
 
@@ -214,13 +215,23 @@ impl Event {
                 format!("{action} {names}")
             }
             EventKind::Loaded { file } => format!("Loaded {}", printable(&file)),
-            EventKind::LoadFailed { file, reason } => {
+            EventKind::LoadFailed { file, reason, url } => {
                 eprintln!(
                     "{time}   Could not load {}, revision {revision}",
                     printable(&file)
                 );
                 if let Some(reason) = reason {
                     eprintln!("           {}", printable(&reason));
+                    // Qt may display decoded spaces in the filename. Match
+                    // the version on the diagnostic, then use the original URL.
+                    if let Some((_, version)) = url.split_once("?v=")
+                        && let Some((_, position)) = reason.split_once(&format!("?v={version}:"))
+                        && let Some((line, _)) = position.split_once(':')
+                        && let Ok(n) = line.parse()
+                        && let Some(path) = versioned_component(&url)
+                    {
+                        excerpt(&path, n, Some(version));
+                    }
                 }
                 return;
             }
@@ -296,7 +307,7 @@ pub fn log(manifest: &Path, verbose: bool) -> Result<()> {
                 && let Some((_, file)) = url.split_once("file://")
                 && let Some(path) = component_file(dir, file)
             {
-                excerpt(&path, n);
+                excerpt(&path, n, file.split_once("?v=").map(|(_, version)| version));
             }
         } else {
             eprintln!("Quickshell: {line}")
@@ -305,21 +316,43 @@ pub fn log(manifest: &Path, verbose: bool) -> Result<()> {
     Ok(())
 }
 
+#[derive(serde::Deserialize)]
+#[serde(untagged)]
+enum Message {
+    Verify { attempt: u64, url: String },
+    Feedback(Event),
+}
+
 fn events(stream: UnixStream, manifest: &Path) -> io::Result<()> {
-    for line in BufReader::new(stream).lines() {
-        match serde_json::from_str::<Event>(&line?) {
-            Ok(event) => event.show(manifest),
+    let mut reply = &stream;
+    for line in BufReader::new(&stream).lines() {
+        match serde_json::from_str::<Message>(&line?) {
+            Ok(Message::Verify { attempt, url }) => {
+                let current = versioned_component(&url).is_some();
+                writeln!(
+                    reply,
+                    "{}",
+                    serde_json::json!({ "attempt": attempt, "current": current })
+                )?;
+            }
+            Ok(Message::Feedback(event)) => event.show(manifest),
             Err(error) => eprintln!("Invalid preview event: {error}"),
         }
     }
     Ok(())
 }
 
+fn versioned_component(url: &str) -> Option<PathBuf> {
+    let (file, version) = url.strip_prefix("file://")?.split_once("?v=")?;
+    let path = decode_path(file)?;
+    (pleat::asset_version(&path)? == version).then_some(path)
+}
+
 // Quickshell diagnostics carry the versioned file URL. Resolve the whole
 // path so a nested panel cannot pick up a namesake in the package root.
-fn component_file(dir: &Path, file: &str) -> Option<PathBuf> {
+fn decode_path(file: &str) -> Option<PathBuf> {
     use std::{ffi::OsString, os::unix::ffi::OsStringExt};
-    let mut bytes = file.split('?').next()?.bytes();
+    let mut bytes = file.bytes();
     let mut decoded = Vec::new();
     while let Some(byte) = bytes.next() {
         decoded.push(if byte == b'%' {
@@ -329,7 +362,11 @@ fn component_file(dir: &Path, file: &str) -> Option<PathBuf> {
             byte
         });
     }
-    let path = PathBuf::from(OsString::from_vec(decoded));
+    Some(PathBuf::from(OsString::from_vec(decoded)))
+}
+
+fn component_file(dir: &Path, file: &str) -> Option<PathBuf> {
+    let path = decode_path(file.split('?').next()?)?;
     if path.extension()? != "qml" {
         return None;
     }
@@ -342,10 +379,11 @@ fn component_file(dir: &Path, file: &str) -> Option<PathBuf> {
     path.starts_with(dir.canonicalize().ok()?).then_some(path)
 }
 
-fn excerpt(file: &Path, n: usize) {
+fn excerpt(file: &Path, n: usize, version: Option<&str>) {
     if n > 0
         && file.is_file()
         && let Ok(text) = fs::read_to_string(file)
+        && version.is_none_or(|v| pleat::asset_version(file).as_deref() == Some(v))
         && let Some(source) = text.lines().nth(n - 1)
     {
         eprintln!("  {n} │ {}", source.escape_debug())

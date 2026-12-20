@@ -176,21 +176,28 @@ Item {
         log = self.home / "test.log"
         self.wait_for(lambda: "Could not load Tally.qml, revision 1" in log.read_text())
         self.assertEqual(self.status(preview)["activities"]["failed"], ["counter"])
-        self.assertIn("2 │ Item { broken:", log.read_text())
+        self.wait_for(lambda: "2 │ Item { broken:" in log.read_text())
         # The theme watcher can see state directories appear during a save.
         (self.home / ".local/state").mkdir(parents=True, exist_ok=True)
         activity.write_text("import QtQuick\nItem { required property var widget }")
         self.wait_for(lambda: "needs a boolean active property" in log.read_text())
         self.assertEqual(self.status(preview)["activities"]["failed"], ["counter"])
         self.assertIn("Could not load Tally.qml, revision 2", log.read_text())
+        activity.write_text("import QtQuick\nQtObject { required property var widget; property bool active: true }")
+        self.wait_for(lambda: "Add needs a trigger() function" in log.read_text())
+        self.assertNotIn("Ready, revision", log.read_text())
+        manifest = package / "widget.yaml"
+        source = manifest.read_text()
+        manifest.write_text(source.replace("shortcut: Add", "shortcut: Count"))
+        self.wait_for(lambda: "Count needs a trigger() function" in log.read_text())
         activity.write_text(valid)
-        self.wait_for(lambda: "Ready, revision 3" in log.read_text())
+        self.wait_for(lambda: "Ready, revision 5" in log.read_text())
         self.assertEqual(self.status(preview)["activities"]["left"]["current"], "counter")
         text = log.read_text()
         self.assertNotIn("Changed .local", text)
         self.assertEqual(text.count("Ready, revision"), 1)
         self.assertEqual(text.count("Loaded Tally.qml"), 1)
-        self.assertLess(text.index("Loaded Tally.qml, revision 3"), text.index("Ready, revision 3"))
+        self.assertLess(text.index("Loaded Tally.qml, revision 5"), text.index("Ready, revision 5"))
 
     def test_lazy_popup_reports_load_failure_only_when_opened(self):
         self.cli("widget", "new", "note", "--template", "popup")
@@ -217,13 +224,41 @@ Item {
         self.assertEqual(self.status(preview)["config"]["revision"], 2)
         panel.write_text("import QtQuick\nItem { broken: ] }")
         self.wait_for(lambda: "Could not load Panel.qml, revision 3" in log.read_text())
+        self.wait_for(lambda: "2 │ Item { broken:" in log.read_text())
+        panel.write_text("import QtQuick\nItem { again: ] }")
+        self.wait_for(lambda: "Could not load Panel.qml, revision 4" in log.read_text())
+        self.assertEqual(log.read_text().count("Could not load Panel.qml"), 3)
         panel.write_text(original)
-        self.wait_for(lambda: "Loaded Panel.qml, revision 4" in log.read_text())
+        self.wait_for(lambda: "Loaded Panel.qml, revision 5" in log.read_text())
         self.assertNotIn("Accepted Panel.qml, revision 3", log.read_text())
-        self.assertIn("2 │ Item { broken:", log.read_text())
         panel.write_text(original.replace("id: panel", """id: panel
     Component.onCompleted: { throw new Error("runtime example") }"""))
         self.wait_for(lambda: "Error: runtime example" in log.read_text())
-        self.wait_for(lambda: "Loaded Panel.qml, revision 5" in log.read_text())
-        self.assertIn("│     Component.onCompleted:", log.read_text())
+        self.wait_for(lambda: "Loaded Panel.qml, revision 6" in log.read_text())
+        self.wait_for(lambda: "│     Component.onCompleted:" in log.read_text())
         self.assertNotIn("Rejected", log.read_text())
+
+    def test_unopened_popup_cannot_run_a_rejected_edit_as_the_previous_revision(self):
+        self.cli("widget", "new", "note", "--template", "popup")
+        package = self.home / "note"
+        manifest = package / "widget.yaml"
+        source = manifest.read_text()
+        panel = package / "Panel.qml"
+        (package / "Marker.qml").write_text("import QtQuick\nItem { Component.onCompleted: console.warn('EDIT RAN') }")
+        self.env["QT_LOGGING_RULES"] = "qml.debug=false"
+        preview = self.start("./pleat", "widget", "preview", package)
+        log = self.home / "test.log"
+        self.wait_for(lambda: "Ready, revision 1" in log.read_text())
+        manifest.write_text("label: [")
+        panel.write_text("import QtQuick\nItem { required property var widget; Marker {} }")
+        self.wait_for(lambda: "Still showing revision 1" in log.read_text())
+        self.open_panel(preview, "note")
+        self.wait_for(lambda: "File changed since validation" in log.read_text())
+        self.assertNotIn("EDIT RAN", log.read_text())
+        self.assertNotIn("Loaded Panel.qml", log.read_text())
+        self.assertEqual(self.status(preview)["config"]["revision"], 1)
+        manifest.write_text(source)
+        self.wait_for(lambda: "Recovered" in log.read_text())
+        self.wait_for(lambda: "Loaded Panel.qml, revision 2" in log.read_text())
+        self.wait_for(lambda: "EDIT RAN" in log.read_text())
+        self.assertEqual(log.read_text().count("EDIT RAN"), 1)
