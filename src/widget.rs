@@ -143,11 +143,16 @@ impl Operation {
             .standalone
             .as_ref()
             .context("missing standalone definition")?;
+        let instance = result
+            .inspection
+            .instances
+            .get(&manifest.id)
+            .context("missing standalone instance")?;
         let widget = config
             .widget(&manifest.id)
             .context("missing standalone provider")?;
         if let Self::Preview { verbose, .. } = &self {
-            preview::intro(manifest, widget, overrides);
+            preview::intro(manifest, widget, instance);
             Installation::locate()?.preview(
                 &result,
                 &manifest.definition.path,
@@ -155,7 +160,7 @@ impl Operation {
                 overrides,
             )?;
         } else {
-            preview::check(manifest, widget, overrides);
+            preview::check(manifest, widget, instance);
         }
         Ok(ExitCode::SUCCESS)
     }

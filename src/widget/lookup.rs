@@ -166,6 +166,7 @@ fn instance(report: &Inspection, id: &str, definition: &str) {
         println!("\nSettings");
         for (key, val) in &item.settings {
             let origin = match &item.origins[key] {
+                Origin::Temporary => "temporary override".into(),
                 Origin::Default => "default".into(),
                 Origin::Reset(at) => format!("default (reset at {})", site(at)),
                 Origin::Override(at) => site(at),

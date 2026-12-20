@@ -247,7 +247,12 @@ enum Library {
         roots: [PathBuf; 2],
         packages: Option<Rc<files::PackageFiles>>,
     },
-    Single(String, DefinitionFile, Document),
+    Single {
+        id: String,
+        file: DefinitionFile,
+        definition: Document,
+        temporary: Vec<String>,
+    },
 }
 
 impl Library {
@@ -275,7 +280,12 @@ impl Library {
 
     fn load(&self, id: &str, files: &mut Files) -> Result<(DefinitionFile, Document)> {
         match self {
-            Self::Single(only, file, definition) => {
+            Self::Single {
+                id: only,
+                file,
+                definition,
+                ..
+            } => {
                 ensure!(
                     only == id,
                     "standalone widget '{only}' needs another widget '{id}'"
@@ -312,8 +322,16 @@ impl Catalog {
     ) -> Result<Self> {
         let (id, file) = DefinitionFile::standalone(path, files)?;
         let definition = read(&file.path)?;
-        let layout = Layout::preview(&file.path, &id, &definition, theme_source, files, overrides)?;
-        Ok(Self::new(Library::Single(id, file, definition), layout))
+        let layout = Layout::preview(&file.path, &id, &definition, theme_source, files)?;
+        Ok(Self::new(
+            Library::Single {
+                id,
+                file,
+                definition,
+                temporary: overrides.to_vec(),
+            },
+            layout,
+        ))
     }
 
     pub fn open(
@@ -474,8 +492,12 @@ impl Catalog {
                 .take("metadata")
                 .map(|node| node.into_mapping().map(|doc| doc.into_value()))
                 .transpose()?;
+            let temporary = match &self.library {
+                Library::Single { temporary, .. } => temporary.as_slice(),
+                Library::Directories { .. } => &[],
+            };
             let (setting_definitions, resolved) =
-                settings::resolve(name, id, &mut definition, &mut overrides)?;
+                settings::resolve(name, id, &mut definition, &mut overrides, temporary)?;
             *values = resolved;
             let appearance = self.layout.styles.widget(name, &definition, &overrides)?;
             let choices = icons::resolve(name, [&overrides, &definition], files)?;
@@ -536,7 +558,7 @@ impl Catalog {
     fn definition_names(&self) -> BTreeSet<String> {
         match &self.library {
             Library::Directories { roots, .. } => DefinitionFile::discover(roots),
-            Library::Single(..) => BTreeSet::new(),
+            Library::Single { .. } => BTreeSet::new(),
         }
     }
 
@@ -584,7 +606,13 @@ impl Catalog {
     // independently established failure, including those across providers.
     pub(crate) fn analyze(self, files: &mut Files, view: View) -> Analysis {
         let mut inspection = self.layout_references();
-        if let Library::Single(id, file, doc) = &self.library {
+        if let Library::Single {
+            id,
+            file,
+            definition: doc,
+            ..
+        } = &self.library
+        {
             inspection.standalone = Some(Standalone {
                 id: id.clone(),
                 definition: DefinitionInfo::from_document(file, doc),

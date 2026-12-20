@@ -945,6 +945,104 @@ fn plan_reports_permission_changes_and_all_incoming_gestures() {
 }
 
 #[test]
+fn temporary_arguments_use_declared_types_and_validate_every_occurrence() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let yaml = r#"icon: X
+action: [echo, '{settings.count}', '{settings.text}']
+settings:
+  count:
+    type: integer
+    default: 1
+    min: 1
+    max: 5
+    step: 2
+  scale: {type: number, default: 1, max: 9007199254740993}
+  enabled: {type: boolean, default: false}
+  text: {type: string, default: foo}
+  mode: {type: choice, default: x, options: {x: Normal, "true": Literal}}
+"#;
+    fs::write(root.join("demo.yaml"), yaml).unwrap();
+    let args = [
+        "check",
+        "demo.yaml",
+        "--set=count=3",
+        "--set",
+        "count=5.0",
+        "--set=text=007=a",
+        "--set=scale=9007199254740993",
+        "--set=enabled=true",
+        "--set=mode=true",
+    ];
+    let out = run(root, &[&args[..], &["--json"]].concat(), true);
+    let snapshot: Value = serde_json::from_slice(&out.stdout).unwrap();
+    let widget = &snapshot["config"]["widgets"][0];
+    assert_eq!(widget["action"], json!(["echo", "5", "007=a"]));
+    assert_eq!(
+        widget["settings"],
+        json!({"count":5, "text":"007=a", "scale":9007199254740993u64, "enabled":true,"mode":"true"})
+    );
+    assert!(snapshot.get("diagnostic").is_none());
+    let text = String::from_utf8(run(root, &args, true).stdout).unwrap();
+    assert_eq!(text.matches("temporary override").count(), 5, "{text}");
+    assert!(text.contains("5    temporary override"), "{text}");
+    for (arg, reason) in [
+        ("count=2", "step 2 starting at 1"),
+        ("count=2147483648", "32-bit integer"),
+        ("scale=9007199254740994", "at most 9007199254740993"),
+        ("enabled=1", "expected true or false"),
+        ("mode=missing", "true (Literal)"),
+        ("text", "use --set key=value"),
+        ("=value", "use --set key=value"),
+        (
+            "removed=abc",
+            "Unknown setting 'removed' (received \"abc\")",
+        ),
+    ] {
+        reject(
+            root,
+            &["check", "demo.yaml", "--set", arg, "--set=count=3"],
+            reason,
+        );
+    }
+    let report = run(
+        root,
+        &[
+            "check",
+            "demo.yaml",
+            "--set=count=7",
+            "--json",
+            "--runtime-report",
+        ],
+        false,
+    );
+    let report: Value = serde_json::from_slice(&report.stdout).unwrap();
+    let diagnostic = report["diagnostic"].as_str().unwrap();
+    for text in ["count received 7", "must be at most 5", "default 1"] {
+        assert!(diagnostic.contains(text), "{diagnostic}");
+    }
+    assert_eq!(
+        report["excerpt"],
+        json!({"file":root.join("demo.yaml"),"line":8,"text":"    max: 5"})
+    );
+    assert_eq!(fs::read_to_string(root.join("demo.yaml")).unwrap(), yaml);
+    assert_eq!(
+        check(root, "demo.yaml", true)["config"]["widgets"][0]["settings"]["count"],
+        1
+    );
+    fs::write(
+        root.join("demo.yaml"),
+        yaml.replace("default: 1\n", "default: 8\n"),
+    )
+    .unwrap();
+    reject(
+        root,
+        &["check", "demo.yaml", "--set=count=3"],
+        "count.default must be at most 5",
+    );
+}
+
+#[test]
 fn temporary_settings_and_managed_filters_do_not_change_files() {
     let temp = tempfile::tempdir().unwrap();
     let home = temp.path();

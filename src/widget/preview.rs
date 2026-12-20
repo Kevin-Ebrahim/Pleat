@@ -1,6 +1,6 @@
 use crate::terminal::{self, printable, value};
 use anyhow::Result;
-use pleat::{Excerpt, Failure, Outcome, Snapshot, Standalone, Widget};
+use pleat::{Excerpt, Failure, Instance, Origin, Outcome, Snapshot, Standalone, Widget};
 use std::{
     fs,
     io::{self, BufRead, BufReader, Write},
@@ -37,7 +37,18 @@ fn files(manifest: &Standalone, watching: bool) -> String {
     names.join(", ")
 }
 
-pub fn intro(manifest: &Standalone, widget: &Widget, overrides: &[String]) {
+fn show_overrides(instance: &Instance) {
+    for (key, origin) in &instance.origins {
+        if matches!(origin, Origin::Temporary) {
+            println!(
+                "  {key:<14} {}    temporary override",
+                value(&instance.settings[key])
+            );
+        }
+    }
+}
+
+pub fn intro(manifest: &Standalone, widget: &Widget, instance: &Instance) {
     let name = manifest
         .definition
         .metadata
@@ -55,7 +66,7 @@ pub fn intro(manifest: &Standalone, widget: &Widget, overrides: &[String]) {
         manifest.definition.kind,
         files(manifest, true)
     );
-    show_overrides(overrides);
+    show_overrides(instance);
     let hint = if widget.activity_qml().is_some() {
         "Click the activity beside the clock."
     } else if widget.interaction("left") == Some("popup") {
@@ -72,9 +83,9 @@ pub fn intro(manifest: &Standalone, widget: &Widget, overrides: &[String]) {
     println!("{hint} Save to reload. Ctrl+C to stop.");
 }
 
-pub fn check(manifest: &Standalone, widget: &Widget, overrides: &[String]) {
+pub fn check(manifest: &Standalone, widget: &Widget, instance: &Instance) {
     super::lookup::describe(&manifest.id, &manifest.definition);
-    show_overrides(overrides);
+    show_overrides(instance);
     println!("Files        {}", files(manifest, false));
     for (field, args) in widget.commands() {
         println!("  {field:<14} {args}")
@@ -425,16 +436,5 @@ mod tests {
         fs::rename(&source, dir.path().join("previous")).unwrap();
         fs::write(&source, "edited").unwrap();
         assert_eq!(component_file(&package, &file), None);
-    }
-}
-
-fn show_overrides(overrides: &[String]) {
-    let mut keys = std::collections::BTreeSet::new();
-    for option in overrides.iter().rev() {
-        if let Some((key, raw)) = option.split_once('=')
-            && keys.insert(key)
-        {
-            println!("  {key:<14} {}    override", raw.escape_debug());
-        }
     }
 }
