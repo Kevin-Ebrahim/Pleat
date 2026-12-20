@@ -10,6 +10,7 @@ Column {
     readonly property string key: source.metric
     readonly property bool ram: key === "ram"
     readonly property bool gpu: key === "gpu"
+    readonly property bool hasTemperature: !ram && !info.suspended && !info.estimated && Number.isFinite(info.temperature)
     spacing: 9
 
     function gib(kib) { return Number.isFinite(kib) ? (kib / 1048576).toFixed(1) + " GiB" : "—" }
@@ -55,12 +56,33 @@ Column {
         Item {
             width: root.width - (total.visible ? total.width : 0)
             height: total.visible ? total.height : 21
+            Row {
+                visible: root.hasTemperature
+                anchors.right: total.visible ? parent.right : undefined
+                anchors.baseline: total.visible ? undefined : speed.baseline
+                baselineOffset: degrees.baselineOffset
+                spacing: 3
+                Glyph {
+                    anchors.verticalCenter: parent.verticalCenter
+                    family: root.tones.family
+                    choices: ["󰔏", ""]
+                    fallback: "🌡"
+                    size: 16
+                    tint: Style.config.theme.palette.orange
+                }
+                Label {
+                    id: degrees
+                    text: root.hasTemperature ? root.info.temperature + " °C" : ""
+                    font.pixelSize: speed.font.pixelSize
+                    color: root.tones.ink
+                }
+            }
             Label {
+                visible: !root.hasTemperature
                 width: parent.width - (total.visible ? 0 : speed.width + 4)
                 anchors.verticalCenter: total.visible ? undefined : parent.verticalCenter
                 horizontalAlignment: total.visible ? Text.AlignRight : Text.AlignLeft
                 text: root.ram ? "Available" : root.info.suspended ? "Suspended" : root.info.estimated ? "Estimated activity"
-                    : Number.isFinite(root.info.temperature) ? root.info.temperature + " °C"
                     : root.gpu ? "GPU usage" : "CPU usage"
             }
             Label {
