@@ -935,3 +935,56 @@ fn package_plans_protect_shortcuts_on_activities_and_incomplete_widgets() {
         true,
     );
 }
+
+#[test]
+fn package_shortcuts_use_the_runtime_clock_in_every_role() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    fs::create_dir(root.join("shortcut")).unwrap();
+    let source = root.join("shortcut/widget.yaml");
+    let definition = "source: timer\ninteractions: {left: 'popup:bar.clock'}";
+    fs::write(&source, definition).unwrap();
+    let layout = root.join("pleat.yaml");
+    let install = ["install", "shortcut", "--config", "pleat.yaml", "--dry-run"];
+    for islands in [
+        "[]",
+        "[{widgets: [shortcut]}]",
+        "[{position: center, widgets: [bar.clock], dynamic: {activities: [shortcut]}}]",
+    ] {
+        fs::write(&layout, format!("islands: {islands}")).unwrap();
+        run(root, &install, true);
+    }
+    for setup in [
+        "islands: []\nbar: {clock: {visible: false}}",
+        "islands: [{widgets: [clock]}]",
+    ] {
+        fs::write(&layout, setup).unwrap();
+        reject(root, &install, "popup target 'bar.clock'");
+    }
+    fs::write(&layout, "islands: [{widgets: [bar.workspaces]}]").unwrap();
+    fs::write(&source, definition.replace("bar.clock", "bar.workspaces")).unwrap();
+    reject(root, &install, "popup target 'bar.workspaces'");
+}
+
+#[test]
+fn package_inspection_keeps_saved_shortcuts_out_of_runtime_watches() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let layout = root.join("pleat.yaml");
+    fs::write(
+        &layout,
+        "islands: []\nwidgets: {spare: {use: timer, interactions: {right: 'popup:note'}}}",
+    )
+    .unwrap();
+    fs::create_dir(root.join("widgets")).unwrap();
+    let note = root.join("widgets/note.yaml");
+    fs::write(&note, "icon: N\npopup: {}").unwrap();
+    let defaults = Path::new(env!("CARGO_MANIFEST_DIR")).join("config");
+    let usage = pleat::usage(&layout, &defaults).unwrap();
+    assert!(usage.references.iter().any(|(_, r)| r.definition == "note"));
+    let snapshot = pleat::snapshot(&layout, &defaults, None);
+    assert!(!snapshot.inspection.requires_provider("note"));
+    let json = serde_json::to_value(&snapshot).unwrap();
+    assert!(json.get("config").is_some(), "{json}");
+    assert!(!json["watch"].as_array().unwrap().contains(&json!(note)));
+}

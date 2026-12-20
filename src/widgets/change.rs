@@ -80,43 +80,12 @@ fn profiles(layout: &Path, defaults: &Path, change: Option<(&str, WidgetChange)>
 
     let mut validation = Ok(());
     for (profile, catalog) in catalogs {
-        let mut inspection = catalog.inspect(&mut files);
-        let overrides = catalog.layout.overrides.value();
-        let mut names = unplaced.clone();
-        names.extend(overrides.keys().cloned());
-        names.extend(catalog.layout.activities().map(|r| r.instance.clone()));
-        for name in catalog.layout.buttons() {
-            names.remove(name);
-        }
-        for name in names {
-            if Layout::is_bar_element(&name) {
-                continue;
-            }
-            if overrides.contains_key(&name) && !inspection.requires_provider(&name) {
-                catalog.saved_reference(&name, &mut inspection);
-            }
-            let result = catalog.resolve(&name, &mut files);
-            inspection.references.extend(result.targets);
-            if let Err(error) = result.provider {
-                if error.is::<package::MissingDefinition>() {
-                    usage
-                        .missing
-                        .insert(catalog.layout.definition_id(&name).into());
-                }
-                if change
-                    .as_ref()
-                    .is_some_and(|(id, _)| catalog.layout.definition_id(&name) == *id)
-                    && inspection.details(&name).is_none()
-                {
-                    inspection.record(Failure::Provider(name), error);
-                }
-            }
-        }
+        let (mut inspection, providers) = catalog.package_inspection(&unplaced, &mut files);
         if let Some((id, proposal)) = &change
             && validation.is_ok()
         {
             validation = catalog
-                .check_change(id, proposal, &mut inspection, &mut files)
+                .check_change(id, proposal, &mut inspection, &providers, &mut files)
                 .with_context(|| format!("{} (profile {profile})", layout.display()));
         }
         usage.missing.extend(
@@ -143,11 +112,42 @@ fn profiles(layout: &Path, defaults: &Path, change: Option<(&str, WidgetChange)>
 }
 
 impl Catalog {
+    fn package_inspection(
+        &self,
+        unplaced: &BTreeSet<String>,
+        files: &mut Files,
+    ) -> (Inspection, Vec<Widget>) {
+        let mut report = self.layout_references();
+        let providers = self.providers(files, &mut report, None);
+        let mut widgets = providers.widgets;
+        widgets.extend(providers.auxiliary);
+
+        // Use the active set before adding saved bindings. A dormant target
+        // may itself have overrides and shortcuts that need inspection.
+        let mut saved = providers.saved_shortcuts;
+        let overrides = self.layout.overrides.value();
+        let names: BTreeSet<_> = unplaced.iter().chain(overrides.keys()).collect();
+        for name in names {
+            if Layout::is_bar_element(name) || report.requires_provider(name) {
+                continue;
+            }
+            let mut resolution = self.resolve(name, files);
+            saved.append(&mut resolution.targets);
+            if overrides.contains_key(name) {
+                self.saved_reference(name, &mut report);
+                widgets.extend(self.provider(name, resolution, &mut report));
+            }
+        }
+        report.references.extend(saved);
+        (report, widgets)
+    }
+
     fn check_change(
         &self,
         id: &str,
         proposal: &WidgetChange,
         report: &mut Inspection,
+        providers: &[Widget],
         files: &mut Files,
     ) -> Result<()> {
         let installing = matches!(proposal, WidgetChange::Install(_));
@@ -163,6 +163,15 @@ impl Catalog {
                 continue;
             }
             let target = &r.instance;
+            if let Some(widget) = providers.iter().find(|w| w.id == *target) {
+                widget.require_popup(std::slice::from_ref(&r.site))?;
+                continue;
+            }
+            ensure!(
+                !Layout::is_bar_element(target),
+                r.site
+                    .error(format!("popup target '{target}' has no available provider"))
+            );
             match self.resolve(target, files).provider {
                 Ok(found) => found.widget.require_popup(std::slice::from_ref(&r.site))?,
                 Err(e) if installing && e.is::<package::MissingDefinition>() => {
@@ -177,11 +186,15 @@ impl Catalog {
                 }
             }
         }
-        if let Some(index) = report
-            .errors
-            .iter()
-            .position(|e| !installing || e.missing_definition().is_none())
-        {
+        if let Some(index) = report.errors.iter().position(|e| {
+            if let Failure::Provider(name) = &e.failure
+                && !report.requires_provider(name)
+                && self.layout.definition_id(name) != id
+            {
+                return false;
+            }
+            !installing || e.missing_definition().is_none()
+        }) {
             let error = report.errors.remove(index);
             return Err(match error.context {
                 Some(site) => error.cause.context(*site),

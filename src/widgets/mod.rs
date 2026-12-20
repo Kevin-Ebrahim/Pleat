@@ -168,6 +168,7 @@ struct Providers {
     widgets: Vec<Widget>,
     auxiliary: Vec<Widget>,
     replaced_clock: bool,
+    saved_shortcuts: Vec<Reference>,
 }
 
 pub(crate) struct Catalog {
@@ -209,10 +210,6 @@ enum Library {
     Single(String, DefinitionFile, Document),
 }
 
-fn still_in_use(id: &str) -> String {
-    format!("'{id}' is still in use. Remove its layout references first")
-}
-
 impl Library {
     fn roots(layout: &Path, defaults: &Path) -> [PathBuf; 2] {
         [layout.with_file_name("widgets"), defaults.join("widgets")]
@@ -239,10 +236,10 @@ impl Library {
                     Some((_, WidgetChange::Install(path) | WidgetChange::Update(path))) => {
                         DefinitionFile::standalone(path, files)?.1
                     }
-                    Some((_, WidgetChange::Remove)) => {
-                        anyhow::bail!(still_in_use(id))
+                    // Removal inspects the installed layout, including aliases.
+                    Some((_, WidgetChange::Remove)) | None => {
+                        DefinitionFile::find(roots, id, files)?
                     }
-                    None => DefinitionFile::find(roots, id, files)?,
                 };
                 let definition = read(&file.path)?;
                 Ok((file, definition))
@@ -579,6 +576,7 @@ impl Catalog {
             .map(|r| (&r.instance, &r.site))
             .collect();
         let targets = report.popup_sites(focus);
+        let mut saved_shortcuts = Vec::new();
         for id in targets
             .keys()
             .chain(activities.keys().copied())
@@ -586,10 +584,14 @@ impl Catalog {
         {
             // Workspaces have a placement without a provider. The implicit
             // clock has a provider without an explicit placement.
-            if !attempted.contains(id.as_str())
-                && let Some(widget) = self.provider(id, self.resolve(id, files), report)
-            {
-                auxiliary.push(widget);
+            if !attempted.contains(id.as_str()) {
+                let mut resolution = self.resolve(id, files);
+                // Auxiliary providers have no button. Keep their bindings for
+                // package inspection without activating more runtime providers.
+                if !Layout::is_bar_element(id) {
+                    saved_shortcuts.append(&mut resolution.targets);
+                }
+                auxiliary.extend(self.provider(id, resolution, report));
             }
         }
 
@@ -672,6 +674,7 @@ impl Catalog {
             widgets,
             auxiliary,
             replaced_clock: replaced && visible,
+            saved_shortcuts,
         }
     }
 
