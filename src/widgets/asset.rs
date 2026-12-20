@@ -105,12 +105,10 @@ impl<'a> WidgetFiles<'a> {
             .packages
             .map_or_else(|| file.to_owned(), |tree| tree.published(file));
         let path: PathBuf = origin.with_file_name(relative).components().collect();
-        let mut packages = BTreeSet::new();
-        let disk = if let Some(tree) = self.packages {
+        let (disk, affected_by) = if let Some(tree) = self.packages {
             let lookup = tree.lookup(&path);
             for (id, part) in lookup.packages {
                 if id != self.definition {
-                    packages.insert(id.clone());
                     self.references.push(Reference {
                         instance: self.instance.to_owned(),
                         definition: id,
@@ -119,9 +117,9 @@ impl<'a> WidgetFiles<'a> {
                     });
                 }
             }
-            lookup.disk.ok()
+            (lookup.disk.ok(), lookup.affected_by)
         } else {
-            Some(path.clone())
+            (Some(path.clone()), None)
         };
         let version = disk
             .as_ref()
@@ -138,7 +136,7 @@ impl<'a> WidgetFiles<'a> {
                     Kind::Helper => "expected an executable at",
                 },
                 path: disk.unwrap_or_else(|| path.clone()),
-                packages,
+                affected_by,
             })?;
         Ok((path, version))
     }

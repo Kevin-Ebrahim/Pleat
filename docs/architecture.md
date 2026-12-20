@@ -81,9 +81,9 @@ tracks the package directories each path crosses, including directories
 it leaves through `..`. It reads the proposed package from staging and
 uses the original filesystem path for lookups outside the change.
 
-Pleat reads layouts, imports, profiles and linked definitions from disk.
-If a proposed change would alter one of those inputs, Pleat blocks it
-because the validation results would no longer describe the layout.
+Pleat reads layouts, imports, profiles, theme files and linked definitions
+from disk. Pleat blocks changes to these inputs because the validation
+results would no longer describe the layout.
 
 `src/widget/tree.rs` reads the same files, directories and permission bits
 for the receipt and the file comparison. Only a ready plan in

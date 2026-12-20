@@ -179,8 +179,11 @@ impl Layout {
             crate::assets::watch_asset(input, files);
         }
         let (document, profile, resets) = composed?;
-        let styles = Styles::new(&document, files)?;
-        let mut layout = Self::resolve(document, styles, profile)?;
+        let mut style_inputs = Files::new();
+        let styles = Styles::new(&document, &mut style_inputs);
+        files.extend(style_inputs.iter().cloned());
+        inputs.extend(style_inputs);
+        let mut layout = Self::resolve(document, styles?, profile)?;
         layout.resets = resets;
         layout.inputs = inputs;
         Ok(layout)

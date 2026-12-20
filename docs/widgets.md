@@ -121,9 +121,10 @@ where you set it and how the allowed values changed. The installed copy
 stays in place.
 
 If the layout imports a file from the package, Pleat blocks updates that
-change or remove that file. The same rule applies to profile files and
-widget definitions linked into the package. To edit one of these files,
-copy it outside the package and point the layout or link at the copy.
+change or remove that file. The same rule applies to profile files, theme
+files and widget definitions linked into the package. To edit one of
+these files, copy it outside the package and point the layout or link
+at the copy.
 
 When restoring a copied layout, run `pleat check` first. Warnings about
 missing definitions in unplaced widgets and their shortcuts let you

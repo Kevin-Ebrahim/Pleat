@@ -1567,6 +1567,10 @@ fn proposed_assets_obey_kernel_traversal_requirements() {
         .unwrap();
         remains_installed(root, "update", "note.popup.qml");
     }
+    fs::create_dir(source.join("assets")).unwrap();
+    let overlong = format!("{}Panel.qml", "assets/../".repeat(425));
+    fs::write(&manifest, format!("icon: N\npopup: {{qml: {overlong}}}")).unwrap();
+    remains_installed(root, "update", "note.popup.qml");
     let closed = root.join("closed");
     fs::create_dir(&closed).unwrap();
     fs::set_permissions(&closed, fs::Permissions::from_mode(0o400)).unwrap();
@@ -1623,6 +1627,13 @@ fn package_directories_used_in_transit_are_dependencies() {
         if path != "note/../Panel.qml" {
             remains_installed(root, "update", "reader.popup.qml");
         } else {
+            // This lookup still traverses note, but the broken endpoint
+            // is outside the package and does not change with this update.
+            fs::write(
+                root.join("widgets/other.yaml"),
+                "icon: T\npopup: {qml: note/../missing.qml}",
+            )
+            .unwrap();
             run(root, &["update", "note", "--config", "pleat.yaml"], true);
             layout_valid(root);
         }
@@ -1658,7 +1669,14 @@ fn first_preview_models_the_directories_install_will_create() {
 
 #[test]
 fn package_changes_cannot_invalidate_configuration_inputs() {
-    for kind in ["import", "profile", "entry", "definition", "directory"] {
+    for kind in [
+        "import",
+        "profile",
+        "entry",
+        "definition",
+        "directory",
+        "theme",
+    ] {
         let temp = tempfile::tempdir().unwrap();
         let root = temp.path();
         let layout = root.join("pleat.yaml");
@@ -1666,7 +1684,9 @@ fn package_changes_cannot_invalidate_configuration_inputs() {
         fs::create_dir_all(root.join("note/shared")).unwrap();
         fs::write(root.join("note/widget.yaml"), "source: timer").unwrap();
         let fragment = root.join("note/shared/widget.yaml");
-        let original = if matches!(kind, "definition" | "directory") {
+        let original = if kind == "theme" {
+            "foreground = \"#123456\""
+        } else if matches!(kind, "definition" | "directory") {
             "source: timer"
         } else {
             "islands: [{widgets: [timer]}]"
@@ -1675,6 +1695,11 @@ fn package_changes_cannot_invalidate_configuration_inputs() {
         run(root, &["install", "note", "--config", "pleat.yaml"], true);
         let input = "widgets/note/shared/widget.yaml";
         match kind {
+            "theme" => {
+                let theme = root.join(".local/state/omarchy/current/theme");
+                fs::create_dir_all(&theme).unwrap();
+                symlink(root.join(input), theme.join("colors.toml")).unwrap();
+            }
             "entry" => {
                 fs::remove_file(&layout).unwrap();
                 symlink(input, &layout).unwrap();
@@ -1696,6 +1721,7 @@ fn package_changes_cannot_invalidate_configuration_inputs() {
             }
         }
         let implicated = match kind {
+            "theme" => "colors.toml",
             "entry" => "pleat.yaml",
             "definition" | "directory" => "reader",
             _ => "shared/widget.yaml",

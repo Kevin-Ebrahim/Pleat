@@ -43,7 +43,7 @@ pub struct Widget {
 struct AssetError {
     site: Site,
     reason: &'static str,
-    packages: BTreeSet<String>,
+    affected_by: Option<String>,
     path: PathBuf,
 }
 

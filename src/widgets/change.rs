@@ -257,7 +257,7 @@ impl Catalog {
             let affected_asset = error
                 .cause
                 .downcast_ref::<AssetError>()
-                .is_some_and(|asset| asset.packages.contains(id));
+                .is_some_and(|asset| asset.affected_by.as_deref() == Some(id));
             if !relevant && !affected_asset {
                 continue;
             }

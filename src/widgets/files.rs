@@ -10,11 +10,19 @@ use std::{
 pub(super) struct PackageFiles {
     root: PathBuf,
     existing: PathBuf,
-    replacement: Option<(PathBuf, PathBuf)>,
+    replacement: Option<Replacement>,
+}
+
+struct Replacement {
+    id: String,
+    published: PathBuf,
+    target: PathBuf,
+    stage: PathBuf,
 }
 
 pub(super) struct Lookup {
     pub disk: io::Result<PathBuf>,
+    pub affected_by: Option<String>,
     pub packages: BTreeMap<String, PathBuf>,
 }
 
@@ -30,7 +38,12 @@ impl PackageFiles {
         let root = existing.join(dir.strip_prefix(ancestor).unwrap());
         let replacement = match change {
             Some((id, WidgetChange::Update(stage) | WidgetChange::Install(stage))) => {
-                Some((root.join(id), stage.clone()))
+                Some(Replacement {
+                    id: (*id).to_owned(),
+                    published: dir.join(id),
+                    target: root.join(id),
+                    stage: stage.clone(),
+                })
             }
             _ => None,
         };
@@ -44,15 +57,15 @@ impl PackageFiles {
     pub fn candidate(&self, id: &str) -> Option<&Path> {
         self.replacement
             .as_ref()
-            .filter(|(target, _)| target.file_name().and_then(|part| part.to_str()) == Some(id))
-            .map(|(_, stage)| stage.as_path())
+            .filter(|r| r.id == id)
+            .map(|r| r.stage.as_path())
     }
 
     pub fn published(&self, file: &Path) -> PathBuf {
-        if let Some((target, stage)) = &self.replacement
-            && let Ok(relative) = file.strip_prefix(stage)
+        if let Some(r) = &self.replacement
+            && let Ok(relative) = file.strip_prefix(&r.stage)
         {
-            return target.join(relative);
+            return r.published.join(relative);
         }
         file.to_owned()
     }
@@ -68,13 +81,37 @@ impl PackageFiles {
         let result = std::path::absolute(path).and_then(|path| trace.visit(&path));
         // The trace discovers dependencies. Use the unmodified OS lookup
         // unless part of the path actually crossed the proposed tree.
-        let disk = if trace.substituted {
-            result.map(|_| trace.disk())
-        } else {
+        let disk = if !trace.substituted {
             Ok(path.to_owned())
+        } else {
+            result.and_then(|_| {
+                // A replacement may supply a missing file or change its
+                // type. It cannot repair an invalid published path, e.g.
+                // one that only fits the OS limit after collapsing "..".
+                if let Err(error) = path.metadata()
+                    && !matches!(
+                        error.kind(),
+                        io::ErrorKind::NotFound | io::ErrorKind::NotADirectory
+                    )
+                {
+                    return Err(error);
+                }
+                Ok(trace.disk())
+            })
         };
+        // A directory crossed in transit blocks removal. Once traversal
+        // succeeds, an external endpoint is independent of this update.
+        let affected_by = self
+            .replacement
+            .as_ref()
+            .filter(|r| {
+                trace.packages.contains_key(&r.id)
+                    && (disk.is_err() || trace.current.starts_with(&r.target))
+            })
+            .map(|r| r.id.clone());
         Lookup {
             disk,
+            affected_by,
             packages: trace.packages,
         }
     }
@@ -90,8 +127,8 @@ struct Trace<'a> {
 
 impl Trace<'_> {
     fn staged(&self) -> Option<PathBuf> {
-        let (target, stage) = self.files.replacement.as_ref()?;
-        Some(stage.join(self.current.strip_prefix(target).ok()?))
+        let r = self.files.replacement.as_ref()?;
+        Some(r.stage.join(self.current.strip_prefix(&r.target).ok()?))
     }
 
     fn disk(&self) -> PathBuf {
@@ -135,7 +172,12 @@ impl Trace<'_> {
                                 .insert(id.to_owned(), parts.as_path().to_owned());
                         }
                     }
-                    if self.staged().is_some() {
+                    if self
+                        .files
+                        .replacement
+                        .as_ref()
+                        .is_some_and(|r| self.current.starts_with(&r.target))
+                    {
                         // Copied packages cannot contain symbolic links.
                         self.substituted = true;
                     } else if let Ok(link) = self.current.read_link() {
