@@ -122,7 +122,7 @@ impl fmt::Display for Field<'_> {
 }
 
 // References checked after building the layout keep just their source site.
-#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Site {
     pub file: PathBuf,
     pub line: usize,

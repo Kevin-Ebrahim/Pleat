@@ -134,27 +134,134 @@ pub fn catalogue(path: &Path, defaults: &Path, profile: Option<&str>) -> Result<
     })
 }
 
-// A name can identify both an instance and an independent definition.
-// Check the latter without applying the instance's overrides.
-pub fn lookup(
-    path: &Path,
-    defaults: &Path,
-    profile: Option<&str>,
-    id: &str,
-) -> Result<(Inspection, Option<Definition>)> {
-    let mut files = Files::new();
-    let catalog = Catalog::open(path, defaults, &mut files, profile, &mut None)?;
-    let mut report = catalog.inspect(&mut files);
-    for name in catalog.layout.overrides.value().keys() {
-        if name == id || catalog.layout.definition_id(name) == id {
-            catalog.inspect_saved(name, &mut report);
+pub struct DefinitionInfo {
+    pub path: PathBuf,
+    pub metadata: Option<Object>,
+    pub setting_definitions: Object,
+    pub kind: &'static str,
+}
+
+impl DefinitionInfo {
+    fn from_checked(definition: &CheckedDefinition) -> Self {
+        let fields = definition.doc.value();
+        let mapping = |key: &str| fields.get(key).and_then(Value::as_object).cloned();
+        Self {
+            path: definition.file.path.clone(),
+            metadata: mapping("metadata"),
+            setting_definitions: mapping("settings").unwrap_or_default(),
+            kind: Self::kind(fields),
         }
     }
-    // Discovery includes broken symlinks, while a plain alias need not
-    // have any file of its own. Only validate the requested definition.
-    let definition = catalog
-        .definition_names()
-        .contains(id)
-        .then(|| Definition::from_result(id, catalog.definition(id)));
-    Ok((report, definition))
+
+    fn kind(fields: &Object) -> &'static str {
+        let source = Source::from_definition(fields);
+        let activity = fields.get("activity");
+        let popup = fields.get("popup").is_some_and(|p| p.get("qml").is_some());
+        match (activity, popup) {
+            (Some(a), true) if a.get("qml").is_some() => "QML activity and popup",
+            (Some(a), false) if a.get("qml").is_some() => "QML activity",
+            (Some(_), true) => "Command activity and QML popup",
+            (Some(_), false) => "Command activity",
+            (None, true) => "QML popup",
+            (None, false) if source == Some(Source::Command) => "Command",
+            _ => source.map_or("Unknown", Source::name),
+        }
+    }
+}
+
+// An instance and a definition can share a name without referring to each other.
+pub struct Lookup {
+    id: String,
+    pub inspection: Inspection,
+    pub instance: Option<String>,
+    pub definition: Option<DefinitionInfo>,
+    pub warning: Option<LayoutError>,
+    default_error: Option<LayoutError>,
+}
+
+impl Lookup {
+    pub fn errors(&self) -> impl Iterator<Item = &LayoutError> {
+        self.inspection
+            .errors
+            .iter()
+            .filter(|error| {
+                error.missing_definition() == Some(self.id.as_str())
+                    || self.inspection.affects(error, &self.id)
+            })
+            .chain(&self.default_error)
+    }
+
+    pub fn failed(&self) -> bool {
+        self.errors().next().is_some()
+    }
+}
+
+pub fn lookup(path: &Path, defaults: &Path, profile: Option<&str>, id: &str) -> Result<Lookup> {
+    let mut files = Files::new();
+    let catalog = Catalog::open(path, defaults, &mut files, profile, &mut None)?;
+    let mut inspection = catalog.inspect(&mut files);
+    for name in catalog.layout.overrides.value().keys() {
+        if name == id || catalog.layout.definition_id(name) == id {
+            catalog.inspect_saved(name, &mut inspection);
+        }
+    }
+    inspection.focus_shortcuts(id);
+    let instance = inspection.instance_names().get(id).map(|s| s.to_string());
+    let referenced = inspection.references_to(id).next().is_some();
+    let discovered = catalog.definition_names().contains(id);
+    ensure!(
+        instance.is_some() || referenced || discovered,
+        "Unknown widget '{id}'. See `pleat widgets`."
+    );
+
+    let mut detail = Lookup {
+        id: id.into(),
+        inspection,
+        instance,
+        definition: None,
+        warning: None,
+        default_error: None,
+    };
+    // Prefer located use errors over a second, unlocated missing-file error.
+    if (!referenced && !discovered) || detail.inspection.missing_definitions().contains(id) {
+        return Ok(detail);
+    }
+    let same_instance = detail.instance.as_deref() == Some(id);
+    let defaults = match catalog.checked_definition(id, &mut files) {
+        // Overrides cannot repair a file or schema error. The provider already
+        // reported it with the instance's own context.
+        Err(_) if same_instance => return Ok(detail),
+        Err(error) => Err(error),
+        Ok(checked) => {
+            detail.definition = Some(DefinitionInfo::from_checked(&checked));
+            let overrides = catalog
+                .layout
+                .overrides
+                .value()
+                .get(id)
+                .and_then(Value::as_object);
+            if same_instance && overrides.is_none_or(|o| o.keys().all(|k| k == "use")) {
+                return Ok(detail);
+            }
+            catalog.build(
+                id,
+                id,
+                checked,
+                catalog.layout.overrides.empty(),
+                &mut files,
+            )
+        }
+    };
+    if let Err(cause) = defaults {
+        let error = LayoutError {
+            failure: Failure::Provider(id.into()),
+            cause,
+        };
+        if same_instance && detail.inspection.instances.contains_key(id) {
+            detail.warning = Some(error);
+        } else {
+            detail.default_error = Some(error);
+        }
+    }
+    Ok(detail)
 }

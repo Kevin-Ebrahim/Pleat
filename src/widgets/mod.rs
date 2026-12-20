@@ -1,5 +1,5 @@
 mod catalogue;
-pub use catalogue::{Listing, catalogue, entries, lookup};
+pub use catalogue::{DefinitionInfo, Listing, Lookup, catalogue, entries, lookup};
 mod controls;
 mod icons;
 mod inspect;
@@ -34,24 +34,19 @@ pub struct Widget {
     settings: Object,
 }
 
-impl Widget {
-    pub fn kind(&self) -> &'static str {
-        let activity = self.settings.get("activity");
-        let popup = self
-            .settings
-            .get("popup")
-            .is_some_and(|p| p.get("qml").is_some());
-        match (activity, popup) {
-            (Some(a), true) if a.get("qml").is_some() => "QML activity and popup",
-            (Some(a), false) if a.get("qml").is_some() => "QML activity",
-            (Some(_), true) => "Command activity and QML popup",
-            (Some(_), false) => "Command activity",
-            (None, true) => "QML popup",
-            (None, false) if self.source == Source::Command => "Command",
-            _ => self.source.name(),
-        }
-    }
+struct CheckedDefinition {
+    file: DefinitionFile,
+    doc: Document,
+}
 
+impl CheckedDefinition {
+    fn check(id: &str, (file, doc): (DefinitionFile, Document)) -> Result<Self> {
+        DEFINITION.check(&doc, id)?;
+        Ok(Self { file, doc })
+    }
+}
+
+impl Widget {
     fn require_popup(&self, sites: &[Site]) -> Result<()> {
         if let Some((first, rest)) = sites.split_first() {
             ensure!(
@@ -370,7 +365,9 @@ impl Catalog {
                 definition_error: loaded.err(),
             };
         }
-        let provider = loaded.and_then(|loaded| self.build(name, id, loaded, overrides, files));
+        let provider = loaded
+            .and_then(|loaded| CheckedDefinition::check(id, loaded))
+            .and_then(|checked| self.build(name, id, checked, overrides, files));
         Resolution {
             source,
             targets,
@@ -405,9 +402,13 @@ impl Catalog {
         })
     }
 
+    fn checked_definition(&self, id: &str, files: &mut Files) -> Result<CheckedDefinition> {
+        CheckedDefinition::check(id, self.load(id, true, files)?)
+    }
+
     fn definition(&self, id: &str) -> Result<Resolved> {
         let mut files = Files::new();
-        let loaded = self.load(id, true, &mut files)?;
+        let loaded = self.checked_definition(id, &mut files)?;
         self.build(id, id, loaded, self.layout.overrides.empty(), &mut files)
     }
 
@@ -415,11 +416,13 @@ impl Catalog {
         &self,
         name: &str,
         id: &str,
-        (file, mut definition): (DefinitionFile, Document),
+        CheckedDefinition {
+            file,
+            doc: mut definition,
+        }: CheckedDefinition,
         mut overrides: Document,
         files: &mut Files,
     ) -> Result<Resolved> {
-        DEFINITION.check(&definition, id)?;
         let metadata = definition
             .take("metadata")
             .map(|node| node.into_mapping().map(|doc| doc.into_value()))

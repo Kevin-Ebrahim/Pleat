@@ -4421,3 +4421,100 @@ fn lookup_preserves_missing_definition_sites_and_shadowed_symlink_errors() {
         "{text}\n{error}"
     );
 }
+
+#[test]
+fn lookup_reports_missing_definition_even_when_the_instance_is_valid() {
+    let f = Fixture::new();
+    f.write("pleat.yaml", "islands: [{widgets: [timee, note]}]\nwidgets:\n  timee: {use: timer}\n  note: {use: timee}\n  spare: {use: timee}");
+    for dangling in [false, true] {
+        if dangling {
+            symlink("lost.yaml", f.path("widgets/timee.yaml")).unwrap();
+        }
+        let (text, error) = f.lookup(&["widget", "show", "timee"], 1);
+        for part in ["Instance · timee", "timer", "note", "spare"] {
+            assert!(text.contains(part), "{text}");
+        }
+        for part in [
+            "line 4: widgets.note.use",
+            "line 5: widgets.spare.use",
+            "Did you mean 'timer'?",
+        ] {
+            assert!(error.contains(part), "{error}");
+        }
+        assert_eq!(
+            error.matches("Unknown definition 'timee'").count(),
+            2,
+            "{error}"
+        );
+    }
+}
+
+#[test]
+fn lookup_retains_declarations_when_only_an_override_makes_the_widget_valid() {
+    let f = Fixture::new();
+    for (defaults, fix, kind) in [
+        ("icon: N", "action: [echo]", "Command"),
+        (
+            "icon: N\npopup: {qml: Missing.qml}",
+            "popup: {qml: Fixed.qml}",
+            "QML popup",
+        ),
+    ] {
+        f.write("Fixed.qml", "import QtQuick\nItem {}");
+        f.write("widgets/note.yaml", &format!("metadata: {{name: Reading Note, version: '1.2.0'}}\n{defaults}\nsettings: {{pages: {{type: integer, default: 2, min: 1, max: 10}}}}"));
+        for (name, code) in [("note", 0), ("reader", 1)] {
+            f.load(&format!(
+                "islands: [{{widgets: [{name}]}}]\nwidgets: {{{name}: {{use: note, {fix}}}}}"
+            ));
+            let (text, error) = f.lookup(&["widget", "show", "note"], code);
+            for part in [
+                "Reading Note 1.2.0",
+                "widgets/note.yaml",
+                kind,
+                "pages",
+                "integer from 1 to 10",
+                "default 2",
+                "Used by",
+                name,
+            ] {
+                assert!(text.contains(part), "{part}: {text}");
+            }
+            assert_eq!(error.contains("Warning:"), code == 0, "{error}");
+            assert!(
+                error.contains("action") || error.contains("Missing.qml"),
+                "{error}"
+            );
+        }
+    }
+}
+
+#[test]
+fn lookup_scopes_shared_popup_errors_to_the_requested_sender_or_target() {
+    let f = Fixture::new();
+    f.write(
+        "parts.yaml",
+        "widgets:\n  timer: {interactions: {right: 'popup:lost'}}",
+    );
+    f.write("pleat.yaml", "imports: [parts.yaml]\nislands: [{widgets: [timer, stopwatch]}]\nwidgets:\n  stopwatch: {interactions: {middle: 'popup:lost'}}");
+    for malformed in [false, true] {
+        if malformed {
+            f.write("widgets/lost.yaml", "icon: [");
+        }
+        let primary = f.run("check")["error"].as_str().unwrap().to_owned();
+        let first = "parts.yaml: line 2: widgets.timer.interactions.right";
+        let second = "pleat.yaml: line 4: widgets.stopwatch.interactions.middle";
+        assert!(
+            primary.contains(first) && !primary.contains(second),
+            "{primary}"
+        );
+        for (id, timer, stopwatch) in [
+            ("timer", true, false),
+            ("stopwatch", false, true),
+            ("lost", true, true),
+        ] {
+            let (_, error) = f.lookup(&["widget", "show", id], 1);
+            assert_eq!(error.contains(first), timer, "{id}: {error}");
+            assert_eq!(error.contains(second), stopwatch, "{id}: {error}");
+        }
+    }
+}

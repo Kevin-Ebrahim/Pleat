@@ -231,17 +231,55 @@ impl Inspection {
     pub fn problems_for(&self, id: &str) -> impl Iterator<Item = &LayoutError> {
         self.errors
             .iter()
-            .filter(move |error| match &error.failure {
-                Failure::Layout => false,
-                Failure::Activity(name) | Failure::Feedback(name) => name == id,
-                Failure::MultipleAudio(names) => names.iter().any(|name| name == id),
-                Failure::Provider(name) | Failure::Popup(name) => {
-                    name == id
-                        || self.incoming_shortcuts(name).any(
-                            |r| matches!(&r.kind, ReferenceKind::Popup { from, .. } if from == id),
-                        )
+            .filter(move |error| self.affects(error, id))
+    }
+
+    pub(super) fn affects(&self, error: &LayoutError, id: &str) -> bool {
+        match &error.failure {
+            Failure::Layout => false,
+            Failure::Activity(name) | Failure::Feedback(name) => name == id,
+            Failure::MultipleAudio(names) => names.iter().any(|name| name == id),
+            Failure::Provider(name) | Failure::Popup(name) => {
+                name == id
+                    || self
+                        .incoming_shortcuts(name)
+                        .any(|r| matches!(&r.kind, ReferenceKind::Popup { from, .. } if from == id))
+            }
+        }
+    }
+
+    // Runtime errors keep the first incoming site. Lookup can instead show
+    // the selected sender's gestures, or all gestures when looking up the target.
+    pub(super) fn focus_shortcuts(&mut self, id: &str) {
+        let errors = std::mem::take(&mut self.errors);
+        for mut error in errors {
+            if let Failure::Provider(target) | Failure::Popup(target) = &error.failure {
+                let sites: Vec<_> = self
+                    .incoming_shortcuts(target)
+                    .filter(|r| {
+                        target == id
+                            || matches!(&r.kind, ReferenceKind::Popup {from, ..} if from == id)
+                    })
+                    .map(|r| r.site.clone())
+                    .collect();
+                if let Some((first, rest)) = sites.split_first() {
+                    if let Some(context) = error.cause.downcast_mut::<crate::config::Diagnostic>()
+                        && self
+                            .incoming_shortcuts(target)
+                            .any(|r| r.site == context.site)
+                    {
+                        *context = first.error(&context.message).with_related(rest);
+                    } else {
+                        error.cause = error.cause.context(
+                            first
+                                .error(format!("popup target '{target}'"))
+                                .with_related(rest),
+                        );
+                    }
                 }
-            })
+            }
+            self.errors.push(error);
+        }
     }
 
     pub fn placements_of(&self, id: &str) -> impl Iterator<Item = &Reference> {

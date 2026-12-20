@@ -1,6 +1,6 @@
 use crate::terminal::{self, constraints, heading, path, value};
-use anyhow::{Result, bail};
-use pleat::{Definition, Inspection, Listing, Origin, ReferenceKind, Site};
+use anyhow::Result;
+use pleat::{Definition, DefinitionInfo, Inspection, Listing, Origin, ReferenceKind, Site};
 use std::{path::Path, process::ExitCode};
 
 fn roles(report: &Inspection, id: &str, definition: &str) -> String {
@@ -96,20 +96,16 @@ fn site(at: &Site) -> String {
     format!("{}:{}", path(&at.file), at.line)
 }
 
-fn describe(definition: &Definition) {
-    let Definition::Resolved {
+fn describe(id: &str, definition: &DefinitionInfo) {
+    let DefinitionInfo {
         path: file,
-        definition_id: id,
         metadata,
         setting_definitions,
-        settings,
-    } = definition
-    else {
-        return;
-    };
+        kind,
+    } = definition;
     let metadata = metadata.as_ref();
     let meta = |k: &str| metadata.and_then(|m| m.get(k)).map(value);
-    let name = meta("name").unwrap_or_else(|| id.clone());
+    let name = meta("name").unwrap_or_else(|| id.to_owned());
     print!("{}", heading(&name));
     if let Some(v) = meta("version") {
         print!(" {v}")
@@ -132,7 +128,7 @@ fn describe(definition: &Definition) {
         "ID           {}\nDefinition   {}\nType         {}",
         id,
         path(file),
-        settings.kind()
+        kind
     );
     if !setting_definitions.is_empty() {
         println!("\nSettings");
@@ -179,54 +175,24 @@ fn instance(report: &Inspection, id: &str, definition: &str) {
 }
 
 pub fn show(layout: &Path, defaults: &Path, profile: Option<&str>, id: &str) -> Result<ExitCode> {
-    let (report, definition) = pleat::lookup(layout, defaults, profile, id)?;
-    let instances = report.instance_names();
-    let selected = instances.get(id);
-    if let Some(target) = selected {
-        instance(&report, id, target);
+    let detail = pleat::lookup(layout, defaults, profile, id)?;
+    let report = &detail.inspection;
+    if let Some(target) = &detail.instance {
+        instance(report, id, target);
+    }
+    if let Some(definition) = &detail.definition {
+        if detail.instance.is_some() {
+            println!("\nDefinition · {id}");
+        }
+        describe(id, definition);
+    }
+    if let Some(warning) = &detail.warning {
+        eprintln!(
+            "Warning: '{id}' needs layout overrides. Definition defaults: {}",
+            terminal::diagnostic(warning)
+        );
     }
     let users = report.users_of(id);
-    let mut failed = false;
-    let problems: Vec<_> = report.problems_for(id).map(terminal::diagnostic).collect();
-    match &definition {
-        Some(Definition::Invalid { error }) => {
-            let message = terminal::diagnostic(error);
-            if report
-                .instances
-                .get(id)
-                .is_some_and(|item| item.definition == id)
-            {
-                eprintln!("Warning: '{id}' needs layout overrides. Definition defaults: {message}");
-            } else if !problems.contains(&message) {
-                terminal::print_error(&format!("Definition '{id}': {message}"));
-                failed = true;
-            }
-        }
-        Some(definition) => {
-            if selected.is_some() {
-                println!("\nDefinition · {id}");
-            }
-            describe(definition);
-        }
-        None if selected.is_none() && users.is_empty() => {
-            bail!("Unknown widget '{id}'. See `pleat widgets`.")
-        }
-        None if selected.is_none() => {
-            let mut problems = report
-                .errors
-                .iter()
-                .filter(|e| e.missing_definition() == Some(id))
-                .peekable();
-            if problems.peek().is_none() {
-                terminal::print_error(&format!("Missing definition '{id}'. See `pleat widgets`."));
-            }
-            for problem in problems {
-                terminal::print_error(&terminal::diagnostic(problem));
-            }
-            failed = true;
-        }
-        None => {}
-    }
     if !users.is_empty() {
         println!("\nUsed by");
         for name in users {
@@ -236,12 +202,11 @@ pub fn show(layout: &Path, defaults: &Path, profile: Option<&str>, id: &str) -> 
                 .and_then(|item| item.overrides.get("label"))
                 .map(value)
                 .unwrap_or_default();
-            println!("  {name:<14} {label:<16} {}", roles(&report, name, id));
+            println!("  {name:<14} {label:<16} {}", roles(report, name, id));
         }
     }
-    for problem in problems {
-        terminal::print_error(&problem);
-        failed = true;
+    for problem in detail.errors() {
+        terminal::print_error(&terminal::diagnostic(problem));
     }
-    Ok(ExitCode::from(failed as u8))
+    Ok(ExitCode::from(detail.failed() as u8))
 }
