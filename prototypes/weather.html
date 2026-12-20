@@ -37,15 +37,86 @@ svg { display: block; flex:none }
   display:flex; align-items:center; justify-content:center;
   height:36px; border-radius:22px; padding:3px;
 }
-.context { position:absolute; inset:10px 14px auto; display:flex; justify-content:space-between; pointer-events:none }
 .spaces { gap:2px }
 .spaces span { width:30px; line-height:30px; text-align:center }
 .spaces .here { background:var(--accent); border-radius:50%; color:var(--paper); font-weight:bold }
 .system { gap:17px; padding:0 15px }
 .system span { display:flex; align-items:center; gap:5px }
-#stage { width:min(322px, 100% - 24px); margin:10px auto 90px; container-type:inline-size }
-.center { display:flex; gap:8px; justify-content:center; align-items:center }
-.time { padding:0 17px; font-weight:bold; font-size:14px }
+#stage { margin:10px 14px; --wing:38px }
+.bar { display:flex; align-items:center; justify-content:space-between; position:relative; height:36px }
+.dock { display:flex; align-items:center; gap:8px }
+.hub {
+  width:0; height:36px; position:absolute; left:50%; top:0;
+  display:flex; align-items:center; justify-content:center;
+  --tail:0px;
+}
+.hub.busy { --wing:94px }
+.hub.idle-weather { --wing:103px }
+.hub.idle-weather::before { clip-path:inset(0 65px 34px 0 round 20px) }
+.hub.alerting { --wing:96px; --tail:34px }
+.hub::before {
+  content:""; position:absolute; top:0; width:206px; height:70px; background:var(--paper);
+  clip-path:inset(0 calc(103px - var(--wing)) calc(34px - var(--tail)) round 20px);
+}
+.time { position:relative; font-size:14px; font-weight:bold }
+.hub .weather-slot { position:absolute; right:32px }
+.hub .weather-slot::after { content:""; background:var(--line); position:absolute; right:-3px; height:14px; top:8px }
+.hub .weather-slot:not([hidden])::after { width:1px }
+#stage .activity { position:absolute; width:56px; top:3px; border-radius:16px }
+.activity.left { right:34px }
+.activity.right { left:34px }
+.activity .face { height:30px; font-weight:bold; font-size:12px }
+.activity.paused .face { color:var(--muted) }
+.wave { height:20px; display:flex; align-items:center; gap:3px; color:var(--accent) }
+.wave i { height:var(--h); width:3px; background:currentColor; border-radius:3px }
+.paused .wave i { height:4px }
+#stage .notice { position:absolute; top:34px; width:176px; font-size:12px; opacity:0; pointer-events:none; transform:translateY(-5px) }
+.notice .face { gap:7px; height:30px }
+#stage .panel .notice { position:static; width:100%; margin-top:10px; background:var(--tint) }
+.notice svg { color:var(--accent) }
+#stage .alerting .notice, #stage .panel .notice { opacity:1; transform:none; pointer-events:auto }
+@media (prefers-reduced-motion:no-preference) {
+  #stage:not(.using-keys) .hub::before { transition:clip-path 215ms var(--ease) }
+  #stage:not(.using-keys) .notice { transition:opacity 100ms ease-out,transform 150ms var(--ease) }
+  #stage:not(.using-keys) .alerting .notice { transition-delay:70ms }
+  #stage:not(.using-keys) .hub.changing :is(.weather-slot,.activity):not([hidden]) { animation:appear 150ms ease-out }
+  @keyframes appear { from { opacity:0 } }
+  .activity:not(.paused) .wave i { animation:beat .65s ease-in-out infinite alternate; animation-delay:var(--delay) }
+  @keyframes beat { from { transform:scaleY(.35) } to { transform:scaleY(1) } }
+}
+.popup { position:absolute; top:56px; left:50%; translate:-50% 0; width:min(322px,100% - 24px); container-type:inline-size; pointer-events:none }
+.panel:not(.closed) { pointer-events:auto }
+.panel { max-height:calc(100dvh - 235px); overflow:auto; scrollbar-width:thin }
+.demo {
+  position:fixed; left:50%; bottom:78px; translate:-50% 0; text-align:center;
+  font:13px/1.45 system-ui,sans-serif; color:white; width:min(96%,490px);
+}
+.demo p { margin:0 0 12px; text-shadow:0 1px 5px #0a1224,0 1px 14px #0a1224 }
+.controls { display:inline-flex; gap:6px }
+#stage .controls button { border-radius:12px; background:#10131aee; color:#f1f2f5; box-shadow:0 1px 0 #ffffff21 inset }
+.controls .face { padding:0 14px; gap:7px; height:36px }
+#stage .controls [aria-pressed=true] .face { color:#a7d8ff; background:#91c9fa26 }
+#stage .controls :focus-visible { outline-color:#aad6fa }
+@media (max-width:990px) {
+  .system > svg:nth-child(-n+3) { display:none }
+}
+@media (max-width:790px) {
+  .system > svg { display:none }
+  .spaces span:nth-child(n+4) { display:none }
+}
+@media (max-width:590px) {
+  .system,.spaces { display:none }
+  .dock { margin-left:auto }
+}
+@media (max-width:380px) {
+  #stage { margin-inline:6px }
+  .bar:has(.dock .pill) .hub { left:calc(50% - 34px) }
+  .controls .face { gap:4px; padding:0 8px; font-size:12px }
+}
+@media (max-height:550px) {
+  .demo p { display:none }
+  .panel { max-height:calc(100dvh - 180px) }
+}
 #stage button {
   border:0; margin:0; padding:0; color:inherit; background:none; cursor:pointer;
   font:inherit; border-radius:12px;
@@ -67,13 +138,11 @@ svg { display: block; flex:none }
 #stage button:active:not(:focus-visible) .face { transform:scale(.985); transition-duration:150ms }
 #stage .compact:active:not(:focus-visible) .face { transform:scale(.96) }
 .panel {
-  margin-top:10px; border-radius:21px; padding:17px 21px 21px;
-  transform-origin:calc(50% + 42px) top;
+  border-radius:21px; padding:17px 21px 21px;
+  transform-origin:top;
   transition: transform 215ms var(--ease), opacity 150ms ease-out;
 }
 .panel.closed { opacity:0; transform:scale(.95); transition-duration:125ms; pointer-events:none }
-.panel.replay { animation: reveal 215ms var(--ease) }
-@keyframes reveal { from { opacity:0; transform:scale(.95) } }
 #stage.instant *, #stage.instant .panel { transition:none; animation:none }
 header, .line { display:flex; justify-content:space-between; align-items:center }
 header { margin-bottom:14px; font-size:15px; font-weight:bold }
@@ -83,10 +152,6 @@ small, .small { color:var(--muted); font-size:12px }
 .rule { border-top:1px solid var(--line); margin:16px 0 10px }
 .summary { display:flex; align-items:center; gap:12px }
 .summary > svg { color:var(--accent) }
-#stage .disclose { width:100%; margin-bottom:-7px }
-.disclose .face { justify-content:space-between; padding:8px 9px }
-.disclose svg { transition:transform 150ms var(--button) }
-.disclose[aria-expanded=true] svg { transform:rotate(180deg) }
 [hidden] { display:none }
 .big { font-size:33px; font-weight:bold; letter-spacing:-1.5px }
 .right { text-align:right }
@@ -136,25 +201,6 @@ small, .small { color:var(--muted); font-size:12px }
 .plot .active circle { r:4px }
 .active .tick { fill:var(--accent); font-weight:bold }
 .week { padding:2px; margin:0 -2px; overflow-y:auto; scrollbar-width:thin; scrollbar-color:var(--line) transparent }
-@media (min-height:635px) {
-  .panel:has(#weekly) { display:flex; flex-direction:column; max-height:calc(100dvh - 136px) }
-  .panel:has(#weekly) > :not(#weekly) { flex:none }
-  #weekly:not([hidden]) { display:grid; min-height:0 }
-}
-#weekly .week { margin-top:9px; scroll-snap-type:y proximity }
-#weekly .day { scroll-snap-align:start }
-#weekly .face { padding-block:6px }
-.strip { grid-template-columns:repeat(7,1fr) }
-.strip .day .face {
-  display:flex; flex-direction:column; padding:7px 0; gap:3px; font-size:12px;
-}
-.strip svg { margin:3px 0 }
-.strip small { order:1; font-size:11px }
-.strip .high { font-weight:bold }
-.strip + .rule { margin:12px 0 }
-@media (max-height:634px) {
-  .panel { max-height:calc(100dvh - 132px); overflow:auto; scrollbar-width:thin }
-}
 @container (max-width:300px) {
   .panel { padding:13px 14px 17px }
   .summary { gap:8px }
@@ -163,13 +209,9 @@ small, .small { color:var(--muted); font-size:12px }
   .details, .small, small { font-size:11px }
   .tick { font-size:13px }
 }
-@media (max-width:810px) { .system > svg { display:none } .spaces span:nth-child(n+4) { display:none } }
-@media (max-width:420px) { .context { display:none } }
 @media (prefers-reduced-motion: reduce) {
   #stage *, #stage .panel { transform:none !important; animation:none; transition:opacity 100ms, background-color 100ms }
   #stage button:active .face { opacity:.7 }
-  #stage .panel.replay { animation:none }
-  .disclose[aria-expanded=true] svg { rotate:180deg }
 }
 .proto-picker {
   position: fixed;
@@ -271,13 +313,12 @@ small, .small { color:var(--muted); font-size:12px }
 }
 </style>
 <canvas aria-hidden="true"></canvas>
-<div class="context" aria-hidden="true"></div>
 <main id="stage"></main>
 <nav class="proto-picker" aria-label="Prototype variants">
   <span class="proto-picker-highlight" aria-hidden="true"></span>
-  <button class="proto-picker-item" data-active aria-current="true">Tabs</button>
-  <button class="proto-picker-item">Fold</button>
-  <button class="proto-picker-item">Strip</button>
+  <button class="proto-picker-item" data-active aria-current="true">Separate</button>
+  <button class="proto-picker-item">Idle</button>
+  <button class="proto-picker-item">Alerts</button>
   <span class="proto-picker-divider" aria-hidden="true"></span>
   <button class="proto-picker-item proto-picker-replay" aria-label="Replay animation (R)">↻</button>
 </nav>
@@ -341,6 +382,8 @@ window.addEventListener('resize',landscape);
 
 const cloud = 'M6 17a4.5 4.5 0 0 1-.5-9A6.5 6.5 0 0 1 18 9a4 4 0 1 1 0 8Z';
 const icons = {
+  timer:'M21 14a9 9 0 1 1-18 0 9 9 0 1 1 18 0ZM12 14V9M10 1h4m-2 0v4m7 2 2-2',
+  pause:'M8 5v14h1V5ZM15 5v14h1V5Z', play:'M7 4v16l12-8Z',
   cloud,
   rain: 'M6 15a4 4 0 0 1-.5-8A6.5 6.5 0 0 1 18 8a3.5 3.5 0 0 1 0 7M9 14l-2 5m6-3-2 6m6-8-2 5',
   sun: 'M17 12a5 5 0 1 1-10 0 5 5 0 0 1 10 0ZM12 1v2m0 18v2M1 12h2m18 0h2M4 4l1.5 1.5m13 13L20 20M4 20l1.5-1.5m13-13L20 4',
@@ -361,14 +404,9 @@ function icon(name,size=16) {
     stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="${size>24?1.5:2}">
     <path d="${icons[name]}"/></svg>`;
 }
-document.querySelector('.context').innerHTML = `
-  <div class="island spaces"><span>1</span><span class="here">2</span><span>3</span><span>4</span><span>5</span></div>
-  <div class="island system">${['music','bell','sun','bluetooth','wifi','moon','volume'].map(n=>icon(n)).join('')}
-    <span>${icon('battery',18)}78%</span></div>`;
-
 // Fixed Sunday afternoon in Johannesburg. All three views share this forecast.
 const hours = [
-  ['Now',21,'rain','Rain',90,14], ['16:00',21,'cloud','Cloudy',20,12],
+  ['Now',21,'cloud','Cloudy',15,14], ['16:00',21,'rain','Showers',90,12],
   ['17:00',22,'partly','Partly cloudy',10,10], ['18:00',21,'rain','Showers',65,17],
   ['19:00',20,'rain','Light rain',45,13], ['20:00',19,'cloud','Cloudy',15,10],
   ['21:00',18,'moon','Clear',5,8], ['22:00',18,'moon','Clear',5,7],
@@ -381,12 +419,7 @@ const days = [
   ['Sat','partly','Partly cloudy',14,25,10,11]
 ];
 function weather(content) {
-  return `<div class="center">
-    <div class="island time">15:30</div>
-    <div class="island"><button class="pill compact" aria-label="Weather, rain, 21 degrees Celsius" aria-expanded="true" aria-controls="weather">
-      <span class="face">${icon('rain',18)}21°</span></button></div>
-    </div>
-    <section id="weather" aria-label="Weather in Johannesburg" class="panel">
+  return `<section id="weather" aria-label="Weather in Johannesburg" class="panel closed" inert>
       <header>Johannesburg<button class="compact close" aria-label="Close weather"><span class="face">${icon('close')}</span></button></header>
       ${content}
     </section>`;
@@ -460,12 +493,12 @@ function timeline(d=0,index=0) {
     <div class="line metrics">${value.details}</div>`;
 }
 
-function week(strip=false) {
-  return `<div class="week ${strip?'strip':''}" role="group" aria-label="Select a day">${days.map(([day,symbol,condition,low,high,rain],i)=>`
+function week() {
+  return `<div class="week" role="group" aria-label="Select a day">${days.map(([day,symbol,condition,low,high,rain],i)=>`
     <button class="day" data-day="${i}" aria-pressed="${i===0}" aria-label="${day}, ${condition}, ${low} to ${high} degrees, ${rain}% chance of rain">
-      <span class="face"><b>${strip && !i?'Sun':day}</b>${icon(symbol,17)}
+      <span class="face"><b>${day}</b>${icon(symbol,17)}
         <small>${low}°</small>
-        ${strip?'':`<span class="track"><i style="left:${(low-13)*100/17}%;width:${(high-low)*100/17}%"></i></span>`}
+        <span class="track"><i style="left:${(low-13)*100/17}%;width:${(high-low)*100/17}%"></i></span>
         <span class="high">${high}°</span></span>
     </button>`).join('')}
   </div>`;
@@ -481,20 +514,67 @@ function tabs() {
     <div class="weekly" hidden>${week()}</div>`);
 }
 
-function fold() {
-  return weather(`
-    <div class="hourly">${timeline()}</div>
-    <div class="rule"></div>
-    <button class="disclose" aria-expanded="false" aria-controls="weekly">
-      <span class="face">7-day forecast ${icon('down')}</span>
-    </button>
-    <div class="weekly" id="weekly" hidden>${week()}</div>`);
+const simulation = {music:false, playing:true, timer:false, running:true, seconds:1500, until:0};
+let expiry;
+const captions = {
+  separate:'Weather stays on the right, even with both activities running.',
+  idle:'Weather appears beside the clock when music and timers are off.',
+  alerts:'Click the rain notice to jump to the first shower.'
+};
+const pill = `<button class="pill compact" aria-label="Johannesburg, cloudy, 21 degrees Celsius" aria-expanded="false" aria-controls="weather">
+  <span class="face">${icon('cloud',18)}21°</span></button>`;
+
+function scene(mode) {
+  clearTimeout(expiry);
+  const idle=mode==='idle', alerts=mode==='alerts';
+  const active=simulation.music||simulation.timer;
+  const idleVisible=idle&&!active;
+  if(alerts) requestAnimationFrame(notifyRain);
+  return `<div class="bar" data-mode="${mode}">
+    <div class="island spaces" aria-hidden="true"><span>1</span><span class="here">2</span><span>3</span><span>4</span><span>5</span></div>
+    <div class="hub ${idleVisible?'idle-weather':''} ${active?'busy':''}">
+      ${idle?`<div class="weather-slot" ${active?'hidden':''}>${pill}</div>`:''}
+      ${activity('left')}
+      <span class="time">15:30</span>
+      ${activity('right')}
+      ${alerts?`<button class="notice" inert aria-controls="weather"><span class="face">${icon('rain',17)}Rain in 15 min</span></button>`:''}
+    </div>
+    <div class="dock">
+      ${idle?'':`<div class="island">${pill}</div>`}
+      <div class="island system" aria-hidden="true">${['music','bell','sun','bluetooth','wifi','moon','volume'].map(n=>icon(n)).join('')}
+        <span>${icon('battery',18)}78%</span></div>
+    </div>
+  </div>
+  <div class="popup">${tabs()}</div>
+  <div class="demo">
+    <p>${captions[mode]}</p>
+    <div class="controls" role="group" aria-label="Simulate bar activity">
+      <button data-action="music" aria-pressed="${simulation.music}"><span class="face">${icon('music')}Music</span></button>
+      <button data-action="timer" aria-pressed="${simulation.timer}"><span class="face">${icon('timer')}Timer</span></button>
+      ${alerts?`<button data-action="rain"><span class="face">${icon('rain')}Rain alert</span></button>`:''}
+    </div>
+  </div>`;
 }
 
-function strip() {
-  return weather(`${week(true)}<div class="rule"></div><div class="hourly">${timeline()}</div>`);
+function countdown() {
+  const seconds=simulation.seconds;
+  return [Math.floor(seconds/60),seconds%60].map(n=>String(n).padStart(2,'0')).join(':');
 }
-const variants = [tabs,fold,strip];
+function activity(side) {
+  const {music,timer,playing,running}=simulation;
+  const both=music&&timer;
+  const media=music&&(side==='left'||!both);
+  const shortcut=side==='right'&&!both;
+  const active=media?playing:running;
+  const name=media?'music':'timer';
+  const label=(active?'Pause ':'Resume ')+name;
+  const wave=`<span class="wave">${[8,14,19,11,17,12,7].map((h,i)=>`<i style="--h:${h}px;--delay:-${i*.23}s"></i>`).join('')}</span>`;
+  const content=shortcut?icon(active?'pause':'play'):media?wave:`<span class="countdown">${countdown()}</span>`;
+  return `<button class="activity ${side} ${active?'':'paused'}" ${music||timer?'':'hidden'}
+    data-toggle="${name}" aria-label="${label}" title="${label}"><span class="face">${content}</span></button>`;
+}
+
+const variants = [()=>scene('separate'),()=>scene('idle'),()=>scene('alerts')];
 // `variants` is an array of render functions, one per variant, in picker order.
 const stage = document.getElementById('stage');
 const picker = document.querySelector('.proto-picker');
@@ -550,25 +630,110 @@ setActive(requested >= 1 && requested <= variants.length ? requested - 1 : 0);
 requestAnimationFrame(() => requestAnimationFrame(() => picker.setAttribute('data-ready', '')));
 
 const find = selector => stage.querySelector(selector);
+function positionPanel() {
+  const popup=find('.popup');
+  if(!popup) return;
+  const anchor=find('.weather-slot') ? find('.time') : find('.pill');
+  const rect=anchor.getBoundingClientRect();
+  const target=rect.left+rect.width/2;
+  const half=popup.offsetWidth/2;
+  const center=Math.max(half+12,Math.min(innerWidth-half-12,target));
+  popup.style.left=center+'px';
+  find('.panel').style.transformOrigin=(target-center+half)+'px top';
+}
+window.addEventListener('resize',positionPanel);
+function hideRain() {
+  clearTimeout(expiry);
+  const notice=find('.notice');
+  if(!notice) return;
+  if(notice.closest('.panel')) find('.hub').append(notice);
+  find('.hub').classList.remove('alerting');
+  find('.notice').inert=true;
+}
+function expireRain() {
+  clearTimeout(expiry);
+  expiry=setTimeout(()=>{
+    if(find('.notice:hover,.notice:focus')) expireRain();
+    else hideRain();
+  },6000);
+}
+function notifyRain() {
+  const button=find('.notice');
+  if(!button) return;
+  if(!find('.panel').inert) {
+    find('.panel').append(button);
+    button.scrollIntoView({block:'nearest'});
+  } else find('.hub').classList.add('alerting');
+  button.inert=false;
+  expireRain();
+}
 function togglePanel(open,instant) {
-  const panel = find('.panel');
-  if (!panel || panel.inert !== open) return;
+  const panel=find('.panel');
+  if(!panel || panel.inert!==open) return;
   stage.classList.toggle('instant',instant);
-  panel.classList.remove('replay');
+  const restore=panel.contains(document.activeElement);
+  if(open) positionPanel();
+  hideRain();
   panel.classList.toggle('closed',!open);
   panel.inert=!open;
   find('.pill').setAttribute('aria-expanded',open);
-  if (!open && panel.contains(document.activeElement)) find('.pill').focus();
+  if(open && instant) find('.switch :checked').focus();
+  if(!open && restore) (find('.weather-slot[hidden]')?find('.activity.left'):find('.pill')).focus();
 }
+function syncActivities() {
+  if(!find('.hub')) return;
+  const busy=simulation.music||simulation.timer;
+  const slot=find('.weather-slot');
+  if(slot) {
+    slot.hidden=busy;
+    find('.hub').classList.toggle('idle-weather',!busy);
+  }
+  find('.hub').classList.add('changing');
+  find('.hub').classList.toggle('busy',busy);
+  for(const side of ['left','right']) {
+    const old=find('.activity.'+side);
+    const focused=old===document.activeElement;
+    old.outerHTML=activity(side);
+    if(focused) find('.activity.'+side).focus();
+  }
+  for(const kind of ['music','timer']) {
+    find(`[data-action="${kind}"]`).setAttribute('aria-pressed',simulation[kind]);
+  }
+}
+function runAction(kind) {
+  if(kind==='rain') {
+    if(find('.notice:not([inert])')) hideRain();
+    else notifyRain();
+    return;
+  }
+  simulation[kind]=!simulation[kind];
+  if(kind==='music') simulation.playing=true;
+  else {
+    simulation.running=true;
+    simulation.seconds=1500;
+    simulation.until=Date.now()+1500000;
+  }
+  syncActivities();
+}
+function pauseActivity(kind) {
+  if(kind==='music') simulation.playing=!simulation.playing;
+  else {
+    simulation.running=!simulation.running;
+    if(simulation.running) simulation.until=Date.now()+simulation.seconds*1000;
+  }
+  syncActivities();
+}
+setInterval(()=>{
+  if(!simulation.timer||!simulation.running) return;
+  simulation.seconds=Math.max(0,Math.ceil((simulation.until-Date.now())/1000));
+  if(!simulation.seconds) runAction('timer');
+  else if(find('.countdown')) find('.countdown').textContent=countdown();
+},1000);
+
 function showWeek(open) {
   find('.weekly').hidden=!open;
-  if(find('.switch')) {
-    find('.hourly').hidden=open;
-    find(open?'[value=week]':'[value=hourly]').checked=true;
-  } else {
-    find('.disclose').setAttribute('aria-expanded',open);
-    if(open) find('.day[aria-pressed=true]').scrollIntoView({block:'nearest'});
-  }
+  find('.hourly').hidden=open;
+  find(open?'[value=week]':'[value=hourly]').checked=true;
 }
 function selectedDay() {
   return Number(find('.day[aria-pressed=true]').dataset.day);
@@ -579,10 +744,8 @@ function selectDay(i,key) {
   const next=i ? hour : Math.max(0,hour-15);
   stage.querySelectorAll('.day').forEach((day,j)=>day.setAttribute('aria-pressed',i===j));
   find('.hourly').innerHTML=timeline(i,next);
-  if(find('.switch')) {
-    showWeek(false);
-    if(key) find('.plot input').focus();
-  }
+  showWeek(false);
+  if(key) find('.plot input').focus();
 }
 function inspectHour(i) {
   const slider=find('.plot input');
@@ -611,12 +774,17 @@ document.addEventListener('click',e=>{
   stage.classList.toggle('using-keys',e.detail===0);
   if(target.closest('.proto-picker')) return;
   const key=e.detail===0;
-  if(target.closest('.pill')) togglePanel(find('.panel').inert,key);
+  if(target.closest('[data-action]')) runAction(target.closest('[data-action]').dataset.action);
+  else if(target.closest('.activity')) pauseActivity(target.closest('.activity').dataset.toggle);
+  else if(target.closest('.notice')) {
+    hideRain();
+    togglePanel(true,key);
+    selectDay(0,key);
+    inspectHour(1);
+    find('.panel').scrollTop=0;
+  } else if(target.closest('.pill')) togglePanel(find('.panel').inert,key);
   else if(target.closest('.close')||!target.closest('.panel')) togglePanel(false,key);
-  else if(target.closest('.disclose')) {
-    stage.classList.toggle('instant',key);
-    showWeek(find('.weekly').hidden);
-  } else if(target.closest('.day')) {
+  else if(target.closest('.day')) {
     selectDay(Number(target.closest('.day').dataset.day),key);
   }
 });
@@ -629,19 +797,13 @@ stage.addEventListener('keydown',e=>{
   stage.classList.add('using-keys');
   const next=(Number(e.target.dataset.day)+delta+days.length)%days.length;
   find(`[data-day="${next}"]`).focus();
-  if(!find('.switch')) selectDay(next,true);
 });
 document.addEventListener('keydown',e=>{
   stage.classList.add('using-keys');
-  if(e.key==='Escape') togglePanel(false,true);
-});
-function replayOpen() {
-  stage.classList.remove('instant');
-  requestAnimationFrame(()=>find('.panel')?.classList.add('replay'));
-}
-replay.addEventListener('click',replayOpen);
-document.addEventListener('keydown',e=>{
-  if(e.key.toLowerCase()==='r'&&!e.metaKey&&!e.ctrlKey&&!e.altKey&&!e.target.matches('input')) replayOpen();
+  if(e.key==='Escape') {
+    if(find('.notice:not([inert])')) hideRain();
+    else togglePanel(false,true);
+  }
 });
 </script>
 </html>
