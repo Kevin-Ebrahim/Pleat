@@ -174,8 +174,8 @@ Item {
         qml = package / "Tally.qml"
         qml.write_text(qml.read_text().replace("id: tally", 'id: tally\n    Component.onCompleted: console.log("VALUES", increment, unit)'))
         log = self.home / "test.log"
-        preview = self.start("./pleat", "widget", "preview", package, "--verbose",
-                             "--set", "increment=5", "--set", "unit=rep")
+        preview = self.start("env", "-C", package, ROOT / "pleat", "widget", "preview", "--verbose",
+                             "--set", "increment=7", "--set", "increment=5", "--set", "unit=rep")
         self.wait_for(lambda: self.status(preview).get("activities", {}).get("shortcut") == "Add")
         state = self.status(preview)
         self.assertEqual(state["activities"]["left"]["current"], "counter")
@@ -183,7 +183,18 @@ Item {
         self.wait_for(lambda: "VALUES 5 rep" in log.read_text())
         manifest.write_text(saved.replace("max: 10", "max: 4"))
         self.wait_for(lambda: "integer from 1 to 4" in log.read_text())
+        self.wait_for(lambda: "8 │   increment:" in log.read_text())
+        self.assertIn("increment received 7", log.read_text())
         self.assertEqual(self.status(preview)["config"]["revision"], 1)
+        # The earlier argument still has to pass even if the final value fits.
+        manifest.write_text(saved.replace("max: 10", "max: 6"))
+        self.wait_for(lambda: "integer from 1 to 6" in log.read_text())
+        self.assertEqual(self.status(preview)["config"]["revision"], 1)
+        manifest.write_text(saved.replace("unit:", "units:"))
+        self.wait_for(lambda: "Unknown setting 'unit'" in log.read_text())
+        state = self.status(preview)
+        self.assertEqual(state["config"]["revision"], 1)
+        self.assertEqual(state["activities"]["left"]["current"], "counter")
         manifest.write_text(saved)
         self.wait_for(lambda: "Recovered widget.yaml, revision 1" in log.read_text())
         qml.write_text(qml.read_text() + "\n")

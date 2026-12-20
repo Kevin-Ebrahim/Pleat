@@ -237,9 +237,8 @@ QtObject {
         command: {
             const pleat = Quickshell.env("PLEAT_EXECUTABLE") || Quickshell.shellDir + "/../pleat"
             if (root.preview) {
-                const overrides = JSON.parse(Quickshell.env("PLEAT_PREVIEW_OVERRIDES") || "[]")
-                return [pleat, "widget", "check", root.snapshot.path, "--json", "--runtime-report"].concat(
-                    overrides.map(setting => "--set=" + setting))
+                const args = JSON.parse(Quickshell.env("PLEAT_PREVIEW_ARGS") || "[]")
+                return [pleat, "widget", "check", root.snapshot.path, "--json", "--runtime-report", ...args]
             }
             return [pleat, "check", "--json", "--runtime-report"].concat(root.bundled ? [] : ["--config", root.snapshot.path])
         }
