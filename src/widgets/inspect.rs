@@ -3,6 +3,7 @@ use super::*;
 pub use settings::Origin;
 
 pub struct Instance {
+    pub metadata: Option<Object>,
     pub definition: String,
     pub settings: Object,
     pub overrides: Object,
@@ -24,6 +25,7 @@ pub enum ReferenceKind {
     },
     Feedback,
     DefinitionUse,
+    Override,
     Popup {
         from: String,
         gesture: String,
@@ -202,6 +204,46 @@ impl Inspection {
         })
     }
 
+    // Reference identity survives failed construction. Resolve the definition
+    // before grouping an instance's placements and incoming gestures.
+    pub fn users_of(&self, id: &str) -> BTreeSet<&str> {
+        self.references_to(id)
+            .map(|r| r.instance.as_str())
+            .collect()
+    }
+
+    pub fn instance_names(&self) -> BTreeMap<&str, &str> {
+        self.references
+            .iter()
+            .filter(|r| {
+                !Layout::is_bar_element(&r.instance) && !matches!(r.kind, ReferenceKind::Feedback)
+            })
+            .map(|r| (r.instance.as_str(), r.definition.as_str()))
+            .collect()
+    }
+
+    pub fn requires_provider(&self, id: &str) -> bool {
+        self.references
+            .iter()
+            .any(|r| r.instance == id && r.kind.needs_provider())
+    }
+
+    pub fn problems_for(&self, id: &str) -> impl Iterator<Item = &LayoutError> {
+        self.errors
+            .iter()
+            .filter(move |error| match &error.failure {
+                Failure::Layout => false,
+                Failure::Activity(name) | Failure::Feedback(name) => name == id,
+                Failure::MultipleAudio(names) => names.iter().any(|name| name == id),
+                Failure::Provider(name) | Failure::Popup(name) => {
+                    name == id
+                        || self.incoming_shortcuts(name).any(
+                            |r| matches!(&r.kind, ReferenceKind::Popup { from, .. } if from == id),
+                        )
+                }
+            })
+    }
+
     pub fn placements_of(&self, id: &str) -> impl Iterator<Item = &Reference> {
         self.references
             .iter()
@@ -260,10 +302,16 @@ impl Inspection {
 pub fn inspect(path: &Path, defaults: &Path, profile: Option<&str>) -> Result<Inspection> {
     let mut files = Files::new();
     let catalog = Catalog::open(path, defaults, &mut files, profile, &mut None)?;
-    Ok(catalog.analyze(&mut files).inspection)
+    Ok(catalog.inspect(&mut files))
 }
 
 impl Catalog {
+    pub(super) fn inspect(&self, files: &mut Files) -> Inspection {
+        let mut report = self.layout_references();
+        self.providers(files, &mut report);
+        report
+    }
+
     pub(super) fn layout_references(&self) -> Inspection {
         let layout = &self.layout;
         Inspection {
@@ -329,6 +377,7 @@ impl Catalog {
         widget: &Widget,
         definition: String,
         origins: BTreeMap<String, Origin>,
+        metadata: Option<Object>,
     ) -> Instance {
         let mut overrides = self
             .layout
@@ -347,28 +396,11 @@ impl Catalog {
             .cloned()
             .unwrap_or_default();
         Instance {
+            metadata,
             definition,
             settings,
             origins,
             overrides,
         }
     }
-}
-
-// A name can identify both an instance and an independent definition.
-// Check the latter without applying the instance's overrides.
-pub fn lookup(
-    path: &Path,
-    defaults: &Path,
-    profile: Option<&str>,
-    id: &str,
-) -> Result<(Inspection, Option<Definition>)> {
-    let mut files = Files::new();
-    let catalog = Catalog::open(path, defaults, &mut files, profile, &mut None)?;
-    let definition = match catalog.definition(id) {
-        Ok(found) => Some(Definition::resolved(found)),
-        Err(error) if error.is::<package::MissingDefinition>() => None,
-        Err(error) => Some(Definition::invalid(id, error)),
-    };
-    Ok((catalog.analyze(&mut files).inspection, definition))
 }

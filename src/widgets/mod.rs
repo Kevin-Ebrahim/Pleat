@@ -1,3 +1,5 @@
+mod catalogue;
+pub use catalogue::{Listing, catalogue, entries, lookup};
 mod controls;
 mod icons;
 mod inspect;
@@ -107,13 +109,16 @@ pub enum Definition {
 }
 
 impl Definition {
-    fn resolved(found: Resolved) -> Self {
-        Self::Resolved {
-            path: found.path,
-            definition_id: found.definition_id,
-            setting_definitions: found.setting_definitions,
-            metadata: found.metadata,
-            settings: Box::new(found.widget),
+    fn from_result(id: &str, result: Result<Resolved>) -> Self {
+        match result {
+            Ok(found) => Self::Resolved {
+                path: found.path,
+                definition_id: found.definition_id,
+                setting_definitions: found.setting_definitions,
+                metadata: found.metadata,
+                settings: Box::new(found.widget),
+            },
+            Err(error) => Self::invalid(id, error),
         }
     }
 
@@ -125,10 +130,6 @@ impl Definition {
             },
         }
     }
-}
-
-pub fn entries(path: &Path, fallback: &Path, profile: Option<&str>) -> Result<Vec<Entry>> {
-    Ok(Catalog::open(path, fallback, &mut Files::new(), profile, &mut None)?.describe())
 }
 
 pub fn valid_widget_id(name: &str) -> bool {
@@ -211,6 +212,12 @@ pub fn validate_widget_change(
 pub(crate) struct Analysis {
     pub inspection: Inspection,
     pub outcome: Outcome,
+}
+
+struct Providers {
+    widgets: Vec<Widget>,
+    auxiliary: Vec<Widget>,
+    replaced_clock: bool,
 }
 
 pub(crate) struct Catalog {
@@ -341,22 +348,7 @@ impl Catalog {
         let id = self.layout.definition_id(name);
         // Lookup validates the definition ID before constructing paths.
         // An explicit use can be valid even if the instance ID isn't.
-        let loaded = self.library.load(id, files).map_err(|mut error| {
-            if let Some(missing) = error.downcast_mut::<package::MissingDefinition>()
-                && let Library::Directories { roots, .. } = &self.library
-            {
-                let candidates = self
-                    .candidates
-                    .get_or_init(|| Candidates::new(roots, &self.layout));
-                let closest = |names: &BTreeSet<String>| {
-                    crate::config::closest(id, names.iter().map(String::as_str)).map(str::to_owned)
-                };
-                missing.suggestion = if reference.is_some() {
-                    closest(&candidates.definitions).map(WidgetSuggestion::Definition)
-                } else {
-                    closest(&candidates.instances).map(WidgetSuggestion::Instance)
-                };
-            }
+        let loaded = self.load(id, reference.is_some(), files).map_err(|error| {
             if let Some(node) = &reference {
                 error.context(
                     node.root()
@@ -387,9 +379,35 @@ impl Catalog {
         }
     }
 
+    fn load(
+        &self,
+        id: &str,
+        explicit: bool,
+        files: &mut Files,
+    ) -> Result<(DefinitionFile, Document)> {
+        self.library.load(id, files).map_err(|mut error| {
+            if let Some(missing) = error.downcast_mut::<package::MissingDefinition>()
+                && let Library::Directories { roots, .. } = &self.library
+            {
+                let candidates = self
+                    .candidates
+                    .get_or_init(|| Candidates::new(roots, &self.layout));
+                let closest = |names: &BTreeSet<String>| {
+                    crate::config::closest(id, names.iter().map(String::as_str)).map(str::to_owned)
+                };
+                missing.suggestion = if explicit {
+                    closest(&candidates.definitions).map(WidgetSuggestion::Definition)
+                } else {
+                    closest(&candidates.instances).map(WidgetSuggestion::Instance)
+                };
+            }
+            error
+        })
+    }
+
     fn definition(&self, id: &str) -> Result<Resolved> {
         let mut files = Files::new();
-        let loaded = self.library.load(id, &mut files)?;
+        let loaded = self.load(id, true, &mut files)?;
         self.build(id, id, loaded, self.layout.overrides.empty(), &mut files)
     }
 
@@ -474,56 +492,6 @@ impl Catalog {
             Library::Directories { roots, .. } => DefinitionFile::discover(roots),
             Library::Single(..) => BTreeSet::new(),
         }
-    }
-
-    fn describe(&self) -> Vec<Entry> {
-        let mut names = self.definition_names();
-        let mut shadowed = Vec::new();
-        for (id, settings) in self.layout.overrides.value() {
-            if let Some(target) = settings.get("use").and_then(Value::as_str) {
-                if target != id && names.contains(id) {
-                    shadowed.push(id.clone());
-                }
-                names.insert(id.clone());
-            }
-        }
-        let activities: BTreeSet<_> = self.layout.activities().map(|r| &r.instance).collect();
-        names.extend(activities.iter().copied().cloned());
-        for id in self.layout.buttons() {
-            names.remove(id);
-        }
-        let mut entries: Vec<_> = self
-            .layout
-            .buttons()
-            .map(|id| (id, true))
-            .chain(names.iter().map(|id| (id, false)))
-            .map(|(id, placed)| {
-                let definition = match self.resolve(id, &mut Files::new()).provider {
-                    Ok(found) => Definition::resolved(found),
-                    Err(e) => Definition::invalid(id, e),
-                };
-                Entry {
-                    id: id.clone(),
-                    placed,
-                    activity: activities.contains(id),
-                    definition,
-                }
-            })
-            .collect();
-
-        // Keep the instance's resolved settings and report any errors in
-        // the unrelated definition that shares its name.
-        for id in shadowed {
-            if let Err(e) = self.definition(&id) {
-                entries.push(Entry {
-                    definition: Definition::invalid(&id, e),
-                    id,
-                    placed: false,
-                    activity: false,
-                });
-            }
-        }
-        entries
     }
 
     fn validate_unplaced(
@@ -620,7 +588,12 @@ impl Catalog {
                         .entry(found.definition_id.clone())
                         .or_insert(found.setting_definitions);
                 }
-                let instance = self.instance(&found.widget, found.definition_id, found.origins);
+                let instance = self.instance(
+                    &found.widget,
+                    found.definition_id,
+                    found.origins,
+                    found.metadata,
+                );
                 report.instances.insert(id.into(), instance);
                 Some(found.widget)
             }
@@ -642,10 +615,10 @@ impl Catalog {
     // independently established failure, including those across providers.
     pub(crate) fn analyze(self, files: &mut Files) -> Analysis {
         let mut inspection = self.layout_references();
-        let config = self.configuration(files, &mut inspection);
+        let providers = self.providers(files, &mut inspection);
         let outcome = match inspection.errors.first() {
             Some(error) => Outcome::Error(error.to_string()),
-            None => Outcome::Config(Box::new(config)),
+            None => Outcome::Config(Box::new(self.configuration(providers))),
         };
         Analysis {
             inspection,
@@ -670,7 +643,7 @@ impl Catalog {
         })
     }
 
-    fn configuration(self, files: &mut Files, report: &mut Inspection) -> Configuration {
+    fn providers(&self, files: &mut Files, report: &mut Inspection) -> Providers {
         // Keep clock errors first for snapshot consumers. Its shortcuts
         // only become active once we know the clock hasn't been replaced.
         let clock = match self.clock() {
@@ -770,11 +743,7 @@ impl Catalog {
                 anyhow::anyhow!("only one audio control is supported"),
             );
         }
-        let mut layout = self.layout;
-        if replaced && visible {
-            layout.islands.retain(|island| island["id"] != "bar.clock");
-        }
-        for reference in &layout.references {
+        for reference in &self.layout.references {
             if !matches!(reference.kind, ReferenceKind::Feedback) {
                 continue;
             }
@@ -782,7 +751,7 @@ impl Catalog {
             let site = &reference.site;
             // An unresolved button already has a diagnostic. Its feedback
             // capability can only be checked after the provider loads.
-            if layout.buttons().any(|name| name == id) && !report.instances.contains_key(id) {
+            if self.layout.buttons().any(|name| name == id) && !report.instances.contains_key(id) {
                 continue;
             }
             if !widgets.iter().any(|w| {
@@ -795,13 +764,25 @@ impl Catalog {
                 report.record(Failure::Feedback(id.clone()), site.error(format!("dynamic feedback {id} must reference a placed audio, brightness or night-light widget")));
             }
         }
+        Providers {
+            widgets,
+            auxiliary,
+            replaced_clock: replaced && visible,
+        }
+    }
+
+    fn configuration(self, providers: Providers) -> Configuration {
+        let mut layout = self.layout;
+        if providers.replaced_clock {
+            layout.islands.retain(|island| island["id"] != "bar.clock");
+        }
         Configuration {
             profile: layout.profile,
             theme: layout.styles.theme,
             bar: layout.styles.bar,
             islands: layout.islands,
-            auxiliary,
-            widgets,
+            auxiliary: providers.auxiliary,
+            widgets: providers.widgets,
             trackpad_speed: layout.trackpad_speed,
             reduced: layout.reduced,
         }

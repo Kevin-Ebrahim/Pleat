@@ -4223,3 +4223,201 @@ fn a_clock_error_does_not_discard_catalogue_json_or_activity_details() {
     let (text, _) = f.lookup(&["widget", "show", "timer"], 0);
     assert!(text.contains("dynamic island"), "{text}");
 }
+
+#[test]
+fn lookup_groups_multiple_roles_and_keeps_failed_instances() {
+    let f = Fixture::new();
+    f.write(
+        "widgets/counter.yaml",
+        "source: timer\nsettings: {n: {type: integer, default: 1, max: 3}}",
+    );
+    f.write(
+        "pleat.yaml",
+        r#"
+islands:
+  - {id: tasks, widgets: [reps, stopwatch]}
+  - {id: tools, widgets: [sets]}
+  - position: center
+    widgets: [bar.clock]
+    dynamic: {activities: {left: [sets]}}
+widgets:
+  reps: {use: counter, settings: {n: 4}, interactions: {left: 'popup:sets'}}
+  sets: {use: counter, label: Sets}
+  stopwatch: {interactions: {right: 'popup:sets', middle: 'popup:sets'}}
+  spare: {use: counter}
+"#,
+    );
+    let (show, _) = f.lookup(&["widget", "show", "counter"], 0);
+    let used = show.split_once("Used by").unwrap().1;
+    let sets = used
+        .lines()
+        .filter(|l| l.trim_start().starts_with("sets "))
+        .collect::<Vec<_>>();
+    assert_eq!(sets.len(), 1, "{used}");
+    for part in [
+        "tools",
+        "left of clock",
+        "reps.left",
+        "stopwatch.right",
+        "stopwatch.middle",
+    ] {
+        assert!(sets[0].contains(part), "{used}");
+    }
+    assert!(
+        used.lines()
+            .any(|l| l.contains("reps") && l.contains("tasks") && l.contains("invalid")),
+        "{used}"
+    );
+    assert!(
+        used.lines()
+            .any(|l| l.contains("spare") && l.contains("unplaced")),
+        "{used}"
+    );
+    let (text, problem) = f.lookup(&["widget", "show", "reps"], 1);
+    assert!(text.contains("counter") && text.contains("tasks"), "{text}");
+    assert!(
+        problem.contains("at most 3") && problem.contains("~/pleat.yaml"),
+        "{problem}"
+    );
+}
+
+#[test]
+fn lookup_keeps_dormant_provenance_without_registering_a_provider() {
+    let f = Fixture::new();
+    let def = f.write("widgets/counter.yaml", "source: timer\nsettings: {n: {type: integer, default: 1, min: 1, max: 5, step: 2}, unit: {type: choice, default: set, options: {set: Sets, rep: Reps}}}");
+    f.write(
+        "shared.yaml",
+        "widgets:\n  spare:\n    use: counter\n    settings: {n: 3}",
+    );
+    f.write(
+        "desk.yaml",
+        "reset: [widgets.spare.settings.n]\nwidgets: {spare: {settings: {unit: rep}}}",
+    );
+    let snapshot = f.snapshot("imports: [shared.yaml]\nprofiles: {desk: desk.yaml}\nislands: []");
+    assert!(!snapshot["watch"].as_array().unwrap().contains(&json!(def)));
+    let (show, _) = f.lookup(&["widget", "show", "spare"], 0);
+    for part in ["unplaced", "shared.yaml:4", "default"] {
+        assert!(show.contains(part), "{show}");
+    }
+    let (show, _) = f.lookup(&["widgets", "show", "spare", "--profile", "desk"], 0);
+    assert!(
+        show.contains("default (reset at ~/desk.yaml:1)")
+            && show.contains("rep")
+            && show.contains("desk.yaml:2"),
+        "{show}"
+    );
+    let (description, _) = f.lookup(&["widget", "show", "counter"], 0);
+    assert!(
+        description.contains("step 2") && description.contains("rep (Reps)"),
+        "{description}"
+    );
+}
+
+#[test]
+fn lookup_diagnoses_only_relationships_involving_the_requested_widget() {
+    let f = Fixture::new();
+    f.write("widgets/plain.yaml", "icon: P\naction: [echo]");
+    f.write("pleat.yaml", "islands: [{widgets: [timer]}, {position: center, widgets: [bar.clock], dynamic: {activities: [battery]}}]\nwidgets: {timer: {interactions: {right: 'popup:plain'}}}");
+    let (_, problem) = f.lookup(&["widget", "show", "battery"], 1);
+    assert!(
+        problem.contains("dynamic activity") && !problem.contains("no popup"),
+        "{problem}"
+    );
+    for id in ["plain", "timer"] {
+        let (_, problem) = f.lookup(&["widget", "show", id], 1);
+        assert!(
+            problem.contains("plain has no popup") && !problem.contains("battery"),
+            "{problem}"
+        );
+    }
+    let (_, problem) = f.lookup(&["widget", "show", "stopwatch"], 0);
+    assert!(problem.is_empty());
+    let (_, problems) = f.lookup(&["widgets"], 0);
+    assert!(
+        problems.contains("no popup") && problems.contains("dynamic activity"),
+        "{problems}"
+    );
+    f.run("widgets");
+}
+
+#[test]
+fn catalogue_distinguishes_aliases_shadowed_definitions_and_dormant_instances() {
+    let f = Fixture::new();
+    f.write(
+        "widgets/clock.yaml",
+        "source: clock\nmetadata: {name: Wrist, version: '1.2.3'}",
+    );
+    f.write(
+        "pleat.yaml",
+        "islands: [{widgets: [clock]}]\nwidgets: {clock: {use: timer}, spare: {use: timer}}",
+    );
+    let (text, _) = f.lookup(&["widgets"], 0);
+    let (instances, definitions) = text.split_once("Local definitions").unwrap();
+    assert!(
+        instances.contains("clock") && instances.contains("timer") && instances.contains("spare"),
+        "{text}"
+    );
+    assert!(
+        definitions.contains("clock")
+            && definitions.contains("Wrist")
+            && definitions.contains("1.2.3")
+            && !definitions.contains("spare"),
+        "{text}"
+    );
+    assert!(!text.contains("widgets/clock.yaml"));
+    let rows = f.run("widgets");
+    assert_eq!(
+        rows.as_array()
+            .unwrap()
+            .iter()
+            .filter(|r| r["id"] == "clock")
+            .count(),
+        1
+    );
+    assert_eq!(rows[0]["definition_id"], "timer");
+}
+
+#[test]
+fn lookup_keeps_reserved_aliases_separate_from_clock_shortcuts() {
+    let f = Fixture::new();
+    f.load("islands: [{widgets: [timer]}]\nwidgets: {timer: {interactions: {left: 'popup:bar.clock'}}, bar.clock: {use: timer}}");
+    let (text, _) = f.lookup(&["widget", "show", "timer"], 0);
+    assert!(
+        text.contains("bar.clock") && !text.contains("timer.left opens popup"),
+        "{text}"
+    );
+    let (text, _) = f.lookup(&["widgets"], 1);
+    assert!(text.contains("invalid widget ID 'bar.clock'"), "{text}");
+    f.run("widgets");
+}
+
+#[test]
+fn lookup_preserves_missing_definition_sites_and_shadowed_symlink_errors() {
+    let f = Fixture::new();
+    f.write("pleat.yaml", "islands: []\nwidgets:\n  spare: {use: timee}");
+    let (text, error) = f.lookup(&["widget", "show", "timee"], 1);
+    assert!(
+        text.contains("spare")
+            && error.contains("line 3")
+            && error.contains("Did you mean 'timer'?"),
+        "{text}\n{error}"
+    );
+    f.write(
+        "pleat.yaml",
+        "islands: [{widgets: [timee]}]\nwidgets: {timee: {use: timer}}",
+    );
+    symlink("lost.yaml", f.path("widgets/timee.yaml")).unwrap();
+    let rows = f.run("widgets");
+    let shadow = rows.as_array().unwrap().last().unwrap();
+    assert!(
+        shadow["error"]
+            .as_str()
+            .unwrap()
+            .contains("Did you mean 'timer'?")
+    );
+    let (text, error) = f.lookup(&["widget", "show", "timee"], 1);
+    assert!(
+        text.contains("timer") && error.contains("Unknown definition 'timee'"),
+        "{text}\n{error}"
+    );
+}

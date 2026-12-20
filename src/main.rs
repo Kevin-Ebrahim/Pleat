@@ -254,16 +254,15 @@ fn run(args: Args) -> Result<ExitCode> {
             defaults
         };
         if let Some(Lookup::Show { id }) = operation {
-            widget::lookup::show(&path, secondary, profile, &id)?;
-            return Ok(ExitCode::SUCCESS);
+            return widget::lookup::show(&path, secondary, profile, &id);
+        }
+        if !args.json {
+            let listing = pleat::catalogue(&path, secondary, profile)?;
+            widget::lookup::list(&listing, defaults);
+            return Ok(ExitCode::from(listing.failed as u8));
         }
         let entries = entries(&path, secondary, profile)?;
-        if args.json {
-            println!("{}", serde_json::to_string(&entries)?);
-        } else {
-            let report = pleat::inspect(&path, secondary, profile)?;
-            widget::lookup::list(&entries, &report, defaults);
-        }
+        println!("{}", serde_json::to_string(&entries)?);
         let failed = entries
             .iter()
             .any(|e| matches!(e.definition, Definition::Invalid { .. }));
