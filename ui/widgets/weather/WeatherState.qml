@@ -50,7 +50,8 @@ WidgetState {
             let result
             try { result = code === 0 ? JSON.parse(output.text) : null }
             catch (error) { result = null }
-            root.failed = result?.days?.length !== 7
+            root.failed = !Array.isArray(result?.days) || result.days.length !== 7
+                || !result.days.every(day => Array.isArray(day?.hours) && day.hours.length > 0)
             if (root.failed) return
             root.forecast = result
             if (root.rainSoon && Date.now() >= root.notifiedUntil) {

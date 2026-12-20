@@ -12,10 +12,12 @@ Column {
     readonly property int low: Math.min(...days.map(d => d.low))
     readonly property int high: Math.max(low + 1, ...days.map(d => d.high))
     property bool weekly: false
-    property int day: 0
-    property int hour: -1
+    // A local hour can occur twice, and day indices change at midnight.
+    property double selectedTime: 0
+    readonly property int day: selectedTime
+        ? Math.max(0, days.findIndex(d => d.hours.some(h => h.time === selectedTime))) : 0
     readonly property var hours: days[day]?.hours ?? []
-    readonly property int selected: Math.max(0, hours.findIndex(h => h.hour === hour))
+    readonly property int selected: Math.max(0, hours.findIndex(h => h.time === selectedTime))
     readonly property var reading: hours[selected]
     readonly property var sky: reading ? weather.condition(reading.code, reading.daylight) : null
     readonly property bool now: day === 0 && selected === 0
@@ -28,8 +30,7 @@ Column {
             const next = days[i].hours.find(h => h.time >= end)
             if (!next) continue
             weekly = false
-            day = i
-            hour = next.hour
+            selectedTime = next.time
             return
         }
     }
@@ -103,7 +104,7 @@ Column {
                     id: stamp
                     anchors.right: parent.right
                     text: !root.reading ? "" : root.now ? (root.weather.stale ? "Last reading" : "Now")
-                        : root.days[root.day].name + " · " + String(root.reading.hour).padStart(2, "0") + ":00"
+                        : root.days[root.day]?.name + " · " + String(root.reading.hour).padStart(2, "0") + ":00"
                 }
                 Label {
                     anchors.right: parent.right
@@ -121,7 +122,7 @@ Column {
             today: !root.day
             selected: root.selected
             description: root.reading ? [stamp.text, root.sky?.label, root.reading.temperature + "°C", chance.text, wind.text].join(", ") : ""
-            onInspected: index => root.hour = !root.day && !index ? -1 : root.hours[index].hour
+            onInspected: index => root.selectedTime = !root.day && !index ? 0 : root.hours[index].time
         }
         Rectangle { width: parent.width; height: 1; color: root.tones.line }
         Item {
@@ -166,9 +167,9 @@ Column {
                     rows.itemAt((index + step + rows.count) % rows.count).forceActiveFocus()
                 }
                 onActivated: {
-                    const time = root.reading.hour
-                    root.day = index
-                    root.hour = time
+                    const hour = root.reading.hour
+                    const next = modelData.hours.find(h => h.hour >= hour) ?? modelData.hours[0]
+                    if (!chosen) root.selectedTime = next.time
                     root.weekly = false
                     if (!pointerActivation) chart.focusChart()
                 }

@@ -20,7 +20,7 @@ Item {
     readonly property int stride: Math.max(1, Math.ceil(31 / Math.max(1, step)))
     function xAt(i) { return count === 1 ? width / 2 : 15 + step * i }
     function yAt(i) {
-        return high === low ? 39 : 12 + (high - hours[i].temperature) * 54 / (high - low)
+        return !hours[i] || high === low ? 39 : 12 + (high - hours[i].temperature) * 54 / (high - low)
     }
 
     Canvas {
@@ -104,7 +104,7 @@ Item {
         anchors.fill: parent
         hoverEnabled: true
         activeFocusOnTab: true
-        cursorShape: Qt.SizeHorCursor
+        cursorShape: root.count > 1 ? Qt.SizeHorCursor : Qt.ArrowCursor
         Accessible.role: Accessible.Slider
         Accessible.name: "Hourly forecast"
         Accessible.description: root.description

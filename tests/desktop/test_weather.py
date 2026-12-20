@@ -61,6 +61,7 @@ fi
                 if (action === "refresh") state.updateForecast()
                 if (action === "timer") bar.findWidget("timer").provider.start()
                 if (action === "ready") return String(!state.loading && !state.failed)
+                if (action === "index") return String(page.selected)
                 if (action === "key") keys.keyClick(Qt.Key_Right)
                 if (action === "alert") return String(bar.islandFeedback.completion.clickable)
                 if (action === "bar") return state.suffix
@@ -104,5 +105,26 @@ fi
         forecast.write_text(json.dumps(dict(days=days, rain_at=None)))
         probe("refresh")
         self.wait_for(lambda: probe("ready") == "true")
+        def refresh(updated):
+            forecast.write_text(json.dumps(dict(days=updated)))
+            probe("refresh")
+            self.wait_for(lambda: probe("ready") == "true")
+
+        # The first 01:00 stays selected across a refresh. Right visits the
+        # repeated hour, then 02:00, even as tomorrow becomes today.
+        hours = days[1]["hours"]
+        hours.insert(2, dict(hours[1]))
+        for reading in hours[2:]:
+            reading["time"] += 3600
+        refresh(days)
+        self.assertEqual(probe("key"), "1,1")
+        self.assertEqual(probe("index"), "2")
+        self.assertEqual(probe("key"), "1,2")
+        refresh(days[1:] + [days[-1]])
+        self.assertEqual(probe(), "0,2")
+        forecast.write_text(json.dumps(dict(days=[dict(hours=[])] * 7)))
+        probe("refresh")
+        self.wait_for(lambda: probe("failed") == "true")
+        self.assertEqual(probe(), "0,2")
         self.assertNotRegex((self.home / "test.log").read_text(),
                             r"TypeError|ReferenceError|Binding loop|Unable to assign|Cannot assign")
