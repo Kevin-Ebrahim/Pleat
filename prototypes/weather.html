@@ -80,9 +80,6 @@ header { margin-bottom:14px; font-size:15px; font-weight:bold }
 #stage .close { margin-right:-7px; border-radius:50%; color:var(--muted) }
 .close .face { height:30px; width:30px }
 small, .small { color:var(--muted); font-size:12px }
-h1, p { margin:0 }
-h1 { font-size:19px; letter-spacing:-.6px; line-height:1.35 }
-p { margin-top:4px }
 .rule { border-top:1px solid var(--line); margin:16px 0 10px }
 .summary { display:flex; align-items:center; gap:12px }
 .summary > svg { color:var(--accent) }
@@ -90,14 +87,6 @@ p { margin-top:4px }
 .disclose .face { justify-content:space-between; padding:8px 9px }
 .disclose svg { transition:transform 150ms var(--button) }
 .disclose[aria-expanded=true] svg { transform:rotate(180deg) }
-.meter { display:flex; gap:3px; align-items:flex-end; height:36px; margin:18px 0 6px }
-.meter i { flex:1; border-radius:5px; background:var(--accent) }
-.meter i.dry { background:var(--line) }
-.hours { display:grid; grid-template-columns:repeat(6,1fr); padding-top:14px; font-size:12px }
-.hours div { display:grid; justify-items:center; gap:7px }
-.hours svg { margin:1px 0 }
-.hours small { font-size:11px }
-.hours [data-wet] { color:var(--accent) }
 [hidden] { display:none }
 .big { font-size:33px; font-weight:bold; letter-spacing:-1.5px }
 .right { text-align:right }
@@ -105,14 +94,13 @@ p { margin-top:4px }
 .plot > svg { width:100%; height:auto }
 .plot input { position:absolute; inset:0; width:100%; height:100%; margin:0; opacity:0; cursor:ew-resize; touch-action:pan-y }
 .plot:has(:focus-visible) { outline:var(--focusWidth) solid var(--accent); outline-offset:2px }
-.plot input::-webkit-slider-thumb { appearance:none; width:11%; height:100% }
+.plot input::-webkit-slider-thumb { appearance:none; width:var(--thumb); height:100% }
 .plot input, .plot input::-webkit-slider-runnable-track { appearance:none; height:100% }
 .tick { font-size:11px; fill:var(--muted); text-anchor:middle }
-.tick.active { fill:var(--accent); font-weight:bold }
 .details { display:flex; align-items:center; gap:6px; color:var(--muted); font-size:12px }
 .details + .details { margin-left:auto }
 .details svg { color:var(--accent) }
-.week { display:grid; gap:2px; margin-top:12px }
+.week { display:grid; gap:2px }
 .day .face { display:grid; grid-template-columns:5ch 20px 4ch 1fr 4ch; gap:8px; padding:9px; text-align:left }
 .day[aria-pressed=true] .face { background:var(--tint) }
 .day[aria-pressed=true] b { color:var(--accent) }
@@ -120,23 +108,60 @@ p { margin-top:4px }
 .day small, .day .high { text-align:right }
 .track { display:block; position:relative; height:5px; background:var(--line); border-radius:5px }
 .track i { position:absolute; background:var(--accent); height:100%; border-radius:inherit }
-.forecast { display:grid; grid-template-columns:auto 1fr auto; align-items:center; gap:10px }
-.forecast strong { font-size:15px }
-.forecast svg { color:var(--accent) }
-.forecast small { display:block; margin-top:3px }
+.switch {
+  display:grid; grid-template-columns:1fr 1fr; position:relative;
+  border-radius:10px; padding:3px; background:var(--hover); margin-bottom:16px;
+}
+.switch::before {
+  content:""; position:absolute; top:3px; left:3px; width:calc(50% - 3px);
+  height:28px; background:var(--tint); border-radius:8px;
+}
+.switch:has(:checked[value=week])::before { left:50% }
+.switch label { position:relative; text-align:center; line-height:28px; color:var(--muted) }
+.switch input { position:absolute; inset:0; margin:0; opacity:0; cursor:pointer; width:100%; height:100% }
+.switch span { pointer-events:none; display:block; border-radius:8px }
+.switch input:checked + span { color:var(--accent); font-weight:bold }
+.switch input:focus-visible + span { outline:var(--focusWidth) solid var(--accent) }
+@media (hover:hover) and (pointer:fine) {
+  .switch label:hover span { background:var(--hover) }
+}
+@media (prefers-reduced-motion:no-preference) {
+  #stage:not(.using-keys) .switch::before { transition:transform 150ms var(--ease) }
+  .switch:has(:checked[value=week])::before { left:3px; transform:translateX(100%) }
+  .switch input:active + span { transform:scale(.98) }
+}
+.plot .cursor { opacity:0 }
+.plot .rain { opacity:.5 }
+.plot .active rect { opacity:1 }
+.plot .active circle { r:4px }
+.active .tick { fill:var(--accent); font-weight:bold }
+.week { padding:2px; margin:0 -2px; overflow-y:auto; scrollbar-width:thin; scrollbar-color:var(--line) transparent }
+@media (min-height:635px) {
+  .panel:has(#weekly) { display:flex; flex-direction:column; max-height:calc(100dvh - 136px) }
+  .panel:has(#weekly) > :not(#weekly) { flex:none }
+  #weekly:not([hidden]) { display:grid; min-height:0 }
+}
+#weekly .week { margin-top:9px; scroll-snap-type:y proximity }
+#weekly .day { scroll-snap-align:start }
+#weekly .face { padding-block:6px }
+.strip { grid-template-columns:repeat(7,1fr) }
+.strip .day .face {
+  display:flex; flex-direction:column; padding:7px 0; gap:3px; font-size:12px;
+}
+.strip svg { margin:3px 0 }
+.strip small { order:1; font-size:11px }
+.strip .high { font-weight:bold }
+.strip + .rule { margin:12px 0 }
+@media (max-height:634px) {
+  .panel { max-height:calc(100dvh - 132px); overflow:auto; scrollbar-width:thin }
+}
 @container (max-width:300px) {
   .panel { padding:13px 14px 17px }
   .summary { gap:8px }
   .summary > svg { width:34px }
-  h1 { font-size:16px }
   .day .face { gap:4px; font-size:12px; padding:9px 6px }
-  .forecast { gap:6px }
-  .forecast strong { font-size:13px }
-  .forecast small, .details, .small, small { font-size:11px }
-  .forecast > svg { width:25px }
+  .details, .small, small { font-size:11px }
   .tick { font-size:13px }
-  .minutes { display:none }
-  .summary .small { font-size:10px }
 }
 @media (max-width:810px) { .system > svg { display:none } .spaces span:nth-child(n+4) { display:none } }
 @media (max-width:420px) { .context { display:none } }
@@ -250,9 +275,9 @@ p { margin-top:4px }
 <main id="stage"></main>
 <nav class="proto-picker" aria-label="Prototype variants">
   <span class="proto-picker-highlight" aria-hidden="true"></span>
-  <button class="proto-picker-item" data-active aria-current="true">Rain</button>
-  <button class="proto-picker-item">Timeline</button>
-  <button class="proto-picker-item">Week</button>
+  <button class="proto-picker-item" data-active aria-current="true">Tabs</button>
+  <button class="proto-picker-item">Fold</button>
+  <button class="proto-picker-item">Strip</button>
   <span class="proto-picker-divider" aria-hidden="true"></span>
   <button class="proto-picker-item proto-picker-replay" aria-label="Replay animation (R)">↻</button>
 </nav>
@@ -367,39 +392,48 @@ function weather(content) {
     </section>`;
 }
 
-function rainBreak() {
-  const rain = [92,81,75,62,38,19,8,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0];
-  return weather(`
-    <div class="summary">${icon('rain',42)}
-      <div><h1>Dry in 20 min</h1><p class="small">21°C · More rain at 18:00</p></div>
-    </div>
-    <div class="meter" role="img" aria-label="Rain intensity decreasing to zero by 15:50, then dry for the rest of the hour">
-      ${rain.map(v=>`<i class="${v?'':'dry'}" style="height:${Math.max(8,v)}%"></i>`).join('')}
-    </div>
-    <div class="line small"><span>Now</span><span>16:00</span><span>16:30</span></div>
-    <div class="rule"></div>
-    <button class="disclose" aria-expanded="false" aria-controls="hours">
-      <span class="face">Hourly forecast ${icon('down')}</span>
-    </button>
-    <div class="hours" id="hours" hidden>
-      ${hours.slice(1,7).map(([time,temp,symbol,label,chance])=>`
-        <div><small>${time.slice(0,2)}<span class="minutes">:00</span></small><span role="img" aria-label="${label}">${icon(symbol,19)}</span>
-        <b>${temp}°</b><small ${chance>=40?'data-wet':''} aria-label="${chance}% chance of rain">${chance}%</small></div>`).join('')}
-    </div>`);
+// Each future day has 24 hourly readings. Today shows the remaining hours.
+const forecasts = days.map(([day,symbol,condition,low,high,rain,wind],d)=>{
+  if (!d) return hours;
+  const temperatures = [.22,.17,.12,.08,.03,0,.06,.16,.31,.46,.6,.72,.84,.94,1,.98,.92,.83,.71,.59,.5,.43,.36,.3];
+  const showers = [10,5,5,0,5,10,10,15,20,15,10,15,25,35,55,85,70,45,25,25,20,10,10,5];
+  return temperatures.map((fraction,h)=>{
+    const chance = d===4 ? showers[h] : Math.round(fraction*rain/5)*5;
+    const night = h<5 || h>=19;
+    const [glyph,sky] = chance>=45 ? ['rain','Showers'] :
+      symbol==='cloud' || chance>=25 ? ['cloud','Overcast'] :
+      night ? ['moon','Clear'] : symbol==='rain' ? ['partly','Partly cloudy'] : [symbol,condition];
+    return [String(h).padStart(2,'0')+':00', Math.round(low+(high-low)*fraction),
+      glyph,sky,chance,Math.round(wind*(.45+.55*fraction))];
+  });
+});
+
+function reading(d,i) {
+  const [time,temp,symbol,label,rain,wind]=forecasts[d][i];
+  const when=time==='Now' ? 'Now · 15:30' : days[d][0]+' · '+time;
+  return {
+    summary:`<div class="summary accent">${icon(symbol,34)}<strong class="big">${temp}°</strong></div>
+      <div class="right"><small>${when}</small><div>${label}</div></div>`,
+    details:`<span class="details">${icon('drop')}${rain}% rain</span>
+      <span class="details">${icon('wind')}${wind} km/h</span>`,
+    description:`${when}, ${temp} degrees, ${label}, ${rain}% chance of rain, ${wind} km/h wind`
+  };
 }
 
-function timeline() {
-  const points = hours.map(([,temp],i)=>[16+i*31,12+(22-temp)*11]);
-  const curve = points.reduce((d,[x,y],i)=>{
+function timeline(d=0,index=0) {
+  const series=forecasts[d];
+  const temperatures=series.map(h=>h[1]);
+  const peak=Math.max(...temperatures);
+  const span=peak-Math.min(...temperatures);
+  const step=248/(series.length-1);
+  const points=series.map(([,temp],i)=>[16+step*i,12+(peak-temp)*55/span]);
+  const curve=points.reduce((path,[x,y],i)=>{
     if(!i) return `M${x} ${y}`;
     const [prev,py]=points[i-1], mid=(x+prev)/2;
-    return d+` C${mid} ${py} ${mid} ${y} ${x} ${y}`;
+    return path+` C${mid} ${py} ${mid} ${y} ${x} ${y}`;
   },'');
-  return weather(`
-    <div class="line">
-      <div class="summary accent">${icon('rain',34)}<strong class="big">21°</strong></div>
-      <div class="right"><small>Now · 15:30</small><div>Rain</div></div>
-    </div>
+  const value=reading(d,index);
+  return `<div class="line reading">${value.summary}</div>
     <div class="plot">
       <svg viewBox="0 0 280 142" aria-hidden="true">
         <defs><linearGradient id="wash" x2="0" y2="1">
@@ -408,40 +442,59 @@ function timeline() {
         <path d="${curve} V73 H16 Z" fill="url(#wash)"/>
         <path d="${curve}" fill="none" stroke="var(--accent)" stroke-width="2" stroke-linecap="round"/>
         ${points.map(([x,y],i)=>{
-          const height=Math.max(2,hours[i][4]*.42);
-          return `<g>
-            <rect x="${x-13}" width="26" y="1" height="119" rx="10" fill="var(--tint)" opacity="${i===0?1:0}"/>
-            <circle cx="${x}" cy="${y}" r="${i===0?4:2.5}" fill="var(--paper)" stroke="var(--accent)" stroke-width="2"/>
-            <rect x="${x-5}" y="${116-height}" width="10" height="${height}" rx="4" fill="var(--accent)" opacity="${i===0?1:.5}"/>
-            <text x="${x}" y="136" class="tick ${i===0?'active':''}">${i?15+i:'Now'}</text>
+          const height=Math.max(2,series[i][4]*.42);
+          const width=d?6:10;
+          const tick=d ? (i%3===0 ? series[i][0].slice(0,2) : '') : (i?15+i:'Now');
+          return `<g class="${i===index?'active':''}">
+            <rect class="cursor" x="${x-step*.42}" width="${step*.84}" y="1" height="119" rx="10" fill="var(--tint)"/>
+            <circle cx="${x}" cy="${y}" r="${d?1.5:2.5}" fill="var(--paper)" stroke="var(--accent)" stroke-width="2"/>
+            <rect class="rain" x="${x-width/2}" y="${116-height}" width="${width}" height="${height}" rx="4" fill="var(--accent)"/>
+            <text x="${x}" y="136" class="tick">${tick}</text>
           </g>`;
         }).join('')}
       </svg>
-      <input type="range" min="0" max="8" value="0" aria-label="Hourly temperature and chance of rain" aria-valuetext="Now, 21 degrees, 90% chance of rain">
+      <input type="range" min="0" max="${series.length-1}" value="${index}" style="--thumb:${32*100/280}%"
+        aria-label="Hourly temperature and chance of rain" aria-valuetext="${value.description}">
     </div>
     <div class="rule"></div>
-    <div class="line"><span class="details">${icon('drop')}90% rain</span><span class="details">${icon('wind')}14 km/h</span></div>`);
+    <div class="line metrics">${value.details}</div>`;
 }
 
-function daySummary(i) {
-  const [day,symbol,condition,low,high,rain,wind]=days[i];
-  const title = i ? ['','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'][i] : day;
-  return `${icon(symbol,32)}<div><strong>${title}</strong><small>${condition}</small></div>
-    <div class="right">${rain}% rain<small>${wind} km/h</small></div>`;
-}
-function week() {
-  return weather(`
-    <div class="forecast" aria-live="polite">${daySummary(0)}</div>
-    <div class="rule"></div>
-    <div class="week">${days.map(([day,symbol,condition,low,high],i)=>`
-      <button class="day" aria-pressed="${i===0}" aria-label="${day}, ${condition}, ${low} to ${high} degrees">
-        <span class="face"><b>${day}</b>${icon(symbol,17)}<small>${low}°</small>
-        <span class="track"><i style="left:${(low-13)*100/17}%;width:${(high-low)*100/17}%"></i></span>
+function week(strip=false) {
+  return `<div class="week ${strip?'strip':''}" role="group" aria-label="Select a day">${days.map(([day,symbol,condition,low,high,rain],i)=>`
+    <button class="day" data-day="${i}" aria-pressed="${i===0}" aria-label="${day}, ${condition}, ${low} to ${high} degrees, ${rain}% chance of rain">
+      <span class="face"><b>${strip && !i?'Sun':day}</b>${icon(symbol,17)}
+        <small>${low}°</small>
+        ${strip?'':`<span class="track"><i style="left:${(low-13)*100/17}%;width:${(high-low)*100/17}%"></i></span>`}
         <span class="high">${high}°</span></span>
-      </button>`).join('')}
-    </div>`);
+    </button>`).join('')}
+  </div>`;
 }
-const variants = [rainBreak,timeline,week];
+
+function tabs() {
+  return weather(`
+    <div class="switch" role="radiogroup" aria-label="Forecast period">
+      <label><input type="radio" name="period" value="hourly" checked><span>Hourly</span></label>
+      <label><input type="radio" name="period" value="week"><span>Week</span></label>
+    </div>
+    <div class="hourly">${timeline()}</div>
+    <div class="weekly" hidden>${week()}</div>`);
+}
+
+function fold() {
+  return weather(`
+    <div class="hourly">${timeline()}</div>
+    <div class="rule"></div>
+    <button class="disclose" aria-expanded="false" aria-controls="weekly">
+      <span class="face">7-day forecast ${icon('down')}</span>
+    </button>
+    <div class="weekly" id="weekly" hidden>${week()}</div>`);
+}
+
+function strip() {
+  return weather(`${week(true)}<div class="rule"></div><div class="hourly">${timeline()}</div>`);
+}
+const variants = [tabs,fold,strip];
 // `variants` is an array of render functions, one per variant, in picker order.
 const stage = document.getElementById('stage');
 const picker = document.querySelector('.proto-picker');
@@ -499,7 +552,7 @@ requestAnimationFrame(() => requestAnimationFrame(() => picker.setAttribute('dat
 const find = selector => stage.querySelector(selector);
 function togglePanel(open,instant) {
   const panel = find('.panel');
-  if (!panel || panel.inert===!open) return;
+  if (!panel || panel.inert !== open) return;
   stage.classList.toggle('instant',instant);
   panel.classList.remove('replay');
   panel.classList.toggle('closed',!open);
@@ -507,34 +560,50 @@ function togglePanel(open,instant) {
   find('.pill').setAttribute('aria-expanded',open);
   if (!open && panel.contains(document.activeElement)) find('.pill').focus();
 }
-function selectDay(i) {
+function showWeek(open) {
+  find('.weekly').hidden=!open;
+  if(find('.switch')) {
+    find('.hourly').hidden=open;
+    find(open?'[value=week]':'[value=hourly]').checked=true;
+  } else {
+    find('.disclose').setAttribute('aria-expanded',open);
+    if(open) find('.day[aria-pressed=true]').scrollIntoView({block:'nearest'});
+  }
+}
+function selectedDay() {
+  return Number(find('.day[aria-pressed=true]').dataset.day);
+}
+function selectDay(i,key) {
+  const previous=selectedDay();
+  const hour=Number(find('.plot input').value)+(previous?0:15);
+  const next=i ? hour : Math.max(0,hour-15);
   stage.querySelectorAll('.day').forEach((day,j)=>day.setAttribute('aria-pressed',i===j));
-  find('.forecast').innerHTML=daySummary(i);
+  find('.hourly').innerHTML=timeline(i,next);
+  if(find('.switch')) {
+    showWeek(false);
+    if(key) find('.plot input').focus();
+  }
 }
 function inspectHour(i) {
-  const slider=find('input');
-  const [time,temp,symbol,label,rain,wind]=hours[i];
+  const slider=find('.plot input');
+  const value=reading(selectedDay(),i);
   slider.value=i;
-  slider.setAttribute('aria-valuetext',`${time}, ${temp} degrees, ${label}, ${rain}% chance of rain, ${wind} km/h wind`);
-  find('.summary').innerHTML=icon(symbol,34)+`<strong class="big">${temp}°</strong>`;
-  find('.right').innerHTML=`<small>${i?time:'Now · 15:30'}</small><div>${label}</div>`;
-  find('.panel > .line:last-child').innerHTML=`<span class="details">${icon('drop')}${rain}% rain</span>
-    <span class="details">${icon('wind')}${wind} km/h</span>`;
-  stage.querySelectorAll('.plot g').forEach((g,j)=>{
-    const selected=i===j;
-    g.children[0].setAttribute('opacity',selected?1:0);
-    g.children[1].setAttribute('r',selected?4:2.5);
-    g.children[2].setAttribute('opacity',selected?1:.5);
-    g.children[3].classList.toggle('active',selected);
-  });
+  slider.setAttribute('aria-valuetext',value.description);
+  find('.reading').innerHTML=value.summary;
+  find('.metrics').innerHTML=value.details;
+  stage.querySelectorAll('.plot g').forEach((g,j)=>g.classList.toggle('active',i===j));
 }
 document.addEventListener('pointerdown',()=>stage.classList.remove('instant','using-keys'));
-stage.addEventListener('input',e=>inspectHour(e.target.valueAsNumber));
+stage.addEventListener('input',e=>{
+  if(e.target.type==='radio') showWeek(e.target.value==='week');
+  else inspectHour(e.target.valueAsNumber);
+});
 stage.addEventListener('pointermove',e=>{
   stage.classList.remove('instant','using-keys');
-  if(e.pointerType!=='mouse'||e.buttons||!e.target.matches('input')) return;
+  if(e.pointerType!=='mouse'||e.buttons||!e.target.matches('input[type=range]')) return;
   const {left,width}=e.target.getBoundingClientRect();
-  const i=Math.min(8,Math.max(0,Math.floor((e.clientX-left)*9/width)));
+  const last=Number(e.target.max);
+  const i=Math.max(0,Math.min(last,Math.round(((e.clientX-left)*280/width-16)*last/248)));
   if(i!==e.target.valueAsNumber) inspectHour(i);
 });
 document.addEventListener('click',e=>{
@@ -546,23 +615,25 @@ document.addEventListener('click',e=>{
   else if(target.closest('.close')||!target.closest('.panel')) togglePanel(false,key);
   else if(target.closest('.disclose')) {
     stage.classList.toggle('instant',key);
-    const hours=find('.hours');
-    hours.hidden=!hours.hidden;
-    find('.disclose').setAttribute('aria-expanded',!hours.hidden);
+    showWeek(find('.weekly').hidden);
   } else if(target.closest('.day')) {
-    selectDay([...stage.querySelectorAll('.day')].indexOf(target.closest('.day')));
+    selectDay(Number(target.closest('.day').dataset.day),key);
   }
+});
+stage.addEventListener('keydown',e=>{
+  if(!e.target.matches('.day')||e.metaKey||e.ctrlKey||e.altKey) return;
+  const delta={ArrowDown:1,ArrowUp:-1,ArrowLeft:-1,ArrowRight:1}[e.key];
+  if(!delta) return;
+  e.stopPropagation();
+  e.preventDefault();
+  stage.classList.add('using-keys');
+  const next=(Number(e.target.dataset.day)+delta+days.length)%days.length;
+  find(`[data-day="${next}"]`).focus();
+  if(!find('.switch')) selectDay(next,true);
 });
 document.addEventListener('keydown',e=>{
   stage.classList.add('using-keys');
   if(e.key==='Escape') togglePanel(false,true);
-  if(!['ArrowDown','ArrowUp'].includes(e.key)||!find('.day')||find('.panel').inert||e.target.closest('nav')) return;
-  e.preventDefault();
-  const rows=[...stage.querySelectorAll('.day')];
-  const i=rows.indexOf(find('.day[aria-pressed=true]'));
-  const next=(i+(e.key==='ArrowDown'?1:-1)+rows.length)%rows.length;
-  rows[next].focus();
-  selectDay(next);
 });
 function replayOpen() {
   stage.classList.remove('instant');
