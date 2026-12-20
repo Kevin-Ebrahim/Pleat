@@ -1,9 +1,20 @@
 use super::{Document, Lines};
-use crate::Object;
+use crate::{Object, config::FileContext};
 use anyhow::{Context, Result, ensure};
 use serde_json::Value;
 use serde_saphyr::granit_parser::{Event, Parser, ScalarStyle};
 use std::{borrow::Cow, fs, path::Path};
+
+#[derive(Debug)]
+pub(crate) struct YamlLine(pub usize, String);
+
+impl std::fmt::Display for YamlLine {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "line {}: {}", self.0, self.1)
+    }
+}
+
+impl std::error::Error for YamlLine {}
 
 enum Container {
     Sequence(usize),
@@ -46,6 +57,22 @@ fn padded_integer(s: &str) -> Option<String> {
         return s.parse::<i64>().ok().map(|n| n.to_string());
     }
     None
+}
+
+// CLI numbers use the same scalar conversion and integer normalization as
+// declarations. An argument is one literal, never a YAML document or tag.
+pub(crate) fn argument_number(raw: &str) -> Option<Value> {
+    let token = raw.trim();
+    if token.is_empty()
+        || !token
+            .bytes()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, b'+' | b'-' | b'.' | b'_'))
+    {
+        return None;
+    }
+    parse(padded_integer(token).as_deref().unwrap_or(token))
+        .ok()
+        .filter(Value::is_number)
 }
 
 // Give each plain << its own key until expansion. Quoted "<<" is literal.
@@ -122,7 +149,7 @@ fn normalize<'a>(source: &'a str, lines: &mut Lines) -> Result<Cow<'a, str>> {
         if matches!(event, Event::MappingStart(..) | Event::SequenceStart(..)) {
             ensure!(
                 stack.len() < 128,
-                "line {line}: YAML nesting exceeds 128 levels"
+                YamlLine(line, "YAML nesting exceeds 128 levels".into())
             );
         }
         if let Some(parent) = stack.last_mut() {
@@ -132,7 +159,7 @@ fn normalize<'a>(source: &'a str, lines: &mut Lines) -> Result<Cow<'a, str>> {
                         (name, line) = field;
                     } else {
                         let Event::Scalar(s, ..) = &event else {
-                            anyhow::bail!("line {line}: expected a text key");
+                            anyhow::bail!(YamlLine(line, "expected a text key".into()));
                         };
                         key = true;
                         label = parent.name == "labels";
@@ -167,7 +194,7 @@ fn normalize<'a>(source: &'a str, lines: &mut Lines) -> Result<Cow<'a, str>> {
         }
         match event {
             Event::Scalar(s, _, _, _) if key && s.starts_with(MERGE_PREFIX) => {
-                anyhow::bail!("line {}: reserved YAML key", span.start.line());
+                anyhow::bail!(YamlLine(span.start.line(), "reserved YAML key".into()));
             }
             // Deserializing into a JSON value rejects explicit numeric
             // tags. Preserve explicit finite floats.
@@ -176,7 +203,10 @@ fn normalize<'a>(source: &'a str, lines: &mut Lines) -> Result<Cow<'a, str>> {
                     && tag.original_handle == "!!"
                     && tag.suffix == "float" =>
             {
-                ensure!(!key, "line {}: expected a text key", span.start.line());
+                ensure!(
+                    !key,
+                    YamlLine(span.start.line(), "expected a text key".into())
+                );
                 let decimal = s.replace('_', "");
                 let number = decimal.parse::<f64>().context("invalid !!float")?;
                 ensure!(number.is_finite(), "expected a finite !!float");
@@ -201,13 +231,15 @@ fn normalize<'a>(source: &'a str, lines: &mut Lines) -> Result<Cow<'a, str>> {
                 } else if label && !s.is_empty() && s.bytes().all(|c| c.is_ascii_digit()) {
                     format!("'{s}'")
                 } else if let Some(number) = padded_integer(&s) {
-                    ensure!(!key, "line {}: expected a text key", span.start.line());
+                    ensure!(
+                        !key,
+                        YamlLine(span.start.line(), "expected a text key".into())
+                    );
                     number
                 } else {
                     ensure!(
                         !key || text_key(&s),
-                        "line {}: expected a text key",
-                        span.start.line()
+                        YamlLine(span.start.line(), "expected a text key".into())
                     );
                     continue;
                 };
@@ -227,22 +259,24 @@ fn normalize<'a>(source: &'a str, lines: &mut Lines) -> Result<Cow<'a, str>> {
 }
 
 pub(crate) fn read(path: &Path) -> Result<Document> {
-    let source = fs::read_to_string(path).with_context(|| path.display().to_string())?;
+    decode(path, &read_source(path)?)
+}
+
+pub(crate) fn read_source(path: &Path) -> Result<String> {
+    Ok(fs::read_to_string(path).map_err(|e| FileContext::read(path, e))?)
+}
+
+pub(crate) fn decode(path: &Path, source: &str) -> Result<Document> {
     let mut document = Document::new(path);
-    let source =
-        normalize(&source, &mut document.lines).with_context(|| path.display().to_string())?;
+    let source = normalize(source, &mut document.lines).map_err(|e| FileContext::read(path, e))?;
     match parse(&source) {
         Err(serde_saphyr::Error::DuplicateMappingKey { key, location, .. }) => {
-            anyhow::bail!(
-                "{}: line {}: duplicate key '{}'",
-                path.display(),
-                location.line(),
-                key.unwrap_or_default()
-            );
+            let reason = format!("duplicate key '{}'", key.unwrap_or_default());
+            Err(FileContext::read(path, YamlLine(location.line().try_into()?, reason)).into())
         }
         Ok(mut value) => {
             if source.contains("<<") {
-                expand_merges(&mut value).with_context(|| path.display().to_string())?;
+                expand_merges(&mut value).map_err(|e| FileContext::read(path, e))?;
             }
             match value {
                 Value::Object(fields) => {
@@ -252,6 +286,6 @@ pub(crate) fn read(path: &Path) -> Result<Document> {
                 _ => anyhow::bail!("{} must be a mapping", path.display()),
             }
         }
-        Err(error) => Err(error).with_context(|| path.display().to_string()),
+        Err(error) => Err(FileContext::read(path, error).into()),
     }
 }

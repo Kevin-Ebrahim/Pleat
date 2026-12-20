@@ -1,7 +1,16 @@
-mod runtime;
+pub mod runtime;
 use anyhow::{Context, Result, ensure};
 use pleat::Snapshot;
-use std::{env, io, os::unix::process::CommandExt, path::PathBuf, process::Command};
+use std::{
+    env,
+    io::{self, BufRead, BufReader},
+    os::{
+        fd::{AsFd, OwnedFd},
+        unix::{net::UnixStream, process::CommandExt},
+    },
+    path::{Path, PathBuf},
+    process::Command,
+};
 
 pub struct Installation {
     pub executable: PathBuf,
@@ -40,35 +49,12 @@ impl Installation {
         })
     }
 
-    // Path-based selection stops working as soon as the old files disappear.
-    // Match only this installation and prefer its current shell if both exist.
-    fn legacy_instance(&self) -> Option<String> {
-        let instances = runtime::instances().ok()?;
-        let current = self.shell.join("shell.qml");
-        if instances
-            .iter()
-            .any(|instance| instance.config_path == current)
-        {
-            return None;
-        }
-        let legacy = self.shell.with_file_name("native").join("shell.qml");
-        instances
-            .into_iter()
-            .find(|instance| instance.config_path == legacy)
-            .map(|instance| instance.id)
-    }
-
+    // Single IPC calls can fall back to Quickshell's path lookup on older hosts.
     fn target(&self, action: &str) -> Command {
-        self.target_for(action, self.legacy_instance().as_deref())
-    }
-
-    fn target_for(&self, action: &str, legacy: Option<&str>) -> Command {
-        let Some(id) = legacy else {
-            return self.current_target(action);
-        };
-        let mut qs = Command::new("qs");
-        qs.args([action, "--id", id]);
-        qs
+        match self.running() {
+            Ok(Some(bar)) => bar.target(action),
+            _ => self.current_target(action),
+        }
     }
 
     fn current_target(&self, action: &str) -> Command {
@@ -97,99 +83,115 @@ impl Installation {
             .output();
     }
 
-    pub fn launch(
-        &self,
-        snapshot: &Snapshot<'_>,
-        detached: bool,
-        fallback: bool,
-        profile: Option<&str>,
-    ) -> Result<()> {
-        let mut qs = Command::new("qs");
+    fn check_legacy(legacy: bool) -> Result<()> {
         ensure!(
-            self.legacy_instance().is_none(),
+            !legacy,
             "Pleat is still running from native/. Run `pleat stop` before starting the updated bar"
         );
-        if detached {
-            qs.arg("-d");
-        }
-        // LiveConfig runs check again on each save. Keep explicit overrides
-        // but let automatic hostname selection follow edits to the layout.
+        Ok(())
+    }
+
+    fn bar_command(&self, fallback: bool, profile: Option<&str>) -> Result<Command> {
+        let mut qs = Command::new("qs");
         if let Some(name) = profile {
             qs.env("PLEAT_PROFILE", name);
         }
         crate::state::migrate()?;
         qs.env("PLEAT_BUNDLED_LAYOUT", if fallback { "1" } else { "0" })
-            .env_remove("PLEAT_WIDGET_PREVIEW");
-        self.exec(qs, snapshot, &self.shell, detached)
+            .env_remove("PLEAT_WIDGET_PREVIEW")
+            .env_remove("PLEAT_PREVIEW_ARGS")
+            .env_remove("PLEAT_PREVIEW_SOCKET");
+        Ok(qs)
+    }
+
+    pub fn launch(
+        &self,
+        snapshot: &Snapshot<'_>,
+        fallback: bool,
+        profile: Option<&str>,
+    ) -> Result<()> {
+        if let Ok(Some(bar)) = self.running() {
+            Self::check_legacy(bar.legacy)?;
+        }
+        self.exec(self.bar_command(fallback, profile)?, snapshot, &self.shell)
     }
 
     pub fn preview(
         &self,
         snapshot: &Snapshot<'_>,
-        manifest: &std::path::Path,
+        manifest: &Path,
         verbose: bool,
         overrides: &[String],
     ) -> Result<()> {
-        let mut qs = Command::new("qs");
-        // Keep the terminal process as the Quickshell IPC target. Its log
-        // reader exits at EOF when the preview stops, including on Ctrl+C.
-        let (input, output) = io::pipe()?;
+        // Keep the foreground PID as the IPC target. The reader owns the
+        // event socket until Quickshell closes the log stream.
+        let (input, output) = UnixStream::pair()?;
+        let stdout = io::stdout().as_fd().try_clone_to_owned()?;
+        let stderr = io::stderr().as_fd().try_clone_to_owned()?;
         let mut reader = Command::new(&self.executable);
-        reader.arg("preview-log").arg(manifest).stdin(input);
+        reader
+            .arg("preview-log")
+            .arg(manifest)
+            .stdin(OwnedFd::from(input))
+            .process_group(0);
         if verbose {
             reader.arg("--verbose");
         }
         let mut child = reader.spawn()?;
         drop(reader);
+        let mut address = String::new();
+        output.set_read_timeout(Some(std::time::Duration::from_secs(5)))?;
+        BufReader::new(&output).read_line(&mut address)?;
+        ensure!(address.ends_with('\n'), "preview reader did not start");
+        // Replay the original arguments, including duplicates. A new declaration
+        // can change how a literal should be parsed on the next save.
+        let args: Vec<_> = overrides.iter().map(|arg| format!("--set={arg}")).collect();
+        let mut qs = Command::new("qs");
         qs.arg("--no-color")
-            .stdout(output.try_clone()?)
-            .stderr(output);
-        qs.env("PLEAT_PREVIEW_OVERRIDES", serde_json::to_string(overrides)?)
+            .stdout(OwnedFd::from(output.try_clone()?))
+            .stderr(OwnedFd::from(output))
+            .env("PLEAT_PREVIEW_SOCKET", address.trim_end())
+            .env("PLEAT_PREVIEW_ARGS", serde_json::to_string(&args)?)
             .env("PLEAT_WIDGET_PREVIEW", "1")
             .env_remove("PLEAT_PROFILE")
             .env_remove("PLEAT_BUNDLED_LAYOUT");
-        let result = self.exec(qs, snapshot, &self.shell.join("preview.qml"), false);
-        let _ = child.wait();
+        let result = self.exec(qs, snapshot, &self.shell.join("preview.qml"));
+        // exec can redirect both descriptors before failing. Restore them
+        // before waiting, so the reader sees EOF and the caller sees the error.
+        rustix::stdio::dup2_stdout(stdout)?;
+        rustix::stdio::dup2_stderr(stderr)?;
+        child.wait()?;
         result
     }
 
-    fn exec(
-        &self,
-        mut qs: Command,
-        snapshot: &Snapshot<'_>,
-        shell: &std::path::Path,
-        detached: bool,
-    ) -> Result<()> {
-        let data = serde_json::to_string(snapshot)?;
+    fn prepare(&self, qs: &mut Command, snapshot: &Snapshot<'_>, shell: &Path) -> Result<usize> {
+        let data = if shell == self.shell {
+            serde_json::to_string(&snapshot.runtime_report(crate::terminal::diagnostic))?
+        } else {
+            crate::widget::preview::report(snapshot)?
+        };
         qs.env("PLEAT_SNAPSHOT", &data)
             .env("PLEAT_EXECUTABLE", &self.executable)
             .args(["-n", "-p"])
             .arg(shell);
-        let launch_error = |error: io::Error| {
-            if error.kind() == io::ErrorKind::ArgumentListTooLong {
-                anyhow::anyhow!(
-                    "Quickshell launch exceeded the system argument or environment limit (PLEAT_SNAPSHOT is {} bytes). Reduce the layout or the environment size",
-                    data.len()
-                )
-            } else {
-                anyhow::Error::new(error).context(
-                    "could not launch Quickshell (qs). Install Quickshell 0.3.2 and put qs on PATH",
-                )
-            }
-        };
-        if detached {
-            let launch = format!("{}-{:?}", std::process::id(), std::time::SystemTime::now());
-            let output = qs
-                .env("PLEAT_LAUNCH", &launch)
-                .output()
-                .map_err(launch_error)?;
-            ensure!(
-                output.status.success(),
-                "Could not start Pleat. {}",
-                String::from_utf8_lossy(&output.stderr).trim()
-            );
-            return self.started(&launch);
-        }
-        Err(launch_error(qs.exec()))
+        Ok(data.len())
+    }
+
+    fn exec(&self, mut qs: Command, snapshot: &Snapshot<'_>, shell: &Path) -> Result<()> {
+        let bytes = self.prepare(&mut qs, snapshot, shell)?;
+        Err(launch_error(qs.exec().into(), bytes))
+    }
+}
+
+const QS_HELP: &str =
+    "could not launch Quickshell (qs). Install Quickshell 0.3.2 and put qs on PATH";
+
+fn launch_error(error: anyhow::Error, bytes: usize) -> anyhow::Error {
+    match error.downcast_ref::<io::Error>().map(io::Error::kind) {
+        Some(io::ErrorKind::ArgumentListTooLong) => anyhow::anyhow!(
+            "Quickshell launch exceeded the system argument or environment limit (PLEAT_SNAPSHOT is {bytes} bytes). Reduce the layout or the environment size"
+        ),
+        Some(_) => error.context(QS_HELP),
+        None => error,
     }
 }

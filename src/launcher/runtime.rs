@@ -1,25 +1,43 @@
 use super::Installation;
-use crate::terminal::{constraints, path, value};
 use anyhow::{Context, Result, bail, ensure};
+use serde::Deserialize;
 use serde_json::Value;
 use std::{
+    fs::{File, TryLockError},
     io::Read,
+    num::NonZeroU64,
     path::{Path, PathBuf},
-    process::{Command, ExitCode, Stdio},
+    process::{Command, ExitCode, Output, Stdio},
+    sync::mpsc,
     thread,
     time::{Duration, Instant},
 };
 
 const LIMIT: Duration = Duration::from_secs(4);
 
-// Drain stdout concurrently: an IPC reply can exceed a pipe buffer.
-fn reply(mut cmd: Command, deadline: Instant) -> Result<String> {
+fn remaining(deadline: Instant) -> Result<Duration> {
+    deadline
+        .checked_duration_since(Instant::now())
+        .context("Timed out waiting for the bar. The outcome is unknown.")
+}
+
+fn retry(deadline: Instant) -> Result<()> {
+    thread::sleep(remaining(deadline)?.min(Duration::from_millis(40)));
+    Ok(())
+}
+
+// Replies can exceed a pipe buffer. A descendant holding a pipe open must
+// not extend the operation's deadline after the command itself exits.
+fn output(mut cmd: Command, deadline: Instant) -> Result<Output> {
+    remaining(deadline)?;
     let mut child = cmd.stdout(Stdio::piped()).stderr(Stdio::piped()).spawn()?;
     let drain = |mut pipe: Box<dyn Read + Send>| {
+        let (tx, rx) = mpsc::channel();
         thread::spawn(move || {
-            let mut text = String::new();
-            pipe.read_to_string(&mut text).map(|_| text)
-        })
+            let mut bytes = Vec::new();
+            let _ = tx.send(pipe.read_to_end(&mut bytes).map(|_| bytes));
+        });
+        rx
     };
     let out = drain(Box::new(child.stdout.take().unwrap()));
     let err = drain(Box::new(child.stderr.take().unwrap()));
@@ -27,193 +45,379 @@ fn reply(mut cmd: Command, deadline: Instant) -> Result<String> {
         if let Some(status) = child.try_wait()? {
             break status;
         }
-        if Instant::now() >= deadline {
+        if let Err(error) = remaining(deadline) {
             let _ = child.kill();
             let _ = child.wait();
-            bail!("Timed out waiting for the bar. The outcome is unknown.")
+            return Err(error);
         }
         thread::sleep(Duration::from_millis(10));
     };
-    let error = err.join().unwrap()?;
+    let read = |rx: mpsc::Receiver<std::io::Result<Vec<u8>>>| -> Result<Vec<u8>> {
+        Ok(rx
+            .recv_timeout(remaining(deadline)?)
+            .context("Timed out reading the bar's reply")??)
+    };
+    Ok(Output {
+        status,
+        stdout: read(out)?,
+        stderr: read(err)?,
+    })
+}
+
+// Detached launches and IPC errors can report failures on either stream.
+fn diagnostics(result: &Output) -> String {
+    [&result.stdout, &result.stderr]
+        .into_iter()
+        .map(|bytes| String::from_utf8_lossy(bytes).trim().to_owned())
+        .filter(|part| !part.is_empty())
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+fn reply(cmd: Command, deadline: Instant) -> Result<String> {
+    let result = output(cmd, deadline)?;
     ensure!(
-        status.success(),
-        "Could not contact the running bar. {}",
-        error.trim()
+        result.status.success(),
+        "Quickshell failed ({}). {}",
+        result.status,
+        diagnostics(&result)
     );
-    Ok(out.join().unwrap()?.trim().to_owned())
+    Ok(String::from_utf8(result.stdout)?.trim().to_owned())
 }
 
-#[derive(serde::Deserialize)]
-pub(super) struct Instance {
-    pub(super) config_path: PathBuf,
-    pub(super) id: String,
+#[derive(Deserialize)]
+struct Instance {
+    config_path: PathBuf,
+    id: String,
 }
 
-pub(super) fn instances() -> Result<Vec<Instance>> {
+fn instances(shell: Option<&Path>, deadline: Instant) -> Result<Vec<Instance>> {
     let mut cmd = Command::new("qs");
-    cmd.args(["list", "--all", "--json"]);
-    let data = reply(cmd, Instant::now() + LIMIT)?;
-    // Quickshell 0.3.2 reports an empty list as plain text.
-    if data == "No running instances." {
+    cmd.arg("list");
+    if let Some(shell) = shell {
+        cmd.arg("-p").arg(shell);
+    } else {
+        cmd.arg("--all");
+    }
+    cmd.arg("--json");
+    let data = reply(cmd, deadline).map_err(|error| {
+        if error
+            .downcast_ref::<std::io::Error>()
+            .is_some_and(|e| e.kind() == std::io::ErrorKind::NotFound)
+        {
+            error.context(super::QS_HELP)
+        } else {
+            error.context("Could not list Quickshell instances")
+        }
+    })?;
+    // Quickshell 0.3.2 reports both kinds of empty list as plain text.
+    if data == "No running instances." || data.starts_with("No running instances for \"") {
         return Ok(Vec::new());
     }
     serde_json::from_str(&data).context("Invalid Quickshell instance list")
 }
 
+#[derive(Deserialize)]
+pub struct Summary {
+    pub path: PathBuf,
+    pub profile: String,
+    pub screen: String,
+    pub revision: NonZeroU64,
+    pub count: usize,
+    pub error: String,
+    launch: Option<String>,
+}
+
+impl Summary {
+    fn parse(text: &str) -> Result<Self> {
+        let summary: Self = serde_json::from_str(text).context(
+            "Invalid bar summary. If the bar is running an older version, restart with `pleat stop` and `pleat start`"
+        )?;
+        ensure!(
+            summary.path.is_absolute() && !summary.profile.is_empty() && !summary.screen.is_empty(),
+            "Incomplete bar summary"
+        );
+        Ok(summary)
+    }
+}
+
+pub enum StartOutcome {
+    Started(Summary),
+    AlreadyRunning(Summary),
+}
+
+#[derive(Deserialize)]
+pub struct SettingChange {
+    pub key: String,
+    #[serde(default, rename = "beforeJson", with = "pleat::literal")]
+    pub before: Option<Value>,
+    #[serde(default, rename = "afterJson", with = "pleat::literal")]
+    pub after: Option<Value>,
+}
+
+fn setting_changes<'de, D: serde::Deserializer<'de>>(
+    input: D,
+) -> Result<Vec<SettingChange>, D::Error> {
+    let changes = Vec::<SettingChange>::deserialize(input)?;
+    if changes
+        .iter()
+        .any(|s| s.before.is_none() && s.after.is_none())
+    {
+        return Err(serde::de::Error::custom(
+            "a changed setting needs an old or new value",
+        ));
+    }
+    Ok(changes)
+}
+
+#[derive(Deserialize)]
+#[serde(tag = "action")]
+pub enum Change {
+    Added {
+        id: String,
+    },
+    Removed {
+        id: String,
+    },
+    Updated {
+        id: String,
+        #[serde(deserialize_with = "setting_changes")]
+        settings: Vec<SettingChange>,
+    },
+}
+
+#[derive(Deserialize)]
+pub struct Rejection {
+    #[serde(flatten)]
+    pub setting: pleat::RejectedSetting,
+    #[serde(default, rename = "acceptedJson", with = "pleat::literal")]
+    pub accepted: Option<Value>,
+    #[serde(default, rename = "acceptedSpecJson", with = "pleat::literal")]
+    pub accepted_spec: Option<Value>,
+}
+
+#[derive(Deserialize)]
+#[serde(tag = "state", rename_all = "lowercase")]
+pub enum ReloadOutcome {
+    Applied {
+        revision: NonZeroU64,
+        details: Vec<Change>,
+    },
+    Unchanged {
+        revision: NonZeroU64,
+    },
+    Rejected {
+        revision: NonZeroU64,
+        path: PathBuf,
+        profile: String,
+        error: String,
+        details: Option<Box<Rejection>>,
+    },
+}
+
+#[derive(Deserialize)]
+#[serde(tag = "state", rename_all = "lowercase")]
+enum ReloadReply {
+    Pending,
+    Superseded,
+    Expired,
+    Restarted,
+    Failed {
+        error: String,
+    },
+    #[serde(untagged)]
+    Complete(ReloadOutcome),
+}
+
+// Pin a single operation to one instance, including all confirmation polls.
+pub struct Bar {
+    id: String,
+    pub(super) legacy: bool,
+    deadline: Instant,
+}
+
 impl Installation {
-    fn rpc(&self, args: &[&str], deadline: Instant) -> Result<String> {
+    pub fn running(&self) -> Result<Option<Bar>> {
+        self.find(Instant::now() + LIMIT)
+    }
+
+    fn find(&self, deadline: Instant) -> Result<Option<Bar>> {
+        let current = self.shell.join("shell.qml");
+        let legacy = self.shell.with_file_name("native").join("shell.qml");
+        if let Some(instance) = instances(Some(&self.shell), deadline)?
+            .into_iter()
+            .find(|i| i.config_path == current)
+        {
+            return Bar::new(instance.id, false, deadline).map(Some);
+        }
+
+        // The old native/ directory can be gone. Only the global list can
+        // still find it, so confirm display membership before using its ID.
+        for instance in instances(None, deadline)? {
+            if instance.config_path == legacy {
+                let bar = Bar::new(instance.id, true, deadline)?;
+                let mut probe = bar.target("ipc");
+                probe.arg("show");
+                if output(probe, deadline)?.status.success() {
+                    return Ok(Some(bar));
+                }
+            }
+        }
+        Ok(None)
+    }
+
+    pub fn start(
+        &self,
+        path: &Path,
+        fallback: bool,
+        profile: Option<&str>,
+        explicit: bool,
+    ) -> Result<StartOutcome> {
+        let deadline = Instant::now() + LIMIT;
+        // Serialize the check and launch for this installation. Keep -n as
+        // protection against another caller starting Quickshell directly.
+        let lock = File::open(&self.shell)?;
+        loop {
+            match lock.try_lock() {
+                Ok(()) => break,
+                Err(TryLockError::WouldBlock) => retry(deadline)?,
+                Err(TryLockError::Error(error)) => return Err(error.into()),
+            }
+        }
+        let validate = || {
+            let snapshot = pleat::snapshot(path, &self.defaults, profile);
+            if let Some(error) = snapshot.inspection.errors.first() {
+                bail!("{}", crate::terminal::diagnostic(error));
+            }
+            Ok(snapshot)
+        };
+        if let Some(bar) = self.find(deadline)? {
+            Self::check_legacy(bar.legacy)?;
+            if explicit {
+                validate()?;
+            }
+            return Ok(StartOutcome::AlreadyRunning(bar.ready()?));
+        }
+        let snapshot = validate()?;
+        let launch = format!("{}-{:?}", std::process::id(), std::time::SystemTime::now());
+        let mut qs = self.bar_command(fallback, profile)?;
+        qs.arg("-d").env("PLEAT_LAUNCH", &launch);
+        let bytes = self.prepare(&mut qs, &snapshot, &self.shell)?;
+        let result = output(qs, deadline).map_err(|error| super::launch_error(error, bytes))?;
+        ensure!(
+            result.status.success(),
+            "Could not start Pleat. {}",
+            diagnostics(&result)
+        );
+        self.confirm_start(deadline, &launch)
+            .with_context(|| format!("Could not confirm startup. {}", diagnostics(&result)))
+    }
+
+    fn confirm_start(&self, deadline: Instant, launch: &str) -> Result<StartOutcome> {
+        let bar = loop {
+            if let Some(bar) = self.find(deadline)? {
+                break bar;
+            }
+            retry(deadline)?;
+        };
+        let summary = bar.ready()?;
+        ensure!(
+            summary.launch.as_deref() == Some(launch),
+            "A different bar started. Check `pleat status`."
+        );
+        Ok(StartOutcome::Started(summary))
+    }
+}
+
+impl Bar {
+    fn new(id: String, legacy: bool, deadline: Instant) -> Result<Self> {
+        ensure!(!id.is_empty(), "Missing Quickshell instance ID");
+        Ok(Self {
+            id,
+            legacy,
+            deadline,
+        })
+    }
+
+    pub(super) fn target(&self, action: &str) -> Command {
+        let mut qs = Command::new("qs");
+        qs.args([action, "--id", &self.id]);
+        qs
+    }
+
+    fn rpc(&self, args: &[&str]) -> Result<String> {
         let mut cmd = self.target("ipc");
         cmd.args(["call", "pleat"]).args(args);
-        reply(cmd, deadline)
+        reply(cmd, self.deadline)
     }
 
-    fn summary(&self, deadline: Instant) -> Result<Value> {
-        let response = self.rpc(&["summary"], deadline)?;
-        serde_json::from_str(&response).context("The bar did not provide a status summary")
+    pub fn summary(&self) -> Result<Summary> {
+        Summary::parse(&self.rpc(&["summary"])?)
     }
 
-    pub(super) fn started(&self, launch: &str) -> Result<()> {
-        let deadline = Instant::now() + LIMIT;
+    fn ready(&self) -> Result<Summary> {
+        // An instance can appear in qs list before its IPC handler is ready.
         loop {
-            if let Ok(state) = self.summary(deadline)
-                && state["launch"] == launch
-            {
-                println!(
-                    "Started Pleat on {} with profile {}.",
-                    value(&state["screen"]),
-                    value(&state["profile"])
-                );
-                return Ok(());
+            match self.rpc(&["summary"]) {
+                Ok(response) => return Summary::parse(&response),
+                Err(error) => retry(self.deadline).context(error)?,
             }
-            ensure!(
-                Instant::now() < deadline,
-                "Could not confirm that the new bar started. Check `pleat status`."
-            );
-            thread::sleep(Duration::from_millis(60));
         }
     }
 
-    pub fn stop(&self) -> Result<ExitCode> {
-        let legacy = self.legacy_instance();
-        let status = self.target_for("kill", legacy.as_deref()).status()?;
-        if !status.success() {
-            return Ok(ExitCode::from(status.code().unwrap_or(1) as u8));
+    pub fn stop(self) -> Result<ExitCode> {
+        let result = output(self.target("kill"), self.deadline)?;
+        if !result.status.success() {
+            eprintln!("Could not stop Pleat. {}", diagnostics(&result));
+            return Ok(ExitCode::from(result.status.code().unwrap_or(1) as u8));
         }
-        // A failed IPC call alone cannot distinguish a stopped bar from a
-        // running shell that does not implement the summary method.
-        let deadline = Instant::now() + LIMIT;
-        let current = self.shell.join("shell.qml");
-        while instances()
+        while instances(None, self.deadline)
             .context("Could not confirm shutdown")?
             .iter()
-            .any(|instance| match &legacy {
-                Some(id) => instance.id == *id,
-                None => instance.config_path == current,
-            })
+            .any(|instance| instance.id == self.id)
         {
-            ensure!(Instant::now() < deadline, "Timed out confirming shutdown");
-            thread::sleep(Duration::from_millis(40));
-        }
-        println!("Stopped Pleat.");
-        Ok(ExitCode::SUCCESS)
-    }
-
-    pub fn status(&self) -> Result<ExitCode> {
-        let s = self.summary(Instant::now() + LIMIT)?;
-        let file = s["path"].as_str().context("Missing active layout")?;
-        println!("Config       {}", path(Path::new(file)));
-        for (label, key) in [
-            ("Profile", "profile"),
-            ("Display", "screen"),
-            ("Revision", "revision"),
-            ("Widgets", "count"),
-        ] {
-            println!("{label:<13}{}", value(&s[key]));
-        }
-        if let Some(error) = s["error"].as_str().filter(|e| !e.is_empty()) {
-            println!("Last error   {error}");
+            retry(self.deadline)?;
         }
         Ok(ExitCode::SUCCESS)
     }
 
-    pub fn reload(&self) -> Result<ExitCode> {
-        let deadline = Instant::now() + LIMIT;
-        let id = self.rpc(&["requestReload"], deadline)?;
+    pub fn reload(self) -> Result<ReloadOutcome> {
+        let id = self.rpc(&["requestReload"]).context(
+            "Could not request a confirmed reload. If the bar is running an older version, restart with `pleat stop` and `pleat start`"
+        )?;
         ensure!(
-            id.contains('/'),
-            "Bar did not acknowledge the reload. Restart Pleat to enable confirmation."
+            id.split_once('/').is_some_and(
+                |(session, seq)| !session.is_empty() && seq.parse::<NonZeroU64>().is_ok()
+            ),
+            "Bar did not acknowledge the reload. Restart with `pleat stop` and `pleat start` to enable confirmation."
         );
         loop {
-            ensure!(
-                Instant::now() < deadline,
-                "Reload timed out. The outcome is unknown."
-            );
             let result = self
-                .rpc(&["reloadResult", &id], deadline)
+                .rpc(&["reloadResult", &id])
                 .context("Reload confirmation interrupted")?;
-            let report: Value = serde_json::from_str(&result).context("Invalid reload response")?;
-            if report["state"] != "pending" {
-                return display(&report);
+            match serde_json::from_str(&result).context("Invalid reload response")? {
+                ReloadReply::Pending => retry(self.deadline)?,
+                ReloadReply::Failed { error } => bail!("Could not validate the reload. {error}"),
+                ReloadReply::Superseded => bail!("A newer request superseded this reload."),
+                ReloadReply::Expired => bail!("The bar no longer has this reload result."),
+                ReloadReply::Restarted => bail!("The bar restarted before reload confirmation."),
+                ReloadReply::Complete(outcome) => return Ok(outcome),
             }
-            thread::sleep(Duration::from_millis(40));
         }
     }
 }
 
-fn display(report: &Value) -> Result<ExitCode> {
-    let revision = &report["revision"];
-    let details = &report["details"];
-    match report["state"].as_str() {
-        Some("unchanged") => println!("Already up to date. Running revision {revision}."),
-        Some("applied") => {
-            println!("Reloaded revision {revision}");
-            for change in details.as_array().into_iter().flatten() {
-                let id = value(&change["id"]);
-                println!("  {} {id}", value(&change["action"]));
-                let setting = |v: &Value| {
-                    if v.is_null() {
-                        "unset".to_owned()
-                    } else {
-                        value(v)
-                    }
-                };
-                for field in change["settings"].as_array().into_iter().flatten() {
-                    println!(
-                        "    {id}.{}    {} → {}",
-                        value(&field["key"]),
-                        setting(&field["before"]),
-                        setting(&field["after"])
-                    );
-                }
-            }
-        }
-        Some("rejected") => {
-            let mut reason = value(&report["error"]);
-            let mut kept = format!("profile {}", value(&report["profile"]));
-            if !details.is_null() {
-                let name = format!("{}.{}", value(&details["instance"]), value(&details["key"]));
-                let site = &details["site"];
-                reason = format!(
-                    "{}:{}  {name} received {}. Expected {}.",
-                    value(&site["file"]),
-                    site["line"],
-                    details["received"],
-                    constraints(&details["spec"])
-                );
-                if let Some(previous) = details.get("accepted") {
-                    kept = format!("{name} set to {previous}")
-                }
-            }
-            crate::terminal::error(&format!(
-                "Could not reload {}\n{reason}\n\nStill running revision {revision} with {kept}.",
-                value(&report["path"])
-            ));
-            // Historically reload returned the IPC delivery status.
-        }
-        Some("superseded") => bail!("A newer request superseded this reload."),
-        Some("expired") => bail!("The bar no longer has this reload result."),
-        Some("restarted") => bail!("The bar restarted before reload confirmation."),
-        _ => bail!("Unknown reload outcome"),
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_operation_deadline_also_bounds_subprocesses() {
+        let mut command = Command::new("sleep");
+        command.arg("10");
+        let deadline = Instant::now() + Duration::from_millis(50);
+        let error = output(command, deadline).unwrap_err();
+        assert!(error.to_string().contains("Timed out"));
+        assert!(output(Command::new("true"), deadline).is_err());
     }
-    Ok(ExitCode::SUCCESS)
 }

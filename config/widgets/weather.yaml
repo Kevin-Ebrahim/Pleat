@@ -1,0 +1,5 @@
+label: Weather
+source: weather
+fallback: "☁"
+popup:
+  width: 322

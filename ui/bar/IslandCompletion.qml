@@ -8,7 +8,10 @@ IslandReveal {
     readonly property int duration: clock.dynamic?.completion_ms ?? 3000
     property var queue: []
     readonly property var current: queue[0] ?? null
+    readonly property bool clickable: !!current?.alert && showing && progress >= 0.95
+    signal activated(StatusWidget slot)
     property string message: ""
+    property bool alertIcon: false
     property color accent: Style.accent
 
     // A provider can have at most one pending completion. Starting it again
@@ -17,16 +20,25 @@ IslandReveal {
         if (!duration || !text || !clock.model.members.includes(slot) || slot.provider.activityActive) return
         queue = [...queue.filter(entry => entry.slot !== slot), {slot, text}]
     }
+    function alert(slot, text) {
+        if (!duration || !clock.feedback.configured(slot.provider) || clock.activeHost.owner === slot) return
+        queue = [...queue.filter(entry => entry.slot !== slot), {slot, text, alert: true}]
+    }
     function prune() {
         if (!queue.length) return
         const live = queue.filter(entry => entry.slot?.provider?.available
-            && clock.model.members.includes(entry.slot) && !entry.slot.provider.activityActive)
+            && (entry.alert ? entry.slot.provider.rainSoon && clock.feedback.configured(entry.slot.provider)
+                            : clock.model.members.includes(entry.slot) && !entry.slot.provider.activityActive))
         if (live.length !== queue.length) queue = live
     }
     Connections {
         target: root.clock.model
         function onActiveChanged() { root.prune() }
         function onMembersChanged() { root.prune() }
+    }
+    Connections {
+        target: root.clock
+        function onDynamicChanged() { root.prune() }
     }
     onDurationChanged: if (!duration) queue = []
     onCurrentChanged: {
@@ -35,14 +47,18 @@ IslandReveal {
             return
         }
         message = current.text
+        alertIcon = !!current.alert
         accent = current.slot.provider.tones.accent
         animate = current.slot.provider.tones.motionEnabled
         expiry.restart()
     }
     Timer {
         id: expiry
-        interval: root.duration
-        onTriggered: root.queue = root.queue.slice(1)
+        interval: root.current?.alert ? 6000 : root.duration
+        onTriggered: {
+            if (hit.containsMouse && root.clickable) restart()
+            else root.queue = root.queue.slice(1)
+        }
     }
 
     // Extend the surface below an open page without changing its viewport.
@@ -59,33 +75,55 @@ IslandReveal {
     height: 32 * progress
     visible: progress > 0
     opacity: fade
-    Row {
-        id: row
-        anchors.horizontalCenter: parent.horizontalCenter
-        spacing: 7
-        height: 24
-        Glyph {
-            id: mark
-            anchors.verticalCenter: parent.verticalCenter
-            icon: "󰗠"
-            fallback: "✓"
-            size: 16
-            tint: root.accent
+    MouseArea {
+        id: hit
+        anchors.fill: parent
+        enabled: root.clickable
+        hoverEnabled: true
+        cursorShape: Qt.PointingHandCursor
+        onClicked: {
+            const slot = root.current.slot
+            root.queue = root.queue.slice(1)
+            root.activated(slot)
         }
-        Text {
-            id: caption
-            anchors.verticalCenter: parent.verticalCenter
-            Binding on width {
-                when: root.showing
-                value: Math.min(caption.implicitWidth, Math.max(0, root.width - mark.size - row.spacing - 24))
-                restoreMode: Binding.RestoreNone
+    }
+    ColorFade {
+        id: captionTint
+        target: root.clickable && hit.containsMouse ? root.accent : root.clock.label?.color ?? Style.ink
+        motionEnabled: root.animate && root.alertIcon
+    }
+    PressFace {
+        anchors.horizontalCenter: parent.horizontalCenter
+        width: row.implicitWidth; height: 24
+        down: root.clickable && hit.pressed && hit.containsMouse
+        motionEnabled: root.animate
+        Row {
+            id: row
+            spacing: 7
+            height: 24
+            Glyph {
+                id: mark
+                anchors.verticalCenter: parent.verticalCenter
+                icon: root.alertIcon ? "󰖗" : "󰗠"
+                fallback: "✓"
+                size: 16
+                tint: root.accent
             }
-            text: root.message
-            textFormat: Text.PlainText
-            elide: Text.ElideMiddle
-            font.family: root.clock.label?.font.family ?? Style.family
-            font.pixelSize: 12
-            color: root.clock.label?.color ?? Style.ink
+            Text {
+                id: caption
+                anchors.verticalCenter: parent.verticalCenter
+                Binding on width {
+                    when: root.showing
+                    value: Math.min(caption.implicitWidth, Math.max(0, root.width - mark.size - row.spacing - 24))
+                    restoreMode: Binding.RestoreNone
+                }
+                text: root.message
+                textFormat: Text.PlainText
+                elide: Text.ElideMiddle
+                font.family: root.clock.label?.font.family ?? Style.family
+                font.pixelSize: 12
+                color: captionTint.value
+            }
         }
     }
 }

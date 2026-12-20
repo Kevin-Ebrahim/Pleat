@@ -9,6 +9,7 @@ Loader {
     required property var tones
     required property string label
     required property bool requested
+    property bool useWindowBounds: false
     property Item topBoundary: null
     active: visible && requested && !!label
     sourceComponent: ToolTip {
@@ -21,9 +22,10 @@ Loader {
         exit: null
         padding: 9
         readonly property Item page: {
+            if (root.useWindowBounds) return parent.Window.contentItem ?? parent
             for (let node = parent; node; node = node.parent)
                 if (node instanceof PopupPage) return node
-            return parent
+            return parent.Window.contentItem ?? parent
         }
         readonly property point origin: parent.mapToItem(page, 0, 0)
         width: Math.min(320, page.width, caption.implicitWidth + padding * 2)

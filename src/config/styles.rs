@@ -6,6 +6,7 @@ use std::collections::HashMap;
 
 pub struct Styles {
     pub theme: Value,
+    pub palette_file: Option<std::path::PathBuf>,
     pub bar: Object,
     surface: Object,
     presets: HashMap<String, Document>,
@@ -15,8 +16,10 @@ pub struct Styles {
 
 impl Styles {
     pub fn new(document: &Document, files: &mut Files) -> Result<Self> {
+        let (theme, palette_file) = theme::resolve(&document.section("theme")?, files)?;
         let mut styles = Self {
-            theme: theme::resolve(&document.section("theme")?, files)?,
+            theme,
+            palette_file,
             bar: Object::new(),
             surface: Object::new(),
             presets: HashMap::new(),

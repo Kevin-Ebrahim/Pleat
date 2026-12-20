@@ -357,7 +357,10 @@ dynamic:
 Use each ID once. You can omit either side. Run `./pleat status --json` and
 look under `activities` for each side's widget, the shortcut and any
 waiting IDs.
-Use `./pleat widgets` to find widgets marked `activity` that have no bar button.
+
+Run `./pleat widgets` to see which activities appear to the left or right
+of the clock. In `./pleat widgets --json`, an activity without a bar button
+has `"activity": true` and `"placed": false`.
 
 Keep `bar.clock` alone in a centre island. Both `capsule` and `notch` work.
 The island uses the compact, joined layout. On narrow screens the clock
@@ -574,6 +577,75 @@ IDs from `/usr/share/zoneinfo/zone.tab`. The `cities` list sets the initial
 selection. Changing the list resets the saved cities, their order and
 the home city. See [World clock](usage.md#world-clock) for controls.
 
+## Weather
+
+Add `weather` to an island and [choose a city](usage.md#weather) in
+the panel. To set a default location, give the widget a label and
+coordinates.
+
+```yaml
+islands:
+  - id: forecast
+    position: right
+    widgets: [weather]
+widgets:
+  weather:
+    label: Johannesburg
+    location: {latitude: -26.2, longitude: 28.04}
+```
+
+Pleat saves the last selection and up to five recent cities locally.
+Changing the configured coordinates resets the selection.
+
+City searches send the name you type to [Open-Meteo](https://open-meteo.com/en/docs/geocoding-api)
+after two characters. Location data comes from [GeoNames](https://www.geonames.org/).
+Once you choose or configure a location, Pleat sends its coordinates to
+[Open-Meteo](https://open-meteo.com/en/docs) every ten minutes for the forecast.
+
+For rain notices, add the widget ID to the clock island's
+`dynamic.feedback` list. Leave the weather button in its own island.
+The [weather example](../config/examples/weather.yaml) shows both.
+Run `./pleat --config config/examples/weather.yaml` from the checkout
+to try it with Johannesburg.
+
+When it's dry and the next half hour includes at least 0.1 mm of rain
+in a 15-minute interval, Pleat shows a notice under the clock for six
+seconds. Click it to [inspect the forecast](usage.md#weather).
+Pleat limits notices to one per hour per widget while the bar runs.
+Setting `completion_ms: 0` also turns off rain notices.
+
+## Resource monitors
+
+The default layout uses `resources` for CPU, RAM and GPU together.
+Add `resources` to an existing island to get the same controls.
+Use `cpu`, `ram` or `gpu` for individual percentages anywhere on the bar.
+
+This layout groups CPU and RAM on the right and puts GPU on the left.
+
+```yaml
+islands:
+  - position: left
+    widgets: [gpu]
+  - position: right
+    widgets: [resources]
+widgets:
+  resources:
+    metrics: [cpu, ram]
+```
+
+List each metric once, in display order. Changing this list resets the
+saved grouping for that widget. The [gear menu](usage.md#resource-monitors)
+lets you split and regroup the listed resources within their island.
+
+For the launcher, install `btop` and either `omarchy-launch-tui` or
+`xdg-terminal-exec`. To choose your own command, set
+`monitor: [foot, btop]` under the widget. The button and right-click
+shortcut both run that command.
+
+Pleat reads Linux CPU and memory counters and uses the primary supported
+graphics card. AMD readings come from the driver, Intel i915 activity is
+an estimate and NVIDIA readings require `nvidia-smi`.
+
 ## Widget definitions and overrides
 
 The [bundled definitions](../config/widgets/) supply each widget's icon,
@@ -590,8 +662,9 @@ Keep the existing entries under that key. The `widgets` list inside an
 island controls placement. An override alone won't put Audio on the bar.
 
 To [write a new widget](widgets.md), save its definition in a `widgets/`
-directory beside your layout. Run `./pleat widgets` to see which files
-Pleat uses and which widgets appear in the layout.
+directory beside your layout. Run `./pleat widgets` to see where widgets
+appear in the layout. Use `./pleat widget show <id>` with the definition ID
+to find its file, or `./pleat widgets --json` for all catalogue paths.
 
 Set `reduced_motion: true` at the top level to fade panels in place.
 See [Use the bar](usage.md) for clicks, scrolling and keyboard controls.

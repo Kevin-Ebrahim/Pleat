@@ -86,13 +86,14 @@ fn sources(
     value: &str,
     origin: &Path,
     key: &str,
-    files: &mut Files,
+    paths: &mut super::asset::WidgetFiles,
     out: &mut Vec<String>,
 ) -> Result<()> {
     ensure!(
         !value.trim().is_empty() && !value.bytes().any(|b| b.is_ascii_control()),
         "{key} must be nonempty text"
     );
+    let files = &mut *paths.watched;
     if let Some(app) = value.strip_prefix("app:") {
         let name = app.strip_suffix(".desktop").unwrap_or(app);
         ensure!(
@@ -122,8 +123,15 @@ fn sources(
             .iter()
             .any(|ext| value.to_ascii_lowercase().ends_with(ext))
     {
-        let path = origin.with_file_name(value);
-        image(&path.components().collect::<PathBuf>(), files, out);
+        let path = origin
+            .with_file_name(value)
+            .components()
+            .collect::<PathBuf>();
+        let url = assets::versioned_url(&path, files);
+        if let Some(declared) = &mut paths.declared {
+            declared.insert(path, url.is_some());
+        }
+        out.extend(url);
     } else {
         ensure!(
             value.chars().count() == 1 || !value.contains(['/', ':']),
@@ -134,7 +142,11 @@ fn sources(
     Ok(())
 }
 
-pub fn resolve(name: &str, origins: [&Document; 2], files: &mut Files) -> Result<Object> {
+pub fn resolve(
+    name: &str,
+    origins: [&Document; 2],
+    files: &mut super::asset::WidgetFiles,
+) -> Result<Object> {
     let mut icons = Object::new();
     for key in ["icon", "active_icon"] {
         let mut choices = Vec::new();

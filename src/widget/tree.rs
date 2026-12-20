@@ -1,28 +1,47 @@
 use anyhow::{Context, Result, ensure};
 use sha2::{Digest, Sha256};
-use std::{fs, io::Read, os::unix::fs::PermissionsExt, path::Path};
+use std::{
+    collections::BTreeMap,
+    fs,
+    io::Read,
+    os::unix::fs::PermissionsExt,
+    path::{Path, PathBuf},
+};
 
 pub const RECEIPT: &str = ".pleat-install.json";
+
+// Inventory and receipt reads must not follow a replaced symlink or wait
+// for a writer if a file changes into a pipe between inspection and open.
+pub(super) fn open_member(path: &Path) -> Result<fs::File> {
+    use rustix::fs::{Mode, OFlags, open};
+    let flags = OFlags::RDONLY | OFlags::CLOEXEC | OFlags::NONBLOCK | OFlags::NOFOLLOW;
+    let file = fs::File::from(open(path, flags, Mode::empty())?);
+    ensure!(
+        file.metadata()?.is_file(),
+        "unexpected file at {}",
+        path.display()
+    );
+    Ok(file)
+}
 
 pub fn copy(source: &Path, destination: &Path) -> Result<()> {
     ensure!(
         source.join("widget.yaml").is_file(),
-        "expected widget.yaml in {}",
-        source.display()
+        "expected widget.yaml in the package root"
     );
     ensure!(
         !destination.starts_with(source),
         "cannot install a widget inside its source folder"
     );
-    copy_dir(source, destination, true)
+    copy_dir(source, destination, source)
 }
 
-fn copy_dir(source: &Path, destination: &Path, root: bool) -> Result<()> {
+fn copy_dir(source: &Path, destination: &Path, root: &Path) -> Result<()> {
     fs::create_dir(destination)?;
     for entry in fs::read_dir(source)? {
         let entry = entry?;
         let name = entry.file_name();
-        if root && name == ".git" {
+        if source == root && name == ".git" {
             continue;
         }
         ensure!(
@@ -33,14 +52,16 @@ fn copy_dir(source: &Path, destination: &Path, root: bool) -> Result<()> {
         let path = entry.path();
         let out = destination.join(name);
         if kind.is_dir() {
-            copy_dir(&path, &out, false)?;
+            copy_dir(&path, &out, root)?;
         } else {
             ensure!(
                 kind.is_file(),
                 "expected a regular file at {}",
-                path.display()
+                path.strip_prefix(root)?.display()
             );
-            fs::copy(&path, &out).with_context(|| format!("could not copy {}", path.display()))?;
+            let relative = path.strip_prefix(root)?;
+            fs::copy(&path, &out)
+                .with_context(|| format!("could not copy {}", relative.display()))?;
             let mode = entry.metadata()?.permissions().mode() & 0o777;
             fs::set_permissions(out, fs::Permissions::from_mode(mode))?;
         }
@@ -48,12 +69,63 @@ fn copy_dir(source: &Path, destination: &Path, root: bool) -> Result<()> {
     Ok(())
 }
 
-// Include names, file types, permissions and empty directories. Never follow a
-// symlink introduced after installation, even when checking for local edits.
+#[derive(PartialEq)]
+pub enum Entry {
+    Directory { mode: u32 },
+    File { mode: u32, digest: [u8; 32] },
+}
+
+impl Entry {
+    pub fn mode(&self) -> u32 {
+        match self {
+            Self::Directory { mode } | Self::File { mode, .. } => *mode,
+        }
+    }
+}
+
+pub type Inventory = BTreeMap<PathBuf, Entry>;
+
+pub struct Change {
+    pub path: PathBuf,
+    pub before: Option<Entry>,
+    pub after: Option<Entry>,
+}
+
+pub fn changes(mut before: Inventory, after: Inventory) -> Vec<Change> {
+    let mut result = Vec::new();
+    for (path, entry) in after {
+        let previous = before.remove(&path);
+        if previous.as_ref() != Some(&entry) {
+            result.push(Change {
+                path,
+                before: previous,
+                after: Some(entry),
+            });
+        }
+    }
+    result.extend(before.into_iter().map(|(path, entry)| Change {
+        path,
+        before: Some(entry),
+        after: None,
+    }));
+    result
+}
+
+// The receipt format includes the root, empty directories and permissions.
+// Only planning needs individual hashes. All checks use the same traversal.
 pub fn digest(root: &Path) -> Result<String> {
+    scan(root, None)
+}
+
+pub fn inspect(root: &Path) -> Result<(String, Inventory)> {
+    let mut entries = Inventory::new();
+    let digest = scan(root, Some(&mut entries))?;
+    Ok((digest, entries))
+}
+
+fn scan(root: &Path, entries: Option<&mut Inventory>) -> Result<String> {
     let mut hash = Sha256::new();
-    let mut buffer = [0; 16384];
-    visit(root, root, &mut hash, &mut buffer)?;
+    visit(root, root, &mut hash, &mut [0; 16384], entries)?;
     use std::fmt::Write;
     let mut value = String::with_capacity(64);
     for byte in hash.finalize() {
@@ -62,84 +134,55 @@ pub fn digest(root: &Path) -> Result<String> {
     Ok(value)
 }
 
-fn visit(root: &Path, path: &Path, hash: &mut Sha256, buffer: &mut [u8]) -> Result<()> {
+fn visit(
+    root: &Path,
+    path: &Path,
+    hash: &mut Sha256,
+    buffer: &mut [u8],
+    mut entries: Option<&mut Inventory>,
+) -> Result<()> {
     let meta = path.symlink_metadata()?;
-    let name = path.strip_prefix(root)?.as_os_str().as_encoded_bytes();
+    let relative = path.strip_prefix(root)?;
+    let name = relative.as_os_str().as_encoded_bytes();
+    let mode = meta.permissions().mode();
     hash.update((name.len() as u64).to_le_bytes());
     hash.update(name);
-    hash.update(meta.permissions().mode().to_le_bytes());
+    hash.update(mode.to_le_bytes());
     if meta.is_dir() {
-        let mut entries = fs::read_dir(path)?.collect::<std::io::Result<Vec<_>>>()?;
-        entries.sort_by_key(|entry| entry.file_name());
-        for entry in entries {
+        if let Some(map) = &mut entries {
+            map.insert(relative.to_owned(), Entry::Directory { mode });
+        }
+        let mut children = fs::read_dir(path)?.collect::<std::io::Result<Vec<_>>>()?;
+        children.sort_by_key(|entry| entry.file_name());
+        for entry in children {
             if path != root || entry.file_name() != RECEIPT {
-                visit(root, &entry.path(), hash, buffer)?;
+                visit(root, &entry.path(), hash, buffer, entries.as_deref_mut())?;
             }
         }
     } else {
         ensure!(meta.is_file(), "unexpected file at {}", path.display());
         hash.update(meta.len().to_le_bytes());
-        let mut file = fs::File::open(path)?;
+        let mut file = open_member(path)?;
+        let mut content = Sha256::new();
         loop {
             let n = file.read(buffer)?;
             if n == 0 {
                 break;
             }
             hash.update(&buffer[..n]);
+            if entries.is_some() {
+                content.update(&buffer[..n]);
+            }
         }
-    }
-    Ok(())
-}
-
-#[derive(PartialEq)]
-pub struct File {
-    mode: u32,
-    digest: Vec<u8>,
-}
-
-impl File {
-    pub fn executable(&self) -> bool {
-        self.mode & 0o111 != 0
-    }
-}
-
-pub fn inventory(root: &Path) -> Result<std::collections::BTreeMap<std::path::PathBuf, File>> {
-    let mut files = std::collections::BTreeMap::new();
-    let mut dirs = vec![root.to_owned()];
-    while let Some(dir) = dirs.pop() {
-        for item in fs::read_dir(dir)? {
-            let item = item?;
-            let path = item.path();
-            if item.file_type()?.is_dir() {
-                dirs.push(path);
-                continue;
-            }
-            if item.file_name() == RECEIPT {
-                continue;
-            }
-            ensure!(
-                item.file_type()?.is_file(),
-                "unexpected file at {}",
-                path.display()
-            );
-            let mut hash = Sha256::new();
-            let mut source = fs::File::open(&path)?;
-            let mut buf = [0; 16384];
-            loop {
-                let n = source.read(&mut buf)?;
-                if n == 0 {
-                    break;
-                }
-                hash.update(&buf[..n]);
-            }
-            files.insert(
-                path.strip_prefix(root)?.to_owned(),
-                File {
-                    mode: item.metadata()?.permissions().mode(),
-                    digest: hash.finalize().to_vec(),
+        if let Some(entries) = entries {
+            entries.insert(
+                relative.to_owned(),
+                Entry::File {
+                    mode,
+                    digest: content.finalize().into(),
                 },
             );
         }
     }
-    Ok(files)
+    Ok(())
 }

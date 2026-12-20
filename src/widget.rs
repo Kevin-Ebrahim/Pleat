@@ -15,6 +15,16 @@ use std::{
     process::ExitCode,
 };
 
+#[derive(clap::Args)]
+pub struct WidgetInput {
+    /// Package directory, widget.yaml or single YAML file
+    #[arg(default_value = ".")]
+    path: PathBuf,
+    /// Override a declared setting for this command. Repeat for more settings
+    #[arg(long, value_name = "KEY=VALUE")]
+    set: Vec<String>,
+}
+
 #[derive(Subcommand)]
 pub enum Operation {
     /// Inspect a definition or instance in the selected layout
@@ -28,20 +38,11 @@ pub enum Operation {
         template: Option<Template>,
     },
     /// Validate a package or YAML file without running commands or QML
-    Check {
-        #[arg(default_value = ".")]
-        path: PathBuf,
-        /// Temporarily override a declared setting (repeatable)
-        #[arg(long, value_name = "KEY=VALUE")]
-        set: Vec<String>,
-    },
+    Check(WidgetInput),
     /// Run a trusted widget in a separate bar until Ctrl+C
     Preview {
-        #[arg(default_value = ".")]
-        path: PathBuf,
-        /// Temporarily override a declared setting (repeatable)
-        #[arg(long, value_name = "KEY=VALUE")]
-        set: Vec<String>,
+        #[command(flatten)]
+        input: WidgetInput,
         /// Include routine Quickshell logs
         #[arg(long)]
         verbose: bool,
@@ -77,7 +78,7 @@ pub enum Operation {
         #[arg(long)]
         dry_run: bool,
     },
-    /// List installed packages, their sources and local changes
+    /// List managed packages, their sources, usage and local edits
     List {
         /// Show packages without references in the checked profiles
         #[arg(long)]
@@ -99,15 +100,13 @@ pub enum Template {
 }
 
 impl Operation {
-    pub fn run(self, json: bool, config: Option<PathBuf>) -> Result<ExitCode> {
-        if !matches!(
-            self,
-            Self::New { .. } | Self::Check { .. } | Self::Preview { .. }
-        ) {
-            let layout = std::path::absolute(config.unwrap_or_else(layout::personal))?;
-            return distribution::run(self, &layout, json);
-        }
-        let (path, overrides) = match &self {
+    pub fn run(
+        self,
+        json: bool,
+        config: Option<PathBuf>,
+        runtime_report: bool,
+    ) -> Result<ExitCode> {
+        let input = match &self {
             Self::New {
                 directory,
                 template,
@@ -121,59 +120,59 @@ impl Operation {
                 )?;
                 return Ok(ExitCode::SUCCESS);
             }
-            Self::Check { path, set } | Self::Preview { path, set, .. } => {
-                (std::path::absolute(path)?, set)
+            Self::Check(input) | Self::Preview { input, .. } => input,
+            _ => {
+                let explicit = config.is_some();
+                let layout = std::path::absolute(config.unwrap_or_else(layout::personal))?;
+                let inventory_only = json && matches!(self, Self::List { unused: false, .. });
+                if explicit && !inventory_only && matches!(layout.try_exists(), Ok(false)) {
+                    eprintln!(
+                        "Warning: {} does not exist. Usage assumes an empty layout and excludes other layouts in this directory.",
+                        crate::terminal::printable(&crate::terminal::path(&layout))
+                    );
+                }
+                return distribution::run(self, &layout, json);
             }
-            _ => unreachable!(),
         };
-        let mut result = widget_snapshot_with(&path, overrides);
-        if !overrides.is_empty()
-            && let Some(problem) = &result.rejected
-        {
-            result.outcome = Outcome::Error(format!(
-                "Invalid setting '{}'\n  Expected   {}\n  Received   {}\n  Default    {}",
-                problem.key,
-                crate::terminal::constraints(&problem.spec),
-                problem.received,
-                problem.spec["default"]
-            ));
-        }
+        let path = std::path::absolute(&input.path)?;
+        let result = widget_snapshot_with(&path, &input.set);
         if json {
-            println!("{}", serde_json::to_string(&result)?);
+            if runtime_report {
+                println!("{}", preview::report(&result)?);
+            } else {
+                println!("{}", serde_json::to_string(&result)?);
+            }
             return Ok(ExitCode::from(
                 matches!(result.outcome, Outcome::Error(_)) as u8
             ));
         }
-        if let Outcome::Error(message) = &result.outcome {
-            if message.contains("needs another widget") {
-                let package = if path.is_file() {
-                    path.parent().unwrap_or(&path)
-                } else {
-                    &path
-                };
-                let command = if package.join(tree::RECEIPT).exists() {
-                    format!(
-                        "update {}",
-                        package.file_name().unwrap_or_default().to_string_lossy()
-                    )
-                } else {
-                    format!(
-                        "install {} --config path/to/pleat.yaml",
-                        crate::terminal::quote(package)
-                    )
-                };
-                anyhow::bail!(
-                    "{message}\nStandalone checks cannot resolve popups supplied by a layout. Try pleat widget {command} --dry-run"
-                );
-            }
-            anyhow::bail!("{message}");
-        }
-        let manifest = pleat::Manifest::read(&path)?;
+        let Outcome::Config(config) = &result.outcome else {
+            preview::rejection(&result);
+            return Ok(ExitCode::FAILURE);
+        };
+        let manifest = result
+            .inspection
+            .standalone
+            .as_ref()
+            .context("missing standalone definition")?;
+        let instance = result
+            .inspection
+            .instances
+            .get(&manifest.id)
+            .context("missing standalone instance")?;
+        let widget = config
+            .widget(&manifest.id)
+            .context("missing standalone provider")?;
         if let Self::Preview { verbose, .. } = &self {
-            preview::intro(&manifest, &result, overrides);
-            Installation::locate()?.preview(&result, &manifest.path, *verbose, overrides)?;
+            preview::intro(manifest, widget, instance);
+            Installation::locate()?.preview(
+                &result,
+                &manifest.definition.path,
+                *verbose,
+                &input.set,
+            )?;
         } else {
-            preview::check(&manifest, &result, overrides)?;
+            preview::check(manifest, widget, instance);
         }
         Ok(ExitCode::SUCCESS)
     }
@@ -292,11 +291,13 @@ fn guided() -> Result<ExitCode> {
         "y" | "yes"
     ) {
         return Operation::Preview {
-            path: directory,
+            input: WidgetInput {
+                path: directory,
+                set: Vec::new(),
+            },
             verbose: false,
-            set: Vec::new(),
         }
-        .run(false, None);
+        .run(false, None, false);
     }
     Ok(ExitCode::SUCCESS)
 }

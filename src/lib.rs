@@ -5,14 +5,17 @@ use std::{collections::BTreeSet, env, path::PathBuf};
 mod assets;
 mod config;
 mod widgets;
-pub use assets::file_url;
+pub use assets::{asset_version, file_url};
+pub use config::schema::settings::literal;
 pub use config::{
-    Outcome, RejectedSetting, Site, Snapshot, fragment_schema, layout_schema, snapshot,
-    validate_starter, widget_schema, widget_snapshot, widget_snapshot_with,
+    Outcome, RejectedSetting, Site, Snapshot, check_layout, fragment_schema, layout_schema,
+    snapshot, validate_starter, widget_schema, widget_snapshot, widget_snapshot_with,
 };
 pub use widgets::{
-    Definition, Entry, Inspection, Instance, Manifest, Origin, Reference, Usage, WidgetChange,
-    catalogue, entries, inspect, usage, valid_widget_id, validate_widget_change,
+    Assessment, ChangeProblem, Definition, DefinitionInfo, Entry, Excerpt, Failure, Inspection,
+    Instance, LayoutError, Listing, Lookup, Origin, Reference, ReferenceKind, Standalone, Usage,
+    Widget, WidgetChange, WidgetSuggestion, catalogue, entries, inspect, lookup, render_error,
+    usage, valid_widget_id, validate_widget_change,
 };
 
 type Object = Map<String, Value>;

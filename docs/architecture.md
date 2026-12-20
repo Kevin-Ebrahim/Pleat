@@ -21,13 +21,14 @@ terms used in both parts.
    and styles. The catalogue in `src/widgets/` resolves each instance's
    [custom settings](widgets.md#configure-a-widgets-settings) against its
    definition and expands command arguments before checking provider
-   capabilities. Only the catalogue needs the declarations. The running
-   widget receives the values. `src/assets.rs` tracks local images and
-   panels through symlinks.
+   capabilities. Each widget receives its resolved values. `src/assets.rs`
+   tracks local images and panels through symlinks.
 3. The CLI serialises a snapshot with a path, sorted watch list and either
    a configuration or an error. The launch environment holds the first
-   valid snapshot and the executable path. Later checks use the same
-   executable with `check --json --config`.
+   valid snapshot and the executable path. For the bar, the CLI adds a
+   private runtime report. Later checks use the same executable with
+   `check --json --runtime-report`. A bar using the bundled layout omits
+   `--config` so it can pick up the first personal layout.
 4. `ui/LiveConfig.qml` waits for 120 ms without a save before starting
    a check. A later save supersedes an in-flight result. On failure the
    bar keeps the last valid layout and watches both sets of paths. Creating
@@ -43,6 +44,79 @@ Rust validates the settings before launch. QML checks readings as they
 arrive. A command can fail independently. A custom panel runs inside
 Quickshell and can block the bar. See the [widget guide](widgets.md)
 for the command and panel interfaces.
+
+## Confirming a reload
+
+`src/launcher/runtime.rs` finds the bar on the current display. The CLI
+uses that instance ID and one four-second deadline for the whole operation.
+It calls `requestReload` and polls `reloadResult` with the returned request ID.
+A request identifies one attempt. The revision counts accepted changes.
+
+`ui/LiveConfig.qml` keeps the accepted snapshot and the last 32 completed
+requests. A rejected edit leaves the revision unchanged. If the validator
+cannot start, the request fails. A later save can repair the layout without
+changing either result. If the deadline expires, the CLI reports that it
+could not confirm the outcome.
+
+`src/config/runtime.rs` indexes providers by instance ID and records their
+definitions and placements. The bar compares that index with the accepted
+snapshot to report moved widgets and setting changes. The report carries
+numeric values and declaration bounds as JSON text so JavaScript cannot
+round them. If validation stops before the current declaration loads,
+the CLI can show the last accepted constraints and labels them as such.
+These details stay out of public `check --json` output.
+
+## Previewing a widget
+
+`widget check` and `widget preview` resolve the same standalone definition.
+The settings resolver parses each `--set` argument against the declaration
+and records its temporary origin. The preview passes the original arguments
+to each validation attempt so a type or constraint edit takes effect on save.
+
+The preview runs `ui/preview.qml` in its own Quickshell instance. On a save,
+`LiveConfig` associates the changed files with that validation attempt.
+The private `widget check --json --runtime-report` response carries the
+effective snapshot and component URLs. On failure, the validator quotes
+the offending line from the same buffer it parsed.
+
+The preview process keeps its PID when it launches Quickshell. A child
+process reads Quickshell logs and owns a private Unix socket.
+`ui/PreviewFeedback.qml` sends revision and component events over that
+socket, so Qt logging rules cannot suppress confirmations.
+
+`ui/WidgetLoader.qml` compiles each preview component at its original
+URL so relative imports work. Before it creates an instance, the reader
+checks the file version against the accepted URL. This matters for a popup
+first opened after a rejected save. The preview can report readiness once
+the window and any eager activity are ready. Popups load on demand.
+
+## Changing a widget package
+
+`src/widgets/change.rs` uses the layout resolver to inspect the proposed
+package in each available profile. For removal it inspects the installed
+copy. The managed package list and detail commands use the same
+reference query as removal. The resolver follows saved shortcuts once
+per instance in each profile, so cycles terminate and aliases keep their
+local meaning. It checks a definition on its own in every profile only if
+no profile reaches it. Inspecting an unplaced widget adds no watches to
+the bar.
+
+`src/widgets/asset.rs` records QML and helper paths from the effective
+widget settings even when the provider fails to load. `src/widgets/files.rs`
+tracks the package directories each path crosses, including directories
+it leaves through `..`. It reads the proposed package from staging and
+uses the original filesystem path for lookups outside the change.
+
+Pleat reads layouts, imports, profiles, theme files and linked definitions
+from disk. Pleat blocks changes to these inputs because the validation
+results would no longer describe the layout.
+
+`src/widget/tree.rs` reads the same files, directories and permission bits
+for the receipt and the file comparison. Only a ready plan in
+`src/widget/distribution.rs` can publish a change. It holds the directory
+lock and rechecks the installed files and receipt just before the atomic
+rename. The lock coordinates Pleat commands. External editors can still
+write during that final check or before the rename.
 
 ## UI components
 
