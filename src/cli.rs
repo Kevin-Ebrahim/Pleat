@@ -59,6 +59,10 @@ pub(super) fn parse() -> Result<Args> {
         args.config.is_none() || flags.contains(&"config"),
         "{label} does not take --config"
     );
+    ensure!(
+        !args.runtime_report || (name == "check" && args.json),
+        "--runtime-report requires check --json"
+    );
     if args.json && !flags.contains(&"json") {
         let message = format!("{label} does not take --json");
         if name == "widget" && operation != Some("show") {

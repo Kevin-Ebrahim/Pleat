@@ -38,6 +38,10 @@ impl Fixture {
     }
 
     fn with_profile(&self, action: &str, profile: Option<&str>) -> Value {
+        self.json(&[action], profile)
+    }
+
+    fn json(&self, args: &[&str], profile: Option<&str>) -> Value {
         let mut cmd = Command::new(env!("CARGO_BIN_EXE_pleat"));
         cmd.env_remove("PLEAT_PROFILE");
         if let Some(name) = profile {
@@ -54,7 +58,7 @@ impl Fixture {
         if path.exists() {
             cmd.arg("--config").arg(path);
         }
-        let output = cmd.args([action, "--json"]).output().unwrap();
+        let output = cmd.args(args).arg("--json").output().unwrap();
         let data: Value =
             serde_json::from_slice(&output.stdout).unwrap_or_else(|e| panic!("{e}: {output:?}"));
         let failed = data.get("error").is_some()
@@ -63,6 +67,18 @@ impl Fixture {
                 .is_some_and(|rows| rows.iter().any(|row| row.get("error").is_some()));
         assert_eq!(output.status.code(), Some(i32::from(failed)), "{data}");
         data
+    }
+
+    fn check_errors(&self) -> String {
+        let output = Command::new(env!("CARGO_BIN_EXE_pleat"))
+            .env_remove("PLEAT_PROFILE")
+            .args(["check", "--config"])
+            .arg(self.path("pleat.yaml"))
+            .output()
+            .unwrap();
+        assert_eq!(output.status.code(), Some(1), "{output:?}");
+        assert!(output.stdout.is_empty());
+        String::from_utf8(output.stderr).unwrap()
     }
 
     fn snapshot(&self, yaml: &str) -> Value {
@@ -105,6 +121,9 @@ fn shipped_layout_works_without_omarchy() {
     let config = &result["config"];
     assert_eq!(config["theme"]["font"], "monospace");
     let widgets = config["widgets"].as_array().unwrap();
+    for widget in widgets {
+        assert!(widget["popup"].get("duration").is_none(), "{widget}");
+    }
     assert_eq!(
         widgets
             .iter()
@@ -281,6 +300,94 @@ fn custom_activity_options_require_a_compatible_provider() {
         f.write("widgets/custom.yaml", &format!("icon: C\n{definition}"));
         f.invalid("islands: [{widgets: [custom]}]", error);
     }
+}
+
+#[test]
+fn popup_shortcuts_share_the_visible_clock_provider() {
+    let f = Fixture::new();
+    let layout = "islands: [{widgets: [timer]}]\nwidgets: {timer: {interactions: {right: 'popup:bar.clock'}}}";
+    for yaml in [
+        layout.to_owned(),
+        layout.replace("[timer]", "[timer, bar.clock]"),
+    ] {
+        let config = f.load(&yaml);
+        let auxiliary = config["auxiliary"].as_array().unwrap();
+        assert_eq!(auxiliary.len(), 1);
+        assert_eq!(auxiliary[0]["id"], "bar.clock");
+    }
+    for yaml in [
+        format!("{layout}\nbar: {{clock: {{visible: false}}}}"),
+        layout.replace("[timer]", "[timer, clock]"),
+    ] {
+        f.invalid(&yaml, "popup target 'bar.clock'");
+    }
+}
+
+#[test]
+fn a_clock_shortcut_never_uses_a_same_named_alias() {
+    let f = Fixture::new();
+    let layout = "islands: [{widgets: [timer, other]}]
+widgets:
+  timer: {interactions: {right: 'popup:bar.clock'}}
+  bar.clock: {use: absent}
+  other: {use: absent}";
+    for yaml in [
+        layout.to_owned(),
+        layout.replace("[timer, other]", "[bar.clock, timer, other]"),
+    ] {
+        f.invalid(&yaml, "Unknown definition 'absent'");
+        let report = pleat::inspect(&f.path("pleat.yaml"), Path::new("config"), None).unwrap();
+        let popup = report.incoming_shortcuts("bar.clock").next().unwrap();
+        assert_eq!(popup.definition, "bar.clock");
+        assert!(
+            !report
+                .references_to("absent")
+                .any(|r| matches!(r.kind, pleat::ReferenceKind::Popup { .. }))
+        );
+        let errors = f.check_errors();
+        assert!(!errors.contains("timer.right opens popup"), "{errors}");
+        assert!(errors.contains("other  uses absent"), "{errors}");
+    }
+
+    let visible = layout.replace("[timer, other]", "[timer]");
+    assert_eq!(f.load(&visible)["auxiliary"][0]["id"], "bar.clock");
+    let output = Command::new(env!("CARGO_BIN_EXE_pleat"))
+        .env_remove("PLEAT_PROFILE")
+        .args(["check", "--config"])
+        .arg(f.path("pleat.yaml"))
+        .output()
+        .unwrap();
+    assert!(output.status.success());
+    let warning = String::from_utf8(output.stderr).unwrap();
+    assert!(
+        warning.contains("Unplaced widget 'bar.clock' uses missing definition 'absent'"),
+        "{warning}"
+    );
+    f.invalid(
+        &format!("{visible}\nbar: {{clock: {{visible: false}}}}"),
+        "popup target 'bar.clock'",
+    );
+    assert!(!f.check_errors().contains("Missing definition 'absent'"));
+}
+
+#[test]
+fn workspace_placement_cannot_supply_a_popup() {
+    Fixture::new().invalid(
+        "islands: [{widgets: [bar.workspaces, timer]}]\nwidgets: {timer: {interactions: {left: 'popup:bar.workspaces'}}}",
+        "popup target 'bar.workspaces'",
+    );
+}
+
+#[test]
+fn workspace_placement_cannot_supply_an_activity() {
+    Fixture::new().invalid(
+        "islands:
+  - widgets: [bar.workspaces]
+  - position: center
+    widgets: [bar.clock]
+    dynamic: {activities: [bar.workspaces]}",
+        "activity 'bar.workspaces'",
+    );
 }
 
 #[test]
@@ -500,6 +607,7 @@ fn nested_overrides_preserve_other_controls_and_catalogue_settings() {
     let config = f.load(
         r##"
 islands: [{widgets: [night-light, audio]}]
+defaults: {popup: {duration: 350}}
 widgets:
   night-light:
     popup: {width: 360, height: 245}
@@ -512,7 +620,7 @@ widgets:
     let night = &config["widgets"][0];
     assert_eq!(
         night["popup"],
-        json!({"width":360,"height":245,"duration":285})
+        json!({"width":360,"height":245,"duration":350})
     );
     assert_eq!(night["slider"]["field"], "temperature");
     assert_eq!(night["slider"]["step"], 250);
@@ -737,6 +845,21 @@ fn media_exposes_playback_and_popup_bindings_to_custom_widgets() {
         json!({"left":"popup","right":"none","middle":"action"})
     );
     f.write("widgets/music.yaml", "source: media\naction: [echo]");
+    f.invalid(layout, "only command widgets");
+}
+
+#[test]
+fn tray_opens_a_native_popup_without_a_command() {
+    let f = Fixture::new();
+    f.write("widgets/apps.yaml", "source: tray");
+    let layout = "islands: [{widgets: [tray, apps]}]";
+    let config = f.load(layout);
+    for widget in config["widgets"].as_array().unwrap() {
+        assert_eq!(widget["source"], "tray");
+        assert_eq!(widget["interactions"], json!({"left": "popup"}));
+        assert_eq!(widget["popup"], json!({}));
+    }
+    f.write("widgets/apps.yaml", "source: tray\nstatus: [echo]");
     f.invalid(layout, "only command widgets");
 }
 
@@ -1643,7 +1766,7 @@ fn imports_overlay_mappings_replace_lists_and_keep_style_precedence() {
     let shared = f.write(
         "parts/base.yaml",
         r#"
-styles: {quiet: {size: 14, popup: {radius: 17}}}
+styles: {quiet: {size: 14, popup: {radius: 17, duration: 210}}}
 defaults: {style: quiet}
 widgets:
   audio: {size: 19, popup: {width: 300}}
@@ -1672,7 +1795,7 @@ imports: [parts/local.yaml, next.yaml]
     assert_eq!(widgets[1]["size"], 19);
     assert_eq!(
         widgets[1]["popup"],
-        json!({"radius":17,"width":280,"height":360,"duration":285})
+        json!({"radius":17,"width":280,"height":360,"duration":210})
     );
     assert_eq!(widgets[2]["size"], 17);
     assert_eq!(f.run("widgets")[1]["settings"], widgets[1]);
@@ -2661,6 +2784,41 @@ widgets:
 }
 
 #[test]
+fn dangling_definitions_fail_catalogue_checks_but_are_never_suggested() {
+    let f = Fixture::new();
+    symlink("missing.yaml", f.path("widgets/spare.yaml")).unwrap();
+    f.load("islands: []");
+    // The fixture checks the JSON catalogue's exit code against its errors.
+    let catalogue = f.run("widgets");
+    let spare = catalogue
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|row| row["id"] == "spare")
+        .unwrap();
+    assert_eq!(spare["placed"], false);
+    assert!(
+        spare["error"]
+            .as_str()
+            .unwrap()
+            .contains("widgets/spare.yaml")
+    );
+
+    let snapshot = f.invalid(
+        "islands: [{widgets: [sparr]}]",
+        "Unknown definition 'sparr'",
+    );
+    assert!(
+        !snapshot["error"]
+            .as_str()
+            .unwrap()
+            .contains("Did you mean 'spare'?")
+    );
+    f.write("widgets/missing.yaml", "source: timer");
+    f.invalid("islands: [{widgets: [sparr]}]", "Did you mean 'spare'?");
+}
+
+#[test]
 fn catalogue_reports_definitions_hidden_by_an_instance_alias() {
     let f = Fixture::new();
     let layout = "islands: [{widgets: [clock]}]\nwidgets: {clock: {use: timer}}";
@@ -2980,7 +3138,7 @@ fn partial_inspection_keeps_every_reference_and_reset() {
     let path = f.write("pleat.yaml","imports: [base.yaml]\nprofiles: {desk: desk.yaml}\nislands: [{widgets: [demo, missing, other]}]\nbar: {clock: {interactions: {left: 'popup:missing', right: 'popup:missing'}}}");
     let report = inspect(&path, Path::new("config"), Some("desk")).unwrap();
     assert_eq!(
-        report.missing.into_iter().collect::<Vec<_>>(),
+        report.missing_definitions().into_iter().collect::<Vec<_>>(),
         ["missing", "other"]
     );
     assert_eq!(
@@ -2992,14 +3150,33 @@ fn partial_inspection_keeps_every_reference_and_reset() {
         3
     );
     let origins = &report.instances["demo"].origins;
+    assert_eq!(
+        &report.instances["demo"].settings,
+        json!({"step": 1, "time": 3, "untouched": 4})
+            .as_object()
+            .unwrap()
+    );
     assert!(matches!(origins["untouched"], Origin::Default));
     assert!(
         matches!(&origins["time"], Origin::Reset(site) if site.line==1 && site.file.ends_with("desk.yaml"))
     );
-    assert!(
-        matches!(&origins["step"], Origin::Override(site) if site.line==2 && site.file.ends_with("desk.yaml"))
-    );
+    assert!(matches!(&origins["step"], Origin::Override(site)
+            if site.line == 2 && site.file.ends_with("desk.yaml") && site.path == "widgets.demo.settings.step"));
     assert!(f.with_profile("check", Some("desk")).get("error").is_some());
+
+    f.write(
+        "restore.yaml",
+        "reset: [widgets.demo]\nwidgets: {demo: {label: Restored}}",
+    );
+    f.write(
+        "desk.yaml",
+        "imports: [restore.yaml]\nwidgets: {demo: {settings: {step: 1}}}",
+    );
+    let report = inspect(&path, Path::new("config"), Some("desk")).unwrap();
+    let origins = &report.instances["demo"].origins;
+    assert!(matches!(&origins["time"], Origin::Reset(site) if site.file.ends_with("restore.yaml")));
+    assert!(matches!(&origins["step"], Origin::Override(site) if site.file.ends_with("desk.yaml")));
+    assert!(matches!(origins["untouched"], Origin::Default));
 }
 
 #[test]
@@ -3059,6 +3236,63 @@ fn lookup_explains_shadowed_definitions_and_popup_gestures() {
 }
 
 #[test]
+fn check_warns_about_unplaced_aliases_without_loading_them() {
+    let f = Fixture::new();
+    let path = f.write("pleat.yaml", "islands: []\nprofiles: {desk: desk.yaml}");
+    f.write(
+        "desk.yaml",
+        "widgets:\n  lost:\n    use: timee\n  spare: {use: timer}",
+    );
+    let check = |profile: &str| {
+        Command::new(env!("CARGO_BIN_EXE_pleat"))
+            .arg("check")
+            .arg("--config")
+            .arg(&path)
+            .args(["--profile", profile])
+            .output()
+            .unwrap()
+    };
+    assert!(check("base").stderr.is_empty());
+    let output = check("desk");
+    assert!(output.status.success(), "{output:?}");
+    let warning = String::from_utf8(output.stderr).unwrap();
+    for detail in [
+        "desk.yaml:3",
+        "lost",
+        "timee",
+        "Did you mean 'timer'?",
+        "pleat widgets",
+    ] {
+        assert!(warning.contains(detail), "{warning}");
+    }
+    assert!(!warning.contains("spare"));
+    let json = f.with_profile("check", Some("desk"));
+    assert_eq!(json["config"]["widgets"], json!([]));
+    assert!(json.get("inspection").is_none());
+    assert!(
+        !json["watch"]
+            .as_array()
+            .unwrap()
+            .contains(&json!(f.path("widgets")))
+    );
+    f.write(
+        "desk.yaml",
+        "islands: [{widgets: [lost]}]\nwidgets: {lost: {use: timee}}",
+    );
+    let output = check("desk");
+    assert!(!output.status.success());
+    let error = String::from_utf8(output.stderr).unwrap();
+    assert!(
+        error.contains("Missing definition 'timee'") && !error.contains("Unplaced"),
+        "{error}"
+    );
+
+    f.write("desk.yaml", "widgets: {lost: {use: timee}}");
+    f.write("widgets/timee.yaml", "invalid: [");
+    assert!(check("desk").stderr.is_empty());
+}
+
+#[test]
 fn check_uses_runtime_dependencies_in_both_formats() {
     let f = Fixture::new();
     let check = || {
@@ -3088,5 +3322,830 @@ fn check_uses_runtime_dependencies_in_both_formats() {
             error.contains(&format!("Missing definition '{name}'")),
             "{error}"
         );
+    }
+}
+
+#[test]
+fn missing_definitions_do_not_hide_rejected_settings() {
+    let f = Fixture::new();
+    f.write(
+        "widgets/tally.yaml",
+        "source: timer\nsettings: {increment: {type: integer, default: 1, min: 1, max: 10}}",
+    );
+    for (order, primary) in [
+        ("tally, lost", "must be at most 10"),
+        ("lost, tally", "Unknown definition 'lost'"),
+    ] {
+        let yaml = format!(
+            "islands: [{{widgets: [{order}]}}]\nwidgets: {{tally: {{settings: {{increment: 11}}}}}}"
+        );
+        let snapshot = f.invalid(&yaml, primary);
+        assert!(snapshot.get("errors").is_none());
+        let report = pleat::inspect(&f.path("pleat.yaml"), Path::new("config"), None).unwrap();
+        assert_eq!(report.errors.len(), 2);
+        assert_eq!(snapshot["error"], report.errors[0].to_string());
+        let setting = report
+            .errors
+            .iter()
+            .find_map(pleat::LayoutError::rejected_setting)
+            .unwrap();
+        assert_eq!(setting.received, 11);
+        assert_eq!(setting.site.line, 2);
+        let errors = f.check_errors();
+        assert!(errors.contains("Missing definition 'lost'"), "{errors}");
+        assert!(
+            errors.contains("increment") && errors.contains("11"),
+            "{errors}"
+        );
+        assert!(!errors.contains("Install each missing package"), "{errors}");
+    }
+}
+
+#[test]
+fn inspection_keeps_failed_relationships_and_successful_providers() {
+    let f = Fixture::new();
+    f.write("widgets/plain.yaml", "icon: P\naction: [echo]");
+    for (yaml, message) in [
+        (
+            "islands: [{position: center, widgets: [bar.clock], dynamic: {activities: [battery]}}]",
+            "dynamic activity 'battery'",
+        ),
+        (
+            "islands: [{widgets: [timer]}]\nwidgets: {timer: {interactions: {right: 'popup:plain'}}}",
+            "plain has no popup",
+        ),
+        (
+            "islands: [{widgets: [audio, other]}]\nwidgets: {other: {use: audio}}",
+            "only one audio",
+        ),
+        (
+            "islands: [{position: center, widgets: [bar.clock], dynamic: {activities: [timer], feedback: [timer]}}]",
+            "dynamic feedback timer",
+        ),
+    ] {
+        f.invalid(yaml, message);
+        let report = pleat::inspect(&f.path("pleat.yaml"), Path::new("config"), None).unwrap();
+        assert!(!report.instances.is_empty());
+        assert_eq!(report.errors.len(), 1, "{yaml}");
+        let problem = &report.errors[0];
+        assert!(problem.to_string().contains(message), "{problem}");
+        match &problem.failure {
+            pleat::Failure::MultipleAudio(ids) => assert_eq!(ids, &["audio", "other"]),
+            _ => assert!(problem.site().unwrap().file.ends_with("pleat.yaml")),
+        }
+    }
+}
+
+#[test]
+fn independent_role_errors_survive_missing_providers() {
+    let f = Fixture::new();
+    f.write("widgets/plain.yaml", "icon: P\naction: [echo]");
+    f.invalid(
+        "islands:
+  - position: center
+    widgets: [bar.clock]
+    dynamic: {activities: [battery]}
+  - widgets: [lost, audio, speaker, timer]
+widgets:
+  timer: {interactions: {right: 'popup:plain'}}
+  speaker: {use: audio}",
+        "Unknown definition 'lost'",
+    );
+    let errors = f.check_errors();
+    for problem in [
+        "Missing definition 'lost'",
+        "activity 'battery'",
+        "plain has no popup",
+        "only one audio",
+    ] {
+        assert_eq!(errors.matches(problem).count(), 1, "{errors}");
+    }
+}
+
+#[test]
+fn invalid_clock_does_not_stop_independent_dependency_checks() {
+    let f = Fixture::new();
+    f.invalid(
+        "islands:
+  - position: center
+    widgets: [bar.clock]
+    dynamic: {activities: [missing-activity]}
+  - widgets: [timer, lost]
+widgets:
+  timer: {interactions: {right: 'popup:missing-target'}}
+bar:
+  clock: {interactions: {left: 'popup:from-clock', scroll: adjust}}",
+        "unsupported binding",
+    );
+    let errors = f.check_errors();
+    assert!(errors.contains("unsupported binding"), "{errors}");
+    for name in ["lost", "missing-activity", "missing-target", "from-clock"] {
+        assert_eq!(
+            errors
+                .matches(&format!("Missing definition '{name}'"))
+                .count(),
+            1,
+            "{errors}"
+        );
+    }
+}
+
+#[test]
+fn broken_providers_keep_their_effective_shortcuts_and_source_sites() {
+    let f = Fixture::new();
+    let check = |source: &str, reason: &str, file: &str, line: usize| {
+        f.invalid(
+            &format!("islands: [{{widgets: [lost]}}]\nwidgets:\n  lost:\n{source}"),
+            reason,
+        );
+        let report = pleat::inspect(&f.path("pleat.yaml"), Path::new("config"), None).unwrap();
+        let target = report.references_to("absent").next().unwrap();
+        assert!(target.site.file.ends_with(file));
+        assert_eq!(target.site.line, line);
+        assert!(report.references_to("disabled").next().is_none());
+        let errors = f.check_errors();
+        assert!(errors.contains("Missing definition 'absent'"), "{errors}");
+        assert!(errors.contains("lost.right opens popup"), "{errors}");
+        assert!(!errors.contains("disabled"), "{errors}");
+    };
+    let explicit = "    interactions: {right: 'popup:absent'}";
+    check(explicit, "Unknown definition 'lost'", "pleat.yaml", 4);
+    f.write("widgets/lost.yaml", "icon: [");
+    check(explicit, "lost.yaml", "pleat.yaml", 4);
+    f.write(
+        "widgets/lost.yaml",
+        "source: timer\ninteractions: {left: 'popup:disabled', right: 'popup:absent'}",
+    );
+    check(
+        "    settings: {nonexistent: 1}\n    interactions: {left: none}",
+        "unknown widget setting",
+        "lost.yaml",
+        2,
+    );
+    check(
+        "    settings: {nonexistent: 1}\n    interactions: {left: none, right: 'popup:absent'}",
+        "unknown widget setting",
+        "pleat.yaml",
+        5,
+    );
+}
+
+#[test]
+fn placements_are_distinct_from_feedback_and_popup_dependencies() {
+    use pleat::ReferenceKind::*;
+    let f = Fixture::new();
+    let config = f.load(
+        "islands:
+  - position: center
+    widgets: [bar.clock]
+    dynamic: {activities: {left: [timer]}, feedback: [audio]}
+  - widgets: [timer, audio]
+bar: {clock: {interactions: {middle: 'popup:timer'}}}
+widgets:
+  timer: {interactions: {right: 'popup:note'}}
+  note: {use: timer}",
+    );
+    let ids = |key: &str| {
+        config[key]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|w| w["id"].as_str().unwrap())
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(ids("widgets"), ["timer", "audio"]);
+    assert_eq!(ids("auxiliary"), ["bar.clock", "note"]);
+    let report = pleat::inspect(&f.path("pleat.yaml"), Path::new("config"), None).unwrap();
+    let timer = report.placements_of("timer").collect::<Vec<_>>();
+    assert_eq!(timer.len(), 2);
+    assert!(matches!(&timer[0].kind, Activity { side, .. } if side.as_deref() == Some("left")));
+    assert_eq!(timer[0].site.line, 4);
+    assert!(matches!(&timer[1].kind, Button { position, .. } if position == "right"));
+    assert_eq!(timer[1].site.line, 5);
+    assert_eq!(report.placements_of("audio").count(), 1);
+    assert!(
+        report
+            .references_to("audio")
+            .any(|r| matches!(r.kind, Feedback))
+    );
+    assert_eq!(report.placements_of("note").count(), 0);
+    assert_eq!(report.incoming_shortcuts("timer").count(), 1);
+    assert_eq!(report.incoming_shortcuts("note").count(), 1);
+    assert_eq!(report.references_to("timer").count(), 5);
+    assert_eq!(
+        report
+            .active_instances()
+            .map(|(id, _)| id)
+            .collect::<Vec<_>>(),
+        ["timer", "audio", "note"]
+    );
+}
+
+#[test]
+fn human_setting_errors_keep_the_validator_reason_and_received_value() {
+    let f = Fixture::new();
+    f.write(
+        "widgets/plain.yaml",
+        "icon: D
+action: [echo]
+settings:
+  increment: {type: integer, default: 2}
+  stepper: {type: integer, default: 2, step: 2}
+  offset: {type: integer, default: 1, min: 1, step: 2}",
+    );
+    for (key, value, reason) in [
+        ("increment", 2147483648_i64, "expected a 32-bit integer"),
+        ("increment", -2147483649, "expected a 32-bit integer"),
+        ("stepper", 3, "must follow step 2 starting at 0"),
+        ("offset", 4, "must follow step 2 starting at 1"),
+    ] {
+        f.invalid(
+            &format!("islands: [{{widgets: [plain]}}]\nwidgets: {{plain: {{settings: {{{key}: {value}}}}}}}"),
+            reason,
+        );
+        let errors = f.check_errors();
+        assert!(errors.contains(reason), "{errors}");
+        assert!(errors.contains(&format!("received {value}")), "{errors}");
+        assert!(
+            errors.contains(&format!("widgets.plain.settings.{key}")),
+            "{errors}"
+        );
+    }
+}
+
+#[test]
+fn profile_suggestions_only_include_selectable_names() {
+    let f = Fixture::new();
+    let layout = "islands: []\nprofiles: {laptop: laptop.yaml}";
+    f.invalid(
+        &format!("{layout}\nmachines: {{desktop: bas}}"),
+        "needs a declared profile",
+    );
+    let errors = f.check_errors();
+    assert!(errors.contains("Available profiles: laptop."), "{errors}");
+    assert!(!errors.contains("base"), "{errors}");
+    f.invalid(
+        &format!("{layout}\nmachines: {{desktop: lapto}}"),
+        "Did you mean 'laptop'?",
+    );
+    f.invalid(
+        "islands: []\nmachines: {desktop: bas}",
+        "needs a declared profile",
+    );
+    assert!(!f.check_errors().contains("Available profiles"));
+    f.write("pleat.yaml", layout);
+    let explicit = f.with_profile("check", Some("bas"));
+    assert!(
+        explicit["error"]
+            .as_str()
+            .unwrap()
+            .contains("Did you mean 'base'?")
+    );
+}
+
+#[test]
+fn definition_suggestions_only_include_usable_paths() {
+    let f = Fixture::new();
+    let layout = "islands: [{widgets: [zaar]}]\nwidgets: {unused: {use: zaac}}";
+    fs::create_dir(f.path("widgets/zaab.yaml")).unwrap();
+    f.invalid(layout, "Unknown definition 'zaar'");
+    assert!(!f.check_errors().contains("Did you mean"));
+    f.write("widgets/zaab/widget.yaml", "source: timer");
+    f.invalid(layout, "Did you mean 'zaab'?");
+    assert_eq!(f.check_errors().matches("Did you mean 'zaab'?").count(), 2);
+    f.write("widgets/zaad.yaml", "source: timer");
+    f.write("widgets/zaad/widget.yaml", "source: timer");
+    f.invalid(
+        "islands: [{widgets: [zaadd]}]",
+        "Unknown definition 'zaadd'",
+    );
+    assert!(!f.check_errors().contains("Did you mean 'zaad'?"));
+}
+
+#[test]
+fn failed_clock_replacements_do_not_activate_automatic_clock_shortcuts() {
+    let f = Fixture::new();
+    f.write(
+        "widgets/custom.yaml",
+        "source: clock\npopup: {qml: Missing.qml}",
+    );
+    for (desk, reason) in [
+        (
+            "use: clock, settings: {unknown: 1}",
+            "unknown widget setting",
+        ),
+        ("use: custom", "Missing.qml"),
+    ] {
+        let yaml = format!(
+            "islands: [{{widgets: [desk, audio]}}]
+bar:
+  clock: {{interactions: {{left: 'popup:missing', middle: 'popup:other'}}}}
+widgets:
+  desk: {{{desk}}}
+  other: {{use: audio}}"
+        );
+        f.invalid(&yaml, reason);
+        let report = pleat::inspect(&f.path("pleat.yaml"), Path::new("config"), None).unwrap();
+        assert_eq!(report.errors.len(), 1, "{:?}", report.errors);
+        assert_eq!(report.incoming_shortcuts("missing").count(), 0);
+        assert!(!report.instances.contains_key("other"));
+        f.invalid(
+            &format!("{yaml}\n  audio: {{interactions: {{middle: 'popup:bar.clock'}}}}"),
+            reason,
+        );
+        let errors = f.check_errors();
+        assert!(errors.contains("popup target 'bar.clock'"), "{errors}");
+        assert!(!errors.contains("Missing definition"), "{errors}");
+    }
+
+    // An explicit clock remains active. An unavailable definition has no known source.
+    for (buttons, desk) in [
+        ("bar.clock, desk", "use: clock, settings: {unknown: 1}"),
+        ("desk", "use: unknown-clock"),
+    ] {
+        let yaml = format!(
+            "islands: [{{widgets: [{buttons}]}}]\nbar: {{clock: {{interactions: {{left: 'popup:missing'}}}}}}\nwidgets: {{desk: {{{desk}}}}}"
+        );
+        f.write("pleat.yaml", &yaml);
+        assert!(f.check_errors().contains("Missing definition 'missing'"));
+    }
+}
+
+#[test]
+fn invalid_instance_ids_keep_explicit_dependencies_without_becoming_paths() {
+    let f = Fixture::new();
+    f.invalid(
+        "islands: [{widgets: [BadName]}]
+widgets:
+  BadName:
+    use: missing-pkg
+    interactions:
+      left: 'popup:also-missing'",
+        "invalid widget ID 'BadName'",
+    );
+    let report = pleat::inspect(&f.path("pleat.yaml"), Path::new("config"), None).unwrap();
+    assert_eq!(
+        report.missing_definitions().into_iter().collect::<Vec<_>>(),
+        ["also-missing", "missing-pkg"]
+    );
+    let shortcut = report.incoming_shortcuts("also-missing").next().unwrap();
+    assert_eq!(shortcut.site.line, 6);
+    assert_eq!(shortcut.site.path, "widgets.BadName.interactions.left");
+    let errors = f.check_errors();
+    for message in [
+        "invalid widget ID 'BadName'",
+        "Missing definition 'missing-pkg'",
+        "Missing definition 'also-missing'",
+    ] {
+        assert!(errors.contains(message), "{errors}");
+    }
+
+    f.write(
+        "private.yaml",
+        "source: timer\ninteractions: {left: 'popup:never'}",
+    );
+    let snapshot = f.invalid("islands: [{widgets: ['../private']}]\nwidgets: {'../private': {interactions: {right: 'popup:absent'}}}", "invalid widget ID '../private'");
+    assert!(
+        !snapshot["watch"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|p| p.as_str().unwrap().contains("private"))
+    );
+    let errors = f.check_errors();
+    assert!(
+        errors.contains("Missing definition 'absent'") && !errors.contains("never"),
+        "{errors}"
+    );
+}
+
+#[test]
+fn invalid_popup_reports_every_gesture_together() {
+    let f = Fixture::new();
+    f.write("widgets/plain.yaml", "icon: P\naction: [echo]");
+    f.write("links.yaml", "widgets:\n  timer:\n    interactions:\n      left: 'popup:plain'\n      middle: 'popup:plain'");
+    f.invalid("imports: [links.yaml]\nislands: [{widgets: [timer, audio]}]\nwidgets: {audio: {interactions: {right: 'popup:plain'}}}", "plain has no popup");
+    let report = pleat::inspect(&f.path("pleat.yaml"), Path::new("config"), None).unwrap();
+    assert_eq!(report.incoming_shortcuts("plain").count(), 3);
+    assert_eq!(report.errors.len(), 1);
+    let errors = f.check_errors();
+    assert_eq!(errors.matches("plain has no popup").count(), 1, "{errors}");
+    for site in [
+        "links.yaml: line 4: widgets.timer.interactions.left",
+        "links.yaml: line 5: widgets.timer.interactions.middle",
+        "pleat.yaml: line 3: widgets.audio.interactions.right",
+    ] {
+        assert!(errors.contains(site), "{errors}");
+    }
+    assert_eq!(report.errors[0].site().unwrap().line, 4);
+}
+
+fn failed_diagnostic(home: &Path, config: &Path, args: &[&str]) -> String {
+    let out = Command::new(env!("CARGO_BIN_EXE_pleat"))
+        .env_remove("PLEAT_PROFILE")
+        .env("HOME", home)
+        .args(args)
+        .arg("--config")
+        .arg(config)
+        .output()
+        .unwrap();
+    assert_eq!(out.status.code(), Some(1), "{out:?}");
+    String::from_utf8([out.stdout, out.stderr].concat()).unwrap()
+}
+
+#[test]
+fn only_human_diagnostics_shorten_home_paths() {
+    let f = Fixture::new();
+    let home = f.path("my home");
+    let layout = f.write(
+        "my home/lab/bad file.yaml",
+        "islands: [{widgets: [timer]}]\nwidgets: {timer: {interactions: {left: 'popup:absent'}}}",
+    );
+    let run = |config: &Path, args: &[&str]| failed_diagnostic(&home, config, args);
+    let errors = run(&layout, &["check"]);
+    assert!(errors.contains("~/lab/bad file.yaml:2"), "{errors}");
+    assert_eq!(
+        errors.matches("timer.left opens popup").count(),
+        1,
+        "{errors}"
+    );
+    assert!(
+        errors.contains("--config ~/'lab/bad file.yaml'"),
+        "{errors}"
+    );
+    assert!(!errors.contains(home.to_str().unwrap()), "{errors}");
+    let result: Value = serde_json::from_str(&run(&layout, &["check", "--json"])).unwrap();
+    assert!(
+        result["error"]
+            .as_str()
+            .unwrap()
+            .contains(layout.to_str().unwrap())
+    );
+    assert_eq!(result["path"], json!(layout));
+
+    f.write("my home/lab/widgets/plain.yaml", "icon: P");
+    let listing = run(&layout, &["widgets"]);
+    assert!(listing.contains("~/lab/widgets/plain.yaml"), "{listing}");
+    assert!(!listing.contains(home.to_str().unwrap()), "{listing}");
+    f.write(
+        "my home/lab/bad file.yaml",
+        "islands: [{widgets: [timer]}]\nwidgets: {timer: {settings: {unknown: 1}}}",
+    );
+    let errors = run(&layout, &["check"]);
+    assert!(errors.contains("~/lab/bad file.yaml: line 2"), "{errors}");
+    f.write("my home/lab/bad file.yaml", "islands: wrong");
+    let errors = run(&layout, &["check"]);
+    assert!(errors.contains("~/lab/bad file.yaml: line 1"), "{errors}");
+    for dir in ["my home-extra", "my home:backup"] {
+        let sibling = f.write(&format!("{dir}/bad.yaml"), "islands: wrong");
+        let errors = run(&sibling, &["check"]);
+        assert!(errors.contains(sibling.to_str().unwrap()), "{errors}");
+    }
+}
+
+#[test]
+fn suggestions_respect_the_selected_instance_and_definition_names() {
+    let f = Fixture::new();
+    f.write(
+        "desk.yaml",
+        "widgets: {timer: {use: nomatch}, countdown: {use: timer}}",
+    );
+    for target in ["timee", "countdow"] {
+        for layout in [
+            format!("islands: [{{widgets: [{target}]}}]"),
+            format!("islands: []\nbar: {{clock: {{interactions: {{left: 'popup:{target}'}}}}}}"),
+            format!(
+                "islands: [{{position: center, widgets: [bar.clock], dynamic: {{activities: [{target}]}}}}]"
+            ),
+        ] {
+            f.write(
+                "pleat.yaml",
+                &format!("profiles: {{desk: desk.yaml}}\n{layout}"),
+            );
+            let base = f.with_profile("check", Some("base"));
+            let desk = f.with_profile("check", Some("desk"));
+            let base_error = base["error"].as_str().unwrap();
+            let desk_error = desk["error"].as_str().unwrap();
+            assert_eq!(
+                base_error.contains("Did you mean 'timer'?"),
+                target == "timee",
+                "{base_error}"
+            );
+            assert!(
+                !desk_error.contains("Did you mean 'timer'?"),
+                "{desk_error}"
+            );
+            assert_eq!(
+                desk_error.contains("Did you mean 'countdown'?"),
+                target == "countdow",
+                "{desk_error}"
+            );
+        }
+    }
+    // Explicit use always refers directly to a definition, even when shadowed.
+    f.invalid(
+        "islands: [{widgets: [button]}]\nwidgets: {button: {use: timee}, timer: {use: nomatch}}",
+        "Did you mean 'timer'?",
+    );
+    let snapshot = f.invalid("islands: [{widgets: [button]}]\nwidgets: {button: {use: countdow}, countdown: {use: timer}}", "Unknown definition 'countdow'");
+    assert!(!snapshot["error"].as_str().unwrap().contains("Did you mean"));
+}
+
+#[test]
+fn grouped_missing_definitions_keep_both_kinds_of_suggestion() {
+    let f = Fixture::new();
+    for (buttons, primary) in [
+        ("timex, chosen", "timea"),
+        ("chosen, timex", "timer"),
+        ("timex", "timea"),
+    ] {
+        let yaml = format!(
+            "islands: [{{widgets: [{buttons}]}}]
+widgets:
+  chosen: {{use: timex}}
+  timea: {{use: timer}}"
+        );
+        f.invalid(&yaml, &format!("Did you mean '{primary}'?"));
+        let errors = f.check_errors();
+        assert_eq!(
+            errors.contains("chosen  right island"),
+            buttons.contains("chosen")
+        );
+        assert!(!errors.contains("Unplaced"), "{errors}");
+        for message in [
+            "Missing definition 'timex'",
+            "timex  right island",
+            "chosen  uses timex",
+            "Instance 'timex': Did you mean 'timea'?",
+            "Definition in `use`: Did you mean 'timer'?",
+        ] {
+            assert_eq!(errors.matches(message).count(), 1, "{errors}");
+        }
+    }
+}
+
+#[test]
+fn rejected_values_are_literal_even_when_they_contain_a_source_path() {
+    let f = Fixture::new();
+    let home = f.root.path();
+    f.write(
+        "widgets/demo.yaml",
+        "source: timer\nsettings: {increment: {type: integer, default: 1}}",
+    );
+    let file = f.path("pleat.yaml");
+    let literal = format!(
+        "read {}/notes and {}: line 4: widgets.demo.settings.increment",
+        home.display(),
+        file.display()
+    );
+    let layout = format!(
+        "islands: [{{widgets: [demo]}}]\nwidgets:\n  demo:\n    settings: {{increment: '{literal}'}}"
+    );
+    f.write("pleat.yaml", &layout);
+    for command in ["check", "widgets"] {
+        let errors = failed_diagnostic(home, &file, &[command]);
+        assert!(
+            errors.contains(&format!("received {literal:?}")),
+            "{errors}"
+        );
+        assert!(
+            errors.contains("~/pleat.yaml: line 4: widgets.demo.settings.increment"),
+            "{errors}"
+        );
+        let json = failed_diagnostic(home, &file, &[command, "--json"]);
+        let result: Value = serde_json::from_str(&json).unwrap();
+        let message = if command == "check" {
+            &result["error"]
+        } else {
+            &result[0]["error"]
+        };
+        let error = message.as_str().unwrap();
+        assert!(error.contains(&format!("received {literal:?}")), "{error}");
+        assert!(
+            error.contains(&format!("{}: line 4:", file.display())),
+            "{error}"
+        );
+        assert!(!error.contains("~/pleat.yaml"), "{error}");
+    }
+}
+
+#[test]
+fn failed_checks_report_the_selected_profile_only_after_selection() {
+    let f = Fixture::new();
+    let host = fs::read_to_string("/proc/sys/kernel/hostname").unwrap();
+    let path = f.write("pleat.yaml", &format!(
+        "profiles: {{desk: desk.yaml}}\nmachines: {{'{}': desk}}\nislands: [{{widgets: [absent]}}]", host.trim()
+    ));
+    f.write("desk.yaml", "islands: [{widgets: [lost]}]");
+    let run = |args: &[&str], env: Option<&str>| {
+        let mut check = Command::new(env!("CARGO_BIN_EXE_pleat"));
+        check.env_remove("PLEAT_PROFILE");
+        if let Some(value) = env {
+            check.env("PLEAT_PROFILE", value);
+        }
+        let out = check
+            .args(["check", "--config"])
+            .arg(&path)
+            .args(args)
+            .output()
+            .unwrap();
+        assert_eq!(out.status.code(), Some(1), "{out:?}");
+        assert!(out.stdout.is_empty());
+        String::from_utf8(out.stderr).unwrap()
+    };
+    for (args, env, expected) in [
+        (&["--profile", "desk"][..], Some("base"), "desk (--profile)"),
+        (&[], Some("desk"), "desk (PLEAT_PROFILE)"),
+        (&[], None, "desk (hostname match)"),
+        (&["--profile", "base"], None, "base (--profile)"),
+    ] {
+        let error = run(args, env);
+        assert!(
+            error.contains(expected) && error.contains("pleat.yaml"),
+            "{error}"
+        );
+    }
+    let error = run(&["--profile", "unknown"], None);
+    assert!(!error.contains("Profile "), "{error}");
+    f.write("pleat.yaml", "islands: [{widgets: [absent]}]");
+    assert!(run(&[], None).contains("base (fallback)"));
+    f.write("pleat.yaml", "imports: [missing.yaml]\nislands: []");
+    assert!(run(&[], None).contains("base (fallback)"));
+    f.write("pleat.yaml", "islands: [");
+    assert!(!run(&[], None).contains("Profile "));
+}
+
+#[test]
+fn nested_imports_and_ambiguous_definitions_shorten_only_human_paths() {
+    let f = Fixture::new();
+    let home = f.root.path();
+    let file = f.write("pleat.yaml", "profiles: {desk: desk.yaml}\nislands: []");
+    f.write("desk.yaml", "imports: [part.yaml]");
+    f.write("part.yaml", "imports: [missing.yaml]");
+    let args = ["check", "--profile", "desk"];
+    let error = failed_diagnostic(home, &file, &args);
+    assert!(error.contains("desk (--profile)"), "{error}");
+    assert!(!error.contains(home.to_str().unwrap()), "{error}");
+    let json = f.with_profile("check", Some("desk"));
+    for name in ["pleat.yaml", "desk.yaml", "part.yaml", "missing.yaml"] {
+        assert!(error.contains(&format!("~/{name}")), "{error}");
+        assert!(
+            json["error"]
+                .as_str()
+                .unwrap()
+                .contains(f.path(name).to_str().unwrap()),
+            "{json}"
+        );
+    }
+
+    for (fragment, problem) in [
+        ("imports: [pleat.yaml]", "import cycle at ~/pleat.yaml"),
+        ("islands: wrong", "~/part.yaml: line 1"),
+        (
+            "islands: []\nislands: []",
+            "~/part.yaml: line 2: duplicate key",
+        ),
+        ("islands: [", "~/part.yaml: unclosed"),
+    ] {
+        f.write("part.yaml", fragment);
+        let error = failed_diagnostic(home, &file, &args);
+        assert!(error.contains(problem), "{error}");
+        assert!(!error.contains(home.to_str().unwrap()), "{error}");
+    }
+
+    f.write("pleat.yaml", "islands: [{widgets: [demo]}]");
+    f.write("widgets/demo.yaml", "source: timer");
+    f.write("widgets/demo/widget.yaml", "source: timer");
+    for command in ["check", "widgets"] {
+        let error = failed_diagnostic(home, &file, &[command]);
+        assert!(!error.contains(home.to_str().unwrap()), "{error}");
+        let json = f.run(command);
+        let message = if command == "check" {
+            &json["error"]
+        } else {
+            &json[0]["error"]
+        };
+        for name in ["widgets/demo.yaml", "widgets/demo/widget.yaml"] {
+            assert!(error.contains(&format!("~/{name}")), "{error}");
+            assert!(
+                message
+                    .as_str()
+                    .unwrap()
+                    .contains(f.path(name).to_str().unwrap()),
+                "{message}"
+            );
+        }
+    }
+}
+
+#[test]
+fn runtime_comparisons_point_to_the_resolved_providers_and_keep_each_placement() {
+    let f = Fixture::new();
+    let private = |yaml: &str| {
+        f.write("pleat.yaml", yaml);
+        let public = f.run("check");
+        let mut report = f.json(&["check", "--runtime-report"], None);
+        let map = report.as_object_mut().unwrap().remove("instances").unwrap();
+        assert_eq!(report, public);
+        for (id, item) in map.as_object().unwrap() {
+            let slot = &item["provider"];
+            let provider =
+                &report["config"][slot[0].as_str().unwrap()][slot[1].as_u64().unwrap() as usize];
+            assert_eq!(provider["id"], *id);
+            assert!(item.get("settings").is_none());
+        }
+        map
+    };
+    let layout = "islands:
+  - id: hub
+    position: center
+    widgets: [bar.clock]
+    dynamic: {activities: {left: [work]}, feedback: [audio]}
+  - id: tools
+    widgets: [audio, work]
+widgets:
+  work: {use: timer, interactions: {right: 'popup:note'}}
+  note: {use: timer}
+  dormant: {use: timer}
+bar: {clock: {interactions: {middle: 'popup:work'}}}";
+    let instances = private(layout);
+    assert_eq!(instances.as_object().unwrap().len(), 4);
+    assert_eq!(instances["work"]["definition"], "timer");
+    assert_eq!(
+        instances["work"]["placements"],
+        json!([
+            {"role":"activity","island":"hub","side":"left","index":0,"order":0},
+            {"role":"button","island":"tools","position":"right","index":1,"order":0}
+        ])
+    );
+    assert_eq!(
+        instances["audio"]["placements"].as_array().unwrap().len(),
+        1
+    );
+    assert_eq!(instances["note"]["placements"], json!([]));
+    assert_eq!(instances["bar.clock"]["placements"][0]["island"], "hub");
+    assert_eq!(instances, private(&format!("\n\n{layout}")));
+    assert_eq!(private("islands: []")["bar.clock"]["placements"], json!([]));
+
+    let center =
+        "{id: hub, position: center, widgets: [bar.clock], dynamic: {activities: [timer]}}";
+    let right = "{id: tools, widgets: [timer]}";
+    let shared = private(&format!("islands: [{center}, {right}]"));
+    let swapped = private(&format!("islands: [{right}, {center}]"));
+    assert_eq!(shared["timer"], swapped["timer"]);
+
+    let first = "{id: one, widgets: [timer]}";
+    let second = "{id: two, widgets: [stopwatch]}";
+    let left = "{id: tools, position: left, widgets: [audio]}";
+    let original = private(&format!("islands: [{first}, {left}, {second}]"));
+    let reordered = private(&format!("islands: [{second}, {first}, {left}]"));
+    let regrouped = private(&format!("islands: [{left}, {first}, {second}]"));
+    for id in ["timer", "stopwatch"] {
+        assert_ne!(original[id]["placements"], reordered[id]["placements"]);
+        assert_eq!(original[id]["placements"], regrouped[id]["placements"]);
+    }
+    assert_eq!(
+        original["audio"]["placements"],
+        reordered["audio"]["placements"]
+    );
+}
+
+#[test]
+fn runtime_rejection_preserves_the_validator_reason_without_changing_check_json() {
+    let f = Fixture::new();
+    f.write(
+        "widgets/demo.yaml",
+        "source: timer\nsettings: {stepper: {type: integer, default: 2, step: 2}}",
+    );
+    for (key, value, reason, declared) in [
+        ("stepper", "2147483648", "expected a 32-bit integer", true),
+        ("stepper", "3", "must follow step 2 starting at 0", true),
+        (
+            "stepper",
+            "[1,2]",
+            "expected a boolean, number or text",
+            false,
+        ),
+        ("removed", "42", "unknown widget setting", false),
+    ] {
+        let yaml = format!(
+            "islands: [{{widgets: [demo]}}]\nwidgets: {{demo: {{settings: {{{key}: {value}}}}}}}"
+        );
+        let public = f.invalid(&yaml, reason);
+        let mut report = f.json(&["check", "--runtime-report"], None);
+        let fields = report.as_object_mut().unwrap();
+        let rejection = fields.remove("rejected").unwrap();
+        assert_eq!(rejection["reason"], reason);
+        assert_eq!(rejection["site"]["line"], 2);
+        assert_eq!(rejection["receivedJson"], value);
+        assert_eq!(rejection["instance"], "demo");
+        assert_eq!(rejection["key"], key);
+        assert_eq!(rejection.get("specJson").is_some(), declared);
+        if !declared {
+            assert!(!public["error"].as_str().unwrap().contains("received"));
+        }
+        let message = fields.remove("diagnostic").unwrap();
+        assert!(message.as_str().unwrap().contains("pleat.yaml: line 2"));
+        assert_eq!(report, public);
     }
 }

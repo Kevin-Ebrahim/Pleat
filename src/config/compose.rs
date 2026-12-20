@@ -1,4 +1,5 @@
 use super::{
+    FileContext,
     document::{self, Document},
     schema::LAYOUT,
 };
@@ -19,48 +20,48 @@ pub(super) fn load(
     path: &Path,
     files: &mut Files,
     requested: Option<&str>,
+    selected: &mut Option<String>,
 ) -> Result<(Document, Option<String>, Resets)> {
     let mut loader = Loader {
         files,
         active: Vec::new(),
         remaining: 256,
         requested,
-        selected: None,
+        selected,
         resets: vec![],
     };
     let mut layout = Document::new(path);
-    loader.apply(path, &mut layout)?;
+    let profile = loader.apply(path, &mut layout)?;
     LAYOUT.check(&layout, "")?;
-    Ok((layout, loader.selected, loader.resets))
+    Ok((layout, profile, loader.resets))
 }
 
 struct Loader<'a> {
     files: &'a mut Files,
     requested: Option<&'a str>,
-    selected: Option<String>,
+    selected: &'a mut Option<String>,
     resets: Resets,
     active: Vec<PathBuf>,
     remaining: usize,
 }
 
 impl Loader<'_> {
-    fn apply(&mut self, path: &Path, layout: &mut Document) -> Result<()> {
+    fn apply(&mut self, path: &Path, layout: &mut Document) -> Result<Option<String>> {
         assets::watch_asset(path, self.files);
         let identity = path
             .canonicalize()
-            .with_context(|| path.display().to_string())?;
+            .map_err(|e| FileContext::read(path, e))?;
         ensure!(
             identity.is_file(),
             "{} must be a regular file",
             path.display()
         );
         if self.active.contains(&identity) {
-            bail!("import cycle at {}", path.display());
+            bail!(FileContext::At("import cycle", path.to_owned()));
         }
         ensure!(
             self.active.len() < 32,
-            "imports exceed 32 levels at {}",
-            path.display()
+            FileContext::At("imports exceed 32 levels", path.to_owned())
         );
         ensure!(
             self.remaining > 0,
@@ -70,7 +71,16 @@ impl Loader<'_> {
         self.active.push(identity);
         let mut document = document::read(path)?;
         let profile = if self.active.len() == 1 {
-            super::profiles::select(&mut document, self.requested)?
+            let selection = super::profiles::select(&mut document, self.requested)?;
+            // Remember even the implicit base for errors in later imports.
+            // Only explicitly configured profiles belong in the runtime JSON.
+            *self.selected = Some(
+                selection
+                    .as_ref()
+                    .map_or("base", |p| p.name.as_str())
+                    .to_owned(),
+            );
+            selection
         } else {
             None
         };
@@ -85,21 +95,25 @@ impl Loader<'_> {
                 let file = local_path(entry)
                     .with_context(|| format!("{source}: imports[{i}] needs a local file path"))?;
                 let target = path.with_file_name(file).components().collect::<PathBuf>();
-                self.apply(&target, layout)
-                    .with_context(|| format!("{source}: imports[{i}]"))?;
+                self.apply(&target, layout).map_err(|e| {
+                    FileContext::new(
+                        source.file,
+                        format!(": line {}: imports[{i}]", source.line),
+                        e,
+                    )
+                })?;
             }
         }
         super::edits::apply(layout, &mut document, &mut self.resets)?;
         LAYOUT.fragment(&document, "")?;
         layout.overlay(document);
-        if let Some(profile) = profile {
-            if let Some(file) = profile.file {
-                self.apply(&file, layout)
-                    .with_context(|| format!("{}: profile '{}'", path.display(), profile.name))?;
-            }
-            self.selected = Some(profile.name);
+        if let Some(profile) = &profile
+            && let Some(file) = &profile.file
+        {
+            self.apply(file, layout)
+                .map_err(|e| FileContext::new(path, format!(": profile '{}'", profile.name), e))?;
         }
         self.active.pop();
-        Ok(())
+        Ok(profile.map(|p| p.name))
     }
 }

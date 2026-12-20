@@ -7,6 +7,8 @@ PanelButton {
     required property string fallback
     property int size: 18
     property bool pending: false
+    property bool accented: false
+    property real iconRotation: 0
     width: 32; height: 32
     labelOpacity: 0
     Glyph {
@@ -15,11 +17,13 @@ PanelButton {
         family: root.tones.family
         icon: root.icon
         fallback: root.fallback
+        rotation: selected ? root.iconRotation : 0
         tint: tintFade.value
         ColorFade {
             id: tintFade
             motionEnabled: root.tones.motionEnabled && !root.activeFocus
-            target: root.hovered || root.activeFocus ? root.tones.ink : root.tones.muted
+            target: root.accented ? root.tones.accent
+                : root.hovered || root.activeFocus ? root.tones.ink : root.tones.muted
         }
         size: root.size
         opacity: 1 - spinner.opacity

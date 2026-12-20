@@ -3,18 +3,27 @@ use anyhow::{Result, bail};
 use pleat::{Definition, Entry, Inspection, Manifest, Origin, Site};
 use std::path::Path;
 
+fn placements(report: &Inspection, id: &str) -> String {
+    report
+        .placements_of(id)
+        .chain(report.incoming_shortcuts(id))
+        .map(crate::terminal::reference)
+        .collect::<Vec<_>>()
+        .join(", ")
+}
+
 pub fn list(entries: &[Entry], report: &Inspection, defaults: &Path) {
     let mut groups = [Vec::new(), Vec::new(), Vec::new()];
     for row in entries {
         let id = &row.id;
-        let places = report.placements(id);
+        let places = placements(report, id);
         match &row.definition {
             Definition::Resolved {
                 path: file,
                 definition_id,
                 ..
             } => {
-                if !places.is_empty() && places != "unplaced" {
+                if !places.is_empty() {
                     groups[0].push(format!("{id:<20} {definition_id:<16} {places}"));
                 } else {
                     let group = if file.starts_with(defaults.join("widgets")) {
@@ -30,7 +39,9 @@ pub fn list(entries: &[Entry], report: &Inspection, defaults: &Path) {
                     groups[group].push(format!("{id}{alias}"));
                 }
             }
-            Definition::Invalid { error } => groups[1].push(format!("{id}  {error}")),
+            Definition::Invalid { error } => {
+                groups[1].push(format!("{id}  {}", crate::terminal::diagnostic(error)))
+            }
         }
     }
     for (label, rows) in ["In use", "Local definitions", "Bundled definitions"]
@@ -101,6 +112,10 @@ pub fn describe(manifest: &Manifest) {
 
 pub fn show(layout: &Path, defaults: &Path, profile: Option<&str>, id: &str) -> Result<()> {
     let report = pleat::inspect(layout, defaults, profile)?;
+    let problem = report
+        .errors
+        .iter()
+        .find(|e| matches!(&e.failure, pleat::Failure::Provider(name) if name == id));
     let instance = report.instances.get(id);
     if let Some(item) = instance {
         println!(
@@ -108,7 +123,7 @@ pub fn show(layout: &Path, defaults: &Path, profile: Option<&str>, id: &str) -> 
             heading(&format!("Instance · {id}")),
             item.definition
         );
-        let place = report.placements(id);
+        let place = placements(&report, id);
         println!(
             "Placement    {}",
             if place.is_empty() { "unplaced" } else { &place }
@@ -145,14 +160,14 @@ pub fn show(layout: &Path, defaults: &Path, profile: Option<&str>, id: &str) -> 
             println!("\nUsed by");
             for (name, item) in used {
                 let label = item.overrides.get("label").map(value).unwrap_or_default();
-                println!("  {name:<14} {label:<16} {}", report.placements(name));
+                println!("  {name:<14} {label:<16} {}", placements(&report, name));
             }
         }
-    } else if instance.is_none() && !report.errors.contains_key(id) {
+    } else if instance.is_none() && problem.is_none() {
         bail!("Unknown widget '{id}'. See `pleat widgets`.")
     }
-    if let Some(error) = report.errors.get(id) {
-        bail!("{error}")
+    if let Some(error) = problem {
+        bail!("{}", crate::terminal::diagnostic(error))
     }
     Ok(())
 }

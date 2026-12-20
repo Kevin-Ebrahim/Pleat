@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls.Basic
+import Quickshell
 import ".."
 import "../components"
 import "audio"
@@ -12,12 +13,13 @@ import "network"
 import "nightlight"
 import "notifications"
 import "time"
+import "tray"
 
 PopupTarget {
     id: root
     property bool twelveHour: false
     required property bool popupOpen
-    signal popupRequested(string id)
+    signal popupRequested(string id, bool immediate)
     readonly property alias clockLabel: label
     property bool dynamicClock: false
     readonly property bool clock: spec.source === "clock"
@@ -25,21 +27,28 @@ PopupTarget {
 
     provider: backend.item as WidgetState
     readonly property bool active: provider?.active ?? false
-    readonly property bool unread: (provider as NotificationsState)?.unread ?? false
+    readonly property TrayState tray: provider as TrayState
+    readonly property real pinWidth: (pins.item as Item)?.implicitWidth ?? 0
+    readonly property bool unread: tray?.attention ?? (provider as NotificationsState)?.unread ?? false
     readonly property bool failed: provider?.failed ?? false
     readonly property string displayedIcon: glyph.selected || glyph.fallback
     readonly property int pillInset: 3
     // Keep the hit target stable when hover or pressed styles change the radius.
     readonly property real hitRadius: Math.min(pill.width / 2, pill.height / 2, spec.radius ?? pill.baseRadius)
-    readonly property var paint: Style.paint(provider, !dynamicClock && pointer.containsMouse, popupOpen, pointer.pressed && pointer.containsMouse)
+    readonly property TrayPanel trayPanel: page?.trayPanel ?? null
+    readonly property var activePin: popupOpen && tray?.isPinned(trayPanel?.selected) ? trayPanel.selected : null
+    readonly property var paint: Style.paint(provider, !dynamicClock && pointer.containsMouse, popupOpen && !activePin, pointer.pressed && pointer.containsMouse)
     readonly property int cellWidth: spec.padding === undefined ? Style.diameter
         : Math.max(30, glyph.size + 6 + spec.padding * 2)
-    readonly property real iconCenter: clock || counter ? width / 2 : glyph.x + glyph.width / 2
+    readonly property real iconCenter: clock || counter ? width / 2 : face.x + glyph.x + glyph.width / 2
+    // Keep the anchor in bar coordinates while pin changes reflow the widget.
+    onPopupOpenChanged: if (popupOpen && trayPanel) trayPanel.gridCenter = x + iconCenter
+    readonly property real popupCenter: trayPanel && trayPanel.center >= 0 ? trayPanel.center - x : iconCenter
     readonly property bool interactive: Object.values(spec.interactions).some(value => value !== "none")
     visible: provider?.available ?? false
     height: Style.diameter
     width: clock ? (spec.padding === undefined ? Math.max(86, label.width + 40) : label.width + 2 * spec.padding)
-         : label.text ? label.x + label.width + pillInset + (spec.padding ?? Style.pillLabelPadding) : cellWidth
+         : label.text ? label.x + label.width + pillInset + (spec.padding ?? Style.pillLabelPadding) : pinWidth + cellWidth
     opacity: paint.opacity ?? 1
 
     Loader {
@@ -59,6 +68,7 @@ PopupTarget {
             case "night-light": return root.spec.missing_omarchy ? null : nightLight
             case "notifications": return notifications
             case "battery": return battery
+            case "tray": return systemTray
             default: return root.spec.activity ? customActivity : command
             }
         }
@@ -79,6 +89,38 @@ PopupTarget {
     Component { id: media; MediaState { spec: root.spec } }
     Component { id: network; NetworkState { spec: root.spec } }
     Component { id: notifications; NotificationsState { spec: root.spec } }
+    Component {
+        id: systemTray
+        TrayState {
+            spec: root.spec
+            onDismissRequested: pointer => root.page.host.dismiss(!pointer)
+            onMenuRequested: (item, pointer, pinCenter) => {
+                const opening = !root.page.selected || !root.page.host.opened
+                if (opening) root.popupRequested(root.spec.id, !pointer)
+                const panel = root.page.panel as TrayPanel
+                if (panel) panel.showMenu(item, pointer, root.x + (pinCenter < 0 ? root.iconCenter : pinCenter), opening)
+            }
+        }
+    }
+    Loader {
+        id: pins
+        active: !!root.tray?.pinned.length
+        sourceComponent: Row {
+            Repeater {
+                model: ScriptModel { values: root.tray?.pinned ?? [] }
+                delegate: TrayButton {
+                    required property var modelData
+                    tray: root.tray
+                    entry: modelData
+                    inBar: true
+                    menuOpen: root.activePin === entry
+                    hintsEnabled: !root.popupOpen
+                    width: root.cellWidth
+                    height: root.height
+                }
+            }
+        }
+    }
     Component { id: battery; BatteryState { spec: root.spec } }
     Component { id: nightLight; NightLightState { spec: root.spec } }
     Component { id: customActivity; CustomActivity { spec: root.spec } }
@@ -86,8 +128,8 @@ PopupTarget {
 
     function click(gesture, byPointer = false) {
         const binding = spec.interactions[gesture]
-        if (binding === "popup") popupRequested(spec.id)
-        else if (binding?.startsWith("popup:")) popupRequested(binding.slice(6))
+        if (binding === "popup") popupRequested(spec.id, !!tray && !byPointer)
+        else if (binding?.startsWith("popup:")) popupRequested(binding.slice(6), false)
         else if (binding === "action") {
             provider.pointerActivation = byPointer
             try { provider.trigger() }
@@ -98,6 +140,7 @@ PopupTarget {
     PressFace {
         id: face
         anchors.fill: parent
+        anchors.leftMargin: root.pinWidth
         down: pointer.pressed && pointer.containsMouse
         motionEnabled: root.provider?.tones.motionEnabled ?? true
         Surface {
@@ -133,7 +176,7 @@ PopupTarget {
             opacity: root.failed && root.spec.states?.failed?.opacity === undefined ? 0.4 : 1
         }
         Loader {
-            active: root.spec.source === "notifications"
+            active: !!root.tray || root.spec.source === "notifications"
             x: glyph.x + glyph.width - width * 0.65
             y: glyph.y - height * 0.25
             sourceComponent: UnreadDot {
@@ -179,6 +222,7 @@ PopupTarget {
     MouseArea {
         id: pointer
         anchors.fill: parent
+        anchors.leftMargin: root.pinWidth
         enabled: root.clock || root.interactive || !!root.spec.states?.hover
         hoverEnabled: enabled && !root.dynamicClock
         Loader {
@@ -208,7 +252,7 @@ PopupTarget {
             if (root.spec.interactions.scroll === "adjust") root.provider.scroll(wheel.angleDelta.y, !!(wheel.modifiers & Qt.ShiftModifier))
         }
         Accessible.name: root.clock ? label.text + ", " + (root.provider?.data.date ?? "")
-                                    : (root.provider?.title ?? root.spec.id) + (root.unread ? ", unread notifications" : "")
+                                    : (root.provider?.title ?? root.spec.id) + (root.unread ? (root.tray ? ", needs attention" : ", unread notifications") : "")
         Accessible.role: Accessible.Button
         Accessible.onPressAction: root.click("left")
     }

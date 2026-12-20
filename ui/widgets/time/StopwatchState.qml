@@ -6,7 +6,7 @@ import "Duration.js" as Duration
 
 WidgetState {
     id: root
-    property TimeStore store: TimeStore { spec: root.spec }
+    property WidgetStore store: WidgetStore { spec: root.spec }
     property ElapsedTimer clock: ElapsedTimer {}
     property bool running: false
     property double base: 0

@@ -10,6 +10,15 @@ from .pleat_cli import ROOT, snapshot
 from .sway import SwayTest
 
 
+def terminal_status(binary, env):
+    reader, writer = os.openpty()
+    with os.fdopen(reader, "rb") as terminal:
+        with os.fdopen(writer, "wb") as output:
+            result = subprocess.run([binary, "status"], env=env, stdout=output,
+                                    stderr=subprocess.PIPE, text=True, timeout=6)
+        return result, " ".join(terminal.read1(4096).decode().split()) if result.returncode == 0 else ""
+
+
 class ReloadSession(SwayTest):
     def setUp(self):
         super().setUp()
@@ -38,6 +47,103 @@ class ReloadSession(SwayTest):
 
 
 class CustomLaunchTest(ReloadSession):
+    def test_validator_start_failure_is_final_even_after_automatic_recovery(self):
+        validator = self.home / "validator"
+        self.env.update(PLEAT_EXECUTABLE=str(validator), PLEAT_SNAPSHOT=json.dumps(snapshot(self.layout, self.env)))
+        self.host = self.start("qs", "-n", "-p", ROOT / "ui")
+        self.expect(1, ["audio", "network"], False)
+
+        request = self.ipc("requestReload").stdout.strip()
+
+        def outcome(token=request):
+            return json.loads(self.ipc("reloadResult", token).stdout)
+
+        self.wait_for(lambda: outcome()["state"] != "pending")
+        failed = outcome()
+        self.assertEqual(failed["state"], "failed")
+        self.assertIn("validator", failed["error"])
+        self.expect(1, ["audio", "network"], False, "validator")
+
+        validator.symlink_to(ROOT / "pleat")
+        self.layout.write_text("islands: [{widgets: [stopwatch]}]")
+        self.expect(2, ["stopwatch"], False)
+        self.assertEqual(outcome(), failed)
+
+        # Hold a completed check open while a save and another manual reload
+        # arrive. The older result must not answer the newer request.
+        validator.rename(self.home / "real-validator")
+        gate = self.home / "release"
+        os.mkfifo(gate)
+        validator.write_text("""#!/bin/sh
+"$HOME/real-validator" "$@" || exit $?
+if [ "$1" = check ] && [ ! -e "$HOME/blocked" ]; then
+    exec 3<> "$HOME/release"
+    touch "$HOME/blocked"
+    read -r line <&3
+fi
+""")
+        validator.chmod(0o700)
+        held = self.ipc("requestReload").stdout.strip()
+        self.wait_for((self.home / "blocked").exists)
+        with os.fdopen(os.open(gate, os.O_WRONLY | os.O_NONBLOCK), "wb") as release:
+            try:
+                self.layout.write_text("islands: [{widgets: [timer]}]")
+                newer = self.ipc("requestReload").stdout.strip()
+                self.assertEqual(outcome(held)["state"], "superseded")
+                self.assertEqual(outcome(newer)["state"], "pending")
+            finally:
+                release.write(b"go\n")
+        self.expect(3, ["timer"], False)
+        self.assertEqual(outcome(newer)["state"], "applied")
+        self.assertEqual(outcome(held)["state"], "superseded")
+
+    def test_reload_preserves_exact_numbers_and_the_last_accepted_declaration(self):
+        widget = self.home / "widgets/demo.yaml"
+        widget.parent.mkdir()
+        widget.write_text("""icon: D
+settings: {n: {type: number, default: 0, max: 9007199254740995}}
+action: [echo, '{settings.n}']
+""")
+
+        def save(value):
+            self.layout.write_text(f"islands: [{{widgets: [demo]}}]\nwidgets: {{demo: {{settings: {{n: {value}}}}}}}")
+
+        def cli(*args):
+            return subprocess.run([ROOT / "pleat", *args], env=self.env, text=True,
+                                  capture_output=True, timeout=6, check=True)
+
+        save(9007199254740992)
+        launch = json.loads(cli("check", "--json", "--runtime-report", "--config", self.layout).stdout)
+        launch["watch"] = []
+        self.env.update(PLEAT_SNAPSHOT=json.dumps(launch), PLEAT_EXECUTABLE=str(ROOT / "pleat"))
+        self.host = self.start("qs", "-n", "-p", ROOT / "ui")
+        self.expect(1, ["demo"], False)
+        save(9007199254740993)
+        output = " ".join(cli("reload").stdout.split())
+        self.assertIn("demo.n 9007199254740992 → 9007199254740993", output)
+        self.expect(2, ["demo"], False)
+        save(9007199254740997)
+        rejected = cli("reload").stderr
+        self.assertIn("received 9007199254740997", rejected)
+        self.assertIn("Declared as number at most 9007199254740995", rejected)
+        self.assertIn("revision 2 with demo.n set to 9007199254740993", rejected)
+
+        save("[1, 2]")
+        invalid = cli("reload").stderr
+        self.assertIn("demo.n received [1,2]", invalid)
+        self.assertIn("expected a boolean, number or text", invalid)
+        self.assertIn("Last accepted declaration", invalid)
+        self.assertIn("number at most 9007199254740995", invalid)
+        self.assertIn("revision 2 with demo.n set to 9007199254740993", invalid)
+
+        widget.write_text("icon: D\naction: [echo]")
+        save(4)
+        removed = cli("reload").stderr
+        self.assertIn("demo.n received 4 (unknown widget setting)", removed)
+        self.assertIn("Last accepted declaration", removed)
+        self.assertIn("number at most 9007199254740995", removed)
+        self.assertIn("revision 2 with demo.n set to 9007199254740993", removed)
+
     def test_reload_remembers_rejection_after_profile_recovery(self):
         examples = ROOT / "config/examples"
         shutil.copytree(examples / "widgets/tally", self.home / "widgets/tally")
@@ -52,26 +158,63 @@ class CustomLaunchTest(ReloadSession):
                                   capture_output=True, timeout=6, check=True)
 
         save(2)
-        self.host = self.start("./pleat", "--config", self.layout, "--profile", "desk")
+        # Let the first manual reload own the edit. Its accepted snapshot restores
+        # the regular file watches for rejection and automatic recovery below.
+        launch = json.loads(cli("check", "--json", "--runtime-report", "--config", self.layout,
+                                "--profile", "desk").stdout)
+        launch["watch"] = []
+        self.env.update(PLEAT_SNAPSHOT=json.dumps(launch), PLEAT_PROFILE="desk",
+                        PLEAT_EXECUTABLE=str(ROOT / "pleat"))
+        self.host = self.start("qs", "-n", "-p", ROOT / "ui")
         self.expect(1, [], False)
-        save(4)
+        desk.write_text("""islands:
+  - position: center
+    widgets: [bar.clock]
+    dynamic: {activities: {right: [reps]}}
+  - widgets: [timer]
+widgets: {reps: {settings: {increment: 4}}}
+""")
         output = cli("reload").stdout
-        self.assertIn("revision 2", output, output)
-        self.expect(2, [], False)
+        self.assertCountEqual([" ".join(line.split()) for line in output.splitlines()],
+                              ["Reloaded revision 2", "Updated reps", "reps.increment 2 → 4",
+                               "Removed sets", "Added timer"])
+        self.expect(2, ["timer"], False)
         save(11)
-        failed = cli("reload").stderr
-        for text in ("desk.yaml:1", "reps.increment received 11", "revision 2", "set to 4"):
-            self.assertIn(text, failed)
+        failed = cli("reload")
+        self.assertEqual(failed.stdout, "")
+        for text in ("~/desk.yaml:1", "reps.increment received 11", "must be at most 10",
+                     "integer from 1 to 10", "revision 2", "set to 4"):
+            self.assertIn(text, failed.stderr)
+        self.expect(2, ["timer"], False, "must be at most 10")
+
+        result, status = terminal_status(ROOT / "pleat", self.env)
+        result.check_returncode()
+        for text in ("Config ~/pleat.yaml", "Profile desk", "Display HEADLESS-1", "Revision 2",
+                     "Widgets 3 (active providers)", "Last error", "~/desk.yaml", "must be at most 10"):
+            self.assertIn(text, status)
+        raw = json.loads(cli("status", "--json").stdout)["config"]
+        self.assertIn(str(desk), raw["error"])
+        self.assertEqual(raw["revision"], 2)
+
         request = self.ipc("requestReload").stdout.strip()
         self.wait_for(lambda: json.loads(self.ipc("reloadResult", request).stdout)["state"] == "rejected")
         desk.write_text("reset: [widgets.reps.settings.increment]")
         self.expect(3, [], False)
         earlier = json.loads(self.ipc("reloadResult", request).stdout)
-        self.assertEqual(earlier["details"]["received"], 11)
-        self.assertEqual(earlier["details"]["accepted"], 4)
+        self.assertEqual(earlier["details"]["reason"], "must be at most 10")
+        self.assertEqual(earlier["details"]["receivedJson"], "11")
+        self.assertEqual(earlier["details"]["acceptedJson"], "4")
         self.assertEqual(earlier["revision"], 2)
-        save(12)
-        self.assertIn("set to 1", cli("reload").stderr)
+        desk.write_text("widgets: {reps: {settings: {increment: [1, 2]}}}")
+        early = cli("reload").stderr
+        self.assertIn("~/desk.yaml:1", early)
+        self.assertIn("reps.increment received [1,2]", early)
+        self.assertIn("integer from 1 to 10", early)
+        self.assertIn("set to 1", early)
+        save(9007199254740993)
+        rejection = cli("reload").stderr
+        self.assertIn("received 9007199254740993", rejection)
+        self.assertIn("set to 1", rejection)
         save(3)
         self.expect(4, [], False)
         self.assertIn("Already up to date", cli("reload").stdout)
@@ -1066,6 +1209,62 @@ islands:
 
 
 class LauncherMigrationTest(SwayTest):
+    def test_same_installation_on_two_displays_uses_the_local_bar(self):
+        first = self.home / "first.yaml"
+        second = self.home / "second.yaml"
+        first.write_text("islands: [{widgets: [timer]}]")
+        second.write_text("islands: [{widgets: [stopwatch]}]")
+        self.host = self.start("./pleat", "--config", first)
+        self.wait_for(lambda: self.ipc("status").stdout.startswith("{"))
+
+        # Both compositors use the same runtime directory and installation.
+        original = self.env.pop("WAYLAND_DISPLAY")
+        self.start("sway", "-c", self.home / "sway.conf")
+        display = self.wait_for(lambda: next((p for p in self.home.glob("wayland-*")
+                                             if p.is_socket() and p.name != original), None))
+        self.env["WAYLAND_DISPLAY"] = display.name
+
+        def run(*args):
+            return subprocess.check_output([ROOT / "pleat", *args], env=self.env, text=True, timeout=6)
+
+        self.assertIn("Started Pleat", run("start", "--config", second))
+        try:
+            self.assertIn("already running", run("start"))
+            self.assertEqual(json.loads(run("status"))["config"]["path"], str(second))
+            self.assertIn("Already up to date", run("reload"))
+        finally:
+            self.assertIn("Stopped Pleat", run("stop"))
+        self.env["WAYLAND_DISPLAY"] = original
+        self.assertEqual(json.loads(run("status"))["config"]["path"], str(first))
+
+
+    def test_shell_without_confirmation_support_reports_how_to_restart(self):
+        binary = self.home / "pleat"
+        built = ROOT / "target/release/pleat"
+        shutil.copy2(built if built.exists() else ROOT / "pleat", binary)
+        ui = self.home / "ui"
+        ui.mkdir()
+        (ui / "qmldir").touch()
+        (ui / "shell.qml").write_text("""import Quickshell
+import Quickshell.Io
+ShellRoot {
+    IpcHandler {
+        target: "pleat"
+        function status(): string { return '{"legacy":true}' }
+        function reload(): void {}
+    }
+}""")
+        self.host = self.start("qs", "-p", ui)
+        self.wait_for(lambda: self.ipc("status").stdout.startswith("{"))
+        self.assertEqual(json.loads(subprocess.check_output([binary, "status"], env=self.env, timeout=5)),
+                         {"legacy": True})
+        status, _ = terminal_status(binary, self.env)
+        reload = subprocess.run([binary, "reload"], env=self.env, text=True, capture_output=True, timeout=6)
+        for command in (status, reload):
+            self.assertNotEqual(command.returncode, 0)
+            self.assertIn("pleat stop", command.stderr)
+            self.assertIn("pleat start", command.stderr)
+
     def test_manage_old_instance_after_native_directory_moves(self):
         binary = self.home / "pleat"
         built = ROOT / "target/release/pleat"
@@ -1145,6 +1344,14 @@ class FirstLaunchTest(SwayTest):
         self.assertEqual(initial["config"]["path"], str(ROOT / "config/pleat.yaml"))
         layout = self.home / ".config/pleat/pleat.yaml"
         self.assertFalse(layout.exists())
+        layout.parent.mkdir(parents=True, exist_ok=True)
+        layout.write_text("islands: [")
+        rejected = subprocess.run([ROOT / "pleat", "reload"], env=self.env, text=True,
+                                  capture_output=True, check=True, timeout=6)
+        self.assertIn("Could not reload ~/.config/pleat/pleat.yaml", rejected.stderr)
+        self.assertEqual(state()["config"]["path"], initial["config"]["path"])
+        self.assertEqual(state()["config"]["revision"], initial["config"]["revision"])
+        layout.unlink()
         run("edit")
         self.wait_for(lambda: state()["config"]["path"] == str(layout))
         layout.write_text("islands: [{widgets: [audio]}]")
@@ -1162,8 +1369,26 @@ class FirstLaunchTest(SwayTest):
         run("pleat", "init").check_returncode()
         layout = self.home / ".config/pleat/pleat.yaml"
         layout.write_text("islands: [{widgets: [audio]}]")
-        run("pleat", "start").check_returncode()
-        self.wait_for(lambda: run("pleat", "status").returncode == 0)
+        starts = [subprocess.Popen(["pleat", "start"], cwd=self.home, env=self.env,
+                                   text=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+                  for _ in range(2)]
+        replies = []
+        for process in starts:
+            stdout, stderr = process.communicate(timeout=6)
+            self.assertEqual(process.returncode, 0, (stdout, stderr))
+            replies.append(stdout)
+        self.assertEqual(sum("Started Pleat" in reply for reply in replies), 1, replies)
+        self.assertEqual(sum("already running" in reply for reply in replies), 1, replies)
+        state = json.loads(run("pleat", "status").stdout)["config"]
+        for option, value in [("--config", self.home / "missing.yaml"), ("--profile", "missing")]:
+            invalid = run("pleat", "start", option, value)
+            self.assertEqual(invalid.returncode, 1)
+            self.assertIn("missing", invalid.stderr)
+        repeated = run("pleat", "start")
+        repeated.check_returncode()
+        self.assertIn("already running", repeated.stdout)
+        self.assertIn("~/.config/pleat/pleat.yaml", repeated.stdout)
+        self.assertEqual(json.loads(run("pleat", "status").stdout)["config"], state)
         self.assertIn("pleat stop", run("pleat", "uninstall").stderr)
         run("pleat", "stop").check_returncode()
         self.wait_for(lambda: run("pleat", "status").returncode != 0)

@@ -21,13 +21,14 @@ terms used in both parts.
    and styles. The catalogue in `src/widgets/` resolves each instance's
    [custom settings](widgets.md#configure-a-widgets-settings) against its
    definition and expands command arguments before checking provider
-   capabilities. Only the catalogue needs the declarations. The running
-   widget receives the values. `src/assets.rs` tracks local images and
-   panels through symlinks.
+   capabilities. Each widget receives its resolved values. `src/assets.rs`
+   tracks local images and panels through symlinks.
 3. The CLI serialises a snapshot with a path, sorted watch list and either
    a configuration or an error. The launch environment holds the first
-   valid snapshot and the executable path. Later checks use the same
-   executable with `check --json --config`.
+   valid snapshot and the executable path. For the bar, the CLI adds a
+   private runtime report. Later checks use the same executable with
+   `check --json --runtime-report`. A bar using the bundled layout omits
+   `--config` so it can pick up the first personal layout.
 4. `ui/LiveConfig.qml` waits for 120 ms without a save before starting
    a check. A later save supersedes an in-flight result. On failure the
    bar keeps the last valid layout and watches both sets of paths. Creating
@@ -43,6 +44,27 @@ Rust validates the settings before launch. QML checks readings as they
 arrive. A command can fail independently. A custom panel runs inside
 Quickshell and can block the bar. See the [widget guide](widgets.md)
 for the command and panel interfaces.
+
+## Confirming a reload
+
+`src/launcher/runtime.rs` finds the bar on the current display. The CLI
+uses that instance ID and one four-second deadline for the whole operation.
+It calls `requestReload` and polls `reloadResult` with the returned request ID.
+A request identifies one attempt. The revision counts accepted changes.
+
+`ui/LiveConfig.qml` keeps the accepted snapshot and the last 32 completed
+requests. A rejected edit leaves the revision unchanged. If the validator
+cannot start, the request fails. A later save can repair the layout without
+changing either result. If the deadline expires, the CLI reports that it
+could not confirm the outcome.
+
+`src/config/runtime.rs` indexes providers by instance ID and records their
+definitions and placements. The bar compares that index with the accepted
+snapshot to report moved widgets and setting changes. The report carries
+numeric values and declaration bounds as JSON text so JavaScript cannot
+round them. If validation stops before the current declaration loads,
+the CLI can show the last accepted constraints and labels them as such.
+These details stay out of public `check --json` output.
 
 ## UI components
 

@@ -6,13 +6,15 @@ mod assets;
 mod config;
 mod widgets;
 pub use assets::file_url;
+pub use config::schema::settings::literal;
 pub use config::{
     Outcome, RejectedSetting, Site, Snapshot, fragment_schema, layout_schema, snapshot,
     validate_starter, widget_schema, widget_snapshot,
 };
 pub use widgets::{
-    Definition, Entry, Inspection, Instance, Manifest, Origin, Reference, WidgetChange, catalogue,
-    entries, inspect, valid_widget_id, validate_widget_change,
+    Definition, Entry, Failure, Inspection, Instance, LayoutError, Manifest, Origin, Reference,
+    ReferenceKind, WidgetChange, WidgetSuggestion, entries, inspect, render_error, valid_widget_id,
+    validate_widget_change,
 };
 
 type Object = Map<String, Value>;
