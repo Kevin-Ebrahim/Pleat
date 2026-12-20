@@ -1367,6 +1367,28 @@ fn other_widgets_can_depend_on_package_files_without_using_its_definition() {
         &["remove", "note", "--config", "pleat.yaml"],
         "note/open",
     );
+    // A rejected setting cannot hide either external file. The helper is
+    // inherited from the manifest and the popup comes from the layout.
+    fs::write(root.join("pleat.yaml"), "islands: []\nwidgets:\n  reader:\n    settings: {unknown: 1}\n    popup: {qml: widgets/note/Panel.qml}").unwrap();
+    fs::remove_file(source.join("Panel.qml")).unwrap();
+    for action in ["update", "remove"] {
+        let args = [action, "note", "--config", "pleat.yaml", "--dry-run"];
+        for command in [&args[..], &args[..4]] {
+            let err = String::from_utf8(run(root, command, false).stderr).unwrap();
+            for path in ["note/open", "note/Panel.qml"] {
+                assert!(err.contains(path), "{err}");
+            }
+            assert!(!err.contains("unknown widget setting"), "{err}");
+        }
+    }
+    fs::write(source.join("Panel.qml"), "import QtQuick\nItem {}").unwrap();
+    fs::set_permissions(source.join("open"), fs::Permissions::from_mode(0o755)).unwrap();
+    fs::write(source.join("extra"), "unrelated").unwrap();
+    run(
+        root,
+        &["update", "note", "--config", "pleat.yaml", "--dry-run"],
+        true,
+    );
     assert_eq!(
         fs::read(target.join(".pleat-install.json")).unwrap(),
         receipt

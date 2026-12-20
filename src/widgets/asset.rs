@@ -1,5 +1,16 @@
 use super::*;
+use rustix::fs::{Access, access};
 use std::path::Component;
+
+#[derive(Clone, Copy)]
+pub(super) enum Kind {
+    Popup,
+    Activity,
+    Helper,
+}
+
+pub(super) const COMPONENTS: [(&str, Kind); 2] =
+    [("popup", Kind::Popup), ("activity", Kind::Activity)];
 
 // During package validation a manifest lives in staging but its relative
 // paths start at the published directory. Layout overrides start at the
@@ -12,13 +23,100 @@ pub(super) struct WidgetFiles<'a> {
     pub references: &'a mut Vec<Reference>,
 }
 
-pub(super) struct Asset {
-    pub path: PathBuf,
-    pub disk: PathBuf,
+struct Asset {
+    path: PathBuf,
+    disk: PathBuf,
+    dependency: Option<Reference>,
 }
 
 impl WidgetFiles<'_> {
-    pub fn locate(&mut self, field: &Field, relative: &str) -> Result<Asset> {
+    pub fn required(
+        &mut self,
+        field: &Field,
+        relative: &str,
+        kind: Kind,
+    ) -> Result<(PathBuf, String)> {
+        let mut asset = self.locate(field, relative)?;
+        self.references.extend(asset.dependency.take());
+        self.validate(field, kind, asset)
+    }
+
+    fn validate(&mut self, field: &Field, kind: Kind, asset: Asset) -> Result<(PathBuf, String)> {
+        let version = assets::versioned_url_at(&asset.path, &asset.disk, self.watched)
+            .filter(|_| {
+                !matches!(kind, Kind::Helper) || access(&asset.disk, Access::EXEC_OK).is_ok()
+            })
+            .ok_or_else(|| AssetError {
+                site: field.site(),
+                reason: match kind {
+                    Kind::Popup => "missing popup",
+                    Kind::Activity => "missing activity",
+                    Kind::Helper => "expected an executable at",
+                },
+                path: asset.disk,
+            })?;
+        Ok((asset.path, version))
+    }
+
+    // A settings or schema error can prevent construction from reaching
+    // these bindings. Inspect only the remaining cross-package references.
+    pub fn saved_assets(
+        &mut self,
+        loaded: Option<(DefinitionFile, Document)>,
+        overrides: Document,
+    ) -> Vec<anyhow::Error> {
+        let (file, merged) = match loaded {
+            Some((file, mut doc)) => {
+                doc.apply_overrides(overrides);
+                (Some(file), doc)
+            }
+            None => (None, overrides),
+        };
+        let origin = match &file {
+            Some(file) => merged.root().at(self.instance).widget(&file.path),
+            None => merged.root().at(format!("widgets.{}", self.instance)),
+        };
+        let mut errors = Vec::new();
+        let mut check = |field: Field, path: &str, kind| {
+            let Ok(mut asset) = self.locate(&field, path) else {
+                return;
+            };
+            if let Some(binding) = asset.dependency.take()
+                && !self.references.iter().any(|r| r.site == binding.site)
+            {
+                self.references.push(binding);
+                if let Err(error) = self.validate(&field, kind, asset) {
+                    errors.push(error);
+                }
+            }
+        };
+        for (key, kind) in COMPONENTS {
+            if let Some(path) = merged.value().get(key).and_then(|v| v["qml"].as_str()) {
+                check(origin.child(key).child("qml"), path, kind);
+            }
+        }
+        if let Some(file) = &file {
+            for (key, setter) in package::COMMANDS {
+                let Some(value) = merged.value().get(key) else {
+                    continue;
+                };
+                let field = origin.child(key);
+                let (args, field) = if setter {
+                    (&value["set"], field.child("set"))
+                } else {
+                    (value, field)
+                };
+                if let Some(program) = args[0].as_str()
+                    && file.is_helper(&field, program)
+                {
+                    check(field, program, Kind::Helper);
+                }
+            }
+        }
+        errors
+    }
+
+    fn locate(&self, field: &Field, relative: &str) -> Result<Asset> {
         let file = &field.location.file;
         let Library::Directories {
             roots,
@@ -28,6 +126,7 @@ impl WidgetFiles<'_> {
             let path: PathBuf = file.with_file_name(relative).components().collect();
             return Ok(Asset {
                 disk: path.clone(),
+                dependency: None,
                 path,
             });
         };
@@ -43,9 +142,10 @@ impl WidgetFiles<'_> {
         let path: PathBuf = origin.with_file_name(relative).components().collect();
         let destination = resolve(&target, None)?;
         let resolved = resolve(&path, Some((&destination, staged)))?;
+        let mut dependency = None;
         let disk = if let Ok(rest) = resolved.strip_prefix(&destination) {
             if self.definition != id {
-                self.references.push(Reference {
+                dependency = Some(Reference {
                     instance: self.instance.to_owned(),
                     definition: id.clone(),
                     kind: ReferenceKind::Asset {
@@ -58,7 +158,11 @@ impl WidgetFiles<'_> {
         } else {
             resolved
         };
-        Ok(Asset { path, disk })
+        Ok(Asset {
+            path,
+            disk,
+            dependency,
+        })
     }
 }
 

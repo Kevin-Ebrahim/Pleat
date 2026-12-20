@@ -84,6 +84,7 @@ struct Resolution {
     source: Option<Source>,
     targets: Vec<Reference>,
     assets: Vec<Reference>,
+    asset_errors: Vec<anyhow::Error>,
     provider: Result<Resolved>,
     definition_error: Option<anyhow::Error>,
 }
@@ -289,6 +290,7 @@ impl Catalog {
                     source: None,
                     targets: Vec::new(),
                     assets: Vec::new(),
+                    asset_errors: Vec::new(),
                     provider: Err(error),
                     definition_error: None,
                 };
@@ -314,16 +316,6 @@ impl Catalog {
         let definition = loaded.as_ref().ok();
         let source = definition.and_then(|(_, doc)| Source::from_definition(doc.value()));
         let targets = self.shortcuts(name, definition, &overrides);
-        if reference.is_some() && !valid_widget_id(name) {
-            return Resolution {
-                values,
-                source,
-                targets,
-                assets: Vec::new(),
-                provider: Err(anyhow::anyhow!("invalid widget ID '{name}'")),
-                definition_error: loaded.err(),
-            };
-        }
         let mut assets = Vec::new();
         let mut paths = asset::WidgetFiles {
             watched: files,
@@ -332,16 +324,37 @@ impl Catalog {
             definition: id,
             references: &mut assets,
         };
-        let provider = loaded
-            .and_then(|loaded| CheckedDefinition::check(id, loaded))
-            .and_then(|checked| self.build(checked, overrides, &mut paths, &mut values));
+        // Keep the effective fields available if a different widget fails
+        // before construction reaches a package-relative binding.
+        let saved = matches!(&self.library, Library::Directories {change: Some((changed, _)), ..} if changed != id)
+            .then(|| (definition.cloned(), overrides.clone()));
+        let (provider, definition_error) = if reference.is_some() && !valid_widget_id(name) {
+            (
+                Err(anyhow::anyhow!("invalid widget ID '{name}'")),
+                loaded.err(),
+            )
+        } else {
+            (
+                loaded
+                    .and_then(|loaded| CheckedDefinition::check(id, loaded))
+                    .and_then(|checked| self.build(checked, overrides, &mut paths, &mut values)),
+                None,
+            )
+        };
+        let asset_errors = match saved {
+            Some((definition, overrides)) if provider.is_err() => {
+                paths.saved_assets(definition, overrides)
+            }
+            _ => Vec::new(),
+        };
         Resolution {
             values,
             source,
             targets,
             assets,
+            asset_errors,
             provider,
-            definition_error: None,
+            definition_error,
         }
     }
 
@@ -447,7 +460,7 @@ impl Catalog {
         if !choices.is_empty() {
             widget.settings.insert("icons".into(), choices.into());
         }
-        for key in ["popup", "activity"] {
+        for (key, kind) in asset::COMPONENTS {
             let Some(section) = widget.settings.get_mut(key) else {
                 continue;
             };
@@ -455,19 +468,7 @@ impl Catalog {
                 continue;
             };
             let field = origin.child(key).child("qml");
-            let component = files.locate(&field, qml)?;
-            section["qml"] =
-                assets::versioned_url_at(&component.path, &component.disk, files.watched)
-                    .ok_or_else(|| AssetError {
-                        site: field.site(),
-                        reason: if key == "popup" {
-                            "missing popup"
-                        } else {
-                            "missing activity"
-                        },
-                        path: component.disk,
-                    })?
-                    .into();
+            section["qml"] = files.required(&field, qml, kind)?.1.into();
         }
         Ok(Resolved {
             path: file.path,
@@ -492,6 +493,9 @@ impl Catalog {
         report: &mut Inspection,
     ) -> Option<Widget> {
         report.references.extend(resolution.assets);
+        for error in resolution.asset_errors {
+            report.record(Failure::Provider(id.into()), error);
+        }
         let instance = self.instance(id, resolution.values);
         match resolution.provider {
             Ok(found) => {

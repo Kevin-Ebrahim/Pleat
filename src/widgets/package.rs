@@ -4,13 +4,20 @@ use crate::{
     config::{Field, schema::settings::Values},
 };
 use anyhow::{Context, Result, bail, ensure};
-use rustix::fs::{Access, access};
 use serde_json::Value;
 use std::{
     collections::BTreeSet,
     fs,
     path::{Path, PathBuf},
 };
+
+pub(super) const COMMANDS: [(&str, bool); 5] = [
+    ("status", false),
+    ("action", false),
+    ("slider", true),
+    ("selection", true),
+    ("monitor", false),
+];
 
 const MANIFEST: &str = "widget.yaml";
 
@@ -164,6 +171,10 @@ impl DefinitionFile {
             .collect()
     }
 
+    pub(super) fn is_helper(&self, field: &Field, program: &str) -> bool {
+        self.packaged && field.location.file == self.path && program.starts_with("./")
+    }
+
     // Expand settings in argv before Quickshell compares provider identities.
     // Only the package itself can opt into package-relative executables.
     pub fn resolve_commands(
@@ -174,12 +185,11 @@ impl DefinitionFile {
         files: &mut super::asset::WidgetFiles,
     ) -> Result<()> {
         let mut helpers = Object::new();
-        for key in ["status", "action", "slider", "selection", "monitor"] {
+        for (key, setter) in COMMANDS {
             let Some(value) = settings.get_mut(key) else {
                 continue;
             };
             let field = origin.child(key);
-            let setter = matches!(key, "slider" | "selection");
             let (args, field) = if setter {
                 let Some(set) = value.get_mut("set") else {
                     continue;
@@ -192,28 +202,17 @@ impl DefinitionFile {
                 continue;
             };
             expand(args, &field, values, setter)?;
-            if !self.packaged || field.location.file != self.path {
-                continue;
-            }
             let Some(Value::String(program)) = args.first_mut() else {
                 continue;
             };
-            if !program.starts_with("./") {
+            if !self.is_helper(&field, program) {
                 continue;
             }
-            let asset = files.locate(&field, program)?;
-            let version = assets::versioned_url_at(&asset.path, &asset.disk, files.watched)
-                .filter(|_| access(&asset.disk, Access::EXEC_OK).is_ok())
-                .ok_or_else(|| super::AssetError {
-                    site: field.site(),
-                    reason: "expected an executable at",
-                    path: asset.disk,
-                })?;
+            let (path, version) = files.required(&field, program, super::asset::Kind::Helper)?;
             // Replacing a helper changes the command's behaviour even if argv
             // stays identical. Keep the version out of the actual executable path.
             helpers.insert(key.into(), version.into());
-            *program = asset
-                .path
+            *program = path
                 .to_str()
                 .context("package command path must be UTF-8")?
                 .to_owned();
