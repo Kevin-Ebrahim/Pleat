@@ -31,12 +31,15 @@ pub enum ReferenceKind {
 }
 
 impl ReferenceKind {
-    pub(crate) fn is_placement(&self) -> bool {
-        matches!(self, Self::Button { .. } | Self::Activity { .. })
+    pub(crate) fn placement_island(&self) -> Option<&str> {
+        match self {
+            Self::Button { island, .. } | Self::Activity { island, .. } => Some(island),
+            _ => None,
+        }
     }
 
     fn needs_provider(&self) -> bool {
-        self.is_placement() || matches!(self, Self::Popup { .. })
+        self.placement_island().is_some() || matches!(self, Self::Popup { .. })
     }
 }
 
@@ -197,7 +200,7 @@ impl Inspection {
     pub fn placements_of(&self, id: &str) -> impl Iterator<Item = &Reference> {
         self.references
             .iter()
-            .filter(move |r| r.instance == id && r.kind.is_placement())
+            .filter(move |r| r.instance == id && r.kind.placement_island().is_some())
     }
 
     pub fn incoming_shortcuts(&self, id: &str) -> impl Iterator<Item = &Reference> {

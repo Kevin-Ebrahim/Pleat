@@ -9,7 +9,14 @@ use std::collections::BTreeMap;
 struct Instance<'a> {
     definition: &'a str,
     provider: (&'static str, usize),
-    placements: Vec<&'a ReferenceKind>,
+    placements: Vec<Placement<'a>>,
+}
+
+#[derive(Serialize)]
+struct Placement<'a> {
+    #[serde(flatten)]
+    kind: &'a ReferenceKind,
+    order: usize,
 }
 
 #[derive(Serialize)]
@@ -63,11 +70,25 @@ impl Snapshot<'_> {
                 );
             }
         }
+        // Use the final island list, including implicit elements and clock
+        // replacement. Only islands on the same side affect one another's order.
+        let mut counts = BTreeMap::new();
+        let mut orders = BTreeMap::new();
+        for island in &config.islands {
+            let next = counts
+                .entry(island["position"].as_str().unwrap())
+                .or_insert(0);
+            orders.insert(island["id"].as_str().unwrap(), *next);
+            *next += 1;
+        }
         for reference in &self.inspection.references {
-            if reference.kind.is_placement()
+            if let Some(island) = reference.kind.placement_island()
                 && let Some(instance) = instances.get_mut(reference.instance.as_str())
             {
-                instance.placements.push(&reference.kind);
+                instance.placements.push(Placement {
+                    kind: &reference.kind,
+                    order: orders[island],
+                });
             }
         }
         instances

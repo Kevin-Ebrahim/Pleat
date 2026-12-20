@@ -20,7 +20,7 @@ pub fn status(summary: &Summary) {
     println!("Profile      {}", summary.profile);
     println!("Display      {}", summary.screen);
     println!("Revision     {}", summary.revision);
-    println!("Widgets      {}", summary.count);
+    println!("Widgets      {} (active providers)", summary.count);
     if !summary.error.is_empty() {
         println!("Last error   {}", summary.error);
     }

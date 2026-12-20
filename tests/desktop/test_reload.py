@@ -116,7 +116,7 @@ widgets: {reps: {settings: {increment: 4}}}
         result, status = terminal_status(ROOT / "pleat", self.env)
         result.check_returncode()
         for text in ("Config ~/pleat.yaml", "Profile desk", "Display HEADLESS-1", "Revision 2",
-                     "Widgets 3", "Last error", "~/desk.yaml", "must be at most 10"):
+                     "Widgets 3 (active providers)", "Last error", "~/desk.yaml", "must be at most 10"):
             self.assertIn(text, status)
         raw = json.loads(cli("status", "--json").stdout)["config"]
         self.assertIn(str(desk), raw["error"])
@@ -128,11 +128,13 @@ widgets: {reps: {settings: {increment: 4}}}
         self.expect(3, [], False)
         earlier = json.loads(self.ipc("reloadResult", request).stdout)
         self.assertEqual(earlier["details"]["reason"], "must be at most 10")
-        self.assertEqual(earlier["details"]["received"], 11)
+        self.assertEqual(earlier["details"]["receivedJson"], "11")
         self.assertEqual(earlier["details"]["accepted"], 4)
         self.assertEqual(earlier["revision"], 2)
-        save(12)
-        self.assertIn("set to 1", cli("reload").stderr)
+        save(9007199254740993)
+        rejection = cli("reload").stderr
+        self.assertIn("received 9007199254740993", rejection)
+        self.assertIn("set to 1", rejection)
         save(3)
         self.expect(4, [], False)
         self.assertIn("Already up to date", cli("reload").stdout)

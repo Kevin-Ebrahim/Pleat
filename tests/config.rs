@@ -4027,8 +4027,8 @@ bar: {clock: {interactions: {middle: 'popup:work'}}}";
     assert_eq!(
         instances["work"]["placements"],
         json!([
-            {"role":"activity","island":"hub","side":"left","index":0},
-            {"role":"button","island":"tools","position":"right","index":1}
+            {"role":"activity","island":"hub","side":"left","index":0,"order":0},
+            {"role":"button","island":"tools","position":"right","index":1,"order":0}
         ])
     );
     assert_eq!(
@@ -4039,6 +4039,21 @@ bar: {clock: {interactions: {middle: 'popup:work'}}}";
     assert_eq!(instances["bar.clock"]["placements"][0]["island"], "hub");
     assert_eq!(instances, private(&format!("\n\n{layout}")));
     assert_eq!(private("islands: []")["bar.clock"]["placements"], json!([]));
+
+    let first = "{id: one, widgets: [timer]}";
+    let second = "{id: two, widgets: [stopwatch]}";
+    let left = "{id: tools, position: left, widgets: [audio]}";
+    let original = private(&format!("islands: [{first}, {left}, {second}]"));
+    let reordered = private(&format!("islands: [{second}, {first}, {left}]"));
+    let regrouped = private(&format!("islands: [{left}, {first}, {second}]"));
+    for id in ["timer", "stopwatch"] {
+        assert_ne!(original[id]["placements"], reordered[id]["placements"]);
+        assert_eq!(original[id]["placements"], regrouped[id]["placements"]);
+    }
+    assert_eq!(
+        original["audio"]["placements"],
+        reordered["audio"]["placements"]
+    );
 }
 
 #[test]
@@ -4061,7 +4076,7 @@ fn runtime_rejection_preserves_the_validator_reason_without_changing_check_json(
         let rejection = fields.remove("rejected").unwrap();
         assert_eq!(rejection["reason"], reason);
         assert_eq!(rejection["site"]["line"], 2);
-        assert_eq!(rejection["received"].to_string(), value);
+        assert_eq!(rejection["receivedJson"], value);
         let message = fields.remove("diagnostic").unwrap();
         assert!(message.as_str().unwrap().contains("pleat.yaml: line 2"));
         assert_eq!(report, public);

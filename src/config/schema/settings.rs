@@ -311,9 +311,25 @@ pub struct RejectedSetting {
     pub instance: std::string::String,
     pub key: std::string::String,
     pub site: Site,
+    #[serde(rename = "receivedJson", with = "literal")]
     pub received: Value,
     pub reason: std::string::String,
     pub spec: Value,
+}
+
+// The private reload protocol crosses JavaScript, where integers outside
+// the safe range would be rounded before Rust gets the rejection back.
+mod literal {
+    use serde::{Deserialize, Deserializer, Serializer};
+    use serde_json::Value;
+
+    pub fn serialize<S: Serializer>(value: &Value, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.collect_str(value)
+    }
+
+    pub fn deserialize<'de, D: Deserializer<'de>>(input: D) -> Result<Value, D::Error> {
+        serde_json::from_str(&String::deserialize(input)?).map_err(serde::de::Error::custom)
+    }
 }
 
 impl std::fmt::Display for RejectedSetting {
