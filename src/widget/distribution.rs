@@ -1,3 +1,4 @@
+mod installed;
 mod report;
 use super::{
     Operation,
@@ -6,6 +7,7 @@ use super::{
 };
 use crate::launcher::Installation;
 use anyhow::{Context, Result, ensure};
+pub(super) use installed::details;
 use pleat::{ChangeProblem, DefinitionInfo, Usage};
 use pleat::{WidgetChange, valid_widget_id, validate_widget_change};
 use rustix::fs::{CWD, RenameFlags, renameat_with};
@@ -33,8 +35,9 @@ impl Receipt {
             "{} is not a managed widget",
             target.display()
         );
-        let info: Self = serde_json::from_slice(&fs::read(&path)?)
-            .with_context(|| format!("invalid receipt at {}", path.display()))?;
+        let info: Self =
+            serde_json::from_reader(std::io::BufReader::new(tree::open_member(&path)?))
+                .with_context(|| format!("invalid receipt at {}", path.display()))?;
         ensure!(info.id == id, "wrong widget receipt at {}", path.display());
         Ok(info)
     }
@@ -55,58 +58,6 @@ impl Receipt {
         ensure!(digest == self.digest, Self::recovery(target));
         Ok(())
     }
-}
-
-fn list(dir: &Path, json: bool) -> Result<()> {
-    #[derive(Serialize)]
-    struct Installed {
-        #[serde(flatten)]
-        receipt: Receipt,
-        modified: bool,
-    }
-    let mut rows = Vec::new();
-    if dir.try_exists()? {
-        for entry in fs::read_dir(dir)? {
-            let entry = entry?;
-            let path = entry.path();
-            let Some(id) = path
-                .file_name()
-                .and_then(|s| s.to_str())
-                .filter(|s| valid_widget_id(s))
-            else {
-                continue;
-            };
-            if entry.file_type()?.is_dir() && path.join(RECEIPT).try_exists()? {
-                let receipt = Receipt::read(&path, id)?;
-                rows.push(Installed {
-                    modified: receipt.check(&path).is_err(),
-                    receipt,
-                });
-            }
-        }
-    }
-    rows.sort_by(|a, b| a.receipt.id.cmp(&b.receipt.id));
-    if json {
-        println!("{}", serde_json::to_string(&rows)?);
-    } else if rows.is_empty() {
-        println!("No managed widgets in {}", dir.display());
-    } else {
-        for row in rows {
-            let origin = row.receipt.origin;
-            print!("{:<20} {}", row.receipt.id, origin.source.escape_debug());
-            if let Some(reference) = report::git_ref(&origin) {
-                print!(" ({})", reference.escape_debug());
-            }
-            if let Some(revision) = origin.revision {
-                print!("  {}", revision.escape_debug());
-            }
-            if row.modified {
-                print!("  modified");
-            }
-            println!();
-        }
-    }
-    Ok(())
 }
 
 enum Action {
@@ -153,11 +104,7 @@ struct Details {
 
 impl Details {
     fn references(&self) -> impl Iterator<Item = (&str, &pleat::Reference)> {
-        self.usage
-            .references
-            .iter()
-            .filter(|(_, r)| r.definition == self.action.receipt().id)
-            .map(|(profile, r)| (profile.as_str(), r))
+        self.usage.references_to(&self.action.receipt().id)
     }
 
     fn recheck(&self) -> Result<()> {
@@ -231,8 +178,8 @@ pub(super) fn run(operation: Operation, layout: &Path, json: bool) -> Result<Exi
         "expected a layout file path"
     );
     let dir = layout.with_file_name("widgets");
-    if matches!(operation, Operation::List) {
-        list(&dir, json)?;
+    if let Operation::List { unused, modified } = operation {
+        installed::list(&dir, layout, json, unused, modified)?;
         return Ok(ExitCode::SUCCESS);
     }
     let change = Change::new(operation, &dir)?;

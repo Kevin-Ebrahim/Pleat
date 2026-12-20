@@ -247,7 +247,12 @@ enum Library {
         roots: [PathBuf; 2],
         packages: Option<Rc<files::PackageFiles>>,
     },
-    Single(String, DefinitionFile, Document),
+    Single {
+        id: String,
+        file: DefinitionFile,
+        definition: Document,
+        temporary: Vec<String>,
+    },
 }
 
 impl Library {
@@ -275,7 +280,12 @@ impl Library {
 
     fn load(&self, id: &str, files: &mut Files) -> Result<(DefinitionFile, Document)> {
         match self {
-            Self::Single(only, file, definition) => {
+            Self::Single {
+                id: only,
+                file,
+                definition,
+                ..
+            } => {
                 ensure!(
                     only == id,
                     "standalone widget '{only}' needs another widget '{id}'"
@@ -287,7 +297,7 @@ impl Library {
                     Some(path) => DefinitionFile::standalone(path, files)?.1,
                     None => DefinitionFile::find(roots, id, files)?,
                 };
-                let definition = read(&file.path)?;
+                let definition = file.read()?;
                 Ok((file, definition))
             }
         }
@@ -307,12 +317,21 @@ impl Catalog {
         path: &Path,
         theme_source: &str,
         files: &mut Files,
+        overrides: &[String],
         read: impl FnOnce(&Path) -> Result<Document>,
     ) -> Result<Self> {
         let (id, file) = DefinitionFile::standalone(path, files)?;
         let definition = read(&file.path)?;
         let layout = Layout::preview(&file.path, &id, &definition, theme_source, files)?;
-        Ok(Self::new(Library::Single(id, file, definition), layout))
+        Ok(Self::new(
+            Library::Single {
+                id,
+                file,
+                definition,
+                temporary: overrides.to_vec(),
+            },
+            layout,
+        ))
     }
 
     pub fn open(
@@ -473,18 +492,20 @@ impl Catalog {
                 .take("metadata")
                 .map(|node| node.into_mapping().map(|doc| doc.into_value()))
                 .transpose()?;
-            let (setting_definitions, resolved) =
-                settings::resolve(name, id, &mut definition, &mut overrides)?;
-            *values = resolved;
+            let temporary = match &self.library {
+                Library::Single { temporary, .. } => temporary.as_slice(),
+                Library::Directories { .. } => &[],
+            };
+            *values = settings::resolve(name, id, &mut definition, &mut overrides, temporary)?;
             let appearance = self.layout.styles.widget(name, &definition, &overrides)?;
             let choices = icons::resolve(name, [&overrides, &definition], files)?;
 
-            Ok((metadata, setting_definitions, appearance, choices))
+            Ok((metadata, appearance, choices))
         })();
         let mut effective = definition;
         effective.apply_overrides(overrides);
         files.bind(Some(&file), &effective);
-        let (metadata, setting_definitions, mut appearance, choices) = prepared?;
+        let (metadata, mut appearance, choices) = prepared?;
         // A shared popup style must never create a popup on its own.
         let implicit_style = if effective.value().contains_key("popup") {
             None
@@ -526,7 +547,7 @@ impl Catalog {
             declared: files.declared.take(),
             path: file.path,
             definition_id: id.to_owned(),
-            setting_definitions,
+            setting_definitions: std::mem::take(&mut values.declarations),
             metadata,
             widget,
         })
@@ -535,7 +556,7 @@ impl Catalog {
     fn definition_names(&self) -> BTreeSet<String> {
         match &self.library {
             Library::Directories { roots, .. } => DefinitionFile::discover(roots),
-            Library::Single(..) => BTreeSet::new(),
+            Library::Single { .. } => BTreeSet::new(),
         }
     }
 
@@ -583,7 +604,13 @@ impl Catalog {
     // independently established failure, including those across providers.
     pub(crate) fn analyze(self, files: &mut Files, view: View) -> Analysis {
         let mut inspection = self.layout_references();
-        if let Library::Single(id, file, doc) = &self.library {
+        if let Library::Single {
+            id,
+            file,
+            definition: doc,
+            ..
+        } = &self.library
+        {
             inspection.standalone = Some(Standalone {
                 id: id.clone(),
                 definition: DefinitionInfo::from_document(file, doc),

@@ -101,46 +101,63 @@ impl Type {
         schema
     }
 
-    fn check_type(self, value: &Value, at: &Field) -> Result<()> {
+    fn argument(self, raw: &str) -> Value {
         match self {
-            Boolean => ensure!(value.is_boolean(), at.error("expected true or false")),
-            Integer => ensure!(
-                integer(value).is_some(),
-                at.error("expected a 32-bit integer")
-            ),
-            Number => ensure!(value.is_number(), at.error("expected a number")),
-            String | Choice => ensure!(value.is_string(), at.error("expected text")),
+            String | Choice => raw.into(),
+            Boolean => raw
+                .trim()
+                .parse::<bool>()
+                .map(Value::Bool)
+                .unwrap_or_else(|_| raw.into()),
+            Integer | Number => {
+                crate::config::document::argument_number(raw).unwrap_or_else(|| raw.into())
+            }
         }
-        Ok(())
     }
 
-    fn check_value(self, spec: &Value, value: &Value, at: &Field) -> Result<()> {
-        self.check_type(value, at)?;
+    fn check_type(self, value: &Value) -> Result<(), &'static str> {
+        match self {
+            Boolean if !value.is_boolean() => Err("expected true or false"),
+            Integer if integer(value).is_none() => Err("expected a 32-bit integer"),
+            Number if !value.is_number() => Err("expected a number"),
+            String | Choice if !value.is_string() => Err("expected text"),
+            _ => Ok(()),
+        }
+    }
+
+    // Saved values have their own site. A command-line argument instead
+    // points to the declaration of the specific constraint it violates.
+    fn check_value(
+        self,
+        spec: &Value,
+        value: &Value,
+        site: impl Fn(&str) -> Site,
+    ) -> Result<(), Diagnostic> {
+        self.check_type(value)
+            .map_err(|reason| site("type").error(reason))?;
         let (min, max) = (&spec["min"], &spec["max"]);
-        ensure!(
-            !exceeds(min, value),
-            at.error(format!("must be at least {min}"))
-        );
-        ensure!(
-            !exceeds(value, max),
-            at.error(format!("must be at most {max}"))
-        );
+        if exceeds(min, value) {
+            return Err(site("min").error(format!("must be at least {min}")));
+        }
+        if exceeds(value, max) {
+            return Err(site("max").error(format!("must be at most {max}")));
+        }
         if let Some(step) = integer(&spec["step"]) {
             let base = integer(min).unwrap_or(0);
-            ensure!(
-                (integer(value).unwrap() - base) % step == 0,
-                at.error(format!("must follow step {step} starting at {base}"))
-            );
+            if (integer(value).unwrap() - base) % step != 0 {
+                return Err(
+                    site("step").error(format!("must follow step {step} starting at {base}"))
+                );
+            }
         }
         if self == Choice {
             let options = spec["options"].as_object().unwrap();
-            ensure!(
-                options.contains_key(value.as_str().unwrap()),
-                at.error(format!(
+            if !options.contains_key(value.as_str().unwrap()) {
+                return Err(site("options").error(format!(
                     "expected one of {}",
                     options.keys().cloned().collect::<Vec<_>>().join(", ")
-                ))
-            );
+                )));
+            }
         }
         Ok(())
     }
@@ -161,7 +178,9 @@ impl Type {
                     integer(value).is_some_and(|v| v > 0),
                     field.error("expected a positive integer")
                 ),
-                "min" | "max" => self.check_type(value, &field)?,
+                "min" | "max" => self
+                    .check_type(value)
+                    .map_err(|reason| field.error(reason))?,
                 _ => (),
             }
         }
@@ -188,7 +207,7 @@ impl Type {
         let value = fields
             .get("default")
             .with_context(|| default.error("is required"))?;
-        self.check_value(spec, value, &default)
+        Ok(self.check_value(spec, value, |_| default.site())?)
     }
 }
 
@@ -235,6 +254,7 @@ pub(super) fn validate(value: &Value, at: &Field, instance: Option<&str>) -> Res
 }
 
 pub enum Origin {
+    Temporary,
     Default,
     Reset(Site),
     Override(Site),
@@ -260,6 +280,7 @@ impl Origin {
 
 // A command error points to the value itself, even when a reset restored it.
 enum ValueSite {
+    Temporary(Site, std::string::String),
     Default(Site),
     Override(Site),
 }
@@ -267,6 +288,7 @@ enum ValueSite {
 #[derive(Default)]
 pub(crate) struct Values {
     data: Object,
+    pub(crate) declarations: Object,
     sites: BTreeMap<std::string::String, ValueSite>,
 }
 
@@ -285,11 +307,14 @@ impl Values {
         self.sites.insert(key.into(), site);
     }
 
-    pub(crate) fn get(&self, key: &str) -> Option<(&Value, &Site)> {
-        let site = match self.sites.get(key)? {
-            ValueSite::Default(site) | ValueSite::Override(site) => site,
-        };
-        Some((self.data.get(key)?, site))
+    pub(crate) fn command_error(&self, key: &str, message: &str) -> Diagnostic {
+        match &self.sites[key] {
+            ValueSite::Default(site) | ValueSite::Override(site) => site.error(message),
+            ValueSite::Temporary(site, name) => {
+                site.error(message)
+                    .reject(name, key, &self.data[key], self.declarations.get(key))
+            }
+        }
     }
 
     pub(crate) fn into_parts(
@@ -302,6 +327,7 @@ impl Values {
             .into_iter()
             .map(|(key, site)| {
                 let origin = match site {
+                    ValueSite::Temporary(..) => Origin::Temporary,
                     ValueSite::Override(site) => Origin::Override(site),
                     ValueSite::Default(_) => Origin::default_for(name, &key, resets),
                 };
@@ -378,7 +404,8 @@ pub(crate) fn resolve(
     definition_id: &str,
     definition: &mut Document,
     overrides: &mut Document,
-) -> Result<(Object, Values)> {
+    temporary: &[std::string::String],
+) -> Result<Values> {
     let specs = definition
         .take("settings")
         .map(|v| v.into_mapping())
@@ -411,12 +438,36 @@ pub(crate) fn resolve(
                         .error("unknown widget setting")
                         .reject(name, key, value, None)
                 })?;
-            if let Err(error) = Type::parse(spec, &field)?.check_value(spec, value, &field) {
-                let diagnostic = error.downcast::<Diagnostic>()?;
-                return Err(diagnostic.reject(name, key, value, Some(spec)).into());
-            }
+            Type::parse(spec, &field)?
+                .check_value(spec, value, |_| field.site())
+                .map_err(|error| error.reject(name, key, value, Some(spec)))?;
             values.insert(key, spec, value, ValueSite::Override(field.site()));
         }
     }
-    Ok((specs.map(Document::into_value).unwrap_or_default(), values))
+    for option in temporary {
+        let (key, raw) = option
+            .split_once('=')
+            .filter(|(key, _)| !key.is_empty())
+            .with_context(|| format!("Invalid --set {option:?}, use --set key=value"))?;
+        let (doc, spec) = specs
+            .as_ref()
+            .and_then(|doc| doc.value().get(key).map(|spec| (doc, spec)))
+            .with_context(|| format!("Unknown setting '{key}' (received {raw:?})"))?;
+        let field = doc
+            .root()
+            .at(format!("{definition_id}.settings"))
+            .child(key);
+        let kind = Type::parse(spec, &field)?;
+        let value = kind.argument(raw);
+        kind.check_value(spec, &value, |constraint| field.child(constraint).site())
+            .map_err(|error| error.reject(name, key, &value, Some(spec)))?;
+        values.insert(
+            key,
+            spec,
+            &value,
+            ValueSite::Temporary(field.site(), name.into()),
+        );
+    }
+    values.declarations = specs.map(Document::into_value).unwrap_or_default();
+    Ok(values)
 }

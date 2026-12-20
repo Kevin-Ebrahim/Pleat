@@ -9,7 +9,7 @@ pub use assets::{asset_version, file_url};
 pub use config::schema::settings::literal;
 pub use config::{
     Outcome, RejectedSetting, Site, Snapshot, check_layout, fragment_schema, layout_schema,
-    snapshot, validate_starter, widget_schema, widget_snapshot,
+    snapshot, validate_starter, widget_schema, widget_snapshot, widget_snapshot_with,
 };
 pub use widgets::{
     Assessment, ChangeProblem, Definition, DefinitionInfo, Entry, Excerpt, Failure, Inspection,

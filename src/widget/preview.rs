@@ -1,6 +1,6 @@
 use crate::terminal::{self, printable, value};
 use anyhow::Result;
-use pleat::{Excerpt, Failure, Outcome, Snapshot, Standalone, Widget};
+use pleat::{Excerpt, Failure, Instance, Origin, Outcome, Snapshot, Standalone, Widget};
 use std::{
     fs,
     io::{self, BufRead, BufReader, Write},
@@ -37,7 +37,18 @@ fn files(manifest: &Standalone, watching: bool) -> String {
     names.join(", ")
 }
 
-pub fn intro(manifest: &Standalone, widget: &Widget) {
+fn show_overrides(instance: &Instance) {
+    for (key, origin) in &instance.origins {
+        if matches!(origin, Origin::Temporary) {
+            println!(
+                "  {key:<14} {}    temporary override",
+                value(&instance.settings[key])
+            );
+        }
+    }
+}
+
+pub fn intro(manifest: &Standalone, widget: &Widget, instance: &Instance) {
     let name = manifest
         .definition
         .metadata
@@ -55,6 +66,7 @@ pub fn intro(manifest: &Standalone, widget: &Widget) {
         manifest.definition.kind,
         files(manifest, true)
     );
+    show_overrides(instance);
     let hint = if widget.activity_qml().is_some() {
         "Click the activity beside the clock."
     } else if widget.interaction("left") == Some("popup") {
@@ -71,8 +83,9 @@ pub fn intro(manifest: &Standalone, widget: &Widget) {
     println!("{hint} Save to reload. Ctrl+C to stop.");
 }
 
-pub fn check(manifest: &Standalone, widget: &Widget) {
+pub fn check(manifest: &Standalone, widget: &Widget, instance: &Instance) {
     super::lookup::describe(&manifest.id, &manifest.definition);
+    show_overrides(instance);
     println!("Files        {}", files(manifest, false));
     for (field, args) in widget.commands() {
         println!("  {field:<14} {args}")
@@ -82,6 +95,20 @@ pub fn check(manifest: &Standalone, widget: &Widget) {
 
 fn show_excerpt(excerpt: &Excerpt) {
     eprintln!("  {} │ {}", excerpt.line, excerpt.text.escape_debug());
+}
+
+fn diagnostic(problem: &pleat::LayoutError) -> String {
+    let mut text = terminal::diagnostic(problem);
+    if let Some(setting) = problem.rejected_setting()
+        && let Some(spec) = &setting.spec
+    {
+        text.push_str(&format!(
+            ". Expected {}, default {}",
+            terminal::constraints(spec),
+            value(&spec["default"])
+        ));
+    }
+    text
 }
 
 // Private preview fields travel with the accepted snapshot, never in
@@ -102,7 +129,7 @@ pub fn report(snapshot: &Snapshot) -> Result<String> {
     };
     Ok(serde_json::to_string(&Report {
         snapshot,
-        diagnostic: snapshot.inspection.errors.first().map(terminal::diagnostic),
+        diagnostic: snapshot.inspection.errors.first().map(diagnostic),
         activity: widget.and_then(Widget::activity_qml),
         popup: widget.and_then(Widget::popup_qml),
         excerpt: snapshot.inspection.excerpt.as_ref(),
@@ -112,7 +139,7 @@ pub fn report(snapshot: &Snapshot) -> Result<String> {
 pub fn rejection(snapshot: &Snapshot) {
     let report = &snapshot.inspection;
     let problem = &report.errors[0];
-    terminal::print_error(&terminal::diagnostic(problem));
+    terminal::print_error(&diagnostic(problem));
     if let Some(excerpt) = &report.excerpt {
         show_excerpt(excerpt);
     }

@@ -7,13 +7,23 @@ mod tree;
 use crate::{launcher::Installation, layout};
 use anyhow::{Context, Result, ensure};
 use clap::{Subcommand, ValueEnum};
-use pleat::{Outcome, valid_widget_id, widget_snapshot};
+use pleat::{Outcome, valid_widget_id, widget_snapshot_with};
 use rustix::fs::{CWD, RenameFlags, renameat_with};
 use std::{
     fs,
     path::{Path, PathBuf},
     process::ExitCode,
 };
+
+#[derive(clap::Args)]
+pub struct WidgetInput {
+    /// Package directory, widget.yaml or single YAML file
+    #[arg(default_value = ".")]
+    path: PathBuf,
+    /// Override a declared setting for this command. Repeat for more settings
+    #[arg(long, value_name = "KEY=VALUE")]
+    set: Vec<String>,
+}
 
 #[derive(Subcommand)]
 pub enum Operation {
@@ -26,10 +36,11 @@ pub enum Operation {
         template: Template,
     },
     /// Validate a package or YAML file without running commands or QML
-    Check { path: PathBuf },
+    Check(WidgetInput),
     /// Run a trusted widget in a separate bar until Ctrl+C
     Preview {
-        path: PathBuf,
+        #[command(flatten)]
+        input: WidgetInput,
         /// Include routine Quickshell logs
         #[arg(long)]
         verbose: bool,
@@ -65,8 +76,15 @@ pub enum Operation {
         #[arg(long)]
         dry_run: bool,
     },
-    /// List installed packages, their sources and local changes
-    List,
+    /// List managed packages, their sources, usage and local edits
+    List {
+        /// Show packages without references in the checked profiles
+        #[arg(long)]
+        unused: bool,
+        /// Show packages with local edits
+        #[arg(long)]
+        modified: bool,
+    },
 }
 
 #[derive(Clone, Copy, ValueEnum)]
@@ -86,14 +104,7 @@ impl Operation {
         config: Option<PathBuf>,
         runtime_report: bool,
     ) -> Result<ExitCode> {
-        if !matches!(
-            self,
-            Self::New { .. } | Self::Check { .. } | Self::Preview { .. }
-        ) {
-            let layout = std::path::absolute(config.unwrap_or_else(layout::personal))?;
-            return distribution::run(self, &layout, json);
-        }
-        let path = match &self {
+        let input = match &self {
             Self::New {
                 directory,
                 template,
@@ -101,10 +112,22 @@ impl Operation {
                 create(&std::path::absolute(directory)?, *template)?;
                 return Ok(ExitCode::SUCCESS);
             }
-            Self::Check { path } | Self::Preview { path, .. } => std::path::absolute(path)?,
-            _ => unreachable!(),
+            Self::Check(input) | Self::Preview { input, .. } => input,
+            _ => {
+                let explicit = config.is_some();
+                let layout = std::path::absolute(config.unwrap_or_else(layout::personal))?;
+                let inventory_only = json && matches!(self, Self::List { unused: false, .. });
+                if explicit && !inventory_only && matches!(layout.try_exists(), Ok(false)) {
+                    eprintln!(
+                        "Warning: {} does not exist. Usage assumes an empty layout and excludes other layouts in this directory.",
+                        crate::terminal::printable(&crate::terminal::path(&layout))
+                    );
+                }
+                return distribution::run(self, &layout, json);
+            }
         };
-        let result = widget_snapshot(&path);
+        let path = std::path::absolute(&input.path)?;
+        let result = widget_snapshot_with(&path, &input.set);
         if json {
             if runtime_report {
                 println!("{}", preview::report(&result)?);
@@ -124,14 +147,24 @@ impl Operation {
             .standalone
             .as_ref()
             .context("missing standalone definition")?;
+        let instance = result
+            .inspection
+            .instances
+            .get(&manifest.id)
+            .context("missing standalone instance")?;
         let widget = config
             .widget(&manifest.id)
             .context("missing standalone provider")?;
-        if let Self::Preview { verbose, .. } = self {
-            preview::intro(manifest, widget);
-            Installation::locate()?.preview(&result, &manifest.definition.path, verbose)?;
+        if let Self::Preview { verbose, .. } = &self {
+            preview::intro(manifest, widget, instance);
+            Installation::locate()?.preview(
+                &result,
+                &manifest.definition.path,
+                *verbose,
+                &input.set,
+            )?;
         } else {
-            preview::check(manifest, widget);
+            preview::check(manifest, widget, instance);
         }
         Ok(ExitCode::SUCCESS)
     }

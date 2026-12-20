@@ -69,6 +69,10 @@ These details stay out of public `check --json` output.
 ## Previewing a widget
 
 `widget check` and `widget preview` resolve the same standalone definition.
+The settings resolver parses each `--set` argument against the declaration
+and records its temporary origin. The preview passes the original arguments
+to each validation attempt so a type or constraint edit takes effect on save.
+
 The preview runs `ui/preview.qml` in its own Quickshell instance. On a save,
 `LiveConfig` associates the changed files with that validation attempt.
 The private `widget check --json --runtime-report` response carries the
@@ -90,10 +94,12 @@ the window and any eager activity are ready. Popups load on demand.
 
 `src/widgets/change.rs` uses the layout resolver to inspect the proposed
 package in each available profile. For removal it inspects the installed
-copy. The resolver follows saved shortcuts once per instance in each
-profile, so cycles terminate and aliases keep their local meaning. It
-checks a definition on its own in every profile only if no profile
-reaches it. Inspecting an unplaced widget adds no watches to the bar.
+copy. The managed package list and detail commands use the same
+reference query as removal. The resolver follows saved shortcuts once
+per instance in each profile, so cycles terminate and aliases keep their
+local meaning. It checks a definition on its own in every profile only if
+no profile reaches it. Inspecting an unplaced widget adds no watches to
+the bar.
 
 `src/widgets/asset.rs` records QML and helper paths from the effective
 widget settings even when the provider fails to load. `src/widgets/files.rs`

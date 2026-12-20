@@ -236,7 +236,10 @@ QtObject {
         id: checker
         command: {
             const pleat = Quickshell.env("PLEAT_EXECUTABLE") || Quickshell.shellDir + "/../pleat"
-            if (root.preview) return [pleat, "widget", "check", root.snapshot.path, "--json", "--runtime-report"]
+            if (root.preview) {
+                const args = JSON.parse(Quickshell.env("PLEAT_PREVIEW_ARGS") || "[]")
+                return [pleat, "widget", "check", root.snapshot.path, "--json", "--runtime-report", ...args]
+            }
             return [pleat, "check", "--json", "--runtime-report"].concat(root.bundled ? [] : ["--config", root.snapshot.path])
         }
         // A failed start emits runningChanged(false) without output or exited.

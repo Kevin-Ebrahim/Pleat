@@ -76,6 +76,24 @@ pub(super) struct DefinitionFile {
 }
 
 impl DefinitionFile {
+    // Manually installed definitions can be symlinks. Check the opened
+    // target before reading, even when discovery already saw a regular file.
+    pub(super) fn read(&self) -> Result<crate::config::Document> {
+        use rustix::fs::{Mode, OFlags, open};
+        let flags = OFlags::RDONLY | OFlags::CLOEXEC | OFlags::NONBLOCK;
+        let source = (|| -> std::io::Result<String> {
+            let file = fs::File::from(open(&self.path, flags, Mode::empty())?);
+            if !file.metadata()?.is_file() {
+                return Err(std::io::Error::other(
+                    "expected a regular widget definition",
+                ));
+            }
+            std::io::read_to_string(file)
+        })()
+        .map_err(|error| crate::config::FileContext::read(&self.path, error))?;
+        crate::config::decode(&self.path, &source)
+    }
+
     pub fn standalone(input: &Path, files: &mut Files) -> Result<(String, Self)> {
         // In a widget library, widgets/widget.yaml is the flat widget "widget".
         // Pass the directory explicitly for a package named "widgets".
@@ -253,14 +271,15 @@ fn expand(args: &mut [Value], field: &Field, values: &Values, setter: bool) -> R
         };
         let at = field.index(i);
         ensure!(i != 0, at.error("a setting cannot select the executable"));
-        let (value, source) = values
+        let value = values
+            .data()
             .get(key)
             .with_context(|| at.error(format!("unknown widget setting '{key}'")))?;
         let text = match value {
             Value::String(s) => s.clone(),
             _ => value.to_string(),
         };
-        let invalid = |message| source.error(message).related(field.index(i));
+        let invalid = |message| values.command_error(key, message).related(field.index(i));
         ensure!(
             !text.is_empty(),
             invalid("would produce an empty command argument")

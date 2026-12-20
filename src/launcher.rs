@@ -98,7 +98,9 @@ impl Installation {
         }
         crate::state::migrate()?;
         qs.env("PLEAT_BUNDLED_LAYOUT", if fallback { "1" } else { "0" })
-            .env_remove("PLEAT_WIDGET_PREVIEW");
+            .env_remove("PLEAT_WIDGET_PREVIEW")
+            .env_remove("PLEAT_PREVIEW_ARGS")
+            .env_remove("PLEAT_PREVIEW_SOCKET");
         Ok(qs)
     }
 
@@ -114,7 +116,13 @@ impl Installation {
         self.exec(self.bar_command(fallback, profile)?, snapshot, &self.shell)
     }
 
-    pub fn preview(&self, snapshot: &Snapshot<'_>, manifest: &Path, verbose: bool) -> Result<()> {
+    pub fn preview(
+        &self,
+        snapshot: &Snapshot<'_>,
+        manifest: &Path,
+        verbose: bool,
+        overrides: &[String],
+    ) -> Result<()> {
         // Keep the foreground PID as the IPC target. The reader owns the
         // event socket until Quickshell closes the log stream.
         let (input, output) = UnixStream::pair()?;
@@ -135,11 +143,15 @@ impl Installation {
         output.set_read_timeout(Some(std::time::Duration::from_secs(5)))?;
         BufReader::new(&output).read_line(&mut address)?;
         ensure!(address.ends_with('\n'), "preview reader did not start");
+        // Replay the original arguments, including duplicates. A new declaration
+        // can change how a literal should be parsed on the next save.
+        let args: Vec<_> = overrides.iter().map(|arg| format!("--set={arg}")).collect();
         let mut qs = Command::new("qs");
         qs.arg("--no-color")
             .stdout(OwnedFd::from(output.try_clone()?))
             .stderr(OwnedFd::from(output))
             .env("PLEAT_PREVIEW_SOCKET", address.trim_end())
+            .env("PLEAT_PREVIEW_ARGS", serde_json::to_string(&args)?)
             .env("PLEAT_WIDGET_PREVIEW", "1")
             .env_remove("PLEAT_PROFILE")
             .env_remove("PLEAT_BUNDLED_LAYOUT");

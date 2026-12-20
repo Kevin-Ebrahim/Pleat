@@ -20,7 +20,7 @@ use serde_json::Value;
 use std::path::Path;
 pub(crate) use {
     diagnostic::{Diagnostic, Field, FileContext, closest, suggestion},
-    document::{Document, Location, read},
+    document::{Document, Location, decode, read},
     layout::Layout,
     schema::Scope,
     theme::hex,
@@ -84,9 +84,13 @@ pub fn check_layout(path: &Path, defaults: &Path, profile: Option<&str>) -> Insp
 }
 
 pub fn widget_snapshot(path: &Path) -> Snapshot<'_> {
+    widget_snapshot_with(path, &[])
+}
+
+pub fn widget_snapshot_with<'a>(path: &'a Path, overrides: &[String]) -> Snapshot<'a> {
     let mut original = None;
     let mut snapshot = load(path, View::Active, |files, _| {
-        Catalog::standalone(path, "omarchy", files, |file| {
+        Catalog::standalone(path, "omarchy", files, overrides, |file| {
             let (_, source) = original.insert((file.to_owned(), document::read_source(file)?));
             document::decode(file, source)
         })
@@ -99,7 +103,7 @@ pub fn widget_snapshot(path: &Path) -> Snapshot<'_> {
 
 pub fn validate_starter(path: &Path) -> anyhow::Result<()> {
     let mut files = Files::new();
-    Catalog::standalone(path, "custom", &mut files, read)?
+    Catalog::standalone(path, "custom", &mut files, &[], read)?
         .analyze(&mut files, View::Active)
         .inspection
         .validate()

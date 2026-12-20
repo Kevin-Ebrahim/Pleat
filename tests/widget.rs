@@ -784,6 +784,18 @@ exec git -c "url.file://$HOME/remote.insteadOf=https://example.invalid/reading.g
         serde_json::from_slice(&run(root, &["list", "--json"], true).stdout).unwrap()
     };
     assert_eq!(list()[0]["revision"], first);
+    let shown = run(root, &["show", "reading", "--profile", "base"], true);
+    let shown = String::from_utf8(shown.stdout).unwrap();
+    for expected in [
+        "https://example.invalid/reading.git",
+        "Ref          v1",
+        &first,
+        "Local edits  no",
+        "widget.yaml",
+    ] {
+        assert!(shown.contains(expected), "{shown}");
+    }
+
     fs::write(repo.join("widget.yaml"), "icon: B\naction: [echo]").unwrap();
     git(&["commit", "-am", "second"]);
     let second = git(&["rev-parse", "HEAD"]);
@@ -945,6 +957,520 @@ fn plan_reports_permission_changes_and_all_incoming_gestures() {
 }
 
 #[test]
+fn numeric_arguments_match_yaml_at_inclusive_bounds_and_in_commands() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    for literal in ["1e-23", "1e-25", "+3", "03", ".5", "9007199254740993"] {
+        let spec = format!("type: number, default: {literal}, min: {literal}, max: {literal}");
+        fs::write(
+            root.join("decimal.yaml"),
+            format!("icon: N\naction: [echo, '{{settings.n}}']\nsettings: {{n: {{{spec}}}}}"),
+        )
+        .unwrap();
+        let original = check(root, "decimal.yaml", true);
+        let applied = run(
+            root,
+            &[
+                "check",
+                "decimal.yaml",
+                "--set",
+                &format!("n={literal}"),
+                "--json",
+            ],
+            true,
+        );
+        assert_eq!(
+            serde_json::from_slice::<Value>(&applied.stdout).unwrap(),
+            original,
+            "{literal}"
+        );
+    }
+}
+
+#[test]
+fn invalid_command_arguments_retain_the_temporary_value_and_declaration() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    fs::write(
+        root.join("demo.yaml"),
+        r#"icon: Q
+action: [echo, '{settings.text}']
+slider: {field: level, min: 0, max: 100, set: [echo, '{settings.text}', '{value}']}
+settings:
+  text: {type: string, default: greeting}
+"#,
+    )
+    .unwrap();
+    for (raw, reason, location) in [
+        ("", "empty command argument", "demo.action[1]"),
+        (
+            "{value}",
+            "conflicts with the {value} placeholder",
+            "demo.slider.set[1]",
+        ),
+    ] {
+        let out = run(
+            root,
+            &["check", "demo.yaml", "--set", &format!("text={raw}")],
+            false,
+        );
+        let error = String::from_utf8(out.stderr).unwrap();
+        for text in [
+            &format!("demo.text received {raw:?}"),
+            reason,
+            location,
+            "default greeting",
+            "5 │   text:",
+        ] {
+            assert!(error.contains(text), "{error}");
+        }
+    }
+}
+
+#[test]
+fn temporary_arguments_use_declared_types_and_validate_every_occurrence() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let yaml = r#"icon: X
+action: [echo, '{settings.count}', '{settings.text}']
+settings:
+  count:
+    type: integer
+    default: 1
+    min: 1
+    max: 5
+    step: 2
+  scale: {type: number, default: 1, max: 9007199254740993}
+  enabled: {type: boolean, default: false}
+  text: {type: string, default: foo}
+  mode: {type: choice, default: x, options: {x: Normal, "true": Literal}}
+"#;
+    fs::write(root.join("demo.yaml"), yaml).unwrap();
+    let args = [
+        "check",
+        "demo.yaml",
+        "--set=count=3",
+        "--set",
+        "count=5.0",
+        "--set=text=007=a",
+        "--set=scale=9007199254740993",
+        "--set=enabled=true",
+        "--set=mode=true",
+    ];
+    let out = run(root, &[&args[..], &["--json"]].concat(), true);
+    let snapshot: Value = serde_json::from_slice(&out.stdout).unwrap();
+    let widget = &snapshot["config"]["widgets"][0];
+    assert_eq!(widget["action"], json!(["echo", "5", "007=a"]));
+    assert_eq!(
+        widget["settings"],
+        json!({"count":5, "text":"007=a", "scale":9007199254740993u64, "enabled":true,"mode":"true"})
+    );
+    assert!(snapshot.get("diagnostic").is_none());
+    let text = String::from_utf8(run(root, &args, true).stdout).unwrap();
+    assert_eq!(text.matches("temporary override").count(), 5, "{text}");
+    assert!(text.contains("5    temporary override"), "{text}");
+    for (arg, reason) in [
+        ("count=2", "step 2 starting at 1"),
+        ("count=2147483648", "32-bit integer"),
+        ("scale=9007199254740994", "at most 9007199254740993"),
+        ("enabled=1", "expected true or false"),
+        ("mode=missing", "true (Literal)"),
+        ("text", "use --set key=value"),
+        ("=value", "use --set key=value"),
+        (
+            "removed=abc",
+            "Unknown setting 'removed' (received \"abc\")",
+        ),
+    ] {
+        reject(
+            root,
+            &["check", "demo.yaml", "--set", arg, "--set=count=3"],
+            reason,
+        );
+    }
+    let report = run(
+        root,
+        &[
+            "check",
+            "demo.yaml",
+            "--set=count=7",
+            "--json",
+            "--runtime-report",
+        ],
+        false,
+    );
+    let report: Value = serde_json::from_slice(&report.stdout).unwrap();
+    let diagnostic = report["diagnostic"].as_str().unwrap();
+    for text in ["count received 7", "must be at most 5", "default 1"] {
+        assert!(diagnostic.contains(text), "{diagnostic}");
+    }
+    assert_eq!(
+        report["excerpt"],
+        json!({"file":root.join("demo.yaml"),"line":8,"text":"    max: 5"})
+    );
+    assert_eq!(fs::read_to_string(root.join("demo.yaml")).unwrap(), yaml);
+    assert_eq!(
+        check(root, "demo.yaml", true)["config"]["widgets"][0]["settings"]["count"],
+        1
+    );
+    fs::write(
+        root.join("demo.yaml"),
+        yaml.replace("default: 1\n", "default: 8\n"),
+    )
+    .unwrap();
+    reject(
+        root,
+        &["check", "demo.yaml", "--set=count=3"],
+        "count.default must be at most 5",
+    );
+}
+
+#[test]
+fn temporary_settings_and_managed_filters_do_not_change_files() {
+    let temp = tempfile::tempdir().unwrap();
+    let home = temp.path();
+    run(home, &["new", "counts", "--template", "activity"], true);
+    let package = home.join("counts");
+    let manifest = package.join("widget.yaml");
+    let yaml = fs::read(&manifest).unwrap();
+    let output = run(
+        &package,
+        &[
+            "check",
+            "--set",
+            "increment=5",
+            "--set",
+            "unit=rep",
+            "--json",
+        ],
+        true,
+    );
+    let snapshot: Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(
+        snapshot["config"]["auxiliary"][1]["settings"],
+        json!({"increment":5,"unit":"rep"})
+    );
+    let error = run(&package, &["check", "--set", "increment=15"], false);
+    assert!(String::from_utf8_lossy(&error.stderr).contains("integer from 1 to 10"));
+    assert_eq!(yaml, fs::read(&manifest).unwrap());
+    run(home, &["install", "counts"], true);
+    let list = |filter: &str| -> Value {
+        serde_json::from_slice(&run(home, &["list", filter, "--json"], true).stdout).unwrap()
+    };
+    assert_eq!(list("--unused")[0]["id"], "counts");
+    assert_eq!(list("--modified"), json!([]));
+    fs::write(
+        home.join(".config/pleat/pleat.yaml"),
+        "islands: [{position: center, widgets: [bar.clock], dynamic: {activities: [counts]}}]",
+    )
+    .unwrap();
+    fs::write(home.join(".config/pleat/widgets/counts/added"), "local").unwrap();
+    assert_eq!(list("--unused"), json!([]));
+    assert_eq!(list("--modified")[0]["modified"], true);
+    let show = String::from_utf8(run(home, &["show", "counts", "--profile", "base"], true).stdout)
+        .unwrap();
+    for text in [
+        "Managed package",
+        "Local edits  yes",
+        "added",
+        "Usage across profiles",
+    ] {
+        assert!(show.contains(text), "{show}")
+    }
+    let layout = home.join(".config/pleat/pleat.yaml");
+    fs::write(&layout, "islands: []\nprofiles: {work: work.yaml}").unwrap();
+    fs::write(layout.with_file_name("work.yaml"), "broken: [").unwrap();
+    let lookup = run(home, &["show", "counts", "--profile", "base"], true);
+    assert!(String::from_utf8_lossy(&lookup.stdout).contains("Managed package"));
+    assert!(String::from_utf8_lossy(&lookup.stderr).contains("Usage unknown"));
+    reject(home, &["list", "--unused"], "Cannot check usage");
+}
+
+#[test]
+fn package_filters_preserve_known_usage_and_distinguish_skipped_from_invalid_profiles() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path();
+    let layout = root.join("pleat.yaml");
+    fs::write(&layout, "islands: []").unwrap();
+    for id in ["note", "spare"] {
+        fs::create_dir(root.join(id)).unwrap();
+        fs::write(
+            root.join(id).join("widget.yaml"),
+            "source: timer\nmetadata: {name: Notes, version: '1.2.3'}",
+        )
+        .unwrap();
+        run(root, &["install", id, "--config", "pleat.yaml"], true);
+    }
+    fs::write(root.join("widgets/spare/extra"), "edited").unwrap();
+    let list = |flags: &[&str], ok| {
+        run(
+            root,
+            &[&["list", "--config", "pleat.yaml"], flags].concat(),
+            ok,
+        )
+    };
+    let all = list(&["--json"], true);
+    let expected: Value = serde_json::from_slice(&all.stdout).unwrap();
+    assert_eq!(expected.as_array().unwrap().len(), 2);
+    assert_eq!(expected[0]["modified"], false);
+    fs::write(
+        &layout,
+        "islands: []\nprofiles: {work: work.yaml, away: away.yaml}",
+    )
+    .unwrap();
+    fs::write(root.join("work.yaml"), "widgets:\n  broken:\n    use: timer\n    settings: {unknown: 1}\n    interactions: {right: 'popup:note'}").unwrap();
+    let filtered = list(&["--unused", "--modified", "--json"], true);
+    assert_eq!(
+        serde_json::from_slice::<Value>(&filtered.stdout).unwrap(),
+        json!([expected[1]])
+    );
+    assert!(String::from_utf8_lossy(&filtered.stderr).contains("away"));
+    let show = || {
+        run(
+            root,
+            &[
+                "show",
+                "note",
+                "--profile",
+                "base",
+                "--config",
+                "pleat.yaml",
+            ],
+            true,
+        )
+    };
+    let shown = String::from_utf8(show().stdout).unwrap();
+    for text in [
+        "Usage across profiles",
+        "work",
+        "broken.right opens popup",
+        "work.yaml:5",
+    ] {
+        assert!(shown.contains(text), "{shown}");
+    }
+    reject(
+        root,
+        &["remove", "note", "--dry-run", "--config", "pleat.yaml"],
+        "broken.right",
+    );
+    fs::write(root.join("widgets/note/extra"), "edited").unwrap();
+    let all = list(&["--json"], true);
+    fs::write(root.join("away.yaml"), "broken: [").unwrap();
+    let partial = list(&[], true);
+    let summary = String::from_utf8(partial.stdout).unwrap();
+    assert!(summary.contains("2 managed packages"), "{summary}");
+    assert!(
+        summary
+            .lines()
+            .any(|l| l.contains("note") && l.contains("1.2.3") && l.contains("in use, modified")),
+        "{summary}"
+    );
+    assert!(
+        summary
+            .lines()
+            .any(|l| l.contains("spare") && l.contains("usage unknown, modified")),
+        "{summary}"
+    );
+    let partial = show();
+    assert!(String::from_utf8_lossy(&partial.stderr).contains("away"));
+    assert!(String::from_utf8_lossy(&partial.stdout).contains("broken.right"));
+    assert!(list(&["--json", "--unused"], false).stdout.is_empty());
+    fs::write(&layout, "invalid: [").unwrap();
+    for flags in [&["--json"][..], &["--json", "--modified"]] {
+        let output = list(flags, true);
+        assert_eq!(output.stdout, all.stdout);
+        assert!(output.stderr.is_empty());
+    }
+    assert!(list(&["--json", "--unused"], false).stdout.is_empty());
+}
+
+#[test]
+fn damaged_receipts_do_not_change_lookup_outcomes_or_hide_other_packages() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path();
+    let layout = root.join("pleat.yaml");
+    fs::write(&layout, "islands: []").unwrap();
+    for id in ["note", "other"] {
+        fs::create_dir(root.join(id)).unwrap();
+        fs::write(
+            root.join(id).join("widget.yaml"),
+            "source: timer\nsettings: {n: {type: integer, default: 1, max: 5}}",
+        )
+        .unwrap();
+        run(root, &["install", id, "--config", "pleat.yaml"], true);
+    }
+    let show = |profile: &str, ok| {
+        let out = run(
+            root,
+            &[
+                "show",
+                "note",
+                "--config",
+                "pleat.yaml",
+                "--profile",
+                profile,
+            ],
+            ok,
+        );
+        let error = String::from_utf8(out.stderr).unwrap();
+        assert!(
+            error.contains("Warning:") && error.contains("invalid receipt"),
+            "{error}"
+        );
+        (String::from_utf8(out.stdout).unwrap(), error)
+    };
+    fs::write(root.join("widgets/note/.pleat-install.json"), "{").unwrap();
+    fs::write(&layout, "islands: [{widgets: [note]}]").unwrap();
+    assert!(show("base", true).0.contains("Instance · note"));
+    let unknown = show("nosuchprofile", false).1;
+    assert!(
+        unknown.contains("nosuchprofile") && unknown.contains("Available profiles"),
+        "{unknown}"
+    );
+    fs::write(
+        &layout,
+        "islands: [{widgets: [note]}]\nwidgets: {note: {settings: {n: 6}}}",
+    )
+    .unwrap();
+    let setting = show("base", false).1;
+    assert!(
+        setting.contains("note.n received 6") && setting.contains("line 2"),
+        "{setting}"
+    );
+    fs::write(
+        &layout,
+        "islands: [{widgets: [note]}]\nwidgets: {note: {use: other}}",
+    )
+    .unwrap();
+    assert!(show("base", true).0.contains("Managed package · other"));
+    reject(
+        root,
+        &["list", "--json", "--config", "pleat.yaml"],
+        "invalid receipt",
+    );
+    reject(
+        root,
+        &["remove", "note", "--config", "pleat.yaml"],
+        "invalid receipt",
+    );
+}
+
+#[test]
+fn package_listing_never_waits_for_a_writer_on_a_nonregular_manifest() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path();
+    run(root, &["new", "note"], true);
+    run(root, &["install", "note"], true);
+    let manifest = root.join(".config/pleat/widgets/note/widget.yaml");
+    fs::rename(&manifest, manifest.with_file_name("original.yaml")).unwrap();
+    assert!(
+        Command::new("mkfifo")
+            .arg(&manifest)
+            .status()
+            .unwrap()
+            .success()
+    );
+    for args in [&[][..], &["--modified"], &["--unused"], &["--json"]] {
+        let out = Command::new("timeout")
+            .args(["3", env!("CARGO_BIN_EXE_pleat"), "widget", "list"])
+            .args(args)
+            .env_clear()
+            .env("HOME", root)
+            .current_dir(root)
+            .output()
+            .unwrap();
+        assert!(out.status.success(), "{args:?}: {out:?}");
+        if args.contains(&"--json") {
+            assert_eq!(
+                serde_json::from_slice::<Value>(&out.stdout).unwrap()[0]["modified"],
+                true
+            );
+        } else {
+            let text = String::from_utf8(out.stdout).unwrap();
+            assert!(text.contains("note") && text.contains("modified"), "{text}");
+        }
+    }
+}
+
+#[test]
+fn unused_warns_about_an_explicitly_missing_layout_without_polluting_json() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path();
+    run(root, &["new", "note"], true);
+    run(root, &["install", "note", "--config", "pleat.yaml"], true);
+    let out = run(
+        root,
+        &["list", "--config", "missing.yaml", "--unused", "--json"],
+        true,
+    );
+    assert_eq!(
+        serde_json::from_slice::<Value>(&out.stdout).unwrap()[0]["id"],
+        "note"
+    );
+    let error = String::from_utf8(out.stderr).unwrap();
+    assert!(
+        error.contains("~/missing.yaml") && error.contains("empty layout"),
+        "{error}"
+    );
+    assert!(
+        run(root, &["list", "--config", "missing.yaml", "--json"], true)
+            .stderr
+            .is_empty()
+    );
+}
+
+#[test]
+fn package_inspection_keeps_managed_identity_separate_from_the_selected_instance() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path();
+    fs::create_dir(root.join("note")).unwrap();
+    fs::write(
+        root.join("note/widget.yaml"),
+        "source: timer\ninteractions: {right: 'popup:note'}",
+    )
+    .unwrap();
+    run(root, &["install", "note"], true);
+    let show = |id: &str, ok| {
+        String::from_utf8(run(root, &["show", id, "--profile", "base"], ok).stdout).unwrap()
+    };
+    assert!(show("note", true).contains("Managed package · note"));
+    let unused = || {
+        serde_json::from_slice::<Value>(&run(root, &["list", "--unused", "--json"], true).stdout)
+            .unwrap()
+    };
+    assert_eq!(unused()[0]["id"], "note");
+    run(root, &["remove", "note", "--dry-run"], true);
+    let config = root.join(".config/pleat");
+    let layout = config.join("pleat.yaml");
+    let dir = config.join("widgets/note");
+    fs::write(
+        &layout,
+        "islands: [{widgets: [journal]}]\nwidgets: {journal: {use: note}}",
+    )
+    .unwrap();
+    assert_eq!(unused(), json!([]));
+    let output = show("journal", true);
+    assert!(
+        output.contains("Instance · journal") && output.contains("Managed package · note"),
+        "{output}"
+    );
+    fs::write(config.join("widgets/manual.yaml"), "source: timer").unwrap();
+    for id in ["manual", "timer"] {
+        assert!(!show(id, true).contains("Managed package"));
+    }
+    fs::write(dir.join("widget.yaml"), "broken: [").unwrap();
+    fs::write(dir.join("local\nfile"), "edit").unwrap();
+    let shown = show("note", false);
+    assert!(
+        shown.contains("Local edits  yes") && shown.contains("local\\nfile"),
+        "{shown}"
+    );
+    fs::write(&layout, "islands: []").unwrap();
+    fs::remove_file(dir.join("widget.yaml")).unwrap();
+    assert!(show("note", false).contains("Managed package · note"));
+}
+
+#[test]
 fn package_plans_protect_shortcuts_on_activities_and_incomplete_widgets() {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path();
@@ -985,6 +1511,15 @@ fn package_plans_protect_shortcuts_on_activities_and_incomplete_widgets() {
         "icon: C\ninteractions: {left: 'popup:note'}\npopup: {qml: Missing.qml}",
     )
     .unwrap();
+    let unused = run(
+        root,
+        &["list", "--config", "pleat.yaml", "--unused", "--json"],
+        true,
+    );
+    assert_eq!(
+        serde_json::from_slice::<Value>(&unused.stdout).unwrap(),
+        json!([])
+    );
     reject(
         root,
         &["remove", "note", "--config", "pleat.yaml", "--dry-run"],
@@ -1632,6 +2167,16 @@ fn package_directories_used_in_transit_are_dependencies() {
             usage.references.iter().any(|(_, r)| r.definition == "note"
                 && r.instance == "reader"
                 && r.site.file == reader),
+            "{path}"
+        );
+        let unused = run(
+            root,
+            &["list", "--unused", "--json", "--config", "pleat.yaml"],
+            true,
+        );
+        assert_eq!(
+            serde_json::from_slice::<Value>(&unused.stdout).unwrap(),
+            json!([]),
             "{path}"
         );
         remains_installed(root, "remove", "reader.yaml");

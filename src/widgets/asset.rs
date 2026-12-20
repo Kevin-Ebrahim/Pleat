@@ -36,7 +36,7 @@ impl<'a> WidgetFiles<'a> {
             instance,
             definition,
             references: vec![],
-            declared: matches!(library, Library::Single(..)).then(BTreeMap::new),
+            declared: matches!(library, Library::Single { .. }).then(BTreeMap::new),
             bindings: vec![],
         }
     }

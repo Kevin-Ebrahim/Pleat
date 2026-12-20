@@ -166,6 +166,7 @@ fn instance(report: &Inspection, id: &str, definition: &str) {
         println!("\nSettings");
         for (key, val) in &item.settings {
             let origin = match &item.origins[key] {
+                Origin::Temporary => "temporary override".into(),
                 Origin::Default => "default".into(),
                 Origin::Reset(at) => format!("default (reset at {})", site(at)),
                 Origin::Override(at) => site(at),
@@ -175,8 +176,19 @@ fn instance(report: &Inspection, id: &str, definition: &str) {
     }
 }
 
-pub fn show(layout: &Path, defaults: &Path, profile: Option<&str>, id: &str) -> Result<ExitCode> {
-    let detail = pleat::lookup(layout, defaults, profile, id)?;
+pub fn show(
+    id: &str,
+    lookup: Result<pleat::Lookup>,
+    layout: &Path,
+    defaults: &Path,
+) -> Result<ExitCode> {
+    let detail = match lookup {
+        Ok(detail) => detail,
+        Err(error) => {
+            super::distribution::details(layout, defaults, id, None);
+            return Err(error);
+        }
+    };
     let report = &detail.inspection;
     if detail.builtin {
         println!("{}", heading(&format!("Built-in · {id}")));
@@ -222,5 +234,6 @@ pub fn show(layout: &Path, defaults: &Path, profile: Option<&str>, id: &str) -> 
             terminal::diagnostic(error)
         ));
     }
+    super::distribution::details(layout, defaults, id, detail.instance.as_deref());
     Ok(ExitCode::from(detail.failed() as u8))
 }

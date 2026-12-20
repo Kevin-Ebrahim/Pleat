@@ -78,7 +78,7 @@ Lookup
 
 Package management
   install    Copy a folder or fetch an HTTPS Git repository
-  list       List managed packages and local edits
+  list       List managed packages, usage and local edits
   update     Refresh a package from its source
   remove     Remove an unused package
 
@@ -86,10 +86,11 @@ Package changes check all available profiles in the selected layout.
 
 Examples
   pleat widget new reading-note --template popup
-  pleat widget preview reading-note
+  pleat widget preview reading-note --set message='Read one page'
   pleat widget show timer
   pleat widget install ./reading-note
   pleat widget update reading-note --dry-run
+  pleat widget list --unused --modified
 
 Use pleat widget <COMMAND> --help for options.")]
     Widget {
@@ -292,7 +293,9 @@ fn run(args: Args) -> Result<ExitCode> {
             defaults
         };
         if let Some(Lookup::Show { id }) = operation {
-            return widget::lookup::show(&path, secondary, profile, &id);
+            let detail = pleat::lookup(&path, secondary, profile, &id);
+            let packages = if fallback { &personal } else { &path };
+            return widget::lookup::show(&id, detail, packages, defaults);
         }
         if !args.json {
             let listing = pleat::catalogue(&path, secondary, profile)?;

@@ -59,6 +59,22 @@ fn padded_integer(s: &str) -> Option<String> {
     None
 }
 
+// CLI numbers use the same scalar conversion and integer normalization as
+// declarations. An argument is one literal, never a YAML document or tag.
+pub(crate) fn argument_number(raw: &str) -> Option<Value> {
+    let token = raw.trim();
+    if token.is_empty()
+        || !token
+            .bytes()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, b'+' | b'-' | b'.' | b'_'))
+    {
+        return None;
+    }
+    parse(padded_integer(token).as_deref().unwrap_or(token))
+        .ok()
+        .filter(Value::is_number)
+}
+
 // Give each plain << its own key until expansion. Quoted "<<" is literal.
 const MERGE_PREFIX: &str = "\0<<";
 

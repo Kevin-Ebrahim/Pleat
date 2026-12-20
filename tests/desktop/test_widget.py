@@ -166,6 +166,61 @@ Item {
         self.assertEqual(state["widgets"], [])
         self.assertFalse((self.home / ("pleat-osd-" + self.env["WAYLAND_DISPLAY"])).exists())
 
+    def test_temporary_settings_survive_rejection_and_recovery(self):
+        self.cli("widget", "new", "counter", "--template", "activity")
+        package = self.home / "counter"
+        manifest = package / "widget.yaml"
+        saved = manifest.read_text()
+        qml = package / "Tally.qml"
+        qml.write_text(qml.read_text().replace("id: tally", '''id: tally
+    readonly property var received: widget.spec.settings.increment
+    onReceivedChanged: console.log("TYPE", typeof received, received)
+    Component.onCompleted: console.log("VALUES", increment, unit)'''))
+        log = self.home / "test.log"
+        preview = self.start("env", "-C", package, ROOT / "pleat", "widget", "preview", "--verbose",
+                             "--set", "increment=7", "--set", "increment=5", "--set", "unit=rep")
+        self.wait_for(lambda: self.status(preview).get("activities", {}).get("shortcut") == "Add")
+        state = self.status(preview)
+        self.assertEqual(state["activities"]["left"]["current"], "counter")
+        self.assertEqual(state["widgets"], [])
+        self.wait_for(lambda: "VALUES 5 rep" in log.read_text())
+        manifest.write_text(saved.replace("max: 10", "max: 4"))
+        self.wait_for(lambda: "integer from 1 to 4" in log.read_text())
+        self.wait_for(lambda: "8 │   increment:" in log.read_text())
+        self.assertIn("increment received 7", log.read_text())
+        self.assertEqual(self.status(preview)["config"]["revision"], 1)
+        # The earlier argument still has to pass even if the final value fits.
+        manifest.write_text(saved.replace("max: 10", "max: 6"))
+        self.wait_for(lambda: "integer from 1 to 6" in log.read_text())
+        self.assertEqual(self.status(preview)["config"]["revision"], 1)
+        manifest.write_text(saved.replace("unit:", "units:"))
+        self.wait_for(lambda: "Unknown setting 'unit'" in log.read_text())
+        state = self.status(preview)
+        self.assertEqual(state["config"]["revision"], 1)
+        self.assertEqual(state["activities"]["left"]["current"], "counter")
+        manifest.write_text(saved)
+        self.wait_for(lambda: "Recovered widget.yaml, revision 1" in log.read_text())
+        # Reparse the same arguments against a different declaration.
+        as_text = saved.replace("type: integer, default: 1, min: 1, max: 10",
+                                'type: string, default: "1"')
+        manifest.write_text(as_text)
+        self.wait_for(lambda: "TYPE string 5" in log.read_text())
+        self.assertEqual(self.status(preview)["config"]["revision"], 2)
+        prior = log.read_text().count("TYPE number 5")
+        manifest.write_text(saved)
+        self.wait_for(lambda: log.read_text().count("TYPE number 5") > prior)
+        self.assertEqual(self.status(preview)["config"]["revision"], 3)
+        loads = log.read_text().count("VALUES 5 rep")
+        qml.write_text(qml.read_text() + "\n")
+        self.wait_for(lambda: log.read_text().count("VALUES 5 rep") > loads)
+        preview.terminate()
+        preview.wait(5)
+        second = self.start("./pleat", "widget", "preview", package, "--verbose")
+        self.wait_for(lambda: "VALUES 1 mark" in log.read_text())
+        self.assertIsNone(second.poll())
+        self.assertEqual(manifest.read_text(), saved)
+        self.assertFalse((self.home / ("pleat-osd-" + self.env["WAYLAND_DISPLAY"])).exists())
+
     def test_eager_activity_must_load_and_supply_its_interface_before_readiness(self):
         self.cli("widget", "new", "counter", "--template", "activity")
         package = self.home / "counter"
