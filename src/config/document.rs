@@ -106,6 +106,17 @@ impl Document {
         }
     }
 
+    pub(crate) fn only(&self, key: &str) -> Self {
+        let mut single = self.empty();
+        if let Some(value) = self.value.get(key) {
+            single.value.insert(key.into(), value.clone());
+            if let Some(lines) = self.lines.children.get(key) {
+                single.lines.children.insert(key.into(), lines.clone());
+            }
+        }
+        single
+    }
+
     pub(crate) fn take(&mut self, key: &str) -> Option<Node> {
         let value = self.value.shift_remove(key)?;
         Some(Located {

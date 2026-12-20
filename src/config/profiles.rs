@@ -33,16 +33,7 @@ pub(super) fn select(doc: &mut Document, requested: Option<&str>) -> Result<Opti
             "{at}: profile '{name}' needs a local file path"
         );
     }
-    let hint = |name: &str| {
-        let names = std::iter::once("base")
-            .chain(profiles.keys().map(String::as_str))
-            .collect::<Vec<_>>();
-        format!(
-            "{} Available profiles: {}.",
-            super::suggestion(name, names.iter().copied()),
-            names.join(", ")
-        )
-    };
+    let declared = || profiles.keys().map(String::as_str);
     for (host, value) in machines {
         let at = root.child("machines").child(host);
         ensure!(
@@ -52,7 +43,7 @@ pub(super) fn select(doc: &mut Document, requested: Option<&str>) -> Result<Opti
         ensure!(
             value.as_str().is_some_and(|s| profiles.contains_key(s)),
             "{at}: machine '{host}' needs a declared profile, got {value}.{}",
-            hint(value.as_str().unwrap_or_default())
+            hint(value.as_str().unwrap_or_default(), declared())
         );
     }
     let hostname;
@@ -75,7 +66,7 @@ pub(super) fn select(doc: &mut Document, requested: Option<&str>) -> Result<Opti
             format!(
                 "{}: unknown profile '{name}'.{}",
                 root.file.display(),
-                hint(name)
+                hint(name, std::iter::once("base").chain(declared()))
             )
         })?;
         Some(root.file.with_file_name(path))
@@ -88,4 +79,16 @@ pub(super) fn select(doc: &mut Document, requested: Option<&str>) -> Result<Opti
         doc.take(key);
     }
     Ok(Some(selection))
+}
+
+fn hint<'a>(name: &str, candidates: impl Iterator<Item = &'a str>) -> String {
+    let names = candidates.collect::<Vec<_>>();
+    if names.is_empty() {
+        return String::new();
+    }
+    format!(
+        "{} Available profiles: {}.",
+        super::suggestion(name, names.iter().copied()),
+        names.join(", ")
+    )
 }

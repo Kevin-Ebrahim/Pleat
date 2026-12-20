@@ -204,7 +204,7 @@ fn display(report: &Value) -> Result<ExitCode> {
                     kept = format!("{name} set to {previous}")
                 }
             }
-            crate::terminal::error(&format!(
+            crate::terminal::print_error(&format!(
                 "Could not reload {}\n{reason}\n\nStill running revision {revision} with {kept}.",
                 value(&report["path"])
             ));

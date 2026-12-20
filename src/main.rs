@@ -256,7 +256,7 @@ fn run(args: Args) -> Result<ExitCode> {
                         }
                         println!("{}", terminal::path(path));
                     }
-                    Definition::Invalid { error } => println!("{error}"),
+                    Definition::Invalid { error } => println!("{}", terminal::diagnostic(error)),
                 }
             }
         }
@@ -282,43 +282,6 @@ fn run(args: Args) -> Result<ExitCode> {
     }
     if matches!(command, Check) {
         let report = &result.inspection;
-        if !report.missing.is_empty() {
-            for id in &report.missing {
-                eprintln!("Missing definition '{id}'");
-                for r in report.references.iter().filter(|r| r.definition == *id) {
-                    eprintln!(
-                        "  {}:{}  {}  {}",
-                        terminal::path(&r.site.file),
-                        r.site.line,
-                        r.instance,
-                        r.placement
-                    );
-                }
-                if let Some(message) = report
-                    .references
-                    .iter()
-                    .filter(|r| r.definition == *id)
-                    .find_map(|r| report.errors.get(&r.instance))
-                {
-                    terminal::error(message);
-                }
-            }
-            bail!(
-                "Install each missing package with `pleat widget install <folder-or-https-url> --config {}`",
-                terminal::quote(&path)
-            );
-        }
-        if let Some(problem) = &result.rejected {
-            bail!(
-                "{} received {}. Expected {}.",
-                problem.site,
-                problem.received,
-                terminal::constraints(&problem.spec)
-            );
-        }
-        if let Outcome::Error(error) = &result.outcome {
-            bail!("{error}")
-        }
         let origin = if flag {
             "--profile"
         } else if profile.is_some() {
@@ -328,6 +291,10 @@ fn run(args: Args) -> Result<ExitCode> {
         } else {
             "fallback"
         };
+        terminal::diagnostics(&path, defaults, report, origin);
+        if !report.errors.is_empty() {
+            return Ok(ExitCode::FAILURE);
+        }
         terminal::check(&path, report, origin);
         return Ok(ExitCode::SUCCESS);
     }
@@ -340,7 +307,7 @@ fn run(args: Args) -> Result<ExitCode> {
 
 fn main() -> ExitCode {
     cli::parse().and_then(run).unwrap_or_else(|error| {
-        terminal::error(&format!("{error:#}"));
+        terminal::error(&error);
         ExitCode::FAILURE
     })
 }
