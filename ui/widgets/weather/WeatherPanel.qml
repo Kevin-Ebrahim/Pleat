@@ -16,7 +16,14 @@ Item {
     property double selectedTime: 0
     readonly property int day: selectedTime
         ? Math.max(0, days.findIndex(d => d.hours.some(h => h.time === selectedTime))) : 0
-    readonly property var hours: days[day]?.hours ?? []
+    // Keep the overnight window in place while scrubbing across midnight.
+    property bool followToday: true
+    readonly property bool todayView: !day || (followToday && day === 1)
+    readonly property var hours: {
+        const group = days[todayView ? 0 : day]?.hours ?? []
+        if (!todayView || !group.length || group.length >= 8) return group
+        return group.concat(days[1].hours.slice(0, 8 - group.length))
+    }
     readonly property int selected: Math.max(0, hours.findIndex(h => h.time === selectedTime))
     readonly property var reading: hours[selected]
     readonly property var sky: reading ? weather.condition(reading.code, reading.daylight) : null
@@ -32,6 +39,7 @@ Item {
             const next = days[i].hours.find(h => h.time >= end)
             if (!next) continue
             weekly = false
+            followToday = i === 0
             selectedTime = next.time
             return
         }
@@ -127,10 +135,13 @@ Item {
             width: parent.width
             tones: root.tones
             hours: root.hours
-            today: !root.day
+            today: root.todayView && !root.weather.stale
             selected: root.selected
             description: root.reading ? [stamp.text, root.sky?.label, root.reading.temperature + "°C", chance.text, wind.text].join(", ") : ""
-            onInspected: index => root.selectedTime = !root.day && !index ? 0 : root.hours[index].time
+            onInspected: index => {
+                root.followToday = root.todayView
+                root.selectedTime = root.todayView && !index ? 0 : root.hours[index].time
+            }
         }
         Rectangle { width: parent.width; height: 1; color: root.tones.line }
         Item {
@@ -155,18 +166,20 @@ Item {
         ListHover { id: hover }
         Repeater {
             id: rows
-            model: root.days
+            model: root.days.length
             delegate: PanelButton {
                 id: row
                 required property int index
-                required property var modelData
-                readonly property var sky: root.weather.condition(modelData.code)
+                readonly property var forecast: root.days[index] ?? {}
+                readonly property var sky: root.weather.condition(forecast.code)
                 readonly property bool chosen: root.day === index
                 width: week.width; height: root.rowHeight
                 label: ""
-                Accessible.name: [modelData.name, sky.label, modelData.low + "° to " + modelData.high + "°"].join(", ")
+                Accessible.name: [forecast.name, sky.label, forecast.low + "° to " + forecast.high + "°"].join(", ")
                 Accessible.selected: chosen
                 tones: root.tones
+                activeFocusOnTab: chosen
+                onActiveFocusChanged: if (activeFocus) hover.keyboardNavigation = true
                 hoverEnabled: hover.hoverEnabled
                 backgroundColor: chosen ? Qt.alpha(tones.accent, 0.16) : "transparent"
                 Keys.onUpPressed: move(-1)
@@ -177,7 +190,8 @@ Item {
                 }
                 onActivated: {
                     const hour = root.reading.hour
-                    const next = modelData.hours.find(h => h.hour >= hour) ?? modelData.hours[0]
+                    const next = forecast.hours.find(h => h.hour >= hour) ?? forecast.hours[0]
+                    root.followToday = index === 0
                     if (!chosen) root.selectedTime = next.time
                     root.weekly = false
                     if (!pointerActivation) chart.focusChart()
@@ -186,7 +200,7 @@ Item {
                     x: Style.rowInset
                     anchors.verticalCenter: parent.verticalCenter
                     color: row.chosen ? root.tones.accent : root.tones.ink
-                    text: row.modelData.name
+                    text: row.forecast.name ?? ""
                 }
                 Glyph {
                     x: root.narrow ? 50 : 60
@@ -200,7 +214,7 @@ Item {
                 Label {
                     anchors.right: track.left; anchors.rightMargin: 7
                     anchors.verticalCenter: parent.verticalCenter
-                    text: row.modelData.low + "°"
+                    text: row.forecast.low + "°"
                 }
                 Rectangle {
                     id: track
@@ -210,8 +224,8 @@ Item {
                     color: root.tones.line
                     Rectangle {
                         readonly property real unit: (track.width - height) / (root.high - root.low)
-                        x: (row.modelData.low - root.low) * unit
-                        width: height + (row.modelData.high - row.modelData.low) * unit
+                        x: (row.forecast.low - root.low) * unit
+                        width: height + (row.forecast.high - row.forecast.low) * unit
                         height: track.height; radius: track.radius
                         color: root.tones.accent
                     }
@@ -220,7 +234,7 @@ Item {
                     anchors.right: parent.right; anchors.rightMargin: Style.rowInset
                     anchors.verticalCenter: parent.verticalCenter
                     color: root.tones.ink
-                    text: row.modelData.high + "°"
+                    text: row.forecast.high + "°"
                 }
             }
         }
@@ -241,7 +255,10 @@ Item {
             backgroundColor: Qt.alpha(tones.accent, 0.12)
             onActivated: {
                 if (root.weather.stale) root.weather.updateForecast()
-                else root.inspectRain()
+                else {
+                    root.inspectRain()
+                    if (!pointerActivation) chart.focusChart()
+                }
             }
         }
         PanelButton {

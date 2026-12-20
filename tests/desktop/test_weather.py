@@ -63,6 +63,12 @@ fi
                 if (action === "ready") return String(!state.loading && !state.failed)
                 if (action === "index") return String(page.selected)
                 if (action === "key") keys.keyClick(Qt.Key_Right)
+                if (action === "home") keys.keyClick(Qt.Key_Home)
+                if (action === "end") keys.keyClick(Qt.Key_End)
+                if (action === "back") keys.keyClick(Qt.Key_Backtab)
+                if (action === "tab") keys.keyClick(Qt.Key_Tab)
+                if (action === "down") keys.keyClick(Qt.Key_Down)
+                if (action === "enter") keys.keyClick(Qt.Key_Return)
                 if (action === "alert") return String(bar.islandFeedback.completion.clickable)
                 if (action === "bar") return state.suffix
                 if (action === "failed") return String(state.failed && !state.loading)
@@ -120,7 +126,7 @@ fi
         # repeated hour, then 02:00, even as tomorrow becomes today.
         hours = days[1]["hours"]
         hours.insert(2, dict(hours[1]))
-        for reading in hours[2:]:
+        for reading in hours[2:] + [hour for day in days[2:] for hour in day["hours"]]:
             reading["time"] += 3600
         refresh(days)
         self.assertEqual(probe("key"), "1,1")
@@ -132,5 +138,20 @@ fi
         probe("refresh")
         self.wait_for(lambda: probe("failed") == "true")
         self.assertEqual(probe(), "0,2")
+        # Keep a useful window after 23:00 and preserve focus across updates.
+        late = [dict(days[1], hours=hours[-1:])] + days[2:] + [days[-1]]
+        refresh(late)
+        self.assertEqual(probe("home"), "0,23")
+        self.assertEqual(probe("key"), "1,0")
+        self.assertEqual(probe("index"), "1")
+        self.assertEqual(probe("end"), "1,6")
+        self.assertEqual(probe("home"), "0,23")
+        probe("back")
+        self.assertEqual(probe("key"), "week")
+        probe("tab")
+        probe("down")
+        refresh(late)
+        self.assertEqual(probe("enter"), "1,23")
+        self.assertEqual(probe("home"), "1,0")
         self.assertNotRegex((self.home / "test.log").read_text(),
                             r"TypeError|ReferenceError|Binding loop|Unable to assign|Cannot assign")
