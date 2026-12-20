@@ -6,8 +6,8 @@ ListModel {
     function sync(widgets) {
         for (let i = 0; i < widgets.length; i++) {
             const spec = widgets[i]
-            const identity = JSON.stringify([spec.id, spec.source, spec.status, spec.action,
-                                             spec.interval, spec.helper_versions, spec.activity?.qml,
+            const identity = JSON.stringify([spec.id, spec.source, spec.status, spec.action, spec.metrics,
+                                             spec.interval, spec.location, spec.helper_versions, spec.activity?.qml,
                                              spec.slider?.field, spec.slider?.set,
                                              spec.selection?.field, spec.selection?.set,
                                              spec.display_device, spec.keyboard_device, spec.omarchy_shell])

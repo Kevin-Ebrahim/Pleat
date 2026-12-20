@@ -12,6 +12,7 @@ import "widgets/network"
 import "widgets/nightlight"
 import "widgets/notifications"
 import "widgets/time"
+import "widgets/weather"
 
 // Developer gallery. Only fixture properties change between cases.
 ShellRoot {
@@ -46,6 +47,7 @@ ShellRoot {
             }
             inspect(setting, setting)
             inspect(night, night)
+            inspect(outlook, outlook)
             return JSON.stringify([sample.mode, devices.results.length, clipped])
         }
         function display(mode: int, width: int): void {
@@ -59,11 +61,39 @@ ShellRoot {
     }
     PanelWindow {
         anchors { top: true; left: true }
-        implicitWidth: Math.max(560, sample.panel * 4)
+        implicitWidth: Math.max(560, sample.panel * 5)
         implicitHeight: 916
         color: Style.paper
         Row {
             x: 21; y: 14; spacing: 42
+            Stack {
+                WeatherPanel {
+                    id: outlook
+                    width: parent.width
+                    weather: WeatherState {
+                        spec: ({id: "weather", source: "weather"})
+                        forecast: {
+                            if (root.empty) return null
+                            const now = Math.floor(Date.now() / 1000)
+                            const start = sample.mode === 3 ? 23 : root.worst ? 0 : 15
+                            const days = ["Today", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].map((name, i) => {
+                                const first = i ? 0 : start
+                                const repeat = root.worst && !i
+                                const hours = Array.from({length: 24 - first + Number(repeat)}, (_, j) => {
+                                    const hour = first + j - Number(repeat && j > 1)
+                                    return {hour, time: now + (i * 24 + first + j - start + Number(i && root.worst)) * 3600,
+                                        temperature: root.worst ? -18 + i : 22 - Math.abs(hour - 15),
+                                        code: root.worst ? 67 : 2, daylight: hour > 6 && hour < 19,
+                                        wind: root.worst ? 105 : 10, chance: j === 1 ? null : root.worst ? 100 : 0}
+                                })
+                                return {name, hours, code: [67, 95, 71, 0, 3, 48, 80][i],
+                                    low: root.worst ? -18 + i : 7, high: root.worst ? -18 + i : 22}
+                            })
+                            return {days, rain_at: sample.mode === 3 ? now + 900 : null}
+                        }
+                    }
+                }
+            }
             Stack {
                 MediaDetails {
                     width: parent.width

@@ -1,19 +1,24 @@
 use super::{Document, Field, Site, compose, styles::Styles};
-use crate::{Files, mapping, text};
+use crate::{
+    Files, mapping, text,
+    widgets::{Reference, ReferenceKind},
+};
 use anyhow::{Context, Result, ensure};
 use serde_json::{Value, json};
-use std::{collections::BTreeMap, path::Path};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    path::Path,
+};
 
 pub struct Layout {
+    pub inputs: Files,
     pub profile: Option<String>,
     pub styles: Styles,
     pub islands: Vec<Value>,
-    pub names: Vec<String>,
-    pub placements: BTreeMap<String, Site>,
+    pub references: Vec<Reference>,
+    pub explicit_buttons: usize,
     pub explicit_islands: usize,
     pub resets: compose::Resets,
-    pub activities: BTreeMap<String, Site>,
-    pub feedback: BTreeMap<String, Site>,
     pub clock_placed: bool,
     pub overrides: Document,
     pub clock: Document,
@@ -23,53 +28,99 @@ pub struct Layout {
 
 const ELEMENTS: [(&str, &str); 2] = [("bar.workspaces", "left"), ("bar.clock", "center")];
 
-fn add_ids(
-    value: &Value,
-    path: &Field,
-    label: &str,
-    seen: &mut BTreeMap<String, Site>,
-) -> Result<()> {
-    let ids = value
-        .as_array()
-        .with_context(|| format!("{path} needs a list of widget IDs"))?;
-    for (index, id) in ids.iter().enumerate() {
-        let name = id
-            .as_str()
-            .with_context(|| format!("{path} needs widget IDs"))?;
-        ensure!(
-            seen.insert(name.to_owned(), path.index(index).site())
-                .is_none(),
-            path.index(index)
-                .error(format!("duplicate {label} '{name}'"))
-        );
-    }
-    Ok(())
-}
-
 fn dynamic(
+    island: &str,
     value: &Value,
     path: &Field,
-    activities: &mut BTreeMap<String, Site>,
-    feedback: &mut BTreeMap<String, Site>,
+    record: &mut impl FnMut(&str, ReferenceKind, Site),
 ) -> Result<Value> {
     let options = mapping(value, &path.to_string())?;
+    let mut seen = BTreeSet::new();
+    let mut add =
+        |value: &Value, path: &Field, label, kind: &dyn Fn(usize) -> ReferenceKind| -> Result<()> {
+            let ids = value
+                .as_array()
+                .with_context(|| format!("{path} needs a list of widget IDs"))?;
+            for (index, id) in ids.iter().enumerate() {
+                let name = id
+                    .as_str()
+                    .with_context(|| format!("{path} needs widget IDs"))?;
+                let field = path.index(index);
+                ensure!(
+                    seen.insert((label, name.to_owned())),
+                    field.error(format!("duplicate {label} '{name}'"))
+                );
+                record(name, kind(index), field.site());
+            }
+            Ok(())
+        };
     let at = path.child("activities");
     if let Some(sides) = value["activities"].as_object() {
         for (side, ids) in sides {
-            add_ids(ids, &at.child(side), "activity", activities)?;
+            add(ids, &at.child(side), "activity", &|index| {
+                ReferenceKind::Activity {
+                    island: island.into(),
+                    index,
+                    side: Some(side.clone()),
+                }
+            })?;
         }
     } else {
-        add_ids(&value["activities"], &at, "activity", activities)?;
+        add(&value["activities"], &at, "activity", &|index| {
+            ReferenceKind::Activity {
+                island: island.into(),
+                index,
+                side: None,
+            }
+        })?;
     }
     if let Some(ids) = options.get("feedback") {
-        add_ids(ids, &path.child("feedback"), "feedback", feedback)?;
+        add(ids, &path.child("feedback"), "feedback", &|_| {
+            ReferenceKind::Feedback
+        })?;
     }
     let mut dynamic = value.clone();
     dynamic["mode"] = json!("compact");
     Ok(dynamic)
 }
 
+fn definition_id<'a>(overrides: &'a Document, name: &'a str) -> &'a str {
+    // Built-in bar elements have reserved identities. A saved `use` with
+    // the same spelling cannot redirect an activity or a shortcut.
+    if Layout::is_bar_element(name) {
+        return name;
+    }
+    overrides
+        .value()
+        .get(name)
+        .and_then(|settings| settings["use"].as_str())
+        .unwrap_or(name)
+}
+
 impl Layout {
+    pub(crate) fn is_bar_element(name: &str) -> bool {
+        ELEMENTS.iter().any(|(id, _)| *id == name)
+    }
+
+    pub fn definition_id<'a>(&'a self, name: &'a str) -> &'a str {
+        definition_id(&self.overrides, name)
+    }
+
+    pub fn buttons(&self) -> impl Iterator<Item = &String> {
+        self.references
+            .iter()
+            .filter(|r| {
+                matches!(r.kind, ReferenceKind::Button { .. }) && !Self::is_bar_element(&r.instance)
+            })
+            .map(|r| &r.instance)
+    }
+
+    pub fn activities(&self) -> impl Iterator<Item = &Reference> {
+        self.references
+            .iter()
+            .filter(|r| matches!(r.kind, ReferenceKind::Activity { .. }))
+    }
+
     // Personal packages can reference one another before the first layout exists.
     pub(crate) fn empty(path: &Path, files: &mut Files) -> Result<Self> {
         let fields = [
@@ -134,11 +185,26 @@ impl Layout {
         Self::resolve(document, styles, None)
     }
 
-    pub fn read(path: &Path, files: &mut Files, requested: Option<&str>) -> Result<Self> {
-        let (document, profile, resets) = compose::load(path, files, requested)?;
-        let styles = Styles::new(&document, files)?;
-        let mut layout = Self::resolve(document, styles, profile)?;
+    pub fn read(
+        path: &Path,
+        files: &mut Files,
+        requested: Option<&str>,
+        selected: &mut Option<String>,
+    ) -> Result<Self> {
+        let mut inputs = Files::new();
+        let composed = compose::load(path, &mut inputs, requested, selected);
+        // Failed imports still need watches so the bar can recover.
+        for input in &inputs {
+            crate::assets::watch_asset(input, files);
+        }
+        let (document, profile, resets) = composed?;
+        let mut style_inputs = Files::new();
+        let styles = Styles::new(&document, &mut style_inputs);
+        files.extend(style_inputs.iter().cloned());
+        inputs.extend(style_inputs);
+        let mut layout = Self::resolve(document, styles?, profile)?;
         layout.resets = resets;
+        layout.inputs = inputs;
         Ok(layout)
     }
 
@@ -147,9 +213,16 @@ impl Layout {
         mut styles: Styles,
         profile: Option<String>,
     ) -> Result<Self> {
-        let mut names = vec![];
-        let mut activities = BTreeMap::new();
-        let mut feedback = BTreeMap::new();
+        let overrides = document.section("widgets")?;
+        let mut references = Vec::new();
+        let mut record = |name: &str, kind, site| {
+            references.push(Reference {
+                instance: name.to_owned(),
+                definition: definition_id(&overrides, name).to_owned(),
+                kind,
+                site,
+            })
+        };
         let mut islands = vec![];
         let mut seen = BTreeMap::new();
         let mut ids = BTreeMap::new();
@@ -191,9 +264,15 @@ impl Layout {
                         .related(placement)
                         .into());
                 }
-                if !ELEMENTS.iter().any(|(id, _)| *id == name) {
-                    names.push(name.to_owned());
-                }
+                record(
+                    name,
+                    ReferenceKind::Button {
+                        island: id.into(),
+                        position: position.into(),
+                        index: j,
+                    },
+                    placement.site(),
+                );
                 members.push(name.to_owned());
             }
             let style = styles.island(&entry, &at.path, &members)?;
@@ -212,7 +291,7 @@ impl Layout {
                     }
                     return Err(error.into());
                 }
-                group["dynamic"] = dynamic(options, &field, &mut activities, &mut feedback)?;
+                group["dynamic"] = dynamic(id, options, &field, &mut record)?;
             }
             islands.push(group);
         }
@@ -252,17 +331,34 @@ impl Layout {
             )
         );
 
+        // A saved use remains a dependency even when a built-in owns the runtime ID.
+        for (id, value) in overrides.value() {
+            if let Some(definition) = value["use"].as_str() {
+                let site = overrides
+                    .root()
+                    .child(id)
+                    .child("use")
+                    .at(format!("widgets.{id}.use"))
+                    .site();
+                references.push(Reference {
+                    instance: id.clone(),
+                    definition: definition.into(),
+                    kind: ReferenceKind::DefinitionUse,
+                    site,
+                });
+            }
+        }
+
         Ok(Self {
+            inputs: Files::new(),
             profile,
             styles,
             islands: implicit,
             clock_placed: seen.contains_key("bar.clock"),
-            placements: seen,
+            explicit_buttons: seen.len(),
+            references,
             explicit_islands,
             resets: vec![],
-            names,
-            activities,
-            feedback,
             reduced: data
                 .get("reduced_motion")
                 .and_then(Value::as_bool)
@@ -271,7 +367,7 @@ impl Layout {
                 .get("trackpad_speed")
                 .and_then(Value::as_f64)
                 .unwrap_or(2.0),
-            overrides: document.section("widgets")?,
+            overrides,
             clock: document.section("bar")?.section("clock")?,
         })
     }

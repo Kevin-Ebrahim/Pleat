@@ -70,12 +70,14 @@ the panel has focus to close it.
 | Switch windows | Hover over an occupied workspace and click a window title. |
 | Change workspaces | Click a workspace number or scroll over the strip. |
 | Change the time format | Right-click the clock to switch between 12-hour and 24-hour time. |
+| Check [CPU, RAM and GPU usage](docs/usage.md#resource-monitors) | Click the dials for details or right-click to open btop. |
 | Adjust audio | Scroll over the speaker for volume, right-click to mute or click to choose a device. |
 | Join Wi-Fi | Open Network, select a network under **Nearby** and choose **Connect**. |
 | Pair a device | Open Bluetooth, choose **Pair new device**, select the device and choose **Pair**. |
 
 The [usage guide](docs/usage.md) covers [power profiles](docs/usage.md#battery-and-power-profiles),
-[Night Light schedules](docs/usage.md#night-light) and [world clocks](docs/usage.md#world-clock).
+[Night Light schedules](docs/usage.md#night-light), [world clocks](docs/usage.md#world-clock)
+and [weather forecasts](docs/usage.md#weather).
 
 ## Customise the bar
 
@@ -91,6 +93,10 @@ islands:
   - id: time
     position: center
     widgets: [bar.clock, timer]
+  - id: resources
+    padding: 0
+    position: right
+    widgets: [resources]
   - id: system
     position: right
     widgets: [media, notifications, brightness, bluetooth, network, night-light, audio, battery]

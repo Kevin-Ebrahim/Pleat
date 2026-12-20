@@ -1,0 +1,5 @@
+label: System tray
+source: tray
+icon: "󰀻"
+fallback: "⊞"
+popup: {}

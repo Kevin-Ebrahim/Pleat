@@ -23,6 +23,11 @@ QtObject {
     readonly property var feedbackEase: [0.23, 1, 0.32, 1, 1, 1]
     readonly property int confirmationMs: 140
 
+    readonly property int popupOpenMs: 285
+    readonly property int popupCloseMs: 245
+    readonly property int popupDockMs: 215
+    readonly property var popupFoldEase: [0.34, 0.1, 0.28, 1, 1, 1]
+    readonly property var popupDockEase: [0.22, 0.75, 0.26, 1, 1, 1]
     readonly property int popupSwitchMs: 200
     function popupScale(progress) {
         return reduced ? 1 : 0.95 + 0.05 * progress
@@ -38,6 +43,8 @@ QtObject {
     readonly property int switchInset: 7
     readonly property int hoverGlowMs: 180
     readonly property int hoverGlowBlur: 7
+    readonly property int pillInset: 3
+    readonly property int pillLabelGap: 4
     readonly property int pillIconPadding: 7
     readonly property int pillLabelPadding: 9
 

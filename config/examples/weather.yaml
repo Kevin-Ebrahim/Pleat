@@ -1,0 +1,18 @@
+islands:
+  - id: now
+    position: center
+    widgets: [bar.clock]
+    dynamic:
+      activities: [media, timer, stopwatch]
+      feedback: [weather]
+  - id: forecast
+    position: right
+    widgets: [weather]
+  - id: system
+    position: right
+    widgets: [notifications, brightness, bluetooth, network, audio, battery]
+
+widgets:
+  weather:
+    label: Johannesburg
+    location: {latitude: -26.2, longitude: 28.04}

@@ -1,0 +1,5 @@
+label: GPU
+fallback: G
+source: resources
+metrics: [gpu]
+popup: {width: 322}

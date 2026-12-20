@@ -2,9 +2,9 @@
 
 Click a widget to open its panel.
 
-To close a panel, click the highlighted icon again, use the close button
-or press Escape while the panel has focus. On Hyprland you can also click
-outside the panel.
+To close a panel, click the highlighted icon again or press Escape while
+the panel has focus. Most panels also have a close button. On Hyprland
+you can click outside the panel.
 
 ## Workspaces
 
@@ -18,6 +18,29 @@ focus it. Scroll inside the preview to see more than five windows.
 
 [Configure the strip](configuration.md#workspaces) to change the markers,
 show fewer workspaces or turn off previews.
+
+## System tray
+
+Add `tray` to an island's widget list, for example `widgets: [tray, audio, battery]`.
+The tray appears when an app registers a status icon. Click the grid to
+see all tray apps. If a name is cut off, hover over it to see the full name.
+Hover over a pinned icon in the bar to see its name and status.
+
+Click an app to open it. Some apps open a menu instead. Middle-click
+runs the app's secondary action if it has one.
+
+The menu stays open while you change settings or skip tracks. After a
+menu action, the tray closes when a window takes focus or the app quits.
+
+Right-click an app and click the pin in the top right of its menu to
+keep its icon beside the grid while it runs. The pin fills in and the
+menu stays open. Click the pin again to unpin the app. Pleat remembers
+pins across restarts.
+
+A dot on the grid means an unpinned app needs attention. Pinned apps
+show the dot on their own icons. With the grid focused, use the arrow
+keys to move between apps, Enter to open one and Shift+F10 for its menu.
+Escape goes back one level or closes the grid.
 
 ## Clock and calendar
 
@@ -76,6 +99,29 @@ The globe works offline. It uses [Natural Earth land data](https://www.naturalea
 and [NOAA's solar equations](https://gml.noaa.gov/grad/solcalc/solareqns.PDF).
 Locations come from the system time zone database. Zones without
 coordinates, such as UTC, have no daylight estimate or map pin.
+
+## Weather
+
+Click the weather icon, then **Choose city**. Type a city name and
+select a result, or press Down and Enter. To switch cities, click the
+city name at the top of the forecast. You can pick a recent city or
+return to your [configured location](configuration.md#weather).
+Press Escape to go back without changing cities.
+
+The bar shows the temperature in °C and current conditions. Click the
+temperature to open **Hourly**. The line shows temperature and the
+bars show the chance of precipitation. Move across the chart or focus
+it and press Left or Right to check a time. Times use the forecast
+location's time zone.
+
+Choose **Week** to compare the daily lows and highs. Select a day to
+see its hourly forecast. Pleat keeps the same hour selected when
+available. If an update fails, the panel keeps the last forecast and
+offers **Retry**.
+
+If you enable rain notices, click **Rain likely soon** under the clock
+to jump to the hour covering the forecast rain. You can also check
+the forecast from the weather button while music or a timer is running.
 
 ## Audio
 
@@ -156,6 +202,31 @@ in NetworkManager first.
 Pleat shows one adapter of each type, preferring connected adapters.
 When both are connected, the bar shows Ethernet. A connected link does
 not guarantee internet access.
+
+## Resource monitors
+
+Click the dials on the bar, then choose CPU, RAM or GPU. **Details** shows
+the load on each CPU thread, a memory breakdown or the available GPU sensors.
+On Intel i915, **Estimated activity** measures the time the GPU spends
+outside its RC6 sleep state. A dash means a reading is unavailable.
+
+Open **History** to compare the last minute or five minutes of readings.
+Drag across the charts to pause at a particular time. Choose **Resume**
+to follow new readings. Pleat keeps this history in memory until it exits.
+
+**Apps** lists the top three apps for the selected resource. Expand the
+list to see up to ten. Pleat groups processes by name. It takes an initial
+reading for each dial when the panel opens, refreshes the lists while
+**Apps** is visible and discards them when the panel closes. GPU rankings
+require per-process engine times from the driver.
+
+Open the gear and choose **Solo** to give a resource its own percentage
+on the bar. Choose **Group** for two or more resources to share dials.
+**Hide** removes a resource from the bar. Pleat remembers these choices.
+To put monitors in different islands, [edit the layout](configuration.md#resource-monitors).
+
+Choose **Open btop** or right-click the widget to launch btop in a
+terminal. You can turn off the right-click shortcut in the gear menu.
 
 ## Battery and power profiles
 

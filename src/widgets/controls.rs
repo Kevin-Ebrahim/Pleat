@@ -21,10 +21,13 @@ pub(super) enum Source {
     Timer,
     Stopwatch,
     WorldClock,
+    Weather,
     Media,
     Network,
     NightLight,
     Notifications,
+    Resources,
+    Tray,
 }
 
 const SOURCES: &[(&str, Source)] = &[
@@ -38,10 +41,13 @@ const SOURCES: &[(&str, Source)] = &[
     ("timer", Source::Timer),
     ("stopwatch", Source::Stopwatch),
     ("world-clock", Source::WorldClock),
+    ("weather", Source::Weather),
     ("media", Source::Media),
     ("network", Source::Network),
     ("night-light", Source::NightLight),
     ("notifications", Source::Notifications),
+    ("resources", Source::Resources),
+    ("tray", Source::Tray),
 ];
 
 pub(crate) fn sources() -> Vec<&'static str> {
@@ -165,15 +171,30 @@ fn has_helper(name: &str) -> bool {
     })
 }
 
-pub(super) fn resolve(name: &Field, w: &mut Object) -> Result<Source> {
-    let source = match w.shift_remove("source") {
-        None => Source::Command,
-        Some(s) => SOURCES
+impl Source {
+    pub(super) fn name(self) -> &'static str {
+        SOURCES
             .iter()
-            .find(|(k, _)| s == *k)
-            .map(|(_, source)| *source)
-            .with_context(|| format!("{}: unknown source", name.child("source")))?,
-    };
+            .find(|(_, source)| *source == self)
+            .expect("registered widget source")
+            .0
+    }
+
+    pub(super) fn from_definition(w: &Object) -> Option<Self> {
+        match w.get("source") {
+            None => Some(Self::Command),
+            Some(value) => SOURCES
+                .iter()
+                .find(|(key, _)| value == *key)
+                .map(|(_, source)| *source),
+        }
+    }
+}
+
+pub(super) fn resolve(name: &Field, w: &mut Object) -> Result<Source> {
+    let source = Source::from_definition(w)
+        .with_context(|| format!("{}: unknown source", name.child("source")))?;
+    w.shift_remove("source");
     for key in ["format", "date_format"] {
         if let Some(value) = w.get(key) {
             ensure!(
@@ -194,6 +215,13 @@ pub(super) fn resolve(name: &Field, w: &mut Object) -> Result<Source> {
     if w.contains_key("queue") {
         let path = name.child("queue");
         ensure!(source == Source::Media, "{path} needs a media widget");
+    }
+    if w.contains_key("location") {
+        ensure!(
+            source == Source::Weather,
+            "{} needs a weather widget",
+            name.child("location")
+        );
     }
     if let Some(cities) = w.get("cities") {
         let list = cities
@@ -241,9 +269,34 @@ pub(super) fn resolve(name: &Field, w: &mut Object) -> Result<Source> {
         activity(w, &name.child("activity"))?;
         w.entry("popup").or_insert(json!({}));
     }
+    if source == Source::Resources {
+        w.entry("metrics").or_insert(json!(["cpu", "ram", "gpu"]));
+        if !w.contains_key("monitor") {
+            let command = if env::var_os("OMARCHY_PATH").is_some_and(|p| !p.is_empty())
+                && has_helper("omarchy-launch-tui")
+            {
+                json!(["omarchy-launch-tui", "btop"])
+            } else {
+                json!(["xdg-terminal-exec", "--", "btop"])
+            };
+            w.insert(
+                "monitor_missing".into(),
+                json!(!has_helper("btop") || !has_helper(command[0].as_str().unwrap())),
+            );
+            w.insert("monitor".into(), command);
+        }
+    } else {
+        for key in ["metrics", "monitor"] {
+            ensure!(
+                !w.contains_key(key),
+                "{} needs a resources widget",
+                name.child(key)
+            );
+        }
+    }
     let builtin_action = matches!(
         source,
-        Source::Audio | Source::Clock | Source::Media | Source::Notifications
+        Source::Audio | Source::Clock | Source::Media | Source::Notifications | Source::Resources
     );
     match source {
         Source::Command | Source::NightLight => {
@@ -266,8 +319,8 @@ pub(super) fn resolve(name: &Field, w: &mut Object) -> Result<Source> {
             let has_icon = w.get("icon").is_some_and(|v| v != "");
             ensure!(
                 has_icon && (w.contains_key("action") || w.contains_key("popup")),
-                "{} needs an icon and an action or popup",
                 name.child(if has_icon { "action" } else { "icon" })
+                    .error("needs an icon and an action or popup")
             );
         }
         Source::Clock
@@ -275,9 +328,12 @@ pub(super) fn resolve(name: &Field, w: &mut Object) -> Result<Source> {
         | Source::Timer
         | Source::Stopwatch
         | Source::WorldClock
+        | Source::Weather
         | Source::Audio
         | Source::Media
         | Source::Notifications
+        | Source::Resources
+        | Source::Tray
         | Source::Network
         | Source::Battery
         | Source::Bluetooth
@@ -356,6 +412,8 @@ pub(super) fn resolve(name: &Field, w: &mut Object) -> Result<Source> {
                 | Source::Timer
                 | Source::Stopwatch
                 | Source::WorldClock
+                | Source::Weather
+                | Source::Tray
         )
     {
         w.entry("popup").or_insert(json!({}));

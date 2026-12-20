@@ -121,6 +121,7 @@ never match. Conditions read the latest status without running commands.
 | Media | `player`, `players`, `playing`, `title`, `artist`, `album`, `canSeek` |
 | Network | `connected`, `wifiEnabled`, `wifiConnected`, `ethernetConnected`, `strength`, `linkSpeed` |
 | Notifications | `available`, `dnd` |
+| Resources | `metric`, `percent`, `groups`, `shortcut`, `cpu`, `ram`, `gpu` |
 | Command widget | Top-level JSON fields from `status`, such as `enabled` and Night Light's `temperature` |
 
 Brightness reports confirmed display and keyboard percentages. Keyboard

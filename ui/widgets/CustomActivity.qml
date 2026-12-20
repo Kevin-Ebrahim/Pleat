@@ -7,19 +7,29 @@ CommandState {
     readonly property var activity: spec.activity ?? ({})
     // The provider lives for the widget's lifetime, including while another
     // activity occupies its slot. Only its views come and go.
-    readonly property Loader backend: Loader {
-        readonly property string path: root.activity.qml ?? ""
-        onStatusChanged: if (status === Loader.Error) LiveConfig.componentStatus(path, status)
-        onPathChanged: if (path) setSource(path, {widget: root})
-        onLoaded: {
-            LiveConfig.componentStatus(path, Loader.Ready)
-            if (typeof root.custom?.active !== "boolean")
-                console.warn(root.spec.id, "activity needs a boolean active property")
-        }
+    readonly property WidgetLoader backend: WidgetLoader {
+        path: root.activity.qml ?? ""
+        role: "activity"
+        widget: root
     }
-    readonly property var custom: backend.item
+    readonly property var custom: backend.content
+    readonly property bool hasTrigger: typeof custom?.trigger === "function"
+    readonly property bool hasActive: typeof custom?.active === "boolean"
+    readonly property string shortcut: activity.shortcut ?? ""
+    onCustomChanged: Qt.callLater(checkInterface)
+    onShortcutChanged: Qt.callLater(checkInterface)
+
+    function checkInterface() {
+        if (!custom) return
+        const reason = !hasActive ? "activity needs a boolean active property"
+            : shortcut && !hasTrigger ? "activity shortcut " + shortcut + " needs a trigger() function" : ""
+        if (LiveConfig.preview)
+            LiveConfig.feedback.component("activity", backend.path, !reason, reason)
+        else if (reason) console.warn(spec.id, reason)
+    }
+
     active: activity.qml ? custom?.active === true : data.enabled === true
-    available: !activity.qml || typeof custom?.active === "boolean"
+    available: !activity.qml || hasActive
     activityText: {
         const value = activity.qml ? custom?.text : activity.field ? data[activity.field] : null
         if (typeof value !== "string" && !Number.isFinite(value)) return ""
@@ -38,7 +48,7 @@ CommandState {
         icon: opensPanel ? "󰅀" : root.icon
         fallback: opensPanel ? "⌄" : root.fallback
         enabled: opensPanel || (root.active && !root.failed && !root.writing && !root.pending && !root.requested
-            && (!root.activity.qml || typeof root.custom?.trigger === "function"))
+            && (!root.activity.qml || root.hasTrigger))
         onActivated: root.trigger()
     }
     onTrigger: if (activity.qml) custom?.trigger?.()

@@ -2,7 +2,7 @@ use super::Document;
 use crate::{Files, Object, section, text, xdg};
 use anyhow::{Context, Result, ensure};
 use serde_json::{Value, json};
-use std::fs;
+use std::{fs, path::PathBuf};
 
 pub fn hex(v: &Value, alpha: bool) -> bool {
     v.as_str()
@@ -12,15 +12,17 @@ pub fn hex(v: &Value, alpha: bool) -> bool {
         })
 }
 
-pub fn resolve(theme: &Document, files: &mut Files) -> Result<Value> {
+pub fn resolve(theme: &Document, files: &mut Files) -> Result<(Value, Option<PathBuf>)> {
     let options = theme.value();
     let lines = theme.root();
     let source = text(options, "source", "omarchy")?;
+    let mut palette_file = None;
     let mut imported = Value::Null;
     if source == "omarchy" {
         let path = xdg("XDG_STATE_HOME", ".local/state").join("omarchy/current/theme/colors.toml");
         files.insert(path.clone());
         if path.is_file() {
+            palette_file = Some(path.clone());
             imported = toml::from_str(
                 &fs::read_to_string(&path).with_context(|| path.display().to_string())?,
             )
@@ -101,5 +103,5 @@ pub fn resolve(theme: &Document, files: &mut Files) -> Result<Value> {
         if font == "system" { "monospace" } else { font }.into(),
     );
     colors.insert("palette".into(), palette);
-    Ok(Value::Object(colors))
+    Ok((Value::Object(colors), palette_file))
 }

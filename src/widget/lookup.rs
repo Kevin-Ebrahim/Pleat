@@ -1,61 +1,112 @@
-use crate::terminal::{constraints, heading, path, value};
-use anyhow::{Result, bail};
-use pleat::{Definition, Entry, Inspection, Manifest, Origin, Site};
-use std::path::Path;
+use crate::terminal::{self, constraints, heading, path, printable, value};
+use anyhow::Result;
+use pleat::{Definition, DefinitionInfo, Inspection, Listing, Origin, ReferenceKind, Site};
+use std::{path::Path, process::ExitCode};
 
-pub fn list(entries: &[Entry], report: &Inspection, defaults: &Path) {
-    let mut groups = [Vec::new(), Vec::new(), Vec::new()];
-    for row in entries {
-        let id = &row.id;
-        let places = report.placements(id);
-        match &row.definition {
-            Definition::Resolved {
-                path: file,
-                definition_id,
-                ..
-            } => {
-                if !places.is_empty() {
-                    groups[0].push(format!("{id:<20} {definition_id:<16} {places}"));
-                } else {
-                    let group = if file.starts_with(defaults.join("widgets")) {
-                        2
-                    } else {
-                        1
-                    };
-                    let alias = if id == definition_id {
-                        String::new()
-                    } else {
-                        format!(" uses {definition_id}")
-                    };
-                    groups[group].push(format!("{id}{alias}"));
-                }
+fn roles(report: &Inspection, id: &str, definition: &str) -> String {
+    let mut roles = report
+        .placements_of(id)
+        .chain(report.incoming_shortcuts(id))
+        .filter(|r| r.definition == definition)
+        .map(|r| match &r.kind {
+            ReferenceKind::Button { island, .. } => {
+                format!("{} ({})", terminal::reference(r), island.escape_debug())
             }
-            Definition::Invalid { error } => groups[1].push(format!("{id}  {error}")),
+            _ => terminal::reference(r),
+        })
+        .collect::<Vec<_>>();
+    if roles.is_empty() {
+        roles.push("unplaced".into());
+    }
+    if report.problems_for(id).next().is_some() {
+        roles.push("invalid".into());
+    }
+    roles.join(", ")
+}
+
+fn summary(id: &str, metadata: Option<&serde_json::Map<String, serde_json::Value>>) -> String {
+    let mut line = id.to_owned();
+    if let Some(info) = metadata {
+        for key in ["name", "version"] {
+            if let Some(text) = info.get(key) {
+                line.push_str("  ");
+                line.push_str(&value(text));
+            }
         }
     }
-    for (label, rows) in ["In use", "Local definitions", "Bundled definitions"]
-        .into_iter()
-        .zip(groups)
-    {
-        if rows.is_empty() {
-            continue;
+    line
+}
+
+pub fn list(listing: &Listing, defaults: &Path) {
+    let report = &listing.inspection;
+    let mut used = Vec::new();
+    let mut saved = Vec::new();
+    for (id, definition) in report.instance_names() {
+        let metadata = report
+            .instances
+            .get(id)
+            .filter(|i| i.definition == id)
+            .and_then(|i| i.metadata.as_ref());
+        let name = summary(definition, metadata);
+        let row = format!("{id:<20} {name:<16} {}", roles(report, id, definition));
+        if report.requires_provider(id) {
+            used.push(row);
+        } else {
+            saved.push(row);
         }
-        println!("{}", heading(label));
-        for row in rows {
-            println!("  {row}")
+    }
+    let mut local = Vec::new();
+    let mut bundled = Vec::new();
+    let mut invalid = Vec::new();
+    for (id, definition) in &listing.available {
+        match definition {
+            Definition::Resolved { path, metadata, .. } => {
+                let line = summary(id, metadata.as_ref());
+                if path.starts_with(defaults.join("widgets")) {
+                    bundled.push(line);
+                } else {
+                    local.push(line);
+                }
+            }
+            Definition::Invalid { error } => {
+                invalid.push(format!("{id}  {}", terminal::diagnostic(error)))
+            }
         }
+    }
+    for (label, rows) in [
+        ("In use", used),
+        ("Unplaced instances", saved),
+        ("Local definitions", local),
+        ("Bundled definitions", bundled),
+        ("Invalid definitions", invalid),
+    ] {
+        if !rows.is_empty() {
+            println!("{}", heading(label));
+            for row in rows {
+                println!("  {}", printable(&row));
+            }
+        }
+    }
+    for problem in &report.errors {
+        terminal::print_error(&terminal::diagnostic(problem));
     }
 }
 
 fn site(at: &Site) -> String {
-    format!("{}:{}", path(&at.file), at.line)
+    format!("{}:{}", printable(&path(&at.file)), at.line)
 }
 
-pub fn describe(manifest: &Manifest) {
-    let fields = &manifest.fields;
-    let metadata = fields.get("metadata").and_then(|v| v.as_object());
+pub(super) fn describe(id: &str, definition: &DefinitionInfo) {
+    let DefinitionInfo {
+        path: file,
+        metadata,
+        setting_definitions,
+        kind,
+        ..
+    } = definition;
+    let metadata = metadata.as_ref();
     let meta = |k: &str| metadata.and_then(|m| m.get(k)).map(value);
-    let name = meta("name").unwrap_or_else(|| manifest.id.clone());
+    let name = meta("name").unwrap_or_else(|| id.to_owned());
     print!("{}", heading(&name));
     if let Some(v) = meta("version") {
         print!(" {v}")
@@ -76,17 +127,13 @@ pub fn describe(manifest: &Manifest) {
     }
     println!(
         "ID           {}\nDefinition   {}\nType         {}",
-        manifest.id,
-        path(&manifest.path),
-        manifest.kind()
+        id,
+        printable(&path(file)),
+        kind
     );
-    if let Some(specs) = fields
-        .get("settings")
-        .and_then(|v| v.as_object())
-        .filter(|s| !s.is_empty())
-    {
+    if !setting_definitions.is_empty() {
         println!("\nSettings");
-        for (key, spec) in specs {
+        for (key, spec) in setting_definitions {
             println!(
                 "  {key:<14} {}    default {}",
                 constraints(spec),
@@ -99,61 +146,82 @@ pub fn describe(manifest: &Manifest) {
     }
 }
 
-pub fn show(layout: &Path, defaults: &Path, profile: Option<&str>, id: &str) -> Result<()> {
-    let report = pleat::inspect(layout, defaults, profile)?;
-    let instance = report.instances.get(id);
-    if let Some(item) = instance {
-        println!(
-            "{}\nDefinition   {}",
-            heading(&format!("Instance · {id}")),
-            item.definition
+fn instance(report: &Inspection, id: &str, definition: &str) {
+    println!(
+        "{}\nDefinition   {}\nPlacement    {}",
+        heading(&printable(&format!("Instance · {id}"))),
+        printable(definition),
+        roles(report, id, definition)
+    );
+    let Some(item) = report.details(id) else {
+        return;
+    };
+    if !item.overrides.is_empty() {
+        println!("\nOverrides");
+        for (key, val) in &item.overrides {
+            println!("  {key:<14} {}", value(val));
+        }
+    }
+    if !item.settings.is_empty() {
+        println!("\nSettings");
+        for (key, val) in &item.settings {
+            let origin = match &item.origins[key] {
+                Origin::Default => "default".into(),
+                Origin::Reset(at) => format!("default (reset at {})", site(at)),
+                Origin::Override(at) => site(at),
+            };
+            println!("  {key:<14} {:<12} {origin}", value(val));
+        }
+    }
+}
+
+pub fn show(layout: &Path, defaults: &Path, profile: Option<&str>, id: &str) -> Result<ExitCode> {
+    let detail = pleat::lookup(layout, defaults, profile, id)?;
+    let report = &detail.inspection;
+    if detail.builtin {
+        println!("{}", heading(&format!("Built-in · {id}")));
+        println!("Configure this element under {id}.");
+    }
+    if let Some(target) = &detail.instance {
+        instance(report, id, target);
+    }
+    if let Some(definition) = &detail.definition {
+        if detail.instance.is_some() {
+            println!("\nDefinition · {id}");
+        }
+        describe(id, definition);
+        super::distribution::details(id, definition, layout)?;
+    }
+    if let Some(warning) = &detail.warning {
+        eprintln!(
+            "Warning: '{id}' needs layout overrides. Definition defaults: {}",
+            terminal::diagnostic(warning)
         );
-        let place = report.placements(id);
-        println!(
-            "Placement    {}",
-            if place.is_empty() { "unplaced" } else { &place }
-        );
-        if !item.overrides.is_empty() {
-            println!("\nOverrides");
-            for (key, val) in &item.overrides {
-                println!("  {key:<14} {}", value(val))
-            }
-        }
-        if !item.settings.is_empty() {
-            println!("\nSettings");
-            for (key, val) in &item.settings {
-                let origin = match &item.origins[key] {
-                    Origin::Default => "default".into(),
-                    Origin::Reset(at) => format!("default (reset at {})", site(at)),
-                    Origin::Override(at) => site(at),
-                };
-                println!("  {key:<14} {:<12} {origin}", value(val));
-            }
+    }
+    let users = report.users_of(id);
+    if !users.is_empty() {
+        println!("\nUsed by");
+        for name in users {
+            let label = report
+                .details(name)
+                .and_then(|item| item.overrides.get("label"))
+                .map(value)
+                .unwrap_or_default();
+            println!(
+                "  {:<14} {label:<16} {}",
+                printable(name),
+                roles(report, name, id)
+            );
         }
     }
-    if let Some(manifest) = Manifest::find(layout, defaults, id)? {
-        if instance.is_some() {
-            println!("\nDefinition · {id}")
-        }
-        describe(&manifest);
-        let mut used = report
-            .instances
-            .iter()
-            .filter(|(_, i)| i.definition == id)
-            .peekable();
-        if used.peek().is_some() {
-            println!("\nUsed by");
-            for (name, item) in used {
-                let label = item.overrides.get("label").map(value).unwrap_or_default();
-                println!("  {name:<14} {label:<16} {}", report.placements(name));
-            }
-        }
-        super::distribution::details(&manifest, layout)?;
-    } else if instance.is_none() && !report.errors.contains_key(id) {
-        bail!("Unknown widget '{id}'. See `pleat widgets`.")
+    for problem in detail.errors() {
+        terminal::print_error(&terminal::diagnostic(problem));
     }
-    if let Some(error) = report.errors.get(id) {
-        bail!("{error}")
+    if let Some(error) = &detail.default_error {
+        terminal::print_error(&format!(
+            "Definition defaults: {}",
+            terminal::diagnostic(error)
+        ));
     }
-    Ok(())
+    Ok(ExitCode::from(detail.failed() as u8))
 }

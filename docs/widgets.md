@@ -20,10 +20,19 @@ The preview runs alongside your bar and uses the current Omarchy theme.
 It keeps its own saved widget state. Press Ctrl+C in the preview terminal
 to close it. Commands such as `pleat stop` still target your regular bar.
 
-The terminal reports the revision the preview accepted. A rejected YAML
-edit leaves the previous revision visible. A popup loads when you open
-it, so a QML error may appear after the preview says it is ready. Use
-`pleat widget preview reading-note --verbose` to include Quickshell logs.
+The terminal shows which file changed and which revision the preview
+accepted. If Pleat rejects an edit to `widget.yaml`, the previous revision
+stays on screen. Fix the highlighted line and save again.
+
+Before the preview reports `Ready`, a QML activity must load and supply a
+boolean `active` property. If you name a shortcut, the activity must also
+supply `trigger()`.
+
+A popup loads when you open it. If you edit the panel while the definition
+is invalid, Pleat waits for a valid save before opening the edited panel.
+If you break `Panel.qml`, Pleat can accept the definition and report an error
+when you click the note. Save the fix with the popup open to see it reload.
+Use `pleat widget preview reading-note --verbose` to include Quickshell logs.
 
 Choose a starter with `--template`.
 
@@ -60,8 +69,10 @@ Run `pleat check` on the full layout to test overrides and links to other
 widgets.
 
 `pleat widget check` validates the YAML, setting defaults, file references
-and package helper permissions without running the widget. Add `--json`
-for the resolved preview layout or error and the list of watched paths.
+and package helper permissions. It lists the files and shows command
+arguments with the defaults filled in. It runs no commands and loads no
+QML. Add `--json` for the resolved preview layout or error and the list of
+watched paths.
 The check cannot catch QML syntax errors or missing programs on `PATH`.
 Review scripts and QML before using `widget preview`. It runs them with
 your permissions.
@@ -84,8 +95,8 @@ its ID to [the dynamic island](configuration.md#show-activities-around-the-clock
 
 Keep editing the original folder. Run `pleat widget update reading-note`
 to copy your changes to the bar. Keep personal settings in your layout.
-Pleat refuses to update or remove a package if you changed its installed
-files. Save those edits elsewhere and restore the installed files first.
+If you edited the installed copy, save your changes elsewhere and restore
+the original files and permissions before you update or remove it.
 
 ### Install from Git
 
@@ -119,19 +130,78 @@ installed files, source and references in each profile, run
 
 ### Check a change or remove a widget
 
-Add `--dry-run` to install, update or remove to check the change without
-altering the installed files. Git installs and updates still fetch a copy.
-Pleat checks the base layout and each available profile. When you copy a
-layout to a new machine, you can install missing packages one at a time.
+Use `--dry-run` to see which files and permissions would change. Pleat
+flags executable helpers and shows version changes when the widget declares
+a version. A Git dry run fetches the requested ref and compares commits.
+Pleat stages the dry run in `widgets/` or its nearest existing parent.
+You need permission to write there. Pleat removes the temporary directory
+and leaves the installed copy, receipt and layout alone.
+
+```sh
+pleat widget update reading-note --dry-run
+pleat widget remove reading-note --dry-run
+```
+
+Pleat checks the base layout and each available profile. The report names
+any profiles it skipped because their files were missing. To check another
+setup, pass `--config path/to/pleat.yaml` to each command. Layouts in one
+directory share its `widgets/` folder. Pleat checks only the selected layout
+and its profiles.
+
+An unrelated broken widget can stay broken while you update the note.
+If the new version rejects a saved setting, the report shows the value,
+where you set it and how the allowed values changed. The installed copy
+stays in place.
+
+If the layout imports a file from the package, Pleat blocks updates that
+change or remove that file. The same rule applies to profile files, theme
+files and widget definitions linked into the package. To edit one of
+these files, copy it outside the package and point the layout or link
+at the copy.
+
+When restoring a copied layout, run `pleat check` first. Warnings about
+missing definitions in unplaced widgets and their shortcuts let you
+restore them before you add those widgets to the bar.
+
+Install the missing packages one at a time.
+Each install lists the definitions still missing across the checked profiles.
 Run `pleat check` after the last install.
 
-For another setup, pass `--config path/to/pleat.yaml` to each command.
-Layouts in one directory share its `widgets/` folder. Pleat checks only
-the selected layout and its profiles.
+To remove the note, follow the file and line references in the dry run.
+Remove its placements, aliases and popup shortcuts, including shortcuts on
+widgets you haven't placed. If another widget uses a QML file or helper
+from the note's folder, point it to a replacement. Then run
+`pleat widget remove reading-note`. Your source folder stays intact.
 
-To remove the note, delete its references from your layout and profiles,
-including any `use: reading-note` instances, popup targets and activities.
-Then run `pleat widget remove reading-note`. Your source folder stays intact.
+## Inspect a widget
+
+Run `pleat widgets` to see which instances the selected layout uses.
+Each row shows the instance ID, its definition and where it appears.
+For a popup, look for the widget and gesture that open it. The catalogue
+also lists unplaced instances and available local and bundled definitions.
+
+Try the two counters from a checkout.
+
+```sh
+./pleat widgets --config config/examples/instances.yaml
+./pleat widget show tally --config config/examples/instances.yaml
+./pleat widget show reps --config config/examples/instances.yaml
+```
+
+`tally` is the definition. Its detail view lists the allowed settings and
+both counters under **Used by**. The `reps` instance shows why a click
+adds two reps. Look for the file and line beside `increment`. A reset
+shows where the layout restored the default.
+
+`pleat widgets show` is an alias for `pleat widget show`. Both read the
+files on disk and accept the same `--config` and `--profile` as
+`pleat widgets`. Use `pleat status` to check what the bar last accepted.
+
+If an instance and a definition share an ID, Pleat shows the instance
+first. An override can supply a field the definition lacks. In that
+case the instance can work even if Pleat warns about the defaults.
+An invalid instance still appears under **Used by**. Run
+`pleat widget show <instance-id>` to see its error.
 
 ## Add a definition
 
@@ -159,9 +229,12 @@ a definition, use `widgets.<id>` in the layout. You can override settings
 such as `label`, `icon`, `fallback` and [styles](styling.md#inheritance).
 Set `source` in the definition only. It defaults to `command`. The built-in
 providers are `audio`, `battery`, `bluetooth`, `brightness`, `calendar`, `clock`,
-`media`, `network`, `night-light`, `notifications`, `stopwatch`, `timer` and
-`world-clock`.
+`media`, `network`, `night-light`, `notifications`, `resources`, `stopwatch`, `timer`,
+[`tray`](usage.md#system-tray), [`weather`](configuration.md#weather) and `world-clock`.
 Use at most one Audio control.
+
+Use `source: resources` with [metrics and a monitor command](configuration.md#resource-monitors)
+to customise the resource panel. See the [bundled definition](../config/widgets/resources.yaml).
 
 Use `source: notifications` for the [Omarchy notification panel](configuration.md#review-notifications).
 Left-click opens the panel and right-click runs `action` to toggle Do Not
@@ -292,11 +365,16 @@ From a checkout, inspect the example without starting another bar.
 
 ```sh
 ./pleat widgets --config config/examples/instances.yaml
+./pleat widget show tally --config config/examples/instances.yaml
+./pleat widget show reps --config config/examples/instances.yaml
 ```
 
-Look for `sets` and `reps`. Both list `increment` and `unit`. Add `--json`
-to see each entry's declarations in `setting_definitions` and the values
-the widget receives in `settings.settings`.
+The catalogue puts `sets` to the left of the clock and `reps` to the right.
+`widget show tally` lists the settings and their defaults. Run `widget show reps`
+to see where the example sets `increment` to `2` and `unit` to `rep`.
+
+For scripts, add `--json` to `widgets`. Each entry lists declarations in
+`setting_definitions` and the values the widget receives in `settings.settings`.
 
 [Preview the layout](configuration.md#preview-a-layout) with
 `./pleat --config config/examples/instances.yaml`. Click a counter to
@@ -581,20 +659,3 @@ ListView {
     }
 }
 ```
-
-## Inspect a widget
-
-Run `./pleat widgets` to see placements and the available local and bundled
-definitions. Use `./pleat widget list` for packages installed by Pleat.
-
-Try the two counters in the example layout.
-
-```sh
-./pleat widget show tally --config config/examples/instances.yaml
-./pleat widget show reps --config config/examples/instances.yaml
-```
-
-The first command shows the allowed settings and both counters. The
-second shows which file set the increment for Reps. Add `--profile` to
-inspect a named profile. If an instance shares its ID with a definition,
-Pleat shows the instance first. `./pleat widgets show` works too.

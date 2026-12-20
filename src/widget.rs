@@ -97,7 +97,12 @@ pub enum Template {
 }
 
 impl Operation {
-    pub fn run(self, json: bool, config: Option<PathBuf>) -> Result<ExitCode> {
+    pub fn run(
+        self,
+        json: bool,
+        config: Option<PathBuf>,
+        runtime_report: bool,
+    ) -> Result<ExitCode> {
         if !matches!(
             self,
             Self::New { .. } | Self::Check { .. } | Self::Preview { .. }
@@ -118,54 +123,39 @@ impl Operation {
             }
             _ => unreachable!(),
         };
-        let mut result = widget_snapshot_with(&path, overrides);
-        if !overrides.is_empty()
-            && let Some(problem) = &result.rejected
-        {
-            result.outcome = Outcome::Error(format!(
-                "Invalid setting '{}'\n  Expected   {}\n  Received   {}\n  Default    {}",
-                problem.key,
-                crate::terminal::constraints(&problem.spec),
-                problem.received,
-                problem.spec["default"]
-            ));
-        }
+        let result = widget_snapshot_with(&path, overrides);
         if json {
-            println!("{}", serde_json::to_string(&result)?);
+            if runtime_report {
+                println!("{}", preview::report(&result)?);
+            } else {
+                println!("{}", serde_json::to_string(&result)?);
+            }
             return Ok(ExitCode::from(
                 matches!(result.outcome, Outcome::Error(_)) as u8
             ));
         }
-        if let Outcome::Error(message) = &result.outcome {
-            if message.contains("needs another widget") {
-                let package = if path.is_file() {
-                    path.parent().unwrap_or(&path)
-                } else {
-                    &path
-                };
-                let command = if package.join(tree::RECEIPT).exists() {
-                    format!(
-                        "update {}",
-                        package.file_name().unwrap_or_default().to_string_lossy()
-                    )
-                } else {
-                    format!(
-                        "install {} --config path/to/pleat.yaml",
-                        crate::terminal::quote(package)
-                    )
-                };
-                anyhow::bail!(
-                    "{message}\nStandalone checks cannot resolve popups supplied by a layout. Try pleat widget {command} --dry-run"
-                );
-            }
-            anyhow::bail!("{message}");
-        }
-        let manifest = pleat::Manifest::read(&path)?;
+        let Outcome::Config(config) = &result.outcome else {
+            preview::rejection(&result);
+            return Ok(ExitCode::FAILURE);
+        };
+        let manifest = result
+            .inspection
+            .standalone
+            .as_ref()
+            .context("missing standalone definition")?;
+        let widget = config
+            .widget(&manifest.id)
+            .context("missing standalone provider")?;
         if let Self::Preview { verbose, .. } = &self {
-            preview::intro(&manifest, &result, overrides);
-            Installation::locate()?.preview(&result, &manifest.path, *verbose, overrides)?;
+            preview::intro(manifest, widget, overrides);
+            Installation::locate()?.preview(
+                &result,
+                &manifest.definition.path,
+                *verbose,
+                overrides,
+            )?;
         } else {
-            preview::check(&manifest, &result, overrides)?;
+            preview::check(manifest, widget, overrides);
         }
         Ok(ExitCode::SUCCESS)
     }

@@ -9,7 +9,7 @@ use serde_json::Value;
 
 impl Section {
     pub(crate) fn check(self, doc: &Document, path: &str) -> Result<()> {
-        self.validate(doc.value(), doc.root(), path, Form::Complete)
+        self.validate(doc.value(), doc.root(), path, Form::Complete, None)
     }
 
     pub(in crate::config) fn check_item(self, item: &Node, path: &str) -> Result<()> {
@@ -17,50 +17,60 @@ impl Section {
             .value()
             .as_object()
             .with_context(|| item.root().at(path).error("expected a mapping"))?;
-        self.validate(fields, item.root(), path, Form::Complete)
+        self.validate(fields, item.root(), path, Form::Complete, None)
     }
 
     pub(in crate::config) fn fragment(self, doc: &Document, path: &str) -> Result<()> {
-        self.validate(doc.value(), doc.root(), path, Form::Fragment)
+        self.validate(doc.value(), doc.root(), path, Form::Fragment, None)
     }
 
-    fn validate(self, fields: &Map, lines: Location<'_>, path: &str, form: Form) -> Result<()> {
+    fn validate(
+        self,
+        fields: &Map,
+        lines: Location<'_>,
+        path: &str,
+        form: Form,
+        entry_name: Option<&str>,
+    ) -> Result<()> {
         for (key, value) in fields {
             let child = lines.child(key);
             let Some((_, kind)) = self.fields().find(|(k, _)| k == key) else {
                 if path.is_empty() {
                     bail!("{child}: unknown option '{key}'");
                 }
-                bail!("{child}: {path}: unknown option '{key}'");
+                bail!(
+                    child
+                        .at(format!("{path}:"))
+                        .error(format!("unknown option '{key}'"))
+                );
             };
             let at = if path.is_empty() {
                 key.clone()
             } else {
                 format!("{path}.{key}")
             };
-            let location = || format!("{child}: {at}");
+            let field = child.at(&at);
             match kind {
-                SettingDeclarations | SettingValues => {
-                    settings::validate(value, &child.at(at), matches!(kind, SettingDeclarations))?
+                SettingDeclarations => settings::validate(value, &child.at(at), None)?,
+                SettingValues => {
+                    let instance = entry_name.context("setting overrides require a widget name")?;
+                    settings::validate(value, &child.at(at), Some(instance))?
                 }
-                Flag => ensure!(value.is_boolean(), "{} must be true or false", location()),
+                Flag => ensure!(value.is_boolean(), field.error("must be true or false")),
                 Nonblank => ensure!(
                     value.as_str().is_some_and(|s| !s.trim().is_empty()),
-                    "{} needs nonempty text",
-                    location()
+                    field.error("needs nonempty text")
                 ),
                 WidgetId => ensure!(
                     value.as_str().is_some_and(crate::valid_widget_id),
-                    "{} needs a valid widget ID",
-                    location()
+                    field.error("needs a valid widget ID")
                 ),
-                Text => ensure!(value.is_string(), "{} must be text", location()),
+                Text => ensure!(value.is_string(), field.error("must be text")),
                 Integer(low, high) | Number(low, high) => {
                     if key == "step" {
                         ensure!(
                             value.as_i64().is_some_and(|n| n > 0),
-                            "{} needs a positive step",
-                            location()
+                            field.error("needs a positive step")
                         );
                     }
                     ensure!(
@@ -68,52 +78,47 @@ impl Section {
                             && value
                                 .as_f64()
                                 .is_some_and(|n| (low as f64..=high as f64).contains(&n)),
-                        "{} must be {low}–{high}",
-                        location()
+                        field.error(format!("must be {low}–{high}"))
                     );
                 }
                 Positive => ensure!(
                     value.as_f64().is_some_and(|v| v > 0.0),
-                    "{} must be a positive number",
-                    location()
+                    field.error("must be a positive number")
                 ),
                 Choices(names) => ensure!(
                     value.as_str().is_some_and(|v| names.contains(&v)),
-                    "{} must be {}",
-                    location(),
-                    names.join(", ")
+                    field.error(format!("must be {}", names.join(", ")))
                 ),
                 Object(section) | Nonempty(section) => {
                     let Some(obj) = value.as_object() else {
-                        bail!("{} must be a mapping", location())
+                        bail!(field.error("must be a mapping"))
                     };
                     ensure!(
                         !matches!(kind, Nonempty(_)) || !obj.is_empty(),
-                        "{} must change a style property",
-                        location()
+                        field.error("must change a style property")
                     );
-                    section.validate(obj, child, &at, form)?;
+                    section.validate(obj, child, &at, form, None)?;
                 }
                 Named(section) => {
                     let Some(map) = value.as_object() else {
-                        bail!("{} must be a mapping", location())
+                        bail!(field.error("must be a mapping"))
                     };
                     for (name, entry) in map {
                         let pos = child.child(name);
                         let Some(obj) = entry.as_object() else {
-                            bail!("{pos}: {at}.{name} must be a mapping")
+                            bail!(pos.at(format!("{at}.{name}")).error("must be a mapping"))
                         };
-                        section.validate(obj, pos, &format!("{at}.{name}"), form)?;
+                        section.validate(obj, pos, &format!("{at}.{name}"), form, Some(name))?;
                     }
                 }
                 List(section) | Islands(section) => {
                     let Some(list) = value.as_array() else {
-                        bail!("{} must be a list", location())
+                        bail!(field.error("must be a list"))
                     };
                     for (i, entry) in list.iter().enumerate() {
                         let pos = child.child(&i.to_string());
                         let Some(obj) = entry.as_object() else {
-                            bail!("{pos}: {at}[{i}] must be a mapping")
+                            bail!(pos.at(format!("{at}[{i}]")).error("must be a mapping"))
                         };
                         // An ordinary list (rules) is replaced whole. Its items
                         // cannot inherit missing fields from another fragment.
@@ -122,21 +127,20 @@ impl Section {
                         } else {
                             form
                         };
-                        section.validate(obj, pos, &format!("{at}[{i}]"), item_form)?;
+                        section.validate(obj, pos, &format!("{at}[{i}]"), item_form, None)?;
                     }
                 }
                 TextMap => ensure!(
                     value
                         .as_object()
                         .is_some_and(|m| m.values().all(Value::is_string)),
-                    "{} must map text keys to text values",
-                    location()
+                    field.error("must map text keys to text values")
                 ),
                 Members(names) => names.check(value, &child.at(at))?,
                 Activities => {
                     let field = child.at(&at);
                     if let Some(sides) = value.as_object() {
-                        SIDES.validate(sides, child, &at, form)?;
+                        SIDES.validate(sides, child, &at, form, None)?;
                         ensure!(
                             sides
                                 .values()
@@ -150,36 +154,42 @@ impl Section {
                         ACTIVITIES.check(value, &field)?;
                     }
                 }
+                Metrics => {
+                    let mut seen = std::collections::HashSet::new();
+                    ensure!(
+                        value.as_array().is_some_and(|keys| !keys.is_empty()
+                            && keys.iter().all(|k| k
+                                .as_str()
+                                .is_some_and(|name| METRICS.contains(&name) && seen.insert(name)))),
+                        field.error("needs one or more unique metrics from cpu, ram, gpu")
+                    );
+                }
                 Strings => ensure!(
                     value
                         .as_array()
                         .is_some_and(|a| a.iter().all(Value::is_string)),
-                    "{} must be a list of strings",
-                    location()
+                    field.error("must be a list of strings")
                 ),
                 Command => ensure!(
                     value.as_array().is_some_and(|a| !a.is_empty()
                         && a.iter().all(|v| v
                             .as_str()
                             .is_some_and(|s| !s.is_empty() && !s.contains('\0')))),
-                    "{} must be a list of command arguments",
-                    location()
+                    field.error("must be a list of command arguments")
                 ),
                 Background => ensure!(
                     value.is_string()
                         || value.as_array().is_some_and(
                             |stops| stops.len() == 2 && stops.iter().all(Value::is_string)
                         ),
-                    "{} needs a color or two gradient colors",
-                    location()
+                    field.error("needs a color or two gradient colors")
                 ),
                 Conditions => validate_match(value, &child.at(at))?,
                 Source => ensure!(
                     value
                         .as_str()
                         .is_some_and(|name| crate::widgets::sources().contains(&name)),
-                    "{}: unknown source",
-                    location()
+                    child.at(format!("{at}:")).error("unknown source")
                 ),
             }
         }

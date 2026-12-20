@@ -15,6 +15,8 @@ CustomActivity 1.0 widgets/CustomActivity.qml
 ActivityShortcut 1.0 widgets/ActivityShortcut.qml
 ActivityEnd 1.0 bar/ActivityEnd.qml
 BarClock 1.0 bar/BarClock.qml
+PreviewFeedback 1.0 PreviewFeedback.qml
+WidgetLoader 1.0 WidgetLoader.qml
 singleton LiveConfig 1.0 LiveConfig.qml
 singleton StatePath 1.0 StatePath.qml
 singleton Style 1.0 Style.qml
@@ -65,6 +67,13 @@ SliderWriter 1.0 widgets/SliderWriter.qml
 StatusWidget 1.0 widgets/StatusWidget.qml
 WidgetModel 1.0 widgets/WidgetModel.qml
 WidgetState 1.0 widgets/WidgetState.qml
+WidgetStore 1.0 widgets/WidgetStore.qml
+TrayState 1.0 widgets/tray/TrayState.qml
+TrayButton 1.0 widgets/tray/TrayButton.qml
+TrayIcon 1.0 widgets/tray/TrayIcon.qml
+TrayPanel 1.0 widgets/tray/TrayPanel.qml
+TrayMenu 1.0 widgets/tray/TrayMenu.qml
+TrayPin 1.0 widgets/tray/TrayPin.qml
 AudioChannel 1.0 widgets/audio/AudioChannel.qml
 AudioDevice 1.0 widgets/audio/AudioDevice.qml
 AudioPanel 1.0 widgets/audio/AudioPanel.qml
@@ -75,6 +84,10 @@ singleton BatteryFeedback 1.0 widgets/battery/BatteryFeedback.qml
 BatteryGraph 1.0 widgets/battery/BatteryGraph.qml
 BatteryPanel 1.0 widgets/battery/BatteryPanel.qml
 BatteryState 1.0 widgets/battery/BatteryState.qml
+WeatherState 1.0 widgets/weather/WeatherState.qml
+WeatherPanel 1.0 widgets/weather/WeatherPanel.qml
+WeatherCityPicker 1.0 widgets/weather/WeatherCityPicker.qml
+WeatherTimeline 1.0 widgets/weather/WeatherTimeline.qml
 PowerProfileSelector 1.0 widgets/battery/PowerProfileSelector.qml
 PowerProfileState 1.0 widgets/battery/PowerProfileState.qml
 BluetoothBattery 1.0 widgets/bluetooth/BluetoothBattery.qml
@@ -138,4 +151,13 @@ WorldClockState 1.0 widgets/time/WorldClockState.qml
 WorldClockPanel 1.0 widgets/time/WorldClockPanel.qml
 WorldCity 1.0 widgets/time/WorldCity.qml
 WorldGlobe 1.0 widgets/time/WorldGlobe.qml
-TimeStore 1.0 widgets/time/TimeStore.qml
+singleton ResourceFeed 1.0 widgets/resources/ResourceFeed.qml
+ResourceState 1.0 widgets/resources/ResourceState.qml
+ResourceLevel 1.0 widgets/resources/ResourceLevel.qml
+ResourceDial 1.0 widgets/resources/ResourceDial.qml
+ResourceFace 1.0 widgets/resources/ResourceFace.qml
+ResourcePanel 1.0 widgets/resources/ResourcePanel.qml
+ResourceDetails 1.0 widgets/resources/ResourceDetails.qml
+ResourceHistory 1.0 widgets/resources/ResourceHistory.qml
+ResourceApps 1.0 widgets/resources/ResourceApps.qml
+PercentageTrace 1.0 components/PercentageTrace.qml
