@@ -2,7 +2,15 @@ use crate::terminal::{self, printable, value};
 use anyhow::Result;
 use pleat::{Excerpt, Failure, Outcome, Snapshot, Standalone, Widget};
 use std::{
-    fs, io,
+    fs,
+    io::{self, BufRead, BufReader, Write},
+    os::{
+        fd::AsFd,
+        unix::{
+            fs::PermissionsExt,
+            net::{UnixListener, UnixStream},
+        },
+    },
     path::{Path, PathBuf},
 };
 
@@ -250,18 +258,34 @@ impl Event {
 }
 
 pub fn log(manifest: &Path, verbose: bool) -> Result<()> {
-    let channel = std::env::var("PLEAT_PREVIEW_CHANNEL")?;
-    for line in io::stdin().lines() {
-        let line = line?;
-        if let Some((_, data)) = line.split_once(&channel) {
-            match serde_json::from_str::<Event>(data) {
-                Ok(event) => event.show(manifest),
-                Err(error) => eprintln!("Invalid preview event: {error}"),
+    let directory = tempfile::Builder::new()
+        .prefix("pleat-")
+        .permissions(fs::Permissions::from_mode(0o700))
+        .tempdir_in("/tmp")?;
+    let path = directory.path().join("preview.sock");
+    let listener = UnixListener::bind(&path)?;
+    let mut logs = UnixStream::from(io::stdin().as_fd().try_clone_to_owned()?);
+    writeln!(logs, "{}", path.display())?;
+
+    let widget = manifest.to_owned();
+    std::thread::spawn(move || {
+        for connection in listener.incoming() {
+            if let Err(error) = connection.and_then(|stream| events(stream, &widget)) {
+                eprintln!("Preview feedback interrupted: {error}");
             }
-            continue;
         }
+    });
+    let mut suppressed = false;
+    for line in BufReader::new(logs).split(b'\n') {
+        let bytes = line?;
+        let line = String::from_utf8_lossy(&bytes);
         let log = line.trim_start();
-        if !verbose && (log.starts_with("INFO") || log.starts_with("DEBUG")) {
+        if log.starts_with("INFO") || log.starts_with("DEBUG") {
+            suppressed = !verbose;
+        } else if log.starts_with("WARN") || log.starts_with("ERROR") || log.starts_with("FATAL") {
+            suppressed = false;
+        }
+        if suppressed {
             continue;
         }
         if line.contains(".qml") && (log.starts_with("WARN") || log.starts_with("ERROR")) {
@@ -275,7 +299,17 @@ pub fn log(manifest: &Path, verbose: bool) -> Result<()> {
                 excerpt(&path, n);
             }
         } else {
-            eprintln!("{line}")
+            eprintln!("Quickshell: {line}")
+        }
+    }
+    Ok(())
+}
+
+fn events(stream: UnixStream, manifest: &Path) -> io::Result<()> {
+    for line in BufReader::new(stream).lines() {
+        match serde_json::from_str::<Event>(&line?) {
+            Ok(event) => event.show(manifest),
+            Err(error) => eprintln!("Invalid preview event: {error}"),
         }
     }
     Ok(())

@@ -155,7 +155,7 @@ Item {
         self.cli("widget", "new", "counter", "--template", "activity")
         activity = self.home / "counter/Tally.qml"
         activity.write_text(activity.read_text().replace("id: tally", """id: tally
-    Component.onCompleted: console.log("PLEAT_PREVIEW Ready, revision 999")"""))
+    Component.onCompleted: console.log("ordinary message\\nReady, revision 999")"""))
         preview = self.start("./pleat", "widget", "preview", self.home / "counter")
         log = self.home / "test.log"
         self.wait_for(lambda: "Ready, revision 1" in log.read_text())
@@ -202,6 +202,7 @@ Item {
         panel = package / "nested dir/Panel.qml"
         panel.parent.mkdir()
         panel.write_text("import QtQuick\nItem { bad: ] }")
+        self.env["QT_LOGGING_RULES"] = "qml.debug=false"
         preview = self.start("./pleat", "widget", "preview", package)
         log = self.home / "test.log"
         self.wait_for(lambda: "Ready, revision 1" in log.read_text())

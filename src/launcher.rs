@@ -2,8 +2,12 @@ pub mod runtime;
 use anyhow::{Context, Result, ensure};
 use pleat::Snapshot;
 use std::{
-    env, io,
-    os::{fd::AsFd, unix::process::CommandExt},
+    env,
+    io::{self, BufRead, BufReader},
+    os::{
+        fd::{AsFd, OwnedFd},
+        unix::{net::UnixStream, process::CommandExt},
+    },
     path::{Path, PathBuf},
     process::Command,
 };
@@ -111,36 +115,34 @@ impl Installation {
     }
 
     pub fn preview(&self, snapshot: &Snapshot<'_>, manifest: &Path, verbose: bool) -> Result<()> {
-        // Keep the foreground PID as the IPC target. Frame this launch's
-        // events separately from arbitrary widget output on the same pipe.
-        let channel = format!(
-            "pleat-{}-{:?} ",
-            std::process::id(),
-            std::time::SystemTime::now()
-        );
-        let (input, output) = io::pipe()?;
-        let mut qs = Command::new("qs");
-        qs.arg("--no-color")
-            .stdout(output.try_clone()?)
-            .stderr(output)
-            .env("PLEAT_PREVIEW_CHANNEL", &channel)
-            .env("PLEAT_WIDGET_PREVIEW", "1")
-            .env_remove("PLEAT_PROFILE")
-            .env_remove("PLEAT_BUNDLED_LAYOUT");
-
+        // Keep the foreground PID as the IPC target. The reader owns the
+        // event socket until Quickshell closes the log stream.
+        let (input, output) = UnixStream::pair()?;
         let stdout = io::stdout().as_fd().try_clone_to_owned()?;
         let stderr = io::stderr().as_fd().try_clone_to_owned()?;
         let mut reader = Command::new(&self.executable);
         reader
             .arg("preview-log")
             .arg(manifest)
-            .stdin(input)
-            .env("PLEAT_PREVIEW_CHANNEL", channel);
+            .stdin(OwnedFd::from(input))
+            .process_group(0);
         if verbose {
             reader.arg("--verbose");
         }
         let mut child = reader.spawn()?;
         drop(reader);
+        let mut address = String::new();
+        output.set_read_timeout(Some(std::time::Duration::from_secs(5)))?;
+        BufReader::new(&output).read_line(&mut address)?;
+        ensure!(address.ends_with('\n'), "preview reader did not start");
+        let mut qs = Command::new("qs");
+        qs.arg("--no-color")
+            .stdout(OwnedFd::from(output.try_clone()?))
+            .stderr(OwnedFd::from(output))
+            .env("PLEAT_PREVIEW_SOCKET", address.trim_end())
+            .env("PLEAT_WIDGET_PREVIEW", "1")
+            .env_remove("PLEAT_PROFILE")
+            .env_remove("PLEAT_BUNDLED_LAYOUT");
         let result = self.exec(qs, snapshot, &self.shell.join("preview.qml"));
         // exec can redirect both descriptors before failing. Restore them
         // before waiting, so the reader sees EOF and the caller sees the error.
