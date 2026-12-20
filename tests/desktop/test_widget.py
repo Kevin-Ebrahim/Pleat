@@ -1,14 +1,109 @@
 """Run the standalone widget preview beside a real bar on a private display."""
 
 import json
+import os
+import select
 import signal
 import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
 
 from .pleat_cli import ROOT
 from .sway import SwayTest
+
+
+def terminal(test):
+    master, slave = os.openpty()
+    test.addCleanup(os.close, master)
+    test.addCleanup(os.close, slave)
+    return master, slave
+
+
+def read_available(master):
+    output = bytearray()
+    while select.select([master], [], [], 0)[0]:
+        output.extend(os.read(master, 4096))
+    return output
+
+
+class CreationTest(unittest.TestCase):
+    def setUp(self):
+        self.home = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.env = {"HOME": str(self.home), "PATH": str(self.home)}
+
+    def new(self, answers, *args, code=0):
+        master, slave = terminal(self)
+        if answers:
+            os.write(master, answers)
+        result = subprocess.run([ROOT / "pleat", "widget", "new", *args], cwd=self.home,
+                                env=self.env, stdin=slave, stdout=slave, stderr=slave, timeout=5)
+        output = read_available(master).decode()
+        self.assertEqual(result.returncode, code, output)
+        return output
+
+    def test_retries_invalid_answers_and_leaves_existing_widgets_alone(self):
+        output = self.new(b"BadName\nreading-note\n0\nPoPuP\nmaybe\nNo\n")
+        for description in ("reminder", "copy button", "dynamic island"):
+            self.assertIn(description, output)
+        self.assertIn("lowercase", output)
+        self.assertIn("name or number", output)
+        self.assertIn("yes or no", output)
+        self.assertIn("pleat widget preview ~/reading-note", output)
+        self.assertFalse((self.home / "BadName").exists())
+        panel = self.home / "reading-note/Panel.qml"
+        self.assertTrue(panel.is_file())
+        panel.write_text("local edit")
+        conflict = self.new(b"reading-note\n1\n", code=1)
+        self.assertIn("already contains a widget", conflict)
+        self.assertNotIn("Preview now?", conflict)
+        self.assertEqual(panel.read_text(), "local edit")
+
+    def test_defaults_and_end_of_input_before_and_after_creation(self):
+        self.new(b"early\n\x04", code=1)
+        self.assertFalse((self.home / "early").exists())
+        self.new(b"late\n2\n\x04")
+        self.assertTrue((self.home / "late/Panel.qml").is_file())
+        self.new(b"reminder\n\n\n")
+        self.assertIn("notify-send", (self.home / "reminder/widget.yaml").read_text())
+
+    def test_failed_preview_keeps_the_created_widget(self):
+        output = self.new(b"note\n2\ny\n", code=1)
+        self.assertIn("Install Quickshell", output)
+        self.assertIn("pleat widget preview ~/note", output)
+        self.assertTrue((self.home / "note/Panel.qml").is_file())
+
+    def test_background_job_does_not_prompt_or_stop_on_terminal_input(self):
+        master, slave = terminal(self)
+        # Keep the session leader in front and launch Pleat in its own process group.
+        session = """
+import os, subprocess, sys
+os.login_tty(0)
+job = subprocess.run([sys.argv[1], "widget", "new"], process_group=0, timeout=3)
+sys.exit(job.returncode)
+"""
+        result = subprocess.run([sys.executable, "-c", session, ROOT / "pleat"],
+                                cwd=self.home, env=self.env, stdin=slave, timeout=5)
+        output = read_available(master)
+        self.assertEqual(result.returncode, 2, output)
+        self.assertNotIn(b"Widget name", output)
+        self.assertIn(b"directory", output)
+
+    def test_explicit_paths_and_redirected_streams_never_prompt(self):
+        self.assertNotIn("Preview now?", self.new(b"", "explicit"))
+        self.new(b"", "--template", "command", code=2)
+        _, slave = terminal(self)
+        # Keep the pipe open so a mistaken read would block instead of seeing EOF.
+        reader, writer = os.pipe()
+        self.addCleanup(os.close, reader)
+        self.addCleanup(os.close, writer)
+        for stdin, stdout in [(slave, subprocess.PIPE), (reader, slave)]:
+            result = subprocess.run([ROOT / "pleat", "widget", "new"], cwd=self.home,
+                                    env=self.env, stdin=stdin, stdout=stdout,
+                                    stderr=subprocess.PIPE, timeout=5)
+            self.assertEqual(result.returncode, 2)
+            self.assertIn(b"directory", result.stderr)
 
 
 class PreviewLaunchTest(unittest.TestCase):
@@ -151,15 +246,28 @@ Item {
         second = self.start("./pleat", "widget", "preview", path)
         self.wait_for(lambda: any(w["active"] for w in self.status(second).get("widgets", [])))
 
-    def test_preview_loads_activity_in_the_island(self):
-        self.cli("widget", "new", "counter", "--template", "activity")
+    def test_guided_preview_loads_activity_in_the_island(self):
+        master, slave = terminal(self)
+        preview = subprocess.Popen([ROOT / "pleat", "widget", "new"], cwd=self.home, env=self.env,
+                                   stdin=slave, stdout=slave, stderr=self.log)
+        self.addCleanup(preview.wait, 5)
+        self.addCleanup(preview.terminate)
+        output = bytearray()
+
+        def reported(message):
+            output.extend(read_available(master))
+            return message in output
+
+        os.write(master, b"counter\n3\n")
+        self.wait_for(lambda: reported(b"Preview now?"))
         activity = self.home / "counter/Tally.qml"
         activity.write_text(activity.read_text().replace("id: tally", """id: tally
     Component.onCompleted: console.log("ordinary message\\nReady, revision 999")"""))
-        preview = self.start("./pleat", "widget", "preview", self.home / "counter")
-        log = self.home / "test.log"
-        self.wait_for(lambda: "Ready, revision 1" in log.read_text())
-        self.assertNotIn("revision 999", log.read_text())
+        os.write(master, b"Yes\n")
+        self.wait_for(lambda: reported(b"Ready, revision 1"))
+        self.assertIn(b"Previewing Counter", output)
+        self.assertNotIn(b"revision 999", output)
+        self.assertNotIn("revision 999", (self.home / "test.log").read_text())
         self.wait_for(lambda: self.status(preview).get("activities", {}).get("shortcut") == "Add")
         state = self.status(preview)
         self.assertEqual(state["activities"]["left"]["current"], "counter")

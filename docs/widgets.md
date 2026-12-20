@@ -2,7 +2,13 @@
 
 ## Try a starter
 
-Run these commands in a directory where you want to work. Use `./pleat`
+Run `pleat widget new` in a terminal where you want to create the widget.
+Enter `reading-note`, choose `popup` by name or number, then answer `y` to
+start the preview. Press Enter at the preview prompt to keep the files and
+try them later.
+
+To skip the prompts, pass the directory and template directly. These
+commands create the same note, check it and start a preview. Use `./pleat`
 in place of `pleat` when running from a checkout.
 
 ```sh
@@ -34,7 +40,9 @@ If you break `Panel.qml`, Pleat can accept the definition and report an error
 when you click the note. Save the fix with the popup open to see it reload.
 Use `pleat widget preview reading-note --verbose` to include Quickshell logs.
 
-Choose a starter with `--template`.
+In scripts, always pass a directory to `widget new`. If you omit it and
+redirect input or output, Pleat exits with status 2. The default template
+is `command`. Choose another with `--template`.
 
 | Starter | What you get |
 | --- | --- |
