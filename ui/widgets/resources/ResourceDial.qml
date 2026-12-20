@@ -13,27 +13,11 @@ Item {
     height: small ? 24 : 58
     readonly property real stroke: small ? 2.6 : 5
     readonly property real radius: width * 0.425
-    readonly property real targetSweep: Number.isFinite(percent) ? percent * 2.7 : -1
-    readonly property bool animate: visible && motionEnabled && !Style.reduced
-    property real sweep: -1
-
-    // The first sample and gaps have no previous reading to interpolate from.
-    function updateSweep() {
-        transition.stop()
-        if (animate && sweep >= 0 && targetSweep >= 0 && sweep !== targetSweep) {
-            transition.to = targetSweep
-            transition.start()
-        } else sweep = targetSweep
-    }
-    onTargetSweepChanged: updateSweep()
-    onAnimateChanged: if (!animate) updateSweep()
-    NumberAnimation {
-        id: transition
-        target: dial
-        property: "sweep"
-        duration: Style.navigationMs
-        easing.type: Easing.BezierSpline
-        easing.bezierCurve: Style.hoverEase
+    readonly property real sweep: level.value * 2.7
+    ResourceLevel {
+        id: level
+        targetValue: Number.isFinite(dial.percent) ? dial.percent : -1
+        motionEnabled: dial.visible && dial.motionEnabled
     }
 
     component Arc: Canvas {
@@ -89,7 +73,7 @@ Item {
     Segment { offset: 0 }
     Segment { offset: 135 }
     Rectangle {
-        visible: dial.small && dial.targetSweep < 0
+        visible: dial.small && level.value < 0
         anchors.horizontalCenter: parent.horizontalCenter
         y: dial.height - 4
         width: dial.width * .3

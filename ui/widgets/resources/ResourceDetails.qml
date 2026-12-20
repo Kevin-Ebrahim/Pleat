@@ -97,15 +97,27 @@ Column {
                         readonly property var load: cores.values[index]
                         width: (root.width + cores.spacing) / cores.columns - cores.spacing
                         spacing: 4
+                        ResourceLevel {
+                            id: level
+                            targetValue: Number.isFinite(bar.load) ? Math.ceil(bar.load / 10) : -1
+                            motionEnabled: bar.visible && root.tones.motionEnabled
+                        }
                         Column {
                             spacing: 2
                             Repeater {
                                 model: 10
                                 delegate: Rectangle {
+                                    id: segment
                                     required property int index
                                     width: bar.width; height: 4
                                     radius: 1
-                                    color: (bar.load ?? 0) > (9 - index) * 10 ? root.tones.accent : root.tones.line
+                                    color: root.tones.line
+                                    Rectangle {
+                                        anchors.fill: parent
+                                        radius: parent.radius
+                                        color: root.tones.accent
+                                        opacity: Math.max(0, Math.min(1, level.value - (9 - segment.index)))
+                                    }
                                 }
                             }
                         }
