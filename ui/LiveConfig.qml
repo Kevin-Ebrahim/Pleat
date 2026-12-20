@@ -111,17 +111,17 @@ QtObject {
         return diff
     }
 
-    property string changedFile: ""
-    function previewEvent(message: string) {
-        if (preview) console.log("PLEAT_PREVIEW " + Qt.formatTime(new Date(), "hh:mm:ss") + "   " + message)
+    property var changesQueued: []
+    readonly property string channel: Quickshell.env("PLEAT_PREVIEW_CHANNEL")
+    function previewEvent(event: string, data = {}) {
+        if (preview && channel)
+            console.log(channel + JSON.stringify(Object.assign({event, revision, time: Qt.formatTime(new Date(), "hh:mm:ss")}, data)))
     }
 
     function componentStatus(path: string, status: int) {
         if (!preview || !path) return
-        const file = path.split("?")[0].split("/").pop()
-        const version = file + ", revision " + revision
-        if (status === Loader.Error) previewEvent("Could not load " + version)
-        if (status === Loader.Ready) previewEvent("Loaded " + version)
+        const file = decodeURIComponent(path.split("?")[0].split("/").pop())
+        previewEvent(status === Loader.Ready ? "loaded" : "loadFailed", {file})
     }
 
     function reload() {
@@ -152,12 +152,14 @@ QtObject {
         error = message
         diagnostic = ""
         finish(id, "failed")
-        console.warn("Pleat kept its previous configuration:", error)
+        if (preview) previewEvent("failed", {diagnostic: error})
+        else console.warn("Pleat kept its previous configuration:", error)
     }
 
-    function receive(id, text) {
+    function receive(id, text, files) {
         // Never let the next save answer a request for a discarded attempt.
         if (debounce.running) {
+            if (preview) changesQueued = Array.from(new Set([...files, ...changesQueued]))
             finish(id, "superseded")
             return
         }
@@ -178,10 +180,8 @@ QtObject {
                 error = String(Error(next.error))
                 diagnostic = next.diagnostic ?? ""
                 finish(id, "rejected", rejection, next.path)
-                if (preview) {
-                    previewEvent("Rejected " + (changedFile || "definition") + "  " + error)
-                    previewEvent("Still showing revision " + revision)
-                } else console.warn("Pleat kept its previous configuration:", error)
+                if (preview) previewEvent("rejected", {file: files.join(", ") || "definition", diagnostic: diagnostic || error})
+                else console.warn("Pleat kept its previous configuration:", error)
                 return
             }
             if (!next.config || !Array.isArray(next.watch)) throw Error("Missing configuration")
@@ -196,17 +196,14 @@ QtObject {
                 snapshot.watch = next.watch
                 snapshot.instances = next.instances
                 snapshot.declarations = next.declarations
-                if (preview && recovery) previewEvent("Recovered " + changedFile + ", revision " + revision)
+                if (preview && (recovery || files.length)) previewEvent("accepted", {files, recovered: recovery, changed: false})
                 finish(id, "unchanged")
                 return
             }
             const diff = id ? changes(snapshot, next) : null
             revision++
-            if (preview) {
-                const action = changedFile.endsWith(".qml") ? "Changed " : recovery ? "Recovered " : "Accepted "
-                previewEvent(action + (changedFile || "definition") + ", revision " + revision)
-            }
             snapshot = next
+            if (preview) previewEvent("accepted", {files, recovered: recovery, changed: true})
             finish(id, "applied", diff)
         } catch (failure) {
             failed(id, String(failure))
@@ -222,9 +219,9 @@ QtObject {
             watchChanges: true
             onFileChanged: {
                 reload()
-                if (root.preview && !root.paths.some(p => p.startsWith(modelData + "/")))
-                    root.changedFile = modelData.split("/").pop()
                 if (root.paths.some(p => p.startsWith(modelData + "/"))) root.refreshWatches = true
+                else if (root.preview && !root.changesQueued.includes(modelData))
+                    root.changesQueued.push(modelData)
                 root.reload()
             }
         }
@@ -253,7 +250,8 @@ QtObject {
         // An empty request ID belongs to the file watcher.
         property var attempt: null
         function begin(id: string): void {
-            attempt = {id, started: false}
+            attempt = {id, started: false, files: root.changesQueued}
+            if (root.preview) root.changesQueued = []
             running = true
         }
         onStarted: attempt.started = true
@@ -266,12 +264,12 @@ QtObject {
         }
         stdout: StdioCollector { id: output }
         onExited: (code, status) => {
-            const id = attempt.id
+            const {id, files} = attempt
             attempt = null
             if (status !== 0 || code > 1)
                 root.failed(id, "Layout validator exited unexpectedly (code " + code + ")")
             else
-                root.receive(id, output.text)
+                root.receive(id, output.text, files.map(path => path.split("/").pop()))
         }
     }
 }

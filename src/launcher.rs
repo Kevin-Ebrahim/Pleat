@@ -3,7 +3,7 @@ use anyhow::{Context, Result, ensure};
 use pleat::Snapshot;
 use std::{
     env, io,
-    os::unix::process::CommandExt,
+    os::{fd::AsFd, unix::process::CommandExt},
     path::{Path, PathBuf},
     process::Command,
 };
@@ -110,30 +110,44 @@ impl Installation {
         self.exec(self.bar_command(fallback, profile)?, snapshot, &self.shell)
     }
 
-    pub fn preview(
-        &self,
-        snapshot: &Snapshot<'_>,
-        manifest: &std::path::Path,
-        verbose: bool,
-    ) -> Result<()> {
-        let mut qs = Command::new("qs");
-        // Keep the terminal process as the Quickshell IPC target. Its log
-        // reader exits at EOF when the preview stops, including on Ctrl+C.
+    pub fn preview(&self, snapshot: &Snapshot<'_>, manifest: &Path, verbose: bool) -> Result<()> {
+        // Keep the foreground PID as the IPC target. Frame this launch's
+        // events separately from arbitrary widget output on the same pipe.
+        let channel = format!(
+            "pleat-{}-{:?} ",
+            std::process::id(),
+            std::time::SystemTime::now()
+        );
         let (input, output) = io::pipe()?;
+        let mut qs = Command::new("qs");
+        qs.arg("--no-color")
+            .stdout(output.try_clone()?)
+            .stderr(output)
+            .env("PLEAT_PREVIEW_CHANNEL", &channel)
+            .env("PLEAT_WIDGET_PREVIEW", "1")
+            .env_remove("PLEAT_PROFILE")
+            .env_remove("PLEAT_BUNDLED_LAYOUT");
+
+        let stdout = io::stdout().as_fd().try_clone_to_owned()?;
+        let stderr = io::stderr().as_fd().try_clone_to_owned()?;
         let mut reader = Command::new(&self.executable);
-        reader.arg("preview-log").arg(manifest).stdin(input);
+        reader
+            .arg("preview-log")
+            .arg(manifest)
+            .stdin(input)
+            .env("PLEAT_PREVIEW_CHANNEL", channel);
         if verbose {
             reader.arg("--verbose");
         }
-        reader.spawn()?;
+        let mut child = reader.spawn()?;
         drop(reader);
-        qs.arg("--no-color")
-            .stdout(output.try_clone()?)
-            .stderr(output);
-        qs.env("PLEAT_WIDGET_PREVIEW", "1")
-            .env_remove("PLEAT_PROFILE")
-            .env_remove("PLEAT_BUNDLED_LAYOUT");
-        self.exec(qs, snapshot, &self.shell.join("preview.qml"))
+        let result = self.exec(qs, snapshot, &self.shell.join("preview.qml"));
+        // exec can redirect both descriptors before failing. Restore them
+        // before waiting, so the reader sees EOF and the caller sees the error.
+        rustix::stdio::dup2_stdout(stdout)?;
+        rustix::stdio::dup2_stderr(stderr)?;
+        child.wait()?;
+        result
     }
 
     fn prepare(&self, qs: &mut Command, snapshot: &Snapshot<'_>, shell: &Path) -> Result<usize> {

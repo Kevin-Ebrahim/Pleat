@@ -30,7 +30,7 @@ ShellRoot {
     PanelWindow { // qmllint disable uncreatable-type
         id: panel
         Component.onCompleted: if (LiveConfig.preview)
-            Qt.callLater(() => LiveConfig.previewEvent("Ready, revision " + LiveConfig.revision))
+            Qt.callLater(() => LiveConfig.previewEvent("ready"))
         anchors { top: true; left: true; right: true }
         WlrLayershell.namespace: LiveConfig.preview ? "pleat-preview" : "pleat"
         // Exclusive keyboard focus cancels Hyprland's grab and dismisses the popup.

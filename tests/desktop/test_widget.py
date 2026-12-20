@@ -2,9 +2,25 @@
 
 import json
 import subprocess
+import tempfile
+import unittest
+from pathlib import Path
 
 from .pleat_cli import ROOT
 from .sway import SwayTest
+
+
+class PreviewLaunchTest(unittest.TestCase):
+    def test_missing_quickshell_exits_and_reports_the_launch_error(self):
+        with tempfile.TemporaryDirectory() as home:
+            path = Path(home) / "study.yaml"
+            path.write_text("source: timer")
+            result = subprocess.run([ROOT / "pleat", "widget", "preview", path],
+                                    env={"HOME": home, "PATH": home}, capture_output=True,
+                                    text=True, timeout=5)
+            self.assertEqual(result.returncode, 1)
+            self.assertIn("Install Quickshell", result.stderr)
+            self.assertNotIn("Ready", result.stdout)
 
 
 class WidgetTest(SwayTest):
@@ -131,7 +147,13 @@ Item {
 
     def test_preview_loads_activity_in_the_island(self):
         self.cli("widget", "new", "counter", "--template", "activity")
+        activity = self.home / "counter/Tally.qml"
+        activity.write_text(activity.read_text().replace("id: tally", """id: tally
+    Component.onCompleted: console.log("PLEAT_PREVIEW Ready, revision 999")"""))
         preview = self.start("./pleat", "widget", "preview", self.home / "counter")
+        log = self.home / "test.log"
+        self.wait_for(lambda: "Ready, revision 1" in log.read_text())
+        self.assertNotIn("revision 999", log.read_text())
         self.wait_for(lambda: self.status(preview).get("activities", {}).get("shortcut") == "Add")
         state = self.status(preview)
         self.assertEqual(state["activities"]["left"]["current"], "counter")

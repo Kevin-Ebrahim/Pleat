@@ -95,32 +95,123 @@ pub fn rejection(snapshot: &Snapshot) {
     }
 }
 
+#[derive(serde::Deserialize)]
+struct Event {
+    time: String,
+    revision: std::num::NonZeroU64,
+    #[serde(flatten)]
+    kind: EventKind,
+}
+
+#[derive(serde::Deserialize)]
+#[serde(tag = "event", rename_all = "camelCase")]
+enum EventKind {
+    Ready,
+    Accepted {
+        files: Vec<String>,
+        recovered: bool,
+        changed: bool,
+    },
+    Rejected {
+        file: String,
+        diagnostic: String,
+    },
+    Failed {
+        diagnostic: String,
+    },
+    Loaded {
+        file: String,
+    },
+    LoadFailed {
+        file: String,
+        reason: Option<String>,
+    },
+}
+
+impl Event {
+    fn show(self) {
+        let time = printable(&self.time);
+        let revision = self.revision;
+        let message = match self.kind {
+            EventKind::Ready => "Ready".to_owned(),
+            EventKind::Accepted {
+                files,
+                recovered,
+                changed,
+            } => {
+                let action = if recovered {
+                    "Recovered"
+                } else if !changed {
+                    "Unchanged"
+                } else if files.iter().any(|f| f.ends_with(".qml")) {
+                    "Changed"
+                } else {
+                    "Accepted"
+                };
+                let names = if files.is_empty() {
+                    "definition".to_owned()
+                } else {
+                    printable(&files.join(", "))
+                };
+                format!("{action} {names}")
+            }
+            EventKind::Loaded { file } => format!("Loaded {}", printable(&file)),
+            EventKind::LoadFailed { file, reason } => {
+                eprintln!(
+                    "{time}   Could not load {}, revision {revision}",
+                    printable(&file)
+                );
+                if let Some(reason) = reason {
+                    eprintln!("           {}", printable(&reason));
+                }
+                return;
+            }
+            EventKind::Rejected { file, diagnostic } => {
+                eprintln!(
+                    "{time}   Rejected {}  {}",
+                    printable(&file),
+                    printable(&diagnostic)
+                );
+                eprintln!("{time}   Still showing revision {revision}");
+                return;
+            }
+            EventKind::Failed { diagnostic } => {
+                eprintln!("{time}   Validation failed  {}", printable(&diagnostic));
+                eprintln!("{time}   Still showing revision {revision}");
+                return;
+            }
+        };
+        println!("{time}   {message}, revision {revision}");
+    }
+}
+
 pub fn log(manifest: &Path, verbose: bool) -> Result<()> {
+    let channel = std::env::var("PLEAT_PREVIEW_CHANNEL")?;
     for line in io::stdin().lines() {
         let line = line?;
-        if let Some((_, event)) = line.split_once("PLEAT_PREVIEW ") {
-            println!("{event}");
-            if let Some((_, tail)) = event.split_once(": line ")
-                && let Ok(n) = tail.split(':').next().unwrap_or("").parse::<usize>()
+        if let Some((_, data)) = line.split_once(&channel) {
+            match serde_json::from_str::<Event>(data) {
+                Ok(event) => event.show(),
+                Err(error) => eprintln!("Invalid preview event: {error}"),
+            }
+            continue;
+        }
+        let log = line.trim_start();
+        if !verbose && (log.starts_with("INFO") || log.starts_with("DEBUG")) {
+            continue;
+        }
+        if line.contains(".qml") && (log.starts_with("WARN") || log.starts_with("ERROR")) {
+            eprintln!("QML error: {line}");
+            if let Some((url, pos)) = line.rsplit_once('[')
+                && let Ok(n) = pos.split(':').next().unwrap_or("").parse::<usize>()
+                && let Some(dir) = manifest.parent()
+                && let Some((_, file)) = url.split_once("file://")
+                && let Some(path) = component_file(dir, file)
             {
-                excerpt(manifest, n);
+                excerpt(&path, n);
             }
-        } else if verbose
-            || !(line.trim_start().starts_with("INFO") || line.trim_start().starts_with("DEBUG"))
-        {
-            if line.contains(".qml") && (line.contains("WARN") || line.contains("ERROR")) {
-                eprintln!("QML error: {line}");
-                if let Some((url, pos)) = line.rsplit_once('[')
-                    && let Ok(n) = pos.split(':').next().unwrap_or("").parse::<usize>()
-                    && let Some(dir) = manifest.parent()
-                    && let Some((_, file)) = url.split_once("file://")
-                    && let Some(path) = component_file(dir, file)
-                {
-                    excerpt(&path, n);
-                }
-            } else {
-                eprintln!("{line}")
-            }
+        } else {
+            eprintln!("{line}")
         }
     }
     Ok(())
