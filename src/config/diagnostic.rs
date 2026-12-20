@@ -36,6 +36,8 @@ impl FileContext {
         let line =
             if let Some(scan) = cause.downcast_ref::<serde_saphyr::granit_parser::ScanError>() {
                 scan.marker().line()
+            } else if let Some(line) = cause.downcast_ref::<super::document::YamlLine>() {
+                line.0
             } else {
                 cause
                     .downcast_ref::<serde_saphyr::Error>()?

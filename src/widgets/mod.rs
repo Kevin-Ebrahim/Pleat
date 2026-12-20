@@ -123,6 +123,7 @@ struct Resolution {
 }
 
 struct Resolved {
+    declared: Option<BTreeMap<PathBuf, bool>>,
     path: PathBuf,
     widget: Widget,
     metadata: Option<Object>,
@@ -302,7 +303,12 @@ impl Catalog {
         }
     }
 
-    pub fn standalone(path: &Path, theme_source: &str, files: &mut Files) -> Result<Self> {
+    pub fn standalone(
+        path: &Path,
+        theme_source: &str,
+        files: &mut Files,
+        read: impl FnOnce(&Path) -> Result<Document>,
+    ) -> Result<Self> {
         let (id, file) = DefinitionFile::standalone(path, files)?;
         let definition = read(&file.path)?;
         let layout = Layout::preview(&file.path, &id, &definition, theme_source, files)?;
@@ -471,7 +477,7 @@ impl Catalog {
                 settings::resolve(name, id, &mut definition, &mut overrides)?;
             *values = resolved;
             let appearance = self.layout.styles.widget(name, &definition, &overrides)?;
-            let choices = icons::resolve(name, [&overrides, &definition], files.watched)?;
+            let choices = icons::resolve(name, [&overrides, &definition], files)?;
 
             Ok((metadata, setting_definitions, appearance, choices))
         })();
@@ -517,6 +523,7 @@ impl Catalog {
             section["qml"] = files.required(&field, qml, kind)?.1.into();
         }
         Ok(Resolved {
+            declared: files.declared.take(),
             path: file.path,
             definition_id: id.to_owned(),
             setting_definitions,
@@ -545,6 +552,9 @@ impl Catalog {
         let instance = self.instance(id, resolution.values);
         match resolution.provider {
             Ok(found) => {
+                if let (Some(input), Some(declared)) = (&mut report.standalone, found.declared) {
+                    input.assets = declared;
+                }
                 if !found.setting_definitions.is_empty() {
                     report
                         .declarations
@@ -573,14 +583,16 @@ impl Catalog {
     // independently established failure, including those across providers.
     pub(crate) fn analyze(self, files: &mut Files, view: View) -> Analysis {
         let mut inspection = self.layout_references();
-        let providers = self.providers(files, &mut inspection, view);
         if let Library::Single(id, file, doc) = &self.library {
             inspection.standalone = Some(Standalone {
                 id: id.clone(),
                 definition: DefinitionInfo::from_document(file, doc),
                 packaged: file.packaged,
+                palette_file: self.layout.styles.palette_file.clone(),
+                assets: BTreeMap::new(),
             });
         }
+        let providers = self.providers(files, &mut inspection, view);
         let outcome = match inspection.errors.first() {
             Some(error) => Outcome::Error(error.to_string()),
             None => Outcome::Config(Box::new(self.configuration(providers))),

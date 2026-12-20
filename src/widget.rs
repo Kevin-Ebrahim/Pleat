@@ -128,10 +128,10 @@ impl Operation {
             .widget(&manifest.id)
             .context("missing standalone provider")?;
         if let Self::Preview { verbose, .. } = self {
-            preview::intro(manifest, widget, &result);
+            preview::intro(manifest, widget);
             Installation::locate()?.preview(&result, &manifest.definition.path, verbose)?;
         } else {
-            preview::check(manifest, widget, &result);
+            preview::check(manifest, widget);
         }
         Ok(ExitCode::SUCCESS)
     }

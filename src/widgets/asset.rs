@@ -19,6 +19,7 @@ pub(super) struct WidgetFiles<'a> {
     pub definition: &'a str,
     packages: Option<&'a files::PackageFiles>,
     pub references: Vec<Reference>,
+    pub declared: Option<BTreeMap<PathBuf, bool>>,
     bindings: Vec<(Site, Result<ResolvedAsset>)>,
 }
 
@@ -35,6 +36,7 @@ impl<'a> WidgetFiles<'a> {
             instance,
             definition,
             references: vec![],
+            declared: matches!(library, Library::Single(..)).then(BTreeMap::new),
             bindings: vec![],
         }
     }
@@ -138,6 +140,9 @@ impl<'a> WidgetFiles<'a> {
                 path: disk.unwrap_or_else(|| path.clone()),
                 affected_by,
             })?;
+        if let Some(files) = &mut self.declared {
+            files.insert(path.clone(), true);
+        }
         Ok((path, version))
     }
 }

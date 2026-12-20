@@ -1,14 +1,10 @@
 use crate::terminal::{self, printable, value};
 use anyhow::Result;
-use pleat::{Failure, Outcome, Snapshot, Standalone, Widget};
+use pleat::{Excerpt, Failure, Outcome, Snapshot, Standalone, Widget};
 use std::{
     fs, io,
     path::{Path, PathBuf},
 };
-
-fn palette() -> PathBuf {
-    pleat::xdg("XDG_STATE_HOME", ".local/state").join("omarchy/current/theme/colors.toml")
-}
 
 fn display_file(manifest: &Path, path: &Path) -> String {
     let relative = manifest
@@ -17,18 +13,23 @@ fn display_file(manifest: &Path, path: &Path) -> String {
     printable(&terminal::path(relative.unwrap_or(path)))
 }
 
-fn files(manifest: &Standalone, snapshot: &Snapshot, include_theme: bool) -> String {
-    let theme = palette();
-    snapshot
-        .watch
-        .iter()
-        .filter(|p| (include_theme || **p != theme) && p.is_file())
-        .map(|p| display_file(&manifest.definition.path, p))
-        .collect::<Vec<_>>()
-        .join(", ")
+fn files(manifest: &Standalone, watching: bool) -> String {
+    let file = &manifest.definition.path;
+    let mut names = vec![display_file(file, file)];
+    for (asset, available) in &manifest.assets {
+        let mut name = display_file(file, asset);
+        if !available {
+            name.push_str(" (optional icon missing)");
+        }
+        names.push(name);
+    }
+    if watching && let Some(theme) = &manifest.palette_file {
+        names.push(display_file(file, theme));
+    }
+    names.join(", ")
 }
 
-pub fn intro(manifest: &Standalone, widget: &Widget, snapshot: &Snapshot) {
+pub fn intro(manifest: &Standalone, widget: &Widget) {
     let name = manifest
         .definition
         .metadata
@@ -36,7 +37,7 @@ pub fn intro(manifest: &Standalone, widget: &Widget, snapshot: &Snapshot) {
         .and_then(|meta| meta.get("name"))
         .map(value)
         .unwrap_or_else(|| manifest.id.clone());
-    let theme = if palette().is_file() {
+    let theme = if manifest.palette_file.is_some() {
         "Omarchy"
     } else {
         "Pleat defaults"
@@ -44,7 +45,7 @@ pub fn intro(manifest: &Standalone, widget: &Widget, snapshot: &Snapshot) {
     println!(
         "Previewing {name}\n\n  Type       {}\n  Theme      {theme}\n  Watching   {}\n",
         manifest.definition.kind,
-        files(manifest, snapshot, true)
+        files(manifest, true)
     );
     let hint = if widget.activity_qml().is_some() {
         "Click the activity beside the clock."
@@ -62,72 +63,41 @@ pub fn intro(manifest: &Standalone, widget: &Widget, snapshot: &Snapshot) {
     println!("{hint} Save to reload. Ctrl+C to stop.");
 }
 
-pub fn check(manifest: &Standalone, widget: &Widget, snapshot: &Snapshot) {
+pub fn check(manifest: &Standalone, widget: &Widget) {
     super::lookup::describe(&manifest.id, &manifest.definition);
-    println!("Files        {}", files(manifest, snapshot, false));
+    println!("Files        {}", files(manifest, false));
     for (field, args) in widget.commands() {
         println!("  {field:<14} {args}")
     }
     println!("Definition valid. Commands and QML have not run and can still fail at runtime.");
 }
 
-// Freeze the excerpt with the validation result. The file may already
-// contain another edit by the time the terminal receives the event.
-#[derive(serde::Serialize, serde::Deserialize)]
-struct Excerpt {
-    file: PathBuf,
-    line: usize,
-    text: String,
-}
-
-fn source(snapshot: &Snapshot) -> Option<Excerpt> {
-    let report = &snapshot.inspection;
-    let problem = report.errors.first()?;
-    let (file, line) = problem.source_location().or_else(|| {
-        // Some older schema checks still use a leading document location.
-        // Only accept one belonging to the actual definition.
-        let file = &report.standalone.as_ref()?.definition.path;
-        let message = problem.to_string();
-        let rest = message
-            .strip_prefix(file.to_str()?)?
-            .strip_prefix(": line ")?;
-        Some((file.as_path(), rest.split_once(':')?.0.parse().ok()?))
-    })?;
-    let text = fs::read_to_string(file).ok()?;
-    let text = text.lines().nth(line.checked_sub(1)?)?;
-    Some(Excerpt {
-        file: file.to_owned(),
-        line,
-        text: text.to_owned(),
-    })
-}
-
-impl Excerpt {
-    fn show(&self) {
-        eprintln!("  {} │ {}", self.line, self.text.escape_debug());
-    }
+fn show_excerpt(excerpt: &Excerpt) {
+    eprintln!("  {} │ {}", excerpt.line, excerpt.text.escape_debug());
 }
 
 // Private preview fields travel with the accepted snapshot, never in
 // public widget check JSON. Only activities load eagerly.
 pub fn report(snapshot: &Snapshot) -> Result<String> {
     #[derive(serde::Serialize)]
-    struct Report<'a, T> {
+    struct Report<'a> {
         #[serde(flatten)]
-        runtime: T,
+        snapshot: &'a Snapshot<'a>,
+        diagnostic: Option<String>,
         activity: Option<&'a str>,
         popup: Option<&'a str>,
-        excerpt: Option<Excerpt>,
+        excerpt: Option<&'a Excerpt>,
     }
     let widget = match (&snapshot.outcome, &snapshot.inspection.standalone) {
         (Outcome::Config(config), Some(input)) => config.widget(&input.id),
         _ => None,
     };
     Ok(serde_json::to_string(&Report {
-        runtime: snapshot.runtime_report(terminal::diagnostic),
+        snapshot,
+        diagnostic: snapshot.inspection.errors.first().map(terminal::diagnostic),
         activity: widget.and_then(Widget::activity_qml),
         popup: widget.and_then(Widget::popup_qml),
-        excerpt: source(snapshot),
+        excerpt: snapshot.inspection.excerpt.as_ref(),
     })?)
 }
 
@@ -135,8 +105,8 @@ pub fn rejection(snapshot: &Snapshot) {
     let report = &snapshot.inspection;
     let problem = &report.errors[0];
     terminal::print_error(&terminal::diagnostic(problem));
-    if let Some(excerpt) = source(snapshot) {
-        excerpt.show();
+    if let Some(excerpt) = &report.excerpt {
+        show_excerpt(excerpt);
     }
     let Some(input) = &report.standalone else {
         return;
@@ -264,7 +234,7 @@ impl Event {
                     printable(&diagnostic)
                 );
                 if let Some(excerpt) = excerpt {
-                    excerpt.show();
+                    show_excerpt(&excerpt);
                 }
                 eprintln!("{time}   Still showing revision {revision}");
                 return;

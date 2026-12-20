@@ -1851,6 +1851,11 @@ fn only_private_widget_reports_include_preview_components_and_rejected_source() 
     };
     for (body, line) in [
         ("icon: R\nlabel: [", 2),
+        ("icon: R\nicon: S", 2),
+        ("icon: R\ntrue: S", 2),
+        ("icon: R\nactivity: {qml: Missing.qml}", 2),
+        ("icon: R\nactivity: {unknown: true}", 2),
+        ("icon: R\nactivity: {qml: 1}", 2),
         ("icon: R\npopup: {qml: Missing.qml}", 2),
         ("icon: R\nunknown: 1", 2),
         (
@@ -1882,4 +1887,54 @@ fn only_private_widget_reports_include_preview_components_and_rejected_source() 
         public["config"]["auxiliary"][1]["activity"]["qml"]
     );
     assert!(private["activity"].is_string());
+}
+
+#[test]
+fn activity_errors_quote_the_original_declaration_without_the_generated_placement() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    run(root, &["new", "counter", "--template", "activity"], true);
+    let file = root.join("counter/widget.yaml");
+    let original = fs::read_to_string(&file).unwrap();
+    let broken = original.replace("default: 1", "default: 15");
+    fs::write(&file, &broken).unwrap();
+    let output = run(root, &["check", "counter"], false);
+    let message = String::from_utf8(output.stderr).unwrap();
+    assert!(
+        message.contains("8 │") && message.contains("default: 15"),
+        "{message}"
+    );
+    assert!(!message.contains("islands["), "{message}");
+    let snapshot = pleat::widget_snapshot(&file);
+    fs::write(&file, original).unwrap();
+    let excerpt = snapshot.inspection.excerpt.unwrap();
+    assert_eq!(excerpt.line, 8);
+    assert_eq!(excerpt.text, broken.lines().nth(7).unwrap());
+}
+
+#[test]
+fn standalone_files_include_missing_declared_icons_and_preview_omits_choice_catalogues() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let mut body = String::from(
+        "icon: ./missing.svg\nactive_icon: ./absent.png\naction: [echo]\nsettings:\n  mode:\n    type: choice\n    default: a0\n    options:\n",
+    );
+    for i in 0..950 {
+        body.push_str(&format!("      a{i}: {}\n", "A".repeat(145)));
+    }
+    fs::write(root.join("demo.yaml"), body).unwrap();
+    let output = run(root, &["check", "demo.yaml"], true);
+    let text = String::from_utf8(output.stdout).unwrap();
+    for file in ["missing.svg", "absent.png"] {
+        assert!(text.contains(&format!("{file} (optional icon missing)")));
+    }
+    let output = run(
+        root,
+        &["check", "demo.yaml", "--json", "--runtime-report"],
+        true,
+    );
+    let report: Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert!(report.get("declarations").is_none());
+    assert_eq!(report["config"]["widgets"][0]["settings"]["mode"], "a0");
+    assert!(output.stdout.len() < 131072);
 }
