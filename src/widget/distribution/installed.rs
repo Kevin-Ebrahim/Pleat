@@ -3,15 +3,12 @@ use crate::terminal::{self, path, printable, reference, value};
 
 // A missing profile file is skipped by both removal and inspection. A profile
 // that exists but cannot be read prevents a reliable negative answer.
-fn scan(layout: &Path, defaults: &Path, require_complete: bool) -> Result<Option<Usage>> {
+fn scan(layout: &Path, defaults: &Path) -> Option<Usage> {
     let usage = match pleat::usage(layout, defaults) {
         Ok(usage) => usage,
         Err(error) => {
-            if require_complete {
-                return Err(error.context("Cannot check usage"));
-            }
             eprintln!("Usage unknown: {}", diagnostic(&error));
-            return Ok(None);
+            return None;
         }
     };
     for (profile, error) in &usage.unchecked {
@@ -28,11 +25,7 @@ fn scan(layout: &Path, defaults: &Path, require_complete: bool) -> Result<Option
             printable(&usage.checked.join(", "))
         );
     }
-    ensure!(
-        !require_complete || usage.unchecked.is_empty(),
-        "Cannot check usage in all available profiles"
-    );
-    Ok(Some(usage))
+    Some(usage)
 }
 
 fn diagnostic(error: &anyhow::Error) -> String {
@@ -89,11 +82,15 @@ pub(super) fn list(
     // Unfiltered JSON is the local receipt inventory. Reading it and checking
     // for edits must work even if the layout cannot be opened.
     let usage = if (unused || !json) && !rows.is_empty() {
-        scan(layout, &Installation::locate()?.defaults, unused)?
+        scan(layout, &Installation::locate()?.defaults)
     } else {
         None
     };
-    if unused && let Some(usage) = &usage {
+    if unused && !rows.is_empty() {
+        let usage = usage
+            .as_ref()
+            .filter(|u| u.unchecked.is_empty())
+            .context("Cannot check usage in all available profiles")?;
         rows.retain(|row| usage.references_to(&row.receipt.id).next().is_none());
     }
     if json {
@@ -127,12 +124,7 @@ pub(super) fn list(
     Ok(())
 }
 
-pub(in crate::widget) fn details(
-    layout: &Path,
-    defaults: &Path,
-    id: &str,
-    instance: Option<&str>,
-) -> Result<()> {
+pub(in crate::widget) fn details(layout: &Path, defaults: &Path, id: &str, instance: Option<&str>) {
     // The selected instance and a definition with the same name can belong
     // to different packages. Receipts survive an invalid or deleted manifest.
     let mut packages = Vec::new();
@@ -141,14 +133,26 @@ pub(in crate::widget) fn details(
             continue;
         }
         let dir = layout.with_file_name("widgets").join(name);
-        if !dir.is_symlink() && dir.join(RECEIPT).is_file() {
-            packages.push((Receipt::read(&dir, name)?, dir));
+        let marker = dir.join(RECEIPT);
+        if dir.is_symlink()
+            || marker
+                .symlink_metadata()
+                .is_err_and(|e| e.kind() == std::io::ErrorKind::NotFound)
+        {
+            continue;
+        }
+        match Receipt::read(&dir, name) {
+            Ok(receipt) => packages.push((receipt, dir)),
+            Err(error) => eprintln!(
+                "Warning: cannot inspect package '{name}': {}",
+                diagnostic(&error)
+            ),
         }
     }
     if packages.is_empty() {
-        return Ok(());
+        return;
     }
-    let usage = scan(layout, defaults, false)?;
+    let usage = scan(layout, defaults);
     for (receipt, dir) in packages {
         let id = &receipt.id;
         let origin = &receipt.origin;
@@ -220,5 +224,4 @@ pub(in crate::widget) fn details(
             );
         }
     }
-    Ok(())
 }

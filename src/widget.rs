@@ -114,7 +114,15 @@ impl Operation {
             }
             Self::Check(input) | Self::Preview { input, .. } => input,
             _ => {
+                let explicit = config.is_some();
                 let layout = std::path::absolute(config.unwrap_or_else(layout::personal))?;
+                let inventory_only = json && matches!(self, Self::List { unused: false, .. });
+                if explicit && !inventory_only && matches!(layout.try_exists(), Ok(false)) {
+                    eprintln!(
+                        "Warning: {} does not exist. Usage assumes an empty layout and excludes other layouts in this directory.",
+                        crate::terminal::printable(&crate::terminal::path(&layout))
+                    );
+                }
                 return distribution::run(self, &layout, json);
             }
         };

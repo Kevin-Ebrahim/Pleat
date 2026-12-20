@@ -35,8 +35,9 @@ impl Receipt {
             "{} is not a managed widget",
             target.display()
         );
-        let info: Self = serde_json::from_slice(&fs::read(&path)?)
-            .with_context(|| format!("invalid receipt at {}", path.display()))?;
+        let info: Self =
+            serde_json::from_reader(std::io::BufReader::new(tree::open_member(&path)?))
+                .with_context(|| format!("invalid receipt at {}", path.display()))?;
         ensure!(info.id == id, "wrong widget receipt at {}", path.display());
         Ok(info)
     }

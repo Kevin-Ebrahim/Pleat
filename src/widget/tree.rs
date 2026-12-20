@@ -10,6 +10,20 @@ use std::{
 
 pub const RECEIPT: &str = ".pleat-install.json";
 
+// Inventory and receipt reads must not follow a replaced symlink or wait
+// for a writer if a file changes into a pipe between inspection and open.
+pub(super) fn open_member(path: &Path) -> Result<fs::File> {
+    use rustix::fs::{Mode, OFlags, open};
+    let flags = OFlags::RDONLY | OFlags::CLOEXEC | OFlags::NONBLOCK | OFlags::NOFOLLOW;
+    let file = fs::File::from(open(path, flags, Mode::empty())?);
+    ensure!(
+        file.metadata()?.is_file(),
+        "unexpected file at {}",
+        path.display()
+    );
+    Ok(file)
+}
+
 pub fn copy(source: &Path, destination: &Path) -> Result<()> {
     ensure!(
         source.join("widget.yaml").is_file(),
@@ -148,7 +162,7 @@ fn visit(
     } else {
         ensure!(meta.is_file(), "unexpected file at {}", path.display());
         hash.update(meta.len().to_le_bytes());
-        let mut file = fs::File::open(path)?;
+        let mut file = open_member(path)?;
         let mut content = Sha256::new();
         loop {
             let n = file.read(buffer)?;

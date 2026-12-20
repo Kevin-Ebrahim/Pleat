@@ -185,7 +185,7 @@ pub fn show(
     let detail = match lookup {
         Ok(detail) => detail,
         Err(error) => {
-            super::distribution::details(layout, defaults, id, None)?;
+            super::distribution::details(layout, defaults, id, None);
             return Err(error);
         }
     };
@@ -225,7 +225,6 @@ pub fn show(
             );
         }
     }
-    super::distribution::details(layout, defaults, id, detail.instance.as_deref())?;
     for problem in detail.errors() {
         terminal::print_error(&terminal::diagnostic(problem));
     }
@@ -235,5 +234,6 @@ pub fn show(
             terminal::diagnostic(error)
         ));
     }
+    super::distribution::details(layout, defaults, id, detail.instance.as_deref());
     Ok(ExitCode::from(detail.failed() as u8))
 }

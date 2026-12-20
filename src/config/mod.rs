@@ -20,7 +20,7 @@ use serde_json::Value;
 use std::path::Path;
 pub(crate) use {
     diagnostic::{Diagnostic, Field, FileContext, closest, suggestion},
-    document::{Document, Location, read},
+    document::{Document, Location, decode, read},
     layout::Layout,
     schema::Scope,
     theme::hex,

@@ -156,7 +156,7 @@ pub struct DefinitionInfo {
 impl DefinitionInfo {
     pub fn read(input: &Path) -> Result<Self> {
         let (id, file) = DefinitionFile::standalone(input, &mut Files::new())?;
-        let doc = read(&file.path)?;
+        let doc = file.read()?;
         Ok(Self::from_checked(&CheckedDefinition::check(
             &id,
             (file, doc),

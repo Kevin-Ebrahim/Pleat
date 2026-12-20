@@ -297,7 +297,7 @@ impl Library {
                     Some(path) => DefinitionFile::standalone(path, files)?.1,
                     None => DefinitionFile::find(roots, id, files)?,
                 };
-                let definition = read(&file.path)?;
+                let definition = file.read()?;
                 Ok((file, definition))
             }
         }

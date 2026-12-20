@@ -1285,6 +1285,141 @@ fn package_filters_preserve_known_usage_and_distinguish_skipped_from_invalid_pro
 }
 
 #[test]
+fn damaged_receipts_do_not_change_lookup_outcomes_or_hide_other_packages() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path();
+    let layout = root.join("pleat.yaml");
+    fs::write(&layout, "islands: []").unwrap();
+    for id in ["note", "other"] {
+        fs::create_dir(root.join(id)).unwrap();
+        fs::write(
+            root.join(id).join("widget.yaml"),
+            "source: timer\nsettings: {n: {type: integer, default: 1, max: 5}}",
+        )
+        .unwrap();
+        run(root, &["install", id, "--config", "pleat.yaml"], true);
+    }
+    let show = |profile: &str, ok| {
+        let out = run(
+            root,
+            &[
+                "show",
+                "note",
+                "--config",
+                "pleat.yaml",
+                "--profile",
+                profile,
+            ],
+            ok,
+        );
+        let error = String::from_utf8(out.stderr).unwrap();
+        assert!(
+            error.contains("Warning:") && error.contains("invalid receipt"),
+            "{error}"
+        );
+        (String::from_utf8(out.stdout).unwrap(), error)
+    };
+    fs::write(root.join("widgets/note/.pleat-install.json"), "{").unwrap();
+    fs::write(&layout, "islands: [{widgets: [note]}]").unwrap();
+    assert!(show("base", true).0.contains("Instance · note"));
+    let unknown = show("nosuchprofile", false).1;
+    assert!(
+        unknown.contains("nosuchprofile") && unknown.contains("Available profiles"),
+        "{unknown}"
+    );
+    fs::write(
+        &layout,
+        "islands: [{widgets: [note]}]\nwidgets: {note: {settings: {n: 6}}}",
+    )
+    .unwrap();
+    let setting = show("base", false).1;
+    assert!(
+        setting.contains("note.n received 6") && setting.contains("line 2"),
+        "{setting}"
+    );
+    fs::write(
+        &layout,
+        "islands: [{widgets: [note]}]\nwidgets: {note: {use: other}}",
+    )
+    .unwrap();
+    assert!(show("base", true).0.contains("Managed package · other"));
+    reject(
+        root,
+        &["list", "--json", "--config", "pleat.yaml"],
+        "invalid receipt",
+    );
+    reject(
+        root,
+        &["remove", "note", "--config", "pleat.yaml"],
+        "invalid receipt",
+    );
+}
+
+#[test]
+fn package_listing_never_waits_for_a_writer_on_a_nonregular_manifest() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path();
+    run(root, &["new", "note"], true);
+    run(root, &["install", "note"], true);
+    let manifest = root.join(".config/pleat/widgets/note/widget.yaml");
+    fs::rename(&manifest, manifest.with_file_name("original.yaml")).unwrap();
+    assert!(
+        Command::new("mkfifo")
+            .arg(&manifest)
+            .status()
+            .unwrap()
+            .success()
+    );
+    for args in [&[][..], &["--modified"], &["--unused"], &["--json"]] {
+        let out = Command::new("timeout")
+            .args(["3", env!("CARGO_BIN_EXE_pleat"), "widget", "list"])
+            .args(args)
+            .env_clear()
+            .env("HOME", root)
+            .current_dir(root)
+            .output()
+            .unwrap();
+        assert!(out.status.success(), "{args:?}: {out:?}");
+        if args.contains(&"--json") {
+            assert_eq!(
+                serde_json::from_slice::<Value>(&out.stdout).unwrap()[0]["modified"],
+                true
+            );
+        } else {
+            let text = String::from_utf8(out.stdout).unwrap();
+            assert!(text.contains("note") && text.contains("modified"), "{text}");
+        }
+    }
+}
+
+#[test]
+fn unused_warns_about_an_explicitly_missing_layout_without_polluting_json() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path();
+    run(root, &["new", "note"], true);
+    run(root, &["install", "note", "--config", "pleat.yaml"], true);
+    let out = run(
+        root,
+        &["list", "--config", "missing.yaml", "--unused", "--json"],
+        true,
+    );
+    assert_eq!(
+        serde_json::from_slice::<Value>(&out.stdout).unwrap()[0]["id"],
+        "note"
+    );
+    let error = String::from_utf8(out.stderr).unwrap();
+    assert!(
+        error.contains("~/missing.yaml") && error.contains("empty layout"),
+        "{error}"
+    );
+    assert!(
+        run(root, &["list", "--config", "missing.yaml", "--json"], true)
+            .stderr
+            .is_empty()
+    );
+}
+
+#[test]
 fn package_inspection_keeps_managed_identity_separate_from_the_selected_instance() {
     let temp = tempfile::tempdir().unwrap();
     let root = temp.path();
