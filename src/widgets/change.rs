@@ -100,22 +100,32 @@ fn profiles(
                     continue;
                 }
             };
-            for name in selected
-                .buttons()
-                .chain(selected.overrides.value().keys())
-                .chain(selected.activities().map(|r| &r.instance))
-            {
-                unplaced.remove(selected.definition_id(name));
-            }
             catalogs.push((profile.to_owned(), Catalog::new(library(), selected)));
         }
     } else {
         catalogs.push(("base".into(), empty));
     }
 
+    // Discover profile-local reachability before assigning standalone roots.
+    // A transitive shortcut can be the only use of a definition.
+    let mut reachable = Vec::new();
     for (profile, catalog) in catalogs {
         let mut inspection = catalog.layout_references();
-        catalog.providers(&mut files, &mut inspection, View::Package(&unplaced));
+        let providers = catalog.collect(&mut files, &mut inspection, View::Package);
+        for instance in inspection
+            .instances
+            .values()
+            .chain(inspection.incomplete.values())
+        {
+            unplaced.remove(&instance.definition);
+        }
+        reachable.push((profile, catalog, inspection, providers));
+    }
+    for (profile, catalog, mut inspection, mut providers) in reachable {
+        providers
+            .dormant
+            .extend(catalog.follow_saved(&mut inspection, unplaced.clone(), true));
+        catalog.validate(&providers, &mut inspection, View::Package);
         usage.missing.extend(
             inspection
                 .missing_definitions()

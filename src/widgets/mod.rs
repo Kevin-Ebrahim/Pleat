@@ -164,14 +164,17 @@ pub(crate) struct Analysis {
 struct Providers {
     widgets: Vec<Widget>,
     auxiliary: Vec<Widget>,
+    dormant: Vec<Widget>,
+    attempted: BTreeSet<String>,
     replaced_clock: bool,
 }
 
+#[derive(Clone, Copy)]
 pub(crate) enum View<'a> {
     Active,
     Lookup(&'a str),
     Check,
-    Package(&'a BTreeSet<String>),
+    Package,
 }
 
 pub(crate) struct Catalog {
@@ -556,6 +559,12 @@ impl Catalog {
     }
 
     fn providers(&self, files: &mut Files, report: &mut Inspection, view: View) -> Providers {
+        let providers = self.collect(files, report, view);
+        self.validate(&providers, report, view);
+        providers
+    }
+
+    fn collect(&self, files: &mut Files, report: &mut Inspection, view: View) -> Providers {
         // Keep clock errors first for snapshot consumers. Its shortcuts
         // only become active once we know the clock hasn't been replaced.
         let clock = match self.clock() {
@@ -569,7 +578,7 @@ impl Catalog {
         let mut widgets = Vec::new();
 
         for id in self.layout.buttons() {
-            attempted.insert(id.as_str());
+            attempted.insert(id.clone());
             let mut button = self.resolve(id, files);
             report.references.append(&mut button.targets);
             if button.source == Some(Source::Clock) {
@@ -585,7 +594,7 @@ impl Catalog {
         let visible = self.layout.styles.bar["clock"]["visible"] != false;
         let replaced = !self.layout.clock_placed && !report.clock_buttons.is_empty();
         if visible && !replaced {
-            attempted.insert("bar.clock");
+            attempted.insert("bar.clock".into());
             let bindings = &self.layout.clock;
             report.references.extend(self.popup_targets(
                 "bar.clock",
@@ -595,6 +604,56 @@ impl Catalog {
             auxiliary.extend(clock);
         }
 
+        let mut saved_shortcuts = Vec::new();
+        for id in report
+            .references
+            .iter()
+            .filter(|r| matches!(r.kind, ReferenceKind::Popup { .. }))
+            .map(|r| r.instance.clone())
+            .chain(self.layout.activities().map(|r| r.instance.clone()))
+            .collect::<BTreeSet<_>>()
+        {
+            // Workspaces have a placement without a provider. The implicit
+            // clock has a provider without an explicit placement.
+            if !attempted.contains(id.as_str()) {
+                let mut resolution = self.resolve(&id, files);
+                // Auxiliary providers have no button. Keep their bindings for
+                // package inspection without activating more runtime providers.
+                if !Layout::is_bar_element(&id) {
+                    saved_shortcuts.append(&mut resolution.targets);
+                }
+                auxiliary.extend(self.provider(&id, resolution, report));
+            }
+        }
+
+        let mut dormant = Vec::new();
+        if matches!(view, View::Package | View::Check) {
+            let active = report.references.len();
+            let roots = self.saved_roots(report, saved_shortcuts);
+            if matches!(view, View::Package) {
+                dormant = self.follow_saved(report, roots, true);
+            } else {
+                self.follow_saved(report, roots, false);
+                report.saved = report.references.split_off(active);
+            }
+        }
+        Providers {
+            widgets,
+            auxiliary,
+            dormant,
+            attempted,
+            replaced_clock: replaced && visible,
+        }
+    }
+
+    fn validate(&self, providers: &Providers, report: &mut Inspection, view: View) {
+        let Providers {
+            widgets,
+            auxiliary,
+            dormant,
+            attempted,
+            ..
+        } = providers;
         let activities: BTreeMap<_, _> = self
             .layout
             .activities()
@@ -605,51 +664,21 @@ impl Catalog {
         } else {
             None
         };
-        let mut targets = report.popup_sites(focus);
-        let mut saved_shortcuts = Vec::new();
-        for id in targets
-            .keys()
-            .chain(activities.keys().copied())
-            .collect::<BTreeSet<_>>()
-        {
-            // Workspaces have a placement without a provider. The implicit
-            // clock has a provider without an explicit placement.
-            if !attempted.contains(id.as_str()) {
-                let mut resolution = self.resolve(id, files);
-                // Auxiliary providers have no button. Keep their bindings for
-                // package inspection without activating more runtime providers.
-                if !Layout::is_bar_element(id) {
-                    saved_shortcuts.append(&mut resolution.targets);
-                }
-                auxiliary.extend(self.provider(id, resolution, report));
-            }
-        }
-
-        let mut dormant = Vec::new();
-        match view {
-            View::Package(roots) => {
-                dormant = self.follow_saved(report, saved_shortcuts, roots, true);
-                targets = report.popup_sites(None);
-                for (target, sites) in &targets {
-                    if Layout::is_bar_element(target)
-                        && !attempted.contains(target.as_str())
-                        && report.details(target).is_none()
-                    {
-                        report.record(
-                            Failure::Popup(target.clone()),
-                            sites[0]
-                                .error(format!("popup target '{target}' has no available provider"))
-                                .with_related(&sites[1..]),
-                        );
-                    }
+        let targets = report.popup_sites(focus);
+        if matches!(view, View::Package) {
+            for (target, sites) in &targets {
+                if Layout::is_bar_element(target)
+                    && !attempted.contains(target)
+                    && report.details(target).is_none()
+                {
+                    report.record(
+                        Failure::Popup(target.clone()),
+                        sites[0]
+                            .error(format!("popup target '{target}' has no available provider"))
+                            .with_related(&sites[1..]),
+                    );
                 }
             }
-            View::Check => {
-                let active = report.references.len();
-                self.follow_saved(report, saved_shortcuts, &BTreeSet::new(), false);
-                report.saved = report.references.split_off(active);
-            }
-            _ => {}
         }
 
         // Incoming gestures are complete only after all buttons have been
@@ -667,7 +696,7 @@ impl Catalog {
                         .error(format!("popup target '{id}'"))
                         .with_related(rest),
                 )
-            } else if attempted.contains(id.as_str()) {
+            } else if attempted.contains(id) {
                 None
             } else if let Some(site) = activities.get(id) {
                 Some(site.error(format!("activity '{id}'")))
@@ -678,7 +707,7 @@ impl Catalog {
             };
             problem.context = context.map(Box::new);
         }
-        let providers = widgets.iter().chain(&auxiliary);
+        let providers = widgets.iter().chain(auxiliary);
         let mut audio = Vec::new();
         for widget in providers {
             let id = &widget.id;
@@ -704,7 +733,7 @@ impl Catalog {
             if let Some(sites) = targets.get(&widget.id)
                 && let Err(error) = widget.require_popup(sites)
             {
-                report.record(Failure::Popup(widget.id), error);
+                report.record(Failure::Popup(widget.id.clone()), error);
             }
         }
         if audio.len() > 1 {
@@ -733,11 +762,6 @@ impl Catalog {
             }) {
                 report.record(Failure::Feedback(id.clone()), site.error(format!("dynamic feedback {id} must reference a placed audio, brightness or night-light widget")));
             }
-        }
-        Providers {
-            widgets,
-            auxiliary,
-            replaced_clock: replaced && visible,
         }
     }
 

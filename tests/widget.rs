@@ -1465,3 +1465,46 @@ fn previews_inherit_the_same_directory_permissions_as_publication() {
         assert_eq!(fs::read_dir(&widgets).unwrap().count(), 1);
     }
 }
+
+#[test]
+fn popup_only_packages_use_the_profiles_that_reach_them() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path();
+    fs::write(
+        root.join("pleat.yaml"),
+        "islands: []\nprofiles: {work: work.yaml}",
+    )
+    .unwrap();
+    let work = root.join("work.yaml");
+    let layout = "islands: [{widgets: [timer]}]\nwidgets:\n  timer: {interactions: {left: 'popup:note'}}\n  journal: {use: calendar}";
+    fs::write(&work, layout).unwrap();
+    fs::create_dir(root.join("note")).unwrap();
+    let manifest = root.join("note/widget.yaml");
+    let original = "source: timer\ninteractions: {right: 'popup:journal'}";
+    fs::write(&manifest, original).unwrap();
+    let install = ["install", "note", "--config", "pleat.yaml", "--dry-run"];
+    for cmd in [&install[..], &install[..4]] {
+        let out = run(root, cmd, true);
+        assert!(
+            !String::from_utf8(out.stderr)
+                .unwrap()
+                .contains("Still missing")
+        );
+    }
+    let update = ["update", "note", "--config", "pleat.yaml", "--dry-run"];
+    for (i, placement) in ["[{widgets: [timer]}]", "[]"].into_iter().enumerate() {
+        // Also exercise an unplaced sender and a transitive, cyclic shortcut.
+        let mut selected = layout.replace("[{widgets: [timer]}]", placement);
+        if i == 1 {
+            selected = selected.replace("popup:note", "popup:bridge");
+            selected.push_str("\n  bridge: {use: timer, interactions: {right: 'popup:note', middle: 'popup:timer'}}");
+        }
+        fs::write(&work, selected).unwrap();
+        fs::write(&manifest, format!("{original}\nicon: B{i}")).unwrap();
+        run(root, &update, true);
+        run(root, &update[..4], true);
+    }
+    fs::write(&work, "islands: []").unwrap();
+    fs::write(&manifest, original).unwrap();
+    reject(root, &update, "journal");
+}

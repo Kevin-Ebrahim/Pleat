@@ -400,18 +400,12 @@ impl Catalog {
         }
     }
 
-    // Follow every saved gesture in the profile where it was found. Roots
-    // add standalone definitions only when no profile configured them.
-    pub(super) fn follow_saved(
+    pub(super) fn saved_roots(
         &self,
         report: &mut Inspection,
         shortcuts: Vec<Reference>,
-        roots: &BTreeSet<String>,
-        validate: bool,
-    ) -> Vec<Widget> {
-        let mut pending = roots.clone();
-        let mut visited = BTreeSet::new();
-        let mut dormant = Vec::new();
+    ) -> BTreeSet<String> {
+        let mut pending = BTreeSet::new();
         for name in self.layout.overrides.value().keys() {
             if !Layout::is_bar_element(name) {
                 self.saved_reference(name, report);
@@ -420,6 +414,18 @@ impl Catalog {
         }
         pending.extend(shortcuts.iter().map(|r| r.instance.clone()));
         report.references.extend(shortcuts);
+        pending
+    }
+
+    pub(super) fn follow_saved(
+        &self,
+        report: &mut Inspection,
+        mut pending: BTreeSet<String>,
+        validate: bool,
+    ) -> Vec<Widget> {
+        let mut visited = BTreeSet::new();
+        let mut dormant = Vec::new();
+        let mut definitions = BTreeMap::new();
         let mut files = Files::new();
         while let Some(name) = pending.pop_first() {
             if Layout::is_bar_element(&name)
@@ -428,12 +434,24 @@ impl Catalog {
             {
                 continue;
             }
-            let mut resolution = self.resolve(&name, &mut files);
-            pending.extend(resolution.targets.iter().map(|r| r.instance.clone()));
-            report.references.append(&mut resolution.targets);
-            if validate {
+            let outgoing = if validate {
+                let mut resolution = self.resolve(&name, &mut files);
+                let targets = std::mem::take(&mut resolution.targets);
                 dormant.extend(self.provider(&name, resolution, report));
-            }
+                targets
+            } else {
+                // Human check needs only bindings for unplaced warnings.
+                let id = self.layout.definition_id(&name);
+                let definition = definitions
+                    .entry(id.to_owned())
+                    .or_insert_with(|| self.library.load(id, &mut files).ok());
+                let Ok(overrides) = self.layout.overrides.section(&name) else {
+                    continue;
+                };
+                self.shortcuts(&name, definition.as_ref(), &overrides)
+            };
+            pending.extend(outgoing.iter().map(|r| r.instance.clone()));
+            report.references.extend(outgoing);
         }
         dormant
     }
