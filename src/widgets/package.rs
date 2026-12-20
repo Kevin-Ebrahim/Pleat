@@ -253,14 +253,15 @@ fn expand(args: &mut [Value], field: &Field, values: &Values, setter: bool) -> R
         };
         let at = field.index(i);
         ensure!(i != 0, at.error("a setting cannot select the executable"));
-        let (value, source) = values
+        let value = values
+            .data()
             .get(key)
             .with_context(|| at.error(format!("unknown widget setting '{key}'")))?;
         let text = match value {
             Value::String(s) => s.clone(),
             _ => value.to_string(),
         };
-        let invalid = |message| source.error(message).related(field.index(i));
+        let invalid = |message| values.command_error(key, message).related(field.index(i));
         ensure!(
             !text.is_empty(),
             invalid("would produce an empty command argument")

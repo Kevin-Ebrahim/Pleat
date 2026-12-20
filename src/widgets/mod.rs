@@ -496,18 +496,16 @@ impl Catalog {
                 Library::Single { temporary, .. } => temporary.as_slice(),
                 Library::Directories { .. } => &[],
             };
-            let (setting_definitions, resolved) =
-                settings::resolve(name, id, &mut definition, &mut overrides, temporary)?;
-            *values = resolved;
+            *values = settings::resolve(name, id, &mut definition, &mut overrides, temporary)?;
             let appearance = self.layout.styles.widget(name, &definition, &overrides)?;
             let choices = icons::resolve(name, [&overrides, &definition], files)?;
 
-            Ok((metadata, setting_definitions, appearance, choices))
+            Ok((metadata, appearance, choices))
         })();
         let mut effective = definition;
         effective.apply_overrides(overrides);
         files.bind(Some(&file), &effective);
-        let (metadata, setting_definitions, mut appearance, choices) = prepared?;
+        let (metadata, mut appearance, choices) = prepared?;
         // A shared popup style must never create a popup on its own.
         let implicit_style = if effective.value().contains_key("popup") {
             None
@@ -549,7 +547,7 @@ impl Catalog {
             declared: files.declared.take(),
             path: file.path,
             definition_id: id.to_owned(),
-            setting_definitions,
+            setting_definitions: std::mem::take(&mut values.declarations),
             metadata,
             widget,
         })

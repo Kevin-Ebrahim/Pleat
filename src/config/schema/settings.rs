@@ -104,10 +104,14 @@ impl Type {
     fn argument(self, raw: &str) -> Value {
         match self {
             String | Choice => raw.into(),
-            Boolean | Integer | Number => serde_json::from_str::<Value>(raw)
-                .ok()
-                .filter(|v| v.is_boolean() || v.is_number())
-                .unwrap_or_else(|| raw.into()),
+            Boolean => raw
+                .trim()
+                .parse::<bool>()
+                .map(Value::Bool)
+                .unwrap_or_else(|_| raw.into()),
+            Integer | Number => {
+                crate::config::document::argument_number(raw).unwrap_or_else(|| raw.into())
+            }
         }
     }
 
@@ -276,7 +280,7 @@ impl Origin {
 
 // A command error points to the value itself, even when a reset restored it.
 enum ValueSite {
-    Temporary(Site),
+    Temporary(Site, std::string::String),
     Default(Site),
     Override(Site),
 }
@@ -284,6 +288,7 @@ enum ValueSite {
 #[derive(Default)]
 pub(crate) struct Values {
     data: Object,
+    pub(crate) declarations: Object,
     sites: BTreeMap<std::string::String, ValueSite>,
 }
 
@@ -302,13 +307,14 @@ impl Values {
         self.sites.insert(key.into(), site);
     }
 
-    pub(crate) fn get(&self, key: &str) -> Option<(&Value, &Site)> {
-        let site = match self.sites.get(key)? {
-            ValueSite::Temporary(site) | ValueSite::Default(site) | ValueSite::Override(site) => {
-                site
+    pub(crate) fn command_error(&self, key: &str, message: &str) -> Diagnostic {
+        match &self.sites[key] {
+            ValueSite::Default(site) | ValueSite::Override(site) => site.error(message),
+            ValueSite::Temporary(site, name) => {
+                site.error(message)
+                    .reject(name, key, &self.data[key], self.declarations.get(key))
             }
-        };
-        Some((self.data.get(key)?, site))
+        }
     }
 
     pub(crate) fn into_parts(
@@ -321,7 +327,7 @@ impl Values {
             .into_iter()
             .map(|(key, site)| {
                 let origin = match site {
-                    ValueSite::Temporary(_) => Origin::Temporary,
+                    ValueSite::Temporary(..) => Origin::Temporary,
                     ValueSite::Override(site) => Origin::Override(site),
                     ValueSite::Default(_) => Origin::default_for(name, &key, resets),
                 };
@@ -399,7 +405,7 @@ pub(crate) fn resolve(
     definition: &mut Document,
     overrides: &mut Document,
     temporary: &[std::string::String],
-) -> Result<(Object, Values)> {
+) -> Result<Values> {
     let specs = definition
         .take("settings")
         .map(|v| v.into_mapping())
@@ -455,7 +461,13 @@ pub(crate) fn resolve(
         let value = kind.argument(raw);
         kind.check_value(spec, &value, |constraint| field.child(constraint).site())
             .map_err(|error| error.reject(name, key, &value, Some(spec)))?;
-        values.insert(key, spec, &value, ValueSite::Temporary(field.site()));
+        values.insert(
+            key,
+            spec,
+            &value,
+            ValueSite::Temporary(field.site(), name.into()),
+        );
     }
-    Ok((specs.map(Document::into_value).unwrap_or_default(), values))
+    values.declarations = specs.map(Document::into_value).unwrap_or_default();
+    Ok(values)
 }

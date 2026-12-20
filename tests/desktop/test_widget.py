@@ -172,7 +172,10 @@ Item {
         manifest = package / "widget.yaml"
         saved = manifest.read_text()
         qml = package / "Tally.qml"
-        qml.write_text(qml.read_text().replace("id: tally", 'id: tally\n    Component.onCompleted: console.log("VALUES", increment, unit)'))
+        qml.write_text(qml.read_text().replace("id: tally", '''id: tally
+    readonly property var received: widget.spec.settings.increment
+    onReceivedChanged: console.log("TYPE", typeof received, received)
+    Component.onCompleted: console.log("VALUES", increment, unit)'''))
         log = self.home / "test.log"
         preview = self.start("env", "-C", package, ROOT / "pleat", "widget", "preview", "--verbose",
                              "--set", "increment=7", "--set", "increment=5", "--set", "unit=rep")
@@ -197,8 +200,19 @@ Item {
         self.assertEqual(state["activities"]["left"]["current"], "counter")
         manifest.write_text(saved)
         self.wait_for(lambda: "Recovered widget.yaml, revision 1" in log.read_text())
+        # Reparse the same arguments against a different declaration.
+        as_text = saved.replace("type: integer, default: 1, min: 1, max: 10",
+                                'type: string, default: "1"')
+        manifest.write_text(as_text)
+        self.wait_for(lambda: "TYPE string 5" in log.read_text())
+        self.assertEqual(self.status(preview)["config"]["revision"], 2)
+        prior = log.read_text().count("TYPE number 5")
+        manifest.write_text(saved)
+        self.wait_for(lambda: log.read_text().count("TYPE number 5") > prior)
+        self.assertEqual(self.status(preview)["config"]["revision"], 3)
+        loads = log.read_text().count("VALUES 5 rep")
         qml.write_text(qml.read_text() + "\n")
-        self.wait_for(lambda: log.read_text().count("VALUES 5 rep") >= 2)
+        self.wait_for(lambda: log.read_text().count("VALUES 5 rep") > loads)
         preview.terminate()
         preview.wait(5)
         second = self.start("./pleat", "widget", "preview", package, "--verbose")

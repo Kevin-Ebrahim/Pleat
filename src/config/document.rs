@@ -1,7 +1,7 @@
 // Values and their YAML origins move together. Only this module reindexes
 // the source tree or fills in missing locations from aliases and merges.
 mod yaml;
-pub(crate) use yaml::{YamlLine, decode, read, read_source};
+pub(crate) use yaml::{YamlLine, argument_number, decode, read, read_source};
 
 use super::path::{self, Step};
 use crate::Object;

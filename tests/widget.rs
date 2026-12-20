@@ -957,6 +957,77 @@ fn plan_reports_permission_changes_and_all_incoming_gestures() {
 }
 
 #[test]
+fn numeric_arguments_match_yaml_at_inclusive_bounds_and_in_commands() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    for literal in ["1e-23", "1e-25", "+3", "03", ".5", "9007199254740993"] {
+        let spec = format!("type: number, default: {literal}, min: {literal}, max: {literal}");
+        fs::write(
+            root.join("decimal.yaml"),
+            format!("icon: N\naction: [echo, '{{settings.n}}']\nsettings: {{n: {{{spec}}}}}"),
+        )
+        .unwrap();
+        let original = check(root, "decimal.yaml", true);
+        let applied = run(
+            root,
+            &[
+                "check",
+                "decimal.yaml",
+                "--set",
+                &format!("n={literal}"),
+                "--json",
+            ],
+            true,
+        );
+        assert_eq!(
+            serde_json::from_slice::<Value>(&applied.stdout).unwrap(),
+            original,
+            "{literal}"
+        );
+    }
+}
+
+#[test]
+fn invalid_command_arguments_retain_the_temporary_value_and_declaration() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    fs::write(
+        root.join("demo.yaml"),
+        r#"icon: Q
+action: [echo, '{settings.text}']
+slider: {field: level, min: 0, max: 100, set: [echo, '{settings.text}', '{value}']}
+settings:
+  text: {type: string, default: greeting}
+"#,
+    )
+    .unwrap();
+    for (raw, reason, location) in [
+        ("", "empty command argument", "demo.action[1]"),
+        (
+            "{value}",
+            "conflicts with the {value} placeholder",
+            "demo.slider.set[1]",
+        ),
+    ] {
+        let out = run(
+            root,
+            &["check", "demo.yaml", "--set", &format!("text={raw}")],
+            false,
+        );
+        let error = String::from_utf8(out.stderr).unwrap();
+        for text in [
+            &format!("demo.text received {raw:?}"),
+            reason,
+            location,
+            "default greeting",
+            "5 │   text:",
+        ] {
+            assert!(error.contains(text), "{error}");
+        }
+    }
+}
+
+#[test]
 fn temporary_arguments_use_declared_types_and_validate_every_occurrence() {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path();
