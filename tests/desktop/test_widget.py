@@ -5,6 +5,7 @@ import os
 import select
 import signal
 import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -73,11 +74,31 @@ class CreationTest(unittest.TestCase):
         self.assertIn("pleat widget preview ~/note", output)
         self.assertTrue((self.home / "note/Panel.qml").is_file())
 
+    def test_background_job_does_not_prompt_or_stop_on_terminal_input(self):
+        master, slave = terminal(self)
+        # Keep the session leader in front and launch Pleat in its own process group.
+        session = """
+import os, subprocess, sys
+os.login_tty(0)
+job = subprocess.run([sys.argv[1], "widget", "new"], process_group=0, timeout=3)
+sys.exit(job.returncode)
+"""
+        result = subprocess.run([sys.executable, "-c", session, ROOT / "pleat"],
+                                cwd=self.home, env=self.env, stdin=slave, timeout=5)
+        output = read_available(master)
+        self.assertEqual(result.returncode, 2, output)
+        self.assertNotIn(b"Widget name", output)
+        self.assertIn(b"directory", output)
+
     def test_explicit_paths_and_redirected_streams_never_prompt(self):
         self.assertNotIn("Preview now?", self.new(b"", "explicit"))
         self.new(b"", "--template", "command", code=2)
         _, slave = terminal(self)
-        for stdin, stdout in [(slave, subprocess.PIPE), (subprocess.PIPE, slave)]:
+        # Keep the pipe open so a mistaken read would block instead of seeing EOF.
+        reader, writer = os.pipe()
+        self.addCleanup(os.close, reader)
+        self.addCleanup(os.close, writer)
+        for stdin, stdout in [(slave, subprocess.PIPE), (reader, slave)]:
             result = subprocess.run([ROOT / "pleat", "widget", "new"], cwd=self.home,
                                     env=self.env, stdin=stdin, stdout=stdout,
                                     stderr=subprocess.PIPE, timeout=5)

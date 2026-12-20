@@ -50,6 +50,21 @@ pub(super) fn parse() -> Result<Args> {
         .unwrap_or(("run", None));
     let flags = supported(name, operation);
     let args = Args::from_arg_matches(&matches).unwrap_or_else(|e| e.exit());
+    // Only a bare widget new can omit its directory and enter the guide.
+    if let Some(crate::Action::Widget {
+        operation: crate::widget::Operation::New {
+            directory: None, ..
+        },
+    }) = &args.command
+        && (args.json || args.config.is_some() || args.profile.is_some() || args.runtime_report)
+    {
+        command()
+            .error(
+                ErrorKind::ArgumentConflict,
+                "guided widget creation does not accept global flags. Run `pleat widget new` without options",
+            )
+            .exit();
+    }
     let label = operation.map_or_else(|| name.to_owned(), |op| format!("{name} {op}"));
     ensure!(
         args.profile.is_none() || flags.contains(&"profile"),

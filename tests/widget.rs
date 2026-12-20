@@ -2491,9 +2491,19 @@ fn creation_never_prompts_in_a_pipe() {
     assert_eq!(output.status.code(), Some(2));
     assert!(String::from_utf8_lossy(&output.stderr).contains("directory"));
     assert!(output.stdout.is_empty());
-    let output = run(dir.path(), &["new", "--template", "popup"], false);
-    assert_eq!(output.status.code(), Some(2));
-    assert!(output.stdout.is_empty());
+    for flags in [
+        &["--template", "popup"][..],
+        &["--json"],
+        &["--config", "example.yaml"],
+        &["--profile", "base"],
+        &["--runtime-report"],
+    ] {
+        let output = run(dir.path(), &[&["new"][..], flags].concat(), false);
+        assert_eq!(output.status.code(), Some(2), "{flags:?}");
+        assert!(output.stdout.is_empty());
+    }
+    let explicit = run(dir.path(), &["new", "example", "--json"], false);
+    assert_eq!(explicit.status.code(), Some(1));
     assert!(dir.path().read_dir().unwrap().next().is_none());
 
     let output = run(

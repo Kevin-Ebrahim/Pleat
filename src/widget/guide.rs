@@ -8,8 +8,13 @@ use std::{
 };
 
 pub(super) fn run(default: Template) -> Result<ExitCode> {
-    if !io::stdin().is_terminal() || !io::stdout().is_terminal() {
-        eprintln!("Supply a directory in scripts, e.g. pleat widget new reading-note");
+    // A terminal can also belong to a foreground job other than ours.
+    let background = rustix::termios::tcgetpgrp(io::stdin())
+        .is_ok_and(|foreground| foreground != rustix::process::getpgrp());
+    if background || !io::stdin().is_terminal() || !io::stdout().is_terminal() {
+        eprintln!(
+            "Run in a foreground terminal or supply a directory, e.g. pleat widget new reading-note"
+        );
         return Ok(ExitCode::from(2));
     }
 

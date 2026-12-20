@@ -9,7 +9,7 @@ publish = false
 anyhow = "1"
 clap = { version = "4", features = ["derive"] }
 jiff = { version = "0.2", default-features = false, features = ["tz-system", "tzdb-zoneinfo"] }
-rustix = { version = "1", features = ["fs", "stdio"] }
+rustix = { version = "1", features = ["fs", "process", "stdio", "termios"] }
 semver = "1"
 serde = { version = "1", features = ["derive"] }
 serde-saphyr = "0.0.29"
