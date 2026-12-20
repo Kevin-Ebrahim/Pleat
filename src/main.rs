@@ -219,7 +219,7 @@ fn run(args: Args) -> Result<ExitCode> {
         println!("{}", path.display());
         return Ok(ExitCode::SUCCESS);
     }
-    let explicit = args.config.is_some() || flag;
+    let explicit = args.config.is_some() || profile.is_some();
     let fallback = args.config.is_none() && !personal.is_file();
     let path = std::path::absolute(if fallback {
         defaults.join("pleat.yaml")

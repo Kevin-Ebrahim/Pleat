@@ -4059,6 +4059,13 @@ bar: {clock: {interactions: {middle: 'popup:work'}}}";
     assert_eq!(instances, private(&format!("\n\n{layout}")));
     assert_eq!(private("islands: []")["bar.clock"]["placements"], json!([]));
 
+    let center =
+        "{id: hub, position: center, widgets: [bar.clock], dynamic: {activities: [timer]}}";
+    let right = "{id: tools, widgets: [timer]}";
+    let shared = private(&format!("islands: [{center}, {right}]"));
+    let swapped = private(&format!("islands: [{right}, {center}]"));
+    assert_eq!(shared["timer"], swapped["timer"]);
+
     let first = "{id: one, widgets: [timer]}";
     let second = "{id: two, widgets: [stopwatch]}";
     let left = "{id: tools, position: left, widgets: [audio]}";

@@ -91,6 +91,13 @@ impl Snapshot<'_> {
                 });
             }
         }
+        // A shared provider has at most one activity and one button. Compare
+        // them in role order even if the islands trade places in the file.
+        for instance in instances.values_mut() {
+            instance
+                .placements
+                .sort_by_key(|p| matches!(p.kind, ReferenceKind::Button { .. }));
+        }
         instances
     }
 }

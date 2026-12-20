@@ -206,6 +206,17 @@ esac
         assert_eq!(launched, report);
         assert_eq!(launched["instances"]["local"]["definition"], "local");
         assert!(run(&["start"]).contains("already running"));
+        let with_env = |args: &[&str]| {
+            isolated(&binary, dir.path())
+                .env("PLEAT_PROFILE", "missing")
+                .args(args)
+                .output()
+                .unwrap()
+        };
+        let missing = with_env(&["start"]);
+        assert_eq!(missing.status.code(), Some(1));
+        assert!(String::from_utf8_lossy(&missing.stderr).contains("missing"));
+        assert!(with_env(&["start", "--profile", "base"]).status.success());
         let invalid = isolated(&binary, dir.path())
             .args(["start", "--config", "missing.yaml"])
             .output()
