@@ -6,8 +6,8 @@ Canvas {
     required property color track
     required property var percent
     property bool small: false
-    width: small ? 21 : 66
-    height: small ? 20 : 58
+    width: small ? 25 : 66
+    height: small ? 24 : 58
     onPercentChanged: requestPaint()
     onTrackChanged: requestPaint()
     onAccentChanged: requestPaint()
@@ -26,7 +26,7 @@ Canvas {
         if (Number.isFinite(percent)) arc(percent, accent)
         else if (small) {
             ctx.fillStyle = accent
-            ctx.fillRect(width * .35, width / 2 - 1, width * .3, 2)
+            ctx.fillRect(width * .35, height - 4, width * .3, 2)
         }
     }
 }

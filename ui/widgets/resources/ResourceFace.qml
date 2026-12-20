@@ -62,11 +62,20 @@ Row {
                     Repeater {
                         model: hit.combined ? hit.modelData : []
                         delegate: ResourceDial {
+                            id: dial
                             required property string modelData
                             small: true
                             accent: root.source.colors[modelData]
                             track: Qt.alpha(hit.paint.labelColor, 0.22)
                             percent: ResourceFeed.sample[modelData]?.percent ?? null
+                            Glyph {
+                                anchors.centerIn: parent
+                                family: root.spec.font ?? Style.family
+                                icon: root.source.symbolFor(dial.modelData)
+                                fallback: dial.modelData[0].toUpperCase()
+                                size: 13
+                                tint: hit.paint.labelColor
+                            }
                         }
                     }
                     Glyph {
