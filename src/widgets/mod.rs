@@ -4,6 +4,7 @@ mod change;
 pub use catalogue::{DefinitionInfo, Listing, Lookup, catalogue, entries, lookup};
 pub use change::{Assessment, ChangeProblem, Usage, WidgetChange, usage, validate_widget_change};
 mod controls;
+mod files;
 mod icons;
 mod inspect;
 pub use inspect::*;
@@ -27,6 +28,7 @@ use std::{
     cell::OnceCell,
     collections::{BTreeMap, BTreeSet},
     path::{Path, PathBuf},
+    rc::Rc,
 };
 
 #[derive(Serialize)]
@@ -41,6 +43,7 @@ pub struct Widget {
 struct AssetError {
     site: Site,
     reason: &'static str,
+    packages: BTreeSet<String>,
     path: PathBuf,
 }
 
@@ -211,7 +214,7 @@ impl Candidates {
 enum Library {
     Directories {
         roots: [PathBuf; 2],
-        change: Option<(String, WidgetChange)>,
+        packages: Option<Rc<files::PackageFiles>>,
     },
     Single(String, DefinitionFile, Document),
 }
@@ -221,10 +224,21 @@ impl Library {
         [layout.with_file_name("widgets"), defaults.join("widgets")]
     }
 
-    fn directories(layout: &Path, defaults: &Path, change: Option<(String, WidgetChange)>) -> Self {
+    fn directories(
+        layout: &Path,
+        defaults: &Path,
+        packages: Option<Rc<files::PackageFiles>>,
+    ) -> Self {
         Self::Directories {
             roots: Self::roots(layout, defaults),
-            change,
+            packages,
+        }
+    }
+
+    fn packages(&self) -> Option<&files::PackageFiles> {
+        match self {
+            Self::Directories { packages, .. } => packages.as_deref(),
+            _ => None,
         }
     }
 
@@ -237,15 +251,10 @@ impl Library {
                 );
                 Ok((file.clone(), definition.clone()))
             }
-            Self::Directories { roots, change } => {
-                let file = match change.as_ref().filter(|(name, _)| name == id) {
-                    Some((_, WidgetChange::Install(path) | WidgetChange::Update(path))) => {
-                        DefinitionFile::standalone(path, files)?.1
-                    }
-                    // Removal inspects the installed layout, including aliases.
-                    Some((_, WidgetChange::Remove)) | None => {
-                        DefinitionFile::find(roots, id, files)?
-                    }
+            Self::Directories { roots, packages } => {
+                let file = match packages.as_ref().and_then(|tree| tree.candidate(id)) {
+                    Some(path) => DefinitionFile::standalone(path, files)?.1,
+                    None => DefinitionFile::find(roots, id, files)?,
                 };
                 let definition = read(&file.path)?;
                 Ok((file, definition))
@@ -319,37 +328,42 @@ impl Catalog {
         let definition = loaded.as_ref().ok();
         let source = definition.and_then(|(_, doc)| Source::from_definition(doc.value()));
         let targets = self.shortcuts(name, definition, &overrides);
-        let mut assets = Vec::new();
-        let mut paths = asset::WidgetFiles {
-            watched: files,
-            library: &self.library,
-            instance: name,
-            definition: id,
-            references: &mut assets,
-        };
-        // Keep the effective fields available if a different widget fails
-        // before construction reaches a package-relative binding.
-        let saved = matches!(&self.library, Library::Directories {change: Some((changed, _)), ..} if changed != id)
-            .then(|| (definition.cloned(), overrides.clone()));
-        let (provider, definition_error) = if reference.is_some() && !valid_widget_id(name) {
-            (
-                Err(anyhow::anyhow!("invalid widget ID '{name}'")),
-                loaded.err(),
-            )
-        } else {
-            (
-                loaded
-                    .and_then(|loaded| CheckedDefinition::check(id, loaded))
-                    .and_then(|checked| self.build(checked, overrides, &mut paths, &mut values)),
-                None,
-            )
-        };
-        let asset_errors = match saved {
-            Some((definition, overrides)) if provider.is_err() => {
-                paths.saved_assets(definition, overrides)
+        let mut paths = asset::WidgetFiles::new(files, &self.library, name, id);
+        let invalid_name = reference.is_some() && !valid_widget_id(name);
+        let mut definition_error = None;
+        let provider = match loaded {
+            Ok((file, mut doc)) => {
+                let validation = if invalid_name {
+                    Err(anyhow::anyhow!("invalid widget ID '{name}'"))
+                } else {
+                    DEFINITION.check(&doc, id)
+                };
+                match validation {
+                    Ok(()) => self.build(
+                        CheckedDefinition { file, doc },
+                        overrides,
+                        &mut paths,
+                        &mut values,
+                    ),
+                    Err(error) => {
+                        doc.apply_overrides(overrides);
+                        paths.bind(Some(&file), &doc);
+                        Err(error)
+                    }
+                }
             }
-            _ => Vec::new(),
+            Err(error) => {
+                paths.bind(None, &overrides);
+                if invalid_name {
+                    definition_error = Some(error);
+                    Err(anyhow::anyhow!("invalid widget ID '{name}'"))
+                } else {
+                    Err(error)
+                }
+            }
         };
+        let assets = std::mem::take(&mut paths.references);
+        let asset_errors = paths.remaining_errors();
         Resolution {
             values,
             source,
@@ -401,13 +415,7 @@ impl Catalog {
         self.build(
             checked,
             self.layout.overrides.empty(),
-            &mut asset::WidgetFiles {
-                watched: &mut Files::new(),
-                library: &self.library,
-                instance: id,
-                definition: id,
-                references: &mut Vec::new(),
-            },
+            &mut asset::WidgetFiles::new(&mut Files::new(), &self.library, id, id),
             &mut settings::Values::default(),
         )
     }
@@ -424,18 +432,23 @@ impl Catalog {
     ) -> Result<Resolved> {
         let name = files.instance;
         let id = files.definition;
-        let metadata = definition
-            .take("metadata")
-            .map(|node| node.into_mapping().map(|doc| doc.into_value()))
-            .transpose()?;
-        let (setting_definitions, resolved) =
-            settings::resolve(name, id, &mut definition, &mut overrides)?;
-        *values = resolved;
-        let mut appearance = self.layout.styles.widget(name, &definition, &overrides)?;
-        let choices = icons::resolve(name, [&overrides, &definition], files.watched)?;
+        let prepared = (|| -> Result<_> {
+            let metadata = definition
+                .take("metadata")
+                .map(|node| node.into_mapping().map(|doc| doc.into_value()))
+                .transpose()?;
+            let (setting_definitions, resolved) =
+                settings::resolve(name, id, &mut definition, &mut overrides)?;
+            *values = resolved;
+            let appearance = self.layout.styles.widget(name, &definition, &overrides)?;
+            let choices = icons::resolve(name, [&overrides, &definition], files.watched)?;
 
+            Ok((metadata, setting_definitions, appearance, choices))
+        })();
         let mut effective = definition;
         effective.apply_overrides(overrides);
+        files.bind(Some(&file), &effective);
+        let (metadata, setting_definitions, mut appearance, choices) = prepared?;
         // A shared popup style must never create a popup on its own.
         let implicit_style = if effective.value().contains_key("popup") {
             None

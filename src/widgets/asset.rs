@@ -1,6 +1,5 @@
 use super::*;
 use rustix::fs::{Access, access};
-use std::path::Component;
 
 #[derive(Clone, Copy)]
 pub(super) enum Kind {
@@ -12,90 +11,54 @@ pub(super) enum Kind {
 pub(super) const COMPONENTS: [(&str, Kind); 2] =
     [("popup", Kind::Popup), ("activity", Kind::Activity)];
 
-// During package validation a manifest lives in staging but its relative
-// paths start at the published directory. Layout overrides start at the
-// file which supplied them. Both see the same proposed package contents.
+type ResolvedAsset = (PathBuf, String);
+
 pub(super) struct WidgetFiles<'a> {
     pub watched: &'a mut Files,
-    pub library: &'a Library,
     pub instance: &'a str,
     pub definition: &'a str,
-    pub references: &'a mut Vec<Reference>,
+    packages: Option<&'a files::PackageFiles>,
+    pub references: Vec<Reference>,
+    bindings: Vec<(Site, Result<ResolvedAsset>)>,
 }
 
-struct Asset {
-    path: PathBuf,
-    disk: PathBuf,
-    dependency: Option<Reference>,
-}
-
-impl WidgetFiles<'_> {
-    pub fn required(
-        &mut self,
-        field: &Field,
-        relative: &str,
-        kind: Kind,
-    ) -> Result<(PathBuf, String)> {
-        let mut asset = self.locate(field, relative)?;
-        self.references.extend(asset.dependency.take());
-        self.validate(field, kind, asset)
+impl<'a> WidgetFiles<'a> {
+    pub fn new(
+        watched: &'a mut Files,
+        library: &'a Library,
+        instance: &'a str,
+        definition: &'a str,
+    ) -> Self {
+        Self {
+            watched,
+            packages: library.packages(),
+            instance,
+            definition,
+            references: vec![],
+            bindings: vec![],
+        }
     }
 
-    fn validate(&mut self, field: &Field, kind: Kind, asset: Asset) -> Result<(PathBuf, String)> {
-        let version = assets::versioned_url_at(&asset.path, &asset.disk, self.watched)
-            .filter(|_| {
-                !matches!(kind, Kind::Helper) || access(&asset.disk, Access::EXEC_OK).is_ok()
-            })
-            .ok_or_else(|| AssetError {
-                site: field.site(),
-                reason: match kind {
-                    Kind::Popup => "missing popup",
-                    Kind::Activity => "missing activity",
-                    Kind::Helper => "expected an executable at",
-                },
-                path: asset.disk,
-            })?;
-        Ok((asset.path, version))
-    }
-
-    // A settings or schema error can prevent construction from reaching
-    // these bindings. Inspect only the remaining cross-package references.
-    pub fn saved_assets(
-        &mut self,
-        loaded: Option<(DefinitionFile, Document)>,
-        overrides: Document,
-    ) -> Vec<anyhow::Error> {
-        let (file, merged) = match loaded {
-            Some((file, mut doc)) => {
-                doc.apply_overrides(overrides);
-                (Some(file), doc)
-            }
-            None => (None, overrides),
-        };
-        let origin = match &file {
+    // Bind all package dependencies to the effective document, before any
+    // error in settings, commands or styles can stop provider construction.
+    pub fn bind(&mut self, file: Option<&DefinitionFile>, merged: &Document) {
+        if self.packages.is_none() {
+            return;
+        }
+        let origin = match file {
             Some(file) => merged.root().at(self.instance).widget(&file.path),
             None => merged.root().at(format!("widgets.{}", self.instance)),
         };
-        let mut errors = Vec::new();
         let mut check = |field: Field, path: &str, kind| {
-            let Ok(mut asset) = self.locate(&field, path) else {
-                return;
-            };
-            if let Some(binding) = asset.dependency.take()
-                && !self.references.iter().any(|r| r.site == binding.site)
-            {
-                self.references.push(binding);
-                if let Err(error) = self.validate(&field, kind, asset) {
-                    errors.push(error);
-                }
-            }
+            let result = self.resolve(&field, path, kind);
+            self.bindings.push((field.site(), result));
         };
         for (key, kind) in COMPONENTS {
             if let Some(path) = merged.value().get(key).and_then(|v| v["qml"].as_str()) {
                 check(origin.child(key).child("qml"), path, kind);
             }
         }
-        if let Some(file) = &file {
+        if let Some(file) = file {
             for (key, setter) in package::COMMANDS {
                 let Some(value) = merged.value().get(key) else {
                     continue;
@@ -113,103 +76,70 @@ impl WidgetFiles<'_> {
                 }
             }
         }
-        errors
     }
 
-    fn locate(&self, field: &Field, relative: &str) -> Result<Asset> {
-        let file = &field.location.file;
-        let Library::Directories {
-            roots,
-            change: Some((id, operation)),
-        } = self.library
-        else {
-            let path: PathBuf = file.with_file_name(relative).components().collect();
-            return Ok(Asset {
-                disk: path.clone(),
-                dependency: None,
-                path,
-            });
-        };
-        let target = roots[0].join(id);
-        let staged = match operation {
-            WidgetChange::Install(dir) | WidgetChange::Update(dir) => dir,
-            WidgetChange::Remove => &target,
-        };
-        let origin = file
-            .strip_prefix(staged)
-            .map(|rest| target.join(rest))
-            .unwrap_or_else(|_| file.to_path_buf());
-        let path: PathBuf = origin.with_file_name(relative).components().collect();
-        let destination = resolve(&target, None)?;
-        let resolved = resolve(&path, Some((&destination, staged)))?;
-        let mut dependency = None;
-        let disk = if let Ok(rest) = resolved.strip_prefix(&destination) {
-            if self.definition != id {
-                dependency = Some(Reference {
-                    instance: self.instance.to_owned(),
-                    definition: id.clone(),
-                    kind: ReferenceKind::Asset {
-                        path: rest.to_owned(),
-                    },
-                    site: field.site(),
-                });
+    pub fn required(&mut self, field: &Field, relative: &str, kind: Kind) -> Result<ResolvedAsset> {
+        if !self.bindings.is_empty() {
+            let requested = field.site();
+            if let Some(index) = self
+                .bindings
+                .iter()
+                .position(|(site, _)| *site == requested)
+            {
+                return self.bindings.remove(index).1;
             }
-            staged.join(rest)
-        } else {
-            resolved
-        };
-        Ok(Asset {
-            path,
-            disk,
-            dependency,
-        })
+        }
+        self.resolve(field, relative, kind)
     }
-}
 
-// Follow links before interpreting "..". The destination may not exist yet,
-// and copied packages contain no symlinks. Never follow an old installed
-// child in place of a file absent from the proposed tree.
-fn resolve(path: &Path, overlay: Option<(&Path, &Path)>) -> Result<PathBuf> {
-    let mut current = PathBuf::new();
-    let mut pending: Vec<_> = std::path::absolute(path)?
-        .components()
-        .rev()
-        .map(|part| part.as_os_str().to_owned())
-        .collect();
-    let mut links = 0;
-    while let Some(part) = pending.pop() {
-        if part == ".." {
-            let disk = overlay
-                .and_then(|(root, staged)| {
-                    current
-                        .strip_prefix(root)
-                        .ok()
-                        .map(|rest| staged.join(rest))
-                })
-                .unwrap_or_else(|| current.clone());
-            ensure!(
-                disk.is_dir(),
-                "invalid parent in asset path {}",
-                path.display()
-            );
-            current.pop();
-            continue;
-        }
-        current.push(part);
-        if overlay.is_some_and(|(root, _)| current.starts_with(root)) {
-            continue;
-        }
-        if let Ok(link) = current.read_link() {
-            links += 1;
-            ensure!(links <= 40, "too many symbolic links in {}", path.display());
-            current.pop();
-            pending.extend(
-                link.components()
-                    .rev()
-                    .map(Component::as_os_str)
-                    .map(ToOwned::to_owned),
-            );
-        }
+    pub fn remaining_errors(self) -> Vec<anyhow::Error> {
+        self.bindings
+            .into_iter()
+            .filter_map(|(_, result)| result.err())
+            .collect()
     }
-    Ok(current)
+
+    fn resolve(&mut self, field: &Field, relative: &str, kind: Kind) -> Result<ResolvedAsset> {
+        let file = field.location.file;
+        let origin = self
+            .packages
+            .map_or_else(|| file.to_owned(), |tree| tree.published(file));
+        let path: PathBuf = origin.with_file_name(relative).components().collect();
+        let mut packages = BTreeSet::new();
+        let disk = if let Some(tree) = self.packages {
+            let lookup = tree.lookup(&path);
+            for (id, part) in lookup.packages {
+                if id != self.definition {
+                    packages.insert(id.clone());
+                    self.references.push(Reference {
+                        instance: self.instance.to_owned(),
+                        definition: id,
+                        kind: ReferenceKind::Asset { path: part },
+                        site: field.site(),
+                    });
+                }
+            }
+            lookup.disk.ok()
+        } else {
+            Some(path.clone())
+        };
+        let version = disk
+            .as_ref()
+            .and_then(|file| {
+                assets::versioned_url_at(&path, file, self.watched).filter(|_| {
+                    !matches!(kind, Kind::Helper) || access(file, Access::EXEC_OK).is_ok()
+                })
+            })
+            .ok_or_else(|| AssetError {
+                site: field.site(),
+                reason: match kind {
+                    Kind::Popup => "missing popup",
+                    Kind::Activity => "missing activity",
+                    Kind::Helper => "expected an executable at",
+                },
+                path: disk.unwrap_or_else(|| path.clone()),
+                packages,
+            })?;
+        Ok((path, version))
+    }
 }

@@ -1508,3 +1508,150 @@ fn popup_only_packages_use_the_profiles_that_reach_them() {
     fs::write(&manifest, original).unwrap();
     reject(root, &update, "journal");
 }
+
+fn layout_valid(root: &Path) {
+    let out = Command::new(env!("CARGO_BIN_EXE_pleat"))
+        .current_dir(root)
+        .env_clear()
+        .env("HOME", root)
+        .args(["check", "--config", "pleat.yaml", "--json"])
+        .output()
+        .unwrap();
+    assert!(out.status.success(), "{out:?}");
+}
+
+fn remains_installed(root: &Path, operation: &str, message: &str) {
+    let installed = root.join("widgets/note");
+    let manifest = installed.join("widget.yaml");
+    let receipt = installed.join(".pleat-install.json");
+    let original = fs::read(&manifest).unwrap();
+    let previous = fs::read(&receipt).unwrap();
+    layout_valid(root);
+    let args = [operation, "note", "--config", "pleat.yaml", "--dry-run"];
+    for cmd in [&args[..], &args[..4]] {
+        reject(root, cmd, message);
+        assert_eq!(fs::read(&manifest).unwrap(), original);
+        assert_eq!(fs::read(&receipt).unwrap(), previous);
+        layout_valid(root);
+    }
+}
+
+#[test]
+fn proposed_assets_obey_kernel_traversal_requirements() {
+    use std::os::unix::fs::PermissionsExt;
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path();
+    let source = root.join("note");
+    fs::create_dir(&source).unwrap();
+    let manifest = source.join("widget.yaml");
+    fs::write(&manifest, "icon: N\npopup: {}").unwrap();
+    fs::write(root.join("pleat.yaml"), "islands: [{widgets: [note]}]").unwrap();
+    run(root, &["install", "note", "--config", "pleat.yaml"], true);
+    fs::write(root.join("Panel.qml"), "Item {}").unwrap();
+    fs::write(source.join("Panel.qml"), "Item {}").unwrap();
+    for (i, path) in [
+        "Panel.qml/",
+        "Panel.qml/.",
+        "widgets/note/Panel.qml/",
+        "widgets/note/Panel.qml/.",
+    ]
+    .iter()
+    .enumerate()
+    {
+        let link = root.join(format!("via-{i}.qml"));
+        symlink(path, &link).unwrap();
+        fs::write(
+            &manifest,
+            format!("icon: N\npopup: {{qml: {}}}", link.display()),
+        )
+        .unwrap();
+        remains_installed(root, "update", "note.popup.qml");
+    }
+    let closed = root.join("closed");
+    fs::create_dir(&closed).unwrap();
+    fs::set_permissions(&closed, fs::Permissions::from_mode(0o400)).unwrap();
+    for path in ["Panel.qml", "widgets/note/Panel.qml"] {
+        let asset = closed.join("..").join(path);
+        if !asset.is_file() {
+            fs::write(
+                &manifest,
+                format!("icon: N\npopup: {{qml: {}}}", asset.display()),
+            )
+            .unwrap();
+            remains_installed(root, "update", "note.popup.qml");
+        }
+    }
+}
+
+#[test]
+fn package_directories_used_in_transit_are_dependencies() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path();
+    fs::create_dir_all(root.join("note/assets")).unwrap();
+    fs::write(root.join("note/widget.yaml"), "source: timer").unwrap();
+    fs::write(root.join("note/Panel.qml"), "Item {}").unwrap();
+    let layout = root.join("pleat.yaml");
+    fs::write(&layout, "islands: []").unwrap();
+    run(root, &["install", "note", "--config", "pleat.yaml"], true);
+    fs::write(&layout, "islands: [{widgets: [reader]}]").unwrap();
+    let reader = root.join("widgets/reader.yaml");
+    fs::write(root.join("widgets/Panel.qml"), "Item {}").unwrap();
+    fs::remove_dir(root.join("note/assets")).unwrap();
+    symlink("note/assets", root.join("widgets/assets-link")).unwrap();
+    symlink(
+        "note/assets/../Panel.qml",
+        root.join("widgets/indirect.qml"),
+    )
+    .unwrap();
+    let defaults = Path::new(env!("CARGO_MANIFEST_DIR")).join("config");
+    for path in [
+        "note/assets/../Panel.qml",
+        "assets-link/../Panel.qml",
+        "indirect.qml",
+        "note/assets/../../Panel.qml",
+        "note/../Panel.qml",
+    ] {
+        fs::write(&reader, format!("icon: R\npopup: {{qml: {path}}}")).unwrap();
+        let usage = pleat::usage(&layout, &defaults).unwrap();
+        assert!(
+            usage.references.iter().any(|(_, r)| r.definition == "note"
+                && r.instance == "reader"
+                && r.site.file == reader),
+            "{path}"
+        );
+        remains_installed(root, "remove", "reader.yaml");
+        if path != "note/../Panel.qml" {
+            remains_installed(root, "update", "reader.popup.qml");
+        } else {
+            run(root, &["update", "note", "--config", "pleat.yaml"], true);
+            layout_valid(root);
+        }
+    }
+}
+
+#[test]
+fn first_preview_models_the_directories_install_will_create() {
+    use std::os::unix::fs::PermissionsExt;
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path();
+    fs::create_dir(root.join("note")).unwrap();
+    fs::write(
+        root.join("note/widget.yaml"),
+        "icon: N\npopup: {qml: ../../Panel.qml}",
+    )
+    .unwrap();
+    fs::write(root.join("Panel.qml"), "Item {}").unwrap();
+    fs::write(root.join("pleat.yaml"), "islands: [{widgets: [note]}]").unwrap();
+    let install = ["install", "note", "--config", "pleat.yaml", "--dry-run"];
+    fs::set_permissions(root, fs::Permissions::from_mode(0o555)).unwrap();
+    if tempfile::tempdir_in(root).is_err() {
+        for cmd in [&install[..], &install[..4]] {
+            reject(root, cmd, "Permission denied");
+        }
+    }
+    fs::set_permissions(root, fs::Permissions::from_mode(0o700)).unwrap();
+    run(root, &install, true);
+    assert!(!root.join("widgets").exists());
+    run(root, &install[..4], true);
+    layout_valid(root);
+}

@@ -49,13 +49,11 @@ fn profiles(
 ) -> Result<Assessment> {
     let mut result = Assessment::default();
     let usage = &mut result.usage;
-    let library = || {
-        Library::directories(
-            layout,
-            defaults,
-            change.as_ref().map(|(id, op)| (id.to_string(), op.clone())),
-        )
-    };
+    let packages = Rc::new(files::PackageFiles::new(
+        &layout.with_file_name("widgets"),
+        change.as_ref(),
+    )?);
+    let library = || Library::directories(layout, defaults, Some(packages.clone()));
     let mut files = Files::new();
     let empty = Catalog::new(library(), Layout::empty(layout, &mut files)?);
     let mut unplaced = empty.definition_names();
@@ -208,11 +206,7 @@ impl Catalog {
             let affected_asset = error
                 .cause
                 .downcast_ref::<AssetError>()
-                .is_some_and(|asset| {
-                    report.references_to(id).any(|r| {
-                        matches!(r.kind, ReferenceKind::Asset { .. }) && r.site == asset.site
-                    })
-                });
+                .is_some_and(|asset| asset.packages.contains(id));
             if !relevant && !affected_asset {
                 continue;
             }

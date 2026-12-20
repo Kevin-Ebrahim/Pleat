@@ -371,11 +371,16 @@ impl Change {
         // Staging beside the destination gives previews the same inherited
         // permissions (including setgid) as publication. A first dry run
         // must not create the personal layout or widgets directory.
-        let stage = if dry_run && !dir.is_dir() {
-            tempfile::tempdir()?
-        } else {
-            tempfile::tempdir_in(&dir)?
-        };
+        let mut parent = dir.as_path();
+        while !parent.try_exists()? {
+            ensure!(
+                !parent.is_symlink(),
+                "broken destination link at {}",
+                parent.display()
+            );
+            parent = parent.parent().context("missing destination parent")?;
+        }
+        let stage = tempfile::tempdir_in(parent)?;
         let candidate = stage.path().canonicalize()?.join("package").join(&id);
         let (action, after) = if let Some(mut origin) = origin {
             let source = origin.fetch(stage.path())?;
