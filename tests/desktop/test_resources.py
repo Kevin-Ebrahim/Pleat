@@ -41,6 +41,10 @@ defaults: {popup: {duration: 0}}
                 const [kind, value] = action.split(":")
                 if (kind === "text") return find(sheet, item => item.text === value) ? "yes" : "no"
                 if (kind === "apps") return find(sheet, item => item.rows?.length > 0) ? "ready" : "waiting"
+                if (kind === "launcher") {
+                    const button = find(sheet, item => item.label === "Open btop ↗")
+                    return String(button.mapToItem(sheet, 0, 0).y)
+                }
                 if (kind === "bar") {
                     keys.mouseClick(slot, value === "gpu" ? slot.width - 15 : 15, slot.height/2,
                                     value === "right" ? Qt.RightButton : Qt.LeftButton)
@@ -84,6 +88,14 @@ defaults: {popup: {duration: 0}}
         expect("Reclaimable")
         click("tab:Apps")
         self.wait_for(lambda: self.ipc("drive", "apps").stdout.strip() == "ready")
+        launcher_y = self.ipc("drive", "launcher").stdout.strip()
+        self.assertGreater(float(launcher_y), 0)
+        for key, heading in (("gpu", "GPU engine time by app"), ("cpu", "CPU usage by app"),
+                             ("ram", "Resident memory by app")):
+            click("dial:" + key)
+            expect(heading)
+            self.assertEqual(self.ipc("drive", "launcher").stdout.strip(), launcher_y)
+        self.assertEqual(self.ipc("drive", "apps").stdout.strip(), "ready")
         click("tab:History")
         click("range:5 minutes")
         click("pause:Pause")

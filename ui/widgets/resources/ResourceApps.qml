@@ -10,22 +10,25 @@ Column {
     readonly property string metric: source.metric
     readonly property bool ram: metric === "ram"
     property bool expanded: false
-    property var rows: null
+    property var samples: ({})
+    readonly property var rows: samples[metric] ?? null
+    onVisibleChanged: if (!visible) expanded = false
     spacing: 11
 
-    // Keep names private to the open view and drop the previous counter baseline
-    // when switching between processor time, resident memory and graphics.
+    // Prime each dial once on panel open. Only poll while Apps is visible.
+    // A new reader needs two samples, so keep the last complete list meanwhile.
     Instantiator {
-        model: [root.metric]
+        model: root.source.metrics
         delegate: Process {
             id: reader
             required property string modelData
             command: [ResourceFeed.executable, "resource-feed", "--apps", modelData]
-            running: true
-            Component.onCompleted: root.rows = null
+            running: root.source.members.includes(modelData) && (root.visible || !root.samples[modelData])
             stdout: SplitParser {
                 onRead: data => {
-                    if (reader.modelData === root.metric && data.trim()) root.rows = JSON.parse(data)
+                    if (!data.trim()) return
+                    const rows = JSON.parse(data)
+                    if (rows) root.samples = Object.assign({}, root.samples, {[reader.modelData]: rows})
                 }
             }
         }
@@ -41,47 +44,61 @@ Column {
         width: root.width
         text: root.ram ? "Resident memory by app" : root.metric === "gpu" ? "GPU engine time by app" : "CPU usage by app"
     }
-    Label {
-        width: root.width
-        visible: !root.rows?.length
-        wrapMode: Text.Wrap
-        text: !root.rows ? "Measuring…" : root.metric === "gpu" ? "No GPU activity reported by apps." : "No active apps reported."
-    }
+    // Keep the launcher in place when the ranking is short or still pending.
     Repeater {
-        model: Math.min(root.expanded ? 10 : 3, root.rows?.length ?? 0)
-        delegate: Column {
+        model: root.expanded ? 10 : 3
+        delegate: Item {
             id: row
             required property int index
             readonly property var entry: root.rows?.[index]
             readonly property real amount: entry?.value ?? 0
             width: root.width
-            spacing: 5
-            Item {
-                width: parent.width; height: 18
-                Label { text: row.entry?.name ?? ""; color: root.tones.ink; width: value.x - 6 }
-                Label {
-                    id: value
-                    anchors.right: parent.right
-                    text: root.ram ? (row.amount / 1024).toFixed(0) + " MiB" : row.amount.toFixed(1) + "%"
-                }
+            height: 27
+            Label {
+                visible: !!row.entry
+                text: row.entry?.name ?? ""
+                color: root.tones.ink
+                width: value.x - 6
+            }
+            Label {
+                id: value
+                visible: !!row.entry
+                anchors.right: parent.right
+                text: root.ram ? (row.amount / 1024).toFixed(0) + " MiB" : row.amount.toFixed(1) + "%"
             }
             Rectangle {
+                visible: !root.rows
+                width: parent.width * .4
+                y: 4
+                height: 9
+                radius: 4
+                color: root.tones.line
+            }
+            Rectangle {
+                visible: !!row.entry || !root.rows
+                anchors.bottom: parent.bottom
                 width: parent.width
                 height: 4; radius: 2
                 color: root.tones.line
                 Rectangle {
                     color: root.source.colors[root.metric]
                     width: parent.width * Math.min(1, row.amount / (root.ram ? root.source.reading.total || 1 : 100))
-                    height: 4; radius: 2
+                    height: parent.height; radius: parent.radius
                 }
+            }
+            Label {
+                visible: row.index === 0 && root.rows?.length === 0
+                width: parent.width
+                wrapMode: Text.Wrap
+                text: root.metric === "gpu" ? "No GPU activity reported by apps." : "No active apps reported."
             }
         }
     }
     PanelButton {
-        visible: root.rows?.length > 3
+        enabled: root.expanded || (root.rows?.length ?? 0) > 3
         width: parent.width
         tones: root.tones
-        label: root.expanded ? "Show fewer" : "Show top " + (root.rows?.length ?? 0)
+        label: root.expanded ? "Show fewer" : "Show more"
         onActivated: root.expanded = !root.expanded
     }
 }

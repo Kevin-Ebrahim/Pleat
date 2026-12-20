@@ -150,13 +150,17 @@ Column {
     }
     Loader {
         width: parent.width
-        active: !root.settings
+        active: !root.settings && root.tab !== 2
         visible: active
-        sourceComponent: root.tab === 0 ? details : root.tab === 1 ? history : apps
+        sourceComponent: root.tab === 0 ? details : history
     }
     Component { id: details; ResourceDetails { source: root.source } }
     Component { id: history; ResourceHistory { source: root.source } }
-    Component { id: apps; ResourceApps { source: root.source } }
+    ResourceApps {
+        width: parent.width
+        source: root.source
+        visible: !root.settings && root.tab === 2
+    }
 
     PanelButton {
         width: parent.width; height: 34
