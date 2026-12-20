@@ -29,6 +29,24 @@ impl FileContext {
         Self::new(file, String::new(), cause)
     }
 
+    pub(crate) fn yaml_location(&self) -> Option<(&Path, usize)> {
+        let Self::Source { file, cause, .. } = self else {
+            return None;
+        };
+        let line =
+            if let Some(scan) = cause.downcast_ref::<serde_saphyr::granit_parser::ScanError>() {
+                scan.marker().line()
+            } else {
+                cause
+                    .downcast_ref::<serde_saphyr::Error>()?
+                    .location()?
+                    .line()
+                    .try_into()
+                    .ok()?
+            };
+        Some((file, line))
+    }
+
     pub(crate) fn render(&self, path: impl Fn(&Path) -> String) -> String {
         match self {
             Self::At(reason, file) => format!("{reason} at {}", path(file)),

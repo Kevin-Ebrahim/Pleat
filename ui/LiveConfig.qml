@@ -112,16 +112,9 @@ QtObject {
     }
 
     property var changesQueued: []
-    readonly property string channel: Quickshell.env("PLEAT_PREVIEW_CHANNEL")
-    function previewEvent(event: string, data = {}) {
-        if (preview && channel)
-            console.log(channel + JSON.stringify(Object.assign({event, revision, time: Qt.formatTime(new Date(), "hh:mm:ss")}, data)))
-    }
-
-    function componentStatus(path: string, status: int) {
-        if (!preview || !path) return
-        const file = decodeURIComponent(path.split("?")[0].split("/").pop())
-        previewEvent(status === Loader.Ready ? "loaded" : "loadFailed", {file})
+    readonly property PreviewFeedback feedback: PreviewFeedback {
+        snapshot: root.snapshot
+        revision: root.revision
     }
 
     function reload() {
@@ -152,17 +145,18 @@ QtObject {
         error = message
         diagnostic = ""
         finish(id, "failed")
-        if (preview) previewEvent("failed", {diagnostic: error})
+        if (preview) feedback.send("failed", {diagnostic: error})
         else console.warn("Pleat kept its previous configuration:", error)
     }
 
-    function receive(id, text, files) {
+    function receive(id, text, pathsChanged) {
         // Never let the next save answer a request for a discarded attempt.
         if (debounce.running) {
-            if (preview) changesQueued = Array.from(new Set([...files, ...changesQueued]))
+            if (preview) changesQueued = Array.from(new Set([...pathsChanged, ...changesQueued]))
             finish(id, "superseded")
             return
         }
+        const files = pathsChanged.map(path => path.split("/").pop())
         diagnostic = ""
         try {
             const next = JSON.parse(text)
@@ -180,7 +174,7 @@ QtObject {
                 error = String(Error(next.error))
                 diagnostic = next.diagnostic ?? ""
                 finish(id, "rejected", rejection, next.path)
-                if (preview) previewEvent("rejected", {file: files.join(", ") || "definition", diagnostic: diagnostic || error})
+                if (preview) feedback.send("rejected", {files, diagnostic: diagnostic || error, excerpt: next.excerpt})
                 else console.warn("Pleat kept its previous configuration:", error)
                 return
             }
@@ -196,14 +190,14 @@ QtObject {
                 snapshot.watch = next.watch
                 snapshot.instances = next.instances
                 snapshot.declarations = next.declarations
-                if (preview && (recovery || files.length)) previewEvent("accepted", {files, recovered: recovery, changed: false})
+                if (preview) feedback.accepted(files, recovery, false)
                 finish(id, "unchanged")
                 return
             }
             const diff = id ? changes(snapshot, next) : null
             revision++
             snapshot = next
-            if (preview) previewEvent("accepted", {files, recovered: recovery, changed: true})
+            if (preview) feedback.accepted(files, recovery, true)
             finish(id, "applied", diff)
         } catch (failure) {
             failed(id, String(failure))
@@ -243,7 +237,7 @@ QtObject {
         id: checker
         command: {
             const pleat = Quickshell.env("PLEAT_EXECUTABLE") || Quickshell.shellDir + "/../pleat"
-            if (root.preview) return [pleat, "widget", "check", root.snapshot.path, "--json"]
+            if (root.preview) return [pleat, "widget", "check", root.snapshot.path, "--json", "--runtime-report"]
             return [pleat, "check", "--json", "--runtime-report"].concat(root.bundled ? [] : ["--config", root.snapshot.path])
         }
         // A failed start emits runningChanged(false) without output or exited.
@@ -269,7 +263,7 @@ QtObject {
             if (status !== 0 || code > 1)
                 root.failed(id, "Layout validator exited unexpectedly (code " + code + ")")
             else
-                root.receive(id, output.text, files.map(path => path.split("/").pop()))
+                root.receive(id, output.text, files)
         }
     }
 }

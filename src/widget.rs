@@ -80,7 +80,12 @@ pub enum Template {
 }
 
 impl Operation {
-    pub fn run(self, json: bool, config: Option<PathBuf>) -> Result<ExitCode> {
+    pub fn run(
+        self,
+        json: bool,
+        config: Option<PathBuf>,
+        runtime_report: bool,
+    ) -> Result<ExitCode> {
         if !matches!(
             self,
             Self::New { .. } | Self::Check { .. } | Self::Preview { .. }
@@ -101,7 +106,11 @@ impl Operation {
         };
         let result = widget_snapshot(&path);
         if json {
-            println!("{}", serde_json::to_string(&result)?);
+            if runtime_report {
+                println!("{}", preview::report(&result)?);
+            } else {
+                println!("{}", serde_json::to_string(&result)?);
+            }
             return Ok(ExitCode::from(
                 matches!(result.outcome, Outcome::Error(_)) as u8
             ));

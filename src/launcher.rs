@@ -154,7 +154,7 @@ impl Installation {
         let data = if shell == self.shell {
             serde_json::to_string(&snapshot.runtime_report(crate::terminal::diagnostic))?
         } else {
-            serde_json::to_string(snapshot)?
+            crate::widget::preview::report(snapshot)?
         };
         qs.env("PLEAT_SNAPSHOT", &data)
             .env("PLEAT_EXECUTABLE", &self.executable)

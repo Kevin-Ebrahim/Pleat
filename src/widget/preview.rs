@@ -1,6 +1,6 @@
 use crate::terminal::{self, printable, value};
 use anyhow::Result;
-use pleat::{Failure, Snapshot, Standalone, Widget};
+use pleat::{Failure, Outcome, Snapshot, Standalone, Widget};
 use std::{fs, io, path::Path};
 
 fn palette() -> std::path::PathBuf {
@@ -68,10 +68,73 @@ pub fn check(manifest: &Standalone, widget: &Widget, snapshot: &Snapshot) {
     println!("Definition valid. Commands and QML have not run and can still fail at runtime.");
 }
 
+// Freeze the excerpt with the validation result. The file may already
+// contain another edit by the time the terminal receives the event.
+#[derive(serde::Serialize, serde::Deserialize)]
+struct Excerpt {
+    file: std::path::PathBuf,
+    line: usize,
+    text: String,
+}
+
+fn source(snapshot: &Snapshot) -> Option<Excerpt> {
+    let report = &snapshot.inspection;
+    let problem = report.errors.first()?;
+    let (file, line) = problem.source_location().or_else(|| {
+        // Some older schema checks still use a leading document location.
+        // Only accept one belonging to the actual definition.
+        let file = &report.standalone.as_ref()?.definition.path;
+        let message = problem.to_string();
+        let rest = message
+            .strip_prefix(file.to_str()?)?
+            .strip_prefix(": line ")?;
+        Some((file.as_path(), rest.split_once(':')?.0.parse().ok()?))
+    })?;
+    let text = fs::read_to_string(file).ok()?;
+    let text = text.lines().nth(line.checked_sub(1)?)?;
+    Some(Excerpt {
+        file: file.to_owned(),
+        line,
+        text: text.to_owned(),
+    })
+}
+
+impl Excerpt {
+    fn show(&self) {
+        eprintln!("  {} │ {}", self.line, self.text.escape_debug());
+    }
+}
+
+// Private preview fields travel with the accepted snapshot, never in
+// public widget check JSON. Only activities load eagerly.
+pub fn report(snapshot: &Snapshot) -> Result<String> {
+    #[derive(serde::Serialize)]
+    struct Report<'a, T> {
+        #[serde(flatten)]
+        runtime: T,
+        activity: Option<&'a str>,
+        popup: Option<&'a str>,
+        excerpt: Option<Excerpt>,
+    }
+    let widget = match (&snapshot.outcome, &snapshot.inspection.standalone) {
+        (Outcome::Config(config), Some(input)) => config.widget(&input.id),
+        _ => None,
+    };
+    Ok(serde_json::to_string(&Report {
+        runtime: snapshot.runtime_report(terminal::diagnostic),
+        activity: widget.and_then(Widget::activity_qml),
+        popup: widget.and_then(Widget::popup_qml),
+        excerpt: source(snapshot),
+    })?)
+}
+
 pub fn rejection(snapshot: &Snapshot) {
     let report = &snapshot.inspection;
     let problem = &report.errors[0];
     terminal::print_error(&terminal::diagnostic(problem));
+    if let Some(excerpt) = source(snapshot) {
+        excerpt.show();
+    }
     let Some(input) = &report.standalone else {
         return;
     };
@@ -113,7 +176,8 @@ enum EventKind {
         changed: bool,
     },
     Rejected {
-        file: String,
+        files: Vec<String>,
+        excerpt: Option<Excerpt>,
         diagnostic: String,
     },
     Failed {
@@ -166,12 +230,25 @@ impl Event {
                 }
                 return;
             }
-            EventKind::Rejected { file, diagnostic } => {
+            EventKind::Rejected {
+                files,
+                diagnostic,
+                excerpt,
+            } => {
+                let file = excerpt
+                    .as_ref()
+                    .and_then(|e| e.file.file_name())
+                    .map(|name| name.to_string_lossy().into_owned())
+                    .or_else(|| files.first().cloned())
+                    .unwrap_or_else(|| "definition".into());
                 eprintln!(
                     "{time}   Rejected {}  {}",
                     printable(&file),
                     printable(&diagnostic)
                 );
+                if let Some(excerpt) = excerpt {
+                    excerpt.show();
+                }
                 eprintln!("{time}   Still showing revision {revision}");
                 return;
             }

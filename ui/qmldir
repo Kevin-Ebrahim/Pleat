@@ -15,6 +15,7 @@ CustomActivity 1.0 widgets/CustomActivity.qml
 ActivityShortcut 1.0 widgets/ActivityShortcut.qml
 ActivityEnd 1.0 bar/ActivityEnd.qml
 BarClock 1.0 bar/BarClock.qml
+PreviewFeedback 1.0 PreviewFeedback.qml
 singleton LiveConfig 1.0 LiveConfig.qml
 singleton StatePath 1.0 StatePath.qml
 singleton Style 1.0 Style.qml

@@ -1,6 +1,7 @@
 """Run the standalone widget preview beside a real bar on a private display."""
 
 import json
+import signal
 import subprocess
 import tempfile
 import unittest
@@ -95,6 +96,11 @@ echo '{"enabled":true}'
         manifest.write_text("label: [")
         self.wait_for(lambda: "widget.yaml" in self.status(preview)["config"]["error"])
         self.assertEqual(self.status(preview)["popup"], "read")
+        self.wait_for(lambda: "1 │ label: [" in log.read_text())
+        manifest.write_text("icon: R\npopup: {qml: Missing.qml}")
+        self.wait_for(lambda: "2 │ popup: {qml: Missing.qml}" in log.read_text())
+        self.assertEqual(self.status(preview)["config"]["revision"], 1)
+        self.assertIn("missing popup", self.status(preview)["config"]["error"])
         manifest.write_text(source.replace("Time to read", "One more page"))
         self.wait_for(lambda: self.status(preview)["config"]["revision"] == 2)
         self.assertFalse(self.status(preview)["config"]["error"])
@@ -140,7 +146,7 @@ Item {
         self.open_panel(preview, "study")
         self.wait_for((state / "pleat-preview/timer/study.ini").exists)
         self.assertFalse((state / "pleat/timer/study.ini").exists())
-        preview.terminate()
+        preview.send_signal(signal.SIGINT)
         preview.wait(5)
         second = self.start("./pleat", "widget", "preview", path)
         self.wait_for(lambda: any(w["active"] for w in self.status(second).get("widgets", [])))
@@ -159,6 +165,29 @@ Item {
         self.assertEqual(state["activities"]["left"]["current"], "counter")
         self.assertEqual(state["widgets"], [])
         self.assertFalse((self.home / ("pleat-osd-" + self.env["WAYLAND_DISPLAY"])).exists())
+
+    def test_eager_activity_must_load_and_supply_its_interface_before_readiness(self):
+        self.cli("widget", "new", "counter", "--template", "activity")
+        package = self.home / "counter"
+        activity = package / "Tally.qml"
+        valid = activity.read_text()
+        activity.write_text("import QtQuick\nItem { broken: ] }")
+        preview = self.start("./pleat", "widget", "preview", package)
+        log = self.home / "test.log"
+        self.wait_for(lambda: "Could not load Tally.qml, revision 1" in log.read_text())
+        self.assertEqual(self.status(preview)["activities"]["failed"], ["counter"])
+        self.assertIn("2 │ Item { broken:", log.read_text())
+        activity.write_text("import QtQuick\nItem { required property var widget }")
+        self.wait_for(lambda: "needs a boolean active property" in log.read_text())
+        self.assertEqual(self.status(preview)["activities"]["failed"], ["counter"])
+        self.assertIn("Could not load Tally.qml, revision 2", log.read_text())
+        activity.write_text(valid)
+        self.wait_for(lambda: "Ready, revision 3" in log.read_text())
+        self.assertEqual(self.status(preview)["activities"]["left"]["current"], "counter")
+        text = log.read_text()
+        self.assertEqual(text.count("Ready, revision"), 1)
+        self.assertEqual(text.count("Loaded Tally.qml"), 1)
+        self.assertLess(text.index("Loaded Tally.qml, revision 3"), text.index("Ready, revision 3"))
 
     def test_lazy_popup_reports_load_failure_only_when_opened(self):
         self.cli("widget", "new", "note", "--template", "popup")

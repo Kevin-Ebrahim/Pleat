@@ -9,12 +9,15 @@ CommandState {
     // activity occupies its slot. Only its views come and go.
     readonly property Loader backend: Loader {
         readonly property string path: root.activity.qml ?? ""
-        onStatusChanged: if (status === Loader.Error) LiveConfig.componentStatus(path, status)
+        onStatusChanged: if (LiveConfig.preview && status === Loader.Error)
+            LiveConfig.feedback.component("activity", path, false)
         onPathChanged: if (path) setSource(path, {widget: root})
         onLoaded: {
-            LiveConfig.componentStatus(path, Loader.Ready)
-            if (typeof root.custom?.active !== "boolean")
-                console.warn(root.spec.id, "activity needs a boolean active property")
+            const valid = typeof root.custom?.active === "boolean"
+            const reason = "activity needs a boolean active property"
+            if (LiveConfig.preview)
+                LiveConfig.feedback.component("activity", path, valid, valid ? null : reason)
+            else if (!valid) console.warn(root.spec.id, reason)
         }
     }
     readonly property var custom: backend.item

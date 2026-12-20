@@ -90,6 +90,10 @@ impl Widget {
         self.settings.get("interactions")?.get(gesture)?.as_str()
     }
 
+    pub fn popup_qml(&self) -> Option<&str> {
+        self.settings.get("popup")?.get("qml")?.as_str()
+    }
+
     pub fn activity_qml(&self) -> Option<&str> {
         self.settings.get("activity")?.get("qml")?.as_str()
     }

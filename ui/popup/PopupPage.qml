@@ -162,8 +162,9 @@ Loader {
                 id: view
                 width: parent.width
                 property string path: page.options.qml ?? ""
-                onLoaded: LiveConfig.componentStatus(path, Loader.Ready)
-                onStatusChanged: if (status === Loader.Error) LiveConfig.componentStatus(path, status)
+                onLoaded: if (LiveConfig.preview) LiveConfig.feedback.component("popup", path, true)
+                onStatusChanged: if (LiveConfig.preview && status === Loader.Error)
+                    LiveConfig.feedback.component("popup", path, false)
                 onPathChanged: if (path) setSource(path, {widget: page.widget})
             }
             Text {

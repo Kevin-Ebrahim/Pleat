@@ -1835,3 +1835,51 @@ fn popup_guidance_matches_the_standalone_input() {
         "pleat widget update reading --dry-run",
     );
 }
+
+#[test]
+fn only_private_widget_reports_include_preview_components_and_rejected_source() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let path = root.join("note.yaml");
+    let report = |ok| {
+        let output = run(
+            root,
+            &["check", "note.yaml", "--json", "--runtime-report"],
+            ok,
+        );
+        serde_json::from_slice::<Value>(&output.stdout).unwrap()
+    };
+    for (body, line) in [
+        ("icon: R\nlabel: [", 2),
+        ("icon: R\npopup: {qml: Missing.qml}", 2),
+        ("icon: R\nunknown: 1", 2),
+        (
+            "icon: R\nsettings:\n  step: {type: integer, default: 7, max: 5}",
+            3,
+        ),
+    ] {
+        fs::write(&path, body).unwrap();
+        let public = check(root, "note.yaml", false);
+        assert_eq!(public.as_object().unwrap().len(), 3);
+        let private = report(false);
+        assert_eq!(public["error"], private["error"]);
+        assert_eq!(
+            private["excerpt"],
+            json!({
+                "file": path, "line": line, "text": body.lines().nth(line - 1).unwrap()
+            }),
+            "{private}"
+        );
+    }
+    fs::write(root.join("Tally.qml"), "not valid QML").unwrap();
+    fs::write(&path, "icon: R\nactivity: {qml: Tally.qml}").unwrap();
+    let public = check(root, "note.yaml", true);
+    let private = report(true);
+    assert_eq!(public.as_object().unwrap().len(), 3);
+    assert_eq!(public["config"], private["config"]);
+    assert_eq!(
+        private["activity"],
+        public["config"]["auxiliary"][1]["activity"]["qml"]
+    );
+    assert!(private["activity"].is_string());
+}

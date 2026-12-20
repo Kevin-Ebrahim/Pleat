@@ -176,6 +176,18 @@ impl LayoutError {
         })
     }
 
+    pub fn source_location(&self) -> Option<(&Path, usize)> {
+        if let Some(site) = self.site() {
+            return Some((&site.file, site.line));
+        }
+        if let Some(asset) = self.cause.downcast_ref::<AssetError>() {
+            return Some((&asset.site.file, asset.site.line));
+        }
+        self.cause
+            .downcast_ref::<crate::config::FileContext>()?
+            .yaml_location()
+    }
+
     pub fn site(&self) -> Option<&Site> {
         if let Some(context) = &self.context {
             return Some(&context.site);

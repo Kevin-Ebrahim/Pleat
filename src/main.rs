@@ -187,7 +187,7 @@ fn run(args: Args) -> Result<ExitCode> {
         return Ok(ExitCode::SUCCESS);
     }
     if let Widget { operation } = command {
-        return operation.run(args.json, args.config);
+        return operation.run(args.json, args.config, args.runtime_report);
     }
     let flag = args.profile.is_some();
     let requested = args.profile.or_else(|| std::env::var("PLEAT_PROFILE").ok());
