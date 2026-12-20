@@ -25,6 +25,7 @@ pub(super) enum Source {
     Network,
     NightLight,
     Notifications,
+    Tray,
 }
 
 const SOURCES: &[(&str, Source)] = &[
@@ -42,6 +43,7 @@ const SOURCES: &[(&str, Source)] = &[
     ("network", Source::Network),
     ("night-light", Source::NightLight),
     ("notifications", Source::Notifications),
+    ("tray", Source::Tray),
 ];
 
 pub(crate) fn sources() -> Vec<&'static str> {
@@ -165,15 +167,30 @@ fn has_helper(name: &str) -> bool {
     })
 }
 
-pub(super) fn resolve(name: &Field, w: &mut Object) -> Result<Source> {
-    let source = match w.shift_remove("source") {
-        None => Source::Command,
-        Some(s) => SOURCES
+impl Source {
+    pub(super) fn name(self) -> &'static str {
+        SOURCES
             .iter()
-            .find(|(k, _)| s == *k)
-            .map(|(_, source)| *source)
-            .with_context(|| format!("{}: unknown source", name.child("source")))?,
-    };
+            .find(|(_, source)| *source == self)
+            .expect("registered widget source")
+            .0
+    }
+
+    pub(super) fn from_definition(w: &Object) -> Option<Self> {
+        match w.get("source") {
+            None => Some(Self::Command),
+            Some(value) => SOURCES
+                .iter()
+                .find(|(key, _)| value == *key)
+                .map(|(_, source)| *source),
+        }
+    }
+}
+
+pub(super) fn resolve(name: &Field, w: &mut Object) -> Result<Source> {
+    let source = Source::from_definition(w)
+        .with_context(|| format!("{}: unknown source", name.child("source")))?;
+    w.shift_remove("source");
     for key in ["format", "date_format"] {
         if let Some(value) = w.get(key) {
             ensure!(
@@ -266,8 +283,8 @@ pub(super) fn resolve(name: &Field, w: &mut Object) -> Result<Source> {
             let has_icon = w.get("icon").is_some_and(|v| v != "");
             ensure!(
                 has_icon && (w.contains_key("action") || w.contains_key("popup")),
-                "{} needs an icon and an action or popup",
                 name.child(if has_icon { "action" } else { "icon" })
+                    .error("needs an icon and an action or popup")
             );
         }
         Source::Clock
@@ -278,6 +295,7 @@ pub(super) fn resolve(name: &Field, w: &mut Object) -> Result<Source> {
         | Source::Audio
         | Source::Media
         | Source::Notifications
+        | Source::Tray
         | Source::Network
         | Source::Battery
         | Source::Bluetooth
@@ -356,6 +374,7 @@ pub(super) fn resolve(name: &Field, w: &mut Object) -> Result<Source> {
                 | Source::Timer
                 | Source::Stopwatch
                 | Source::WorldClock
+                | Source::Tray
         )
     {
         w.entry("popup").or_insert(json!({}));

@@ -31,7 +31,7 @@ impl<T> Located<T> {
             lines: self.lines,
         }
     }
-    pub(super) fn empty(&self) -> Document {
+    pub(crate) fn empty(&self) -> Document {
         Document {
             value: Object::new(),
             lines: self.lines.here(),
@@ -104,6 +104,17 @@ impl Document {
                 children: HashMap::new(),
             },
         }
+    }
+
+    pub(crate) fn only(&self, key: &str) -> Self {
+        let mut single = self.empty();
+        if let Some(value) = self.value.get(key) {
+            single.value.insert(key.into(), value.clone());
+            if let Some(lines) = self.lines.children.get(key) {
+                single.lines.children.insert(key.into(), lines.clone());
+            }
+        }
+        single
     }
 
     pub(crate) fn take(&mut self, key: &str) -> Option<Node> {

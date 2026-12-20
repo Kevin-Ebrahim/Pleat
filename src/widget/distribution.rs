@@ -5,10 +5,10 @@ use super::{
 };
 use crate::{
     launcher::Installation,
-    terminal::{constraints, path, value},
+    terminal::{path, value},
 };
 use anyhow::{Context, Result, ensure};
-use pleat::{Manifest, RejectedSetting, Usage};
+use pleat::{DefinitionInfo, Usage};
 use pleat::{WidgetChange, valid_widget_id, validate_widget_change};
 use rustix::fs::{CWD, RenameFlags, renameat_with};
 use serde::{Deserialize, Serialize};
@@ -254,6 +254,27 @@ impl Change<'_> {
             );
             previous.check(&target)?;
         }
+        if removing {
+            let reasons = usage
+                .references
+                .iter()
+                .filter(|(_, r)| r.definition == id)
+                .map(|(profile, r)| {
+                    format!(
+                        "  profile {profile}  {}:{}  {}  {}",
+                        path(&r.site.file),
+                        r.site.line,
+                        r.instance,
+                        crate::terminal::reference(r)
+                    )
+                })
+                .collect::<Vec<_>>();
+            ensure!(
+                reasons.is_empty(),
+                "Cannot remove {id}. It is still in use.\n{}\nRemove these references and try again. {id} is still installed.",
+                reasons.join("\n")
+            );
+        }
         let plan = Plan::describe(
             self,
             &target,
@@ -329,7 +350,7 @@ impl Change<'_> {
 fn explain(
     error: anyhow::Error,
     candidate: &Path,
-    target: &Path,
+    _target: &Path,
     proposed: Option<&Receipt>,
     installed: bool,
 ) -> anyhow::Error {
@@ -342,19 +363,6 @@ fn explain(
         None => source.source.clone(),
     };
     let mut message = format!("{error:#}").replace(&*candidate.to_string_lossy(), &location);
-    if let Some(problem) = error.downcast_ref::<RejectedSetting>()
-        && let Ok(current) = Manifest::read(target)
-        && let Some(spec) = current
-            .fields
-            .get("settings")
-            .and_then(|s| s.get(&problem.key))
-    {
-        message.push_str(&format!(
-            "\n  Installed    {}\n  Proposed     {}",
-            constraints(spec),
-            constraints(&problem.spec)
-        ));
-    }
     if installed {
         message.push_str("\nThe installed copy is unchanged.")
     }
@@ -383,12 +391,12 @@ impl Plan {
             (Some(r), None) => ("remove", r),
             _ => unreachable!(),
         };
-        let manifest = Manifest::read(if new.is_some() { candidate } else { target })?;
+        let manifest = DefinitionInfo::read(if new.is_some() { candidate } else { target })?;
         let meta =
-            |m: &Manifest, k: &str| m.fields.get("metadata").and_then(|x| x.get(k)).map(value);
+            |m: &DefinitionInfo, k: &str| m.metadata.as_ref().and_then(|x| x.get(k)).map(value);
         let name = meta(&manifest, "name").unwrap_or_else(|| id.into());
         let mut lines = vec![
-            format!("  Widget       {name} ({id}, {})", manifest.kind()),
+            format!("  Widget       {name} ({id}, {})", manifest.kind),
             format!("  Source       {}", path(Path::new(&receipt.origin.source))),
             format!("  Layout       {} (only this layout)", path(change.layout)),
         ];
@@ -414,7 +422,7 @@ impl Plan {
             previous.and_then(|r| r.origin.revision.clone()),
             receipt.origin.revision.clone(),
         );
-        let installed = previous.and_then(|_| Manifest::read(target).ok());
+        let installed = previous.and_then(|_| DefinitionInfo::read(target).ok());
         field(
             "Version",
             installed.as_ref().and_then(|m| meta(m, "version")),
@@ -453,11 +461,15 @@ impl Plan {
         }
         let mut used = false;
         for (profile, r) in usage.references.iter().filter(|(_, r)| r.definition == id) {
-            lines.push(format!("  {profile:<13}{}  {}", r.instance, r.placement));
+            lines.push(format!(
+                "  {profile:<13}{}  {}",
+                r.instance,
+                crate::terminal::reference(r)
+            ));
             used = true;
         }
         if !used && old.is_none() {
-            lines.push(if manifest.fields.contains_key("activity") {
+            lines.push(if manifest.kind.contains("activity") {
                 format!("Add {id} to dynamic.activities in the clock island.")
             } else {
                 format!("Add {id} to an island's widgets list.")

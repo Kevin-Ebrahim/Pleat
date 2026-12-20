@@ -88,7 +88,7 @@ ShellRoot {
             maxHeight: Math.max(120, panel.screen.height - Style.top - Style.diameter - 40)
             edge: bar.x
             barScale: bar.scale
-            origin: anchor ? bar.x + (anchor.x + anchor.iconCenter) * bar.scale : 0
+            origin: anchor ? bar.x + (anchor.x + anchor.popupCenter) * bar.scale : 0
         }
         component Shadow: PopupShadow {
             required property PopupHost surface
@@ -141,9 +141,10 @@ ShellRoot {
             function reloadResult(request: string): string { return LiveConfig.result(request) }
             function summary(): string {
                 const c = LiveConfig.config
-                return JSON.stringify({path: LiveConfig.snapshot.path, revision: LiveConfig.revision,
-                    profile: c.profile ?? "base", error: LiveConfig.error, screen: panel.screen.name,
-                    count: c.widgets.length + (c.auxiliary?.length ?? 0),
+                const saved = LiveConfig.snapshot
+                return JSON.stringify({path: saved.path, revision: LiveConfig.revision,
+                    profile: c.profile ?? "base", error: LiveConfig.diagnostic || LiveConfig.error, screen: panel.screen.name,
+                    count: Object.keys(saved.instances ?? LiveConfig.instances(saved)).length,
                     launch: Quickshell.env("PLEAT_LAUNCH")})
             }
             function status(): string {
@@ -164,6 +165,7 @@ ShellRoot {
                                   bluetooth: bluetooth?.data, network: network?.data,
                                   media: media?.data,
                                   notifications: notifications?.data,
+                                  tray: widget.tray?.data,
                                   selection: command?.selection ? command.selected : undefined,
                                   value: command?.hasValue ? command.value : undefined})
                 }

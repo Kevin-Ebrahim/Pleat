@@ -23,10 +23,11 @@ Item {
     property real hoverProgress: hovered && !glowEnabled ? 1 : 0
     HoverFade on hoverProgress { enabled: root.tones.motionEnabled && root.hoverEnabled }
     readonly property real highlight: activeFocus ? 1 : hoverProgress
+    readonly property color hoverColor: tones.line
     property color color: {
         if (glowEnabled) return glow.fill
         if (primary) return Qt.tint(tones.accent, Qt.alpha(tones.ink, 0.12 * hoverProgress))
-        if (!backgroundColor.a) return Qt.alpha(tones.line, tones.line.a * highlight)
+        if (!backgroundColor.a) return Qt.alpha(hoverColor, hoverColor.a * highlight)
         if (backgroundColor.a === 1) return Qt.tint(backgroundColor, Qt.alpha(tones.ink, 0.12 * highlight))
         // Keep the tint fixed. Interpolating toward a different, opaque
         // colour can flash brighter than either endpoint.

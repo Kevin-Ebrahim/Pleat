@@ -237,13 +237,13 @@ Item {
             popupOpen: root.host.opened && root.host.anchor === slot && (!dynamicClock || root.host.owner === slot)
             page: BarPage { target: slot; host: root.sideHost }
             islandPage: BarPage { target: slot; host: root.islandHost }
-            onPopupRequested: id => {
+            onPopupRequested: (id, immediate) => {
                 const target = root.findWidget(id)
                 const player = target?.provider instanceof MediaState
                 const member = activities.members.includes(target)
                 const island = dynamicClock && root.host.canJoin(target) && (!player || member)
                 const destination = island ? root.islandHost : root.sideHost
-                destination.toggle(target, slot, island ? clock : null, island && player)
+                destination.toggle(target, slot, island ? clock : null, island && player, immediate)
             }
             onVisibleChanged: if (!visible && root.host.anchor === slot) root.host.dismiss()
             Connections {

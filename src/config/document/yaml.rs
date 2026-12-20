@@ -1,5 +1,5 @@
 use super::{Document, Lines};
-use crate::Object;
+use crate::{Object, config::FileContext};
 use anyhow::{Context, Result, ensure};
 use serde_json::Value;
 use serde_saphyr::granit_parser::{Event, Parser, ScalarStyle};
@@ -227,10 +227,9 @@ fn normalize<'a>(source: &'a str, lines: &mut Lines) -> Result<Cow<'a, str>> {
 }
 
 pub(crate) fn read(path: &Path) -> Result<Document> {
-    let source = fs::read_to_string(path).with_context(|| path.display().to_string())?;
+    let source = fs::read_to_string(path).map_err(|e| FileContext::read(path, e))?;
     let mut document = Document::new(path);
-    let source =
-        normalize(&source, &mut document.lines).with_context(|| path.display().to_string())?;
+    let source = normalize(&source, &mut document.lines).map_err(|e| FileContext::read(path, e))?;
     match parse(&source) {
         Err(serde_saphyr::Error::DuplicateMappingKey { key, location, .. }) => {
             anyhow::bail!(
@@ -242,7 +241,7 @@ pub(crate) fn read(path: &Path) -> Result<Document> {
         }
         Ok(mut value) => {
             if source.contains("<<") {
-                expand_merges(&mut value).with_context(|| path.display().to_string())?;
+                expand_merges(&mut value).map_err(|e| FileContext::read(path, e))?;
             }
             match value {
                 Value::Object(fields) => {
@@ -252,6 +251,6 @@ pub(crate) fn read(path: &Path) -> Result<Document> {
                 _ => anyhow::bail!("{} must be a mapping", path.display()),
             }
         }
-        Err(error) => Err(error).with_context(|| path.display().to_string()),
+        Err(error) => Err(FileContext::read(path, error).into()),
     }
 }

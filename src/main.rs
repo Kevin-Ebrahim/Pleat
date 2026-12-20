@@ -13,7 +13,7 @@ mod world_zones;
 
 use anyhow::{Result, bail};
 use clap::{Parser, Subcommand};
-use pleat::{Definition, Outcome, catalogue, snapshot};
+use pleat::{Definition, Outcome, entries, snapshot};
 use std::{path::PathBuf, process::ExitCode};
 
 #[derive(clap::ValueEnum, Clone)]
@@ -85,6 +85,7 @@ Package changes check all available profiles in the selected layout.
 Examples
   pleat widget new reading-note --template popup
   pleat widget preview reading-note
+  pleat widget show timer
   pleat widget install ./reading-note
   pleat widget update reading-note --dry-run
 
@@ -194,18 +195,34 @@ fn run(args: Args) -> Result<ExitCode> {
         WorldZones => return world_zones::print_catalog(),
         SonoraQueue => return sonora::print_queue(),
         NotificationFeed { metadata } => return notifications::print_feed(metadata),
-        Stop => return installation.stop(),
-        Status if !args.json && std::io::IsTerminal::is_terminal(&std::io::stdout()) => {
-            return installation.status();
+        Status if args.json || !std::io::IsTerminal::is_terminal(&std::io::stdout()) => {
+            return Err(installation.call("status").into());
         }
-        Status => return Err(installation.call("status").into()),
+        Stop | Reload | Status => {
+            let Some(bar) = installation.running()? else {
+                eprintln!("Pleat is not running.");
+                return Ok(ExitCode::from(255));
+            };
+            match command {
+                Stop => {
+                    let code = bar.stop()?;
+                    if code == ExitCode::SUCCESS {
+                        println!("Stopped Pleat.");
+                    }
+                    return Ok(code);
+                }
+                Status => terminal::status(&bar.summary()?),
+                Reload => terminal::reload(&bar.reload()?),
+                _ => unreachable!(),
+            }
+            return Ok(ExitCode::SUCCESS);
+        }
         FocusIsland => return Err(installation.call("focusIsland").into()),
         VolumeUp => return Err(installation.adjust("volumeUp").into()),
         VolumeDown => return Err(installation.adjust("volumeDown").into()),
         ToggleMute => return Err(installation.adjust("toggleMute").into()),
         BrightnessUp => return Err(installation.adjust("brightnessUp").into()),
         BrightnessDown => return Err(installation.adjust("brightnessDown").into()),
-        Reload => return installation.reload(),
         _ => {}
     }
     let defaults = &installation.defaults;
@@ -222,6 +239,7 @@ fn run(args: Args) -> Result<ExitCode> {
         println!("{}", path.display());
         return Ok(ExitCode::SUCCESS);
     }
+    let explicit = args.config.is_some() || profile.is_some();
     let fallback = args.config.is_none() && !personal.is_file();
     let path = std::path::absolute(if fallback {
         defaults.join("pleat.yaml")
@@ -237,28 +255,31 @@ fn run(args: Args) -> Result<ExitCode> {
             defaults
         };
         if let Some(Lookup::Show { id }) = operation {
-            widget::lookup::show(&path, secondary, profile, &id)?;
-            return Ok(ExitCode::SUCCESS);
+            return widget::lookup::show(&path, secondary, profile, &id);
         }
-        let (entries, report) = catalogue(&path, secondary, profile)?;
-        if args.json {
-            println!("{}", serde_json::to_string(&entries)?);
-        } else {
-            widget::lookup::list(&entries, &report, defaults);
+        if !args.json {
+            let listing = pleat::catalogue(&path, secondary, profile)?;
+            widget::lookup::list(&listing, defaults);
+            return Ok(ExitCode::from(listing.failed as u8));
         }
+        let entries = entries(&path, secondary, profile)?;
+        println!("{}", serde_json::to_string(&entries)?);
         let failed = entries
             .iter()
             .any(|e| matches!(e.definition, Definition::Invalid { .. }));
         return Ok(ExitCode::from(failed as u8));
     }
+    if matches!(command, Start) {
+        terminal::started(&installation.start(&path, fallback, profile, explicit)?);
+        return Ok(ExitCode::SUCCESS);
+    }
     let result = snapshot(&path, defaults, profile);
     if args.json {
-        if args.runtime_report
-            && let Some(rejected) = &result.rejected
-        {
-            let mut response = serde_json::to_value(&result)?;
-            response["rejected"] = serde_json::to_value(rejected)?;
-            println!("{response}");
+        if args.runtime_report {
+            println!(
+                "{}",
+                serde_json::to_string(&result.runtime_report(terminal::diagnostic))?
+            );
         } else {
             println!("{}", serde_json::to_string(&result)?);
         }
@@ -268,43 +289,6 @@ fn run(args: Args) -> Result<ExitCode> {
     }
     if matches!(command, Check) {
         let report = &result.inspection;
-        if !report.missing.is_empty() {
-            for id in &report.missing {
-                eprintln!("Missing definition '{id}'");
-                for r in report.references.iter().filter(|r| r.definition == *id) {
-                    eprintln!(
-                        "  {}:{}  {}  {}",
-                        terminal::path(&r.site.file),
-                        r.site.line,
-                        r.instance,
-                        r.placement
-                    );
-                }
-                if let Some(message) = report
-                    .references
-                    .iter()
-                    .filter(|r| r.definition == *id)
-                    .find_map(|r| report.errors.get(&r.instance))
-                {
-                    terminal::error(message);
-                }
-            }
-            bail!(
-                "Install each missing package with `pleat widget install <folder-or-https-url> --config {}`",
-                terminal::quote(&path)
-            );
-        }
-        if let Some(problem) = &result.rejected {
-            bail!(
-                "{} received {}. Expected {}.",
-                problem.site,
-                problem.received,
-                terminal::constraints(&problem.spec)
-            );
-        }
-        if let Outcome::Error(error) = &result.outcome {
-            bail!("{error}")
-        }
         let origin = if flag {
             "--profile"
         } else if profile.is_some() {
@@ -314,19 +298,23 @@ fn run(args: Args) -> Result<ExitCode> {
         } else {
             "fallback"
         };
+        terminal::diagnostics(&path, defaults, report, origin);
+        if !report.errors.is_empty() {
+            return Ok(ExitCode::FAILURE);
+        }
         terminal::check(&path, report, origin);
         return Ok(ExitCode::SUCCESS);
     }
     if let Outcome::Error(error) = &result.outcome {
         bail!("{error}")
     }
-    installation.launch(&result, matches!(command, Start), fallback, profile)?;
+    installation.launch(&result, fallback, profile)?;
     Ok(ExitCode::SUCCESS)
 }
 
 fn main() -> ExitCode {
     cli::parse().and_then(run).unwrap_or_else(|error| {
-        terminal::error(&format!("{error:#}"));
+        terminal::error(&error);
         ExitCode::FAILURE
     })
 }

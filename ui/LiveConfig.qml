@@ -26,6 +26,7 @@ QtObject {
     }
     readonly property var config: snapshot.config
     property string error: ""
+    property string diagnostic: ""
     property int revision: 1
     property var paths: snapshot.watch
     property bool refreshWatches: false
@@ -40,7 +41,7 @@ QtObject {
     property var completed: []
 
     function request(): string {
-        if (pending) finish("superseded")
+        if (pending) finish(pending, "superseded")
         pending = session + "/" + (++sequence)
         reload()
         return pending
@@ -52,26 +53,39 @@ QtObject {
         return completed.find(r => r.id === id)?.data ?? '{"state":"expired"}'
     }
 
-    function finish(state, details = null) {
-        if (!pending) return
+    function finish(id, state, details = null, path = snapshot.path) {
+        if (!id || id !== pending) return
         const data = JSON.stringify({state, revision, profile: config.profile ?? "base",
-            path: snapshot.path, error, details})
-        completed.push({id: pending, data})
+            path, error: diagnostic || error, details})
+        completed.push({id, data})
         if (completed.length > 32) completed.shift()
         pending = ""
     }
 
-    function instances(layout: var): var {
+    // Keep numbers in the exact form Rust supplied. Text and booleans
+    // can be encoded here, including for older launch snapshots.
+    function literals(spec: var, numbers: var): var {
+        const values = Object.create(null)
+        for (const [key, value] of Object.entries(spec.settings ?? {})) {
+            const exact = typeof value === "number" ? numbers?.[key] : undefined
+            values[key] = exact ?? JSON.stringify(value)
+        }
+        return values
+    }
+
+    function instances(saved: var): var {
         const items = Object.create(null)
-        for (const spec of layout.widgets.concat(layout.auxiliary ?? []))
-            items[spec.id] = {spec, places: []}
-        for (const island of layout.islands) {
-            const activities = island.dynamic?.activities ?? []
-            const lists = [island.widgets, ...(Array.isArray(activities)
-                ? [activities] : [activities.left ?? [], activities.right ?? []])]
-            lists.forEach((list, side) => list.forEach((id, index) => {
-                if (items[id]) items[id].places.push([island.id, island.position, side, index])
-            }))
+        if (saved.instances) {
+            for (const [id, entry] of Object.entries(saved.instances)) {
+                const [group, index] = entry.provider
+                const spec = saved.config[group][index]
+                items[id] = {spec, values: literals(spec, entry.numbers),
+                    definition: entry.definition, placements: entry.placements}
+            }
+        } else {
+            // A shell hot reload can inherit a launch from before the index existed.
+            for (const spec of saved.config.widgets.concat(saved.config.auxiliary ?? []))
+                items[spec.id] = {spec, values: literals(spec, null)}
         }
         return items
     }
@@ -79,16 +93,17 @@ QtObject {
     function changes(before: var, after: var): var {
         const a = instances(before)
         const b = instances(after)
+        const indexed = before.instances && after.instances
         const diff = []
         for (const id of new Set([...Object.keys(a), ...Object.keys(b)])) {
             if (!a[id] || !b[id]) {
                 diff.push({id, action: a[id] ? "Removed" : "Added"})
-            } else if (!sameSettings(a[id], b[id])) {
-                const old = a[id].spec.settings ?? {}
-                const next = b[id].spec.settings ?? {}
+            } else if (!(indexed ? sameSettings(a[id], b[id]) : sameSettings(a[id].spec, b[id].spec))) {
+                const old = a[id].values
+                const next = b[id].values
                 const settings = []
                 for (const key of new Set([...Object.keys(old), ...Object.keys(next)])) {
-                    if (old[key] !== next[key]) settings.push({key, before: old[key], after: next[key]})
+                    if (old[key] !== next[key]) settings.push({key, beforeJson: old[key], afterJson: next[key]})
                 }
                 diff.push({id, action: "Updated", settings})
             }
@@ -120,41 +135,59 @@ QtObject {
         return true
     }
 
-    function receive(text) {
-        // A newer save is already queued. Do not publish an intermediate edit.
-        if (debounce.running) return
-        let rejection = null
+    function failed(id, message) {
+        error = message
+        diagnostic = ""
+        finish(id, "failed")
+        console.warn("Pleat kept its previous configuration:", error)
+    }
+
+    function receive(id, text) {
+        // Never let the next save answer a request for a discarded attempt.
+        if (debounce.running) {
+            finish(id, "superseded")
+            return
+        }
+        diagnostic = ""
         try {
             const next = JSON.parse(text)
             if (next.error) {
                 // Track new dependencies too, so adding a missing widget repairs the layout.
                 const union = Array.from(new Set([...snapshot.watch, ...next.watch]))
                 if (JSON.stringify(paths) !== JSON.stringify(union)) paths = union
-                if (next.rejected) {
-                    rejection = next.rejected
-                    rejection.accepted = instances(config)[rejection.instance]?.spec.settings?.[rejection.key]
+                const rejection = next.rejected ?? null
+                if (rejection) {
+                    const accepted = instances(snapshot)[rejection.instance]
+                    rejection.acceptedJson = accepted?.values[rejection.key]
+                    if (accepted && !rejection.specJson)
+                        rejection.acceptedSpecJson = snapshot.declarations?.[accepted.definition]?.[rejection.key]
                 }
-                throw Error(next.error)
+                error = String(Error(next.error))
+                diagnostic = next.diagnostic ?? ""
+                finish(id, "rejected", rejection, next.path)
+                console.warn("Pleat kept its previous configuration:", error)
+                return
             }
-            if (!next.config) throw Error("Missing configuration")
+            if (!next.config || !Array.isArray(next.watch)) throw Error("Missing configuration")
             error = ""
             if (JSON.stringify(paths) !== JSON.stringify(next.watch)) paths = next.watch
             // Creating a state directory can move a watch closer to a missing
             // theme file without changing any of the resolved settings.
             if (next.path !== snapshot.path) bundled = false
-            if (next.path === snapshot.path && sameSettings(snapshot.config, next.config)) {
+            if (next.path === snapshot.path && sameSettings(snapshot.config, next.config)
+                    && (!snapshot.instances || sameSettings(snapshot.instances, next.instances))) {
                 snapshot.watch = next.watch
-                finish("unchanged")
+                snapshot.instances = next.instances
+                snapshot.declarations = next.declarations
+                finish(id, "unchanged")
                 return
             }
-            const diff = pending ? changes(config, next.config) : null
+            const diff = id ? changes(snapshot, next) : null
             snapshot = next
             revision++
-            finish("applied", diff)
+            finish(id, "applied", diff)
         } catch (failure) {
-            error = String(failure)
-            finish("rejected", rejection)
-            console.warn("Pleat kept its previous configuration:", error)
+            failed(id, String(failure))
         }
     }
 
@@ -181,16 +214,40 @@ QtObject {
                 root.watchers.active = true
                 root.refreshWatches = false
             }
-            if (root.validator.running) restart()
-            else root.validator.running = true
+            if (checker.attempt) restart()
+            else checker.begin(root.pending)
         }
     }
     property Process validator: Process {
+        id: checker
         command: {
             const pleat = Quickshell.env("PLEAT_EXECUTABLE") || Quickshell.shellDir + "/../pleat"
             if (root.preview) return [pleat, "widget", "check", root.snapshot.path, "--json"]
             return [pleat, "check", "--json", "--runtime-report"].concat(root.bundled ? [] : ["--config", root.snapshot.path])
         }
-        stdout: StdioCollector { onStreamFinished: root.receive(text) }
+        // A failed start emits runningChanged(false) without output or exited.
+        // An empty request ID belongs to the file watcher.
+        property var attempt: null
+        function begin(id: string): void {
+            attempt = {id, started: false}
+            running = true
+        }
+        onStarted: attempt.started = true
+        onRunningChanged: {
+            if (!running && attempt && !attempt.started) {
+                const id = attempt.id
+                attempt = null
+                root.failed(id, "Could not start the layout validator at " + command[0])
+            }
+        }
+        stdout: StdioCollector { id: output }
+        onExited: (code, status) => {
+            const id = attempt.id
+            attempt = null
+            if (status !== 0 || code > 1)
+                root.failed(id, "Layout validator exited unexpectedly (code " + code + ")")
+            else
+                root.receive(id, output.text)
+        }
     }
 }
