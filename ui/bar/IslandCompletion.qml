@@ -87,33 +87,43 @@ IslandReveal {
             root.activated(slot)
         }
     }
-    Row {
-        id: row
+    ColorFade {
+        id: captionTint
+        target: root.clickable && hit.containsMouse ? root.accent : root.clock.label?.color ?? Style.ink
+        motionEnabled: root.animate && root.alertIcon
+    }
+    PressFace {
         anchors.horizontalCenter: parent.horizontalCenter
-        spacing: 7
-        height: 24
-        Glyph {
-            id: mark
-            anchors.verticalCenter: parent.verticalCenter
-            icon: root.alertIcon ? "󰖗" : "󰗠"
-            fallback: "✓"
-            size: 16
-            tint: root.accent
-        }
-        Text {
-            id: caption
-            anchors.verticalCenter: parent.verticalCenter
-            Binding on width {
-                when: root.showing
-                value: Math.min(caption.implicitWidth, Math.max(0, root.width - mark.size - row.spacing - 24))
-                restoreMode: Binding.RestoreNone
+        width: row.implicitWidth; height: 24
+        down: root.clickable && hit.pressed && hit.containsMouse
+        motionEnabled: root.animate
+        Row {
+            id: row
+            spacing: 7
+            height: 24
+            Glyph {
+                id: mark
+                anchors.verticalCenter: parent.verticalCenter
+                icon: root.alertIcon ? "󰖗" : "󰗠"
+                fallback: "✓"
+                size: 16
+                tint: root.accent
             }
-            text: root.message
-            textFormat: Text.PlainText
-            elide: Text.ElideMiddle
-            font.family: root.clock.label?.font.family ?? Style.family
-            font.pixelSize: 12
-            color: root.clickable && hit.containsMouse ? root.accent : root.clock.label?.color ?? Style.ink
+            Text {
+                id: caption
+                anchors.verticalCenter: parent.verticalCenter
+                Binding on width {
+                    when: root.showing
+                    value: Math.min(caption.implicitWidth, Math.max(0, root.width - mark.size - row.spacing - 24))
+                    restoreMode: Binding.RestoreNone
+                }
+                text: root.message
+                textFormat: Text.PlainText
+                elide: Text.ElideMiddle
+                font.family: root.clock.label?.font.family ?? Style.family
+                font.pixelSize: 12
+                color: captionTint.value
+            }
         }
     }
 }

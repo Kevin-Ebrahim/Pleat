@@ -29,9 +29,8 @@ Item {
     Connections {
         target: root.islandFeedback.completion
         function onActivated(slot: StatusWidget) {
-            const weather = slot.provider as WeatherState
-            if (weather) weather.openRain = true
-            slot.popupRequested(slot.spec.id, false)
+            if (!slot.page.selected || !slot.page.host.opened) slot.popupRequested(slot.spec.id, false)
+            slot.page.panel?.inspectRain?.()
         }
     }
     property var buttons: []

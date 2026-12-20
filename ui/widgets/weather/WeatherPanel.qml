@@ -36,10 +36,6 @@ Item {
             return
         }
     }
-    Component.onCompleted: if (weather.openRain) {
-        inspectRain()
-        weather.openRain = false
-    }
 
     component Label: Text {
         font.family: root.tones.family

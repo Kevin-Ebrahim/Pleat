@@ -13,7 +13,6 @@ WidgetState {
     readonly property bool stale: !!current && (failed || minute * 60 - current.time > 1800)
     readonly property bool rainSoon: !!forecast?.rain_at && !stale && forecast.rain_at > minute * 60
     property double notifiedUntil: 0
-    property bool openRain: false
     signal rainExpected()
     symbol: current ? condition(current.code, current.daylight).icon : "󰖐"
     suffix: current ? current.temperature + "°" : "–°"
