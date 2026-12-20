@@ -26,6 +26,13 @@ Item {
         radius: preview.open ? 0 : root.host.radius
     }
     readonly property alias islandFeedback: clock.feedback
+    Connections {
+        target: root.islandFeedback.completion
+        function onActivated(slot: StatusWidget) {
+            if (!slot.page.selected || !slot.page.host.opened) slot.popupRequested(slot.spec.id, false)
+            slot.page.panel?.inspectRain?.()
+        }
+    }
     property var buttons: []
     property var providers: []
     // Keep room for the minimum panel width even with large edge margins.
@@ -150,8 +157,10 @@ Item {
             readonly property bool dynamic: group.id === root.plan.dynamic?.surface.id
             extension: dynamic ? clock.extension : 0
             rightExtension: dynamic ? clock.rightExtension : 0
-            drop: dynamic && root.islandHost.joined && !root.islandHost.moving ? root.islandHost.height : 0
-            passiveDrop: dynamic ? clock.feedback.completion.height : 0
+            readonly property real notice: dynamic ? clock.feedback.completion.height : 0
+            drop: (dynamic && root.islandHost.joined && !root.islandHost.moving ? root.islandHost.height : 0)
+                + (clock.feedback.completion.clickable ? notice : 0)
+            passiveDrop: clock.feedback.completion.clickable ? 0 : notice
             region.regions: {
                 const regions = transparent && group.members ? group.members.map(root.memberRegion).filter(Boolean) : []
                 if (dynamic) regions.push(leftStack.region, rightStack.region)
@@ -246,6 +255,11 @@ Item {
                 destination.toggle(target, slot, island ? clock : null, island && player, immediate)
             }
             onVisibleChanged: if (!visible && root.host.anchor === slot) root.host.dismiss()
+            Connections {
+                target: slot.provider as WeatherState
+                function onRainSoonChanged() { if (!target?.rainSoon) root.islandFeedback.completion.prune() }
+                function onRainExpected() { root.islandFeedback.completion.alert(slot, "Rain likely soon") }
+            }
             Connections {
                 target: slot.provider
                 function onFeedback(level, muted) { root.islandFeedback.show(slot.provider, level, muted) }

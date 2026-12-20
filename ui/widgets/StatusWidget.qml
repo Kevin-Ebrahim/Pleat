@@ -15,6 +15,7 @@ import "notifications"
 import "time"
 import "resources"
 import "tray"
+import "weather"
 
 PopupTarget {
     id: root
@@ -71,6 +72,7 @@ PopupTarget {
             case "night-light": return root.spec.missing_omarchy ? null : nightLight
             case "notifications": return notifications
             case "battery": return battery
+            case "weather": return weather
             case "resources": return resourceState
             case "tray": return systemTray
             default: return root.spec.activity ? customActivity : command
@@ -127,6 +129,7 @@ PopupTarget {
         }
     }
     Component { id: battery; BatteryState { spec: root.spec } }
+    Component { id: weather; WeatherState { spec: root.spec } }
     Component { id: nightLight; NightLightState { spec: root.spec } }
     Component { id: customActivity; CustomActivity { spec: root.spec } }
     Component { id: command; CommandState { spec: root.spec } }
@@ -209,6 +212,7 @@ PopupTarget {
             id: labelSize
             font: label.font
             text: label.text && (root.resourceProvider || root.spec.source === "battery" || root.spec.source === "brightness") ? "100%"
+                : label.text && root.spec.source === "weather" ? "-88°"
                 : root.clock || root.counter ? label.text.replace(/[0-9]/g, "8") : label.text
         }
         Text {

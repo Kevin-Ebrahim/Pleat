@@ -9,6 +9,7 @@ mod resources;
 mod sonora;
 mod state;
 mod terminal;
+mod weather;
 mod widget;
 mod world_zones;
 
@@ -121,6 +122,15 @@ Use pleat widget <COMMAND> --help for options.")]
     #[command(hide = true)]
     WorldZones,
     #[command(hide = true)]
+    WeatherCities { name: String },
+    #[command(hide = true)]
+    WeatherForecast {
+        #[arg(allow_negative_numbers = true)]
+        latitude: f64,
+        #[arg(allow_negative_numbers = true)]
+        longitude: f64,
+    },
+    #[command(hide = true)]
     ResourceFeed {
         #[arg(long, value_parser = ["cpu", "ram", "gpu"])]
         apps: Option<String>,
@@ -204,6 +214,11 @@ fn run(args: Args) -> Result<ExitCode> {
         SaveTimer { id, expected, next } => {
             return state::save_timer(&id, &expected, &next);
         }
+        WeatherCities { name } => return weather::print_cities(&name),
+        WeatherForecast {
+            latitude,
+            longitude,
+        } => return weather::print_forecast(latitude, longitude),
         WorldZones => return world_zones::print_catalog(),
         SonoraQueue => return sonora::print_queue(),
         NotificationFeed { metadata } => return notifications::print_feed(metadata),

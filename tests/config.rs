@@ -178,11 +178,11 @@ fn dynamic_islands_validate_activity_and_feedback_sources() {
     );
     f.invalid(
         &feedback.replace("[audio]", "[music]"),
-        "placed audio, brightness or night-light",
+        "placed audio, brightness, night-light or weather",
     );
     f.invalid(
         &feedback.replace("[audio]", "[brightness]"),
-        "placed audio, brightness or night-light",
+        "placed audio, brightness, night-light or weather",
     );
     f.invalid(
         &feedback.replace("[audio]", "[audio, audio]"),
@@ -1649,6 +1649,15 @@ fn schemas_distinguish_definitions_overrides_and_shared_styles() {
     for (key, field) in root.as_object().unwrap() {
         if matches!(key.as_str(), "profiles" | "machines") {
             assert!(fragment["properties"].get(key).is_none());
+        } else if key == "widgets" {
+            // A fragment can supply one coordinate and inherit the other.
+            let mut partial = field.clone();
+            let location = &mut partial["additionalProperties"]["properties"]["location"];
+            assert_eq!(
+                location.as_object_mut().unwrap().remove("required"),
+                Some(json!(["latitude", "longitude"]))
+            );
+            assert_eq!(fragment["properties"][key], partial);
         } else if key != "islands" {
             assert_eq!(&fragment["properties"][key], field);
         }
@@ -4750,6 +4759,28 @@ widgets: {"a\nb\e[31m": {label: Spare}}"#,
         );
     }
     assert!(f.run("check")["error"].as_str().unwrap().contains(key));
+}
+
+#[test]
+fn weather_location_and_alerts_are_opt_in() {
+    let f = Fixture::new();
+    let layout = include_str!("../config/examples/weather.yaml");
+    let config = f.load(layout);
+    let weather = &config["widgets"][0];
+    assert_eq!(weather["source"], "weather");
+    assert_eq!(weather["location"]["latitude"], -26.2);
+    assert_eq!(weather["interactions"]["left"], "popup");
+    f.invalid(&layout.replace("28.04", "181"), "longitude");
+    f.invalid(&layout.replace("-26.2", "-91"), "latitude");
+    f.invalid(&layout.replace(", longitude: 28.04", ""), "longitude");
+    f.invalid(
+        &layout.replace("  weather:", "  battery:"),
+        "needs a weather widget",
+    );
+    f.invalid(
+        &layout.replace("[media, timer, stopwatch]", "[weather]"),
+        "activity",
+    );
 }
 
 #[test]

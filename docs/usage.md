@@ -100,6 +100,29 @@ and [NOAA's solar equations](https://gml.noaa.gov/grad/solcalc/solareqns.PDF).
 Locations come from the system time zone database. Zones without
 coordinates, such as UTC, have no daylight estimate or map pin.
 
+## Weather
+
+Click the weather icon, then **Choose city**. Type a city name and
+select a result, or press Down and Enter. To switch cities, click the
+city name at the top of the forecast. You can pick a recent city or
+return to your [configured location](configuration.md#weather).
+Press Escape to go back without changing cities.
+
+The bar shows the temperature in °C and current conditions. Click the
+temperature to open **Hourly**. The line shows temperature and the
+bars show the chance of precipitation. Move across the chart or focus
+it and press Left or Right to check a time. Times use the forecast
+location's time zone.
+
+Choose **Week** to compare the daily lows and highs. Select a day to
+see its hourly forecast. Pleat keeps the same hour selected when
+available. If an update fails, the panel keeps the last forecast and
+offers **Retry**.
+
+If you enable rain notices, click **Rain likely soon** under the clock
+to jump to the hour covering the forecast rain. You can also check
+the forecast from the weather button while music or a timer is running.
+
 ## Audio
 
 Scroll over the speaker to change the volume or right-click to mute.

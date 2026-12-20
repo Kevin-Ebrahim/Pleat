@@ -76,7 +76,8 @@ the panel has focus to close it.
 | Pair a device | Open Bluetooth, choose **Pair new device**, select the device and choose **Pair**. |
 
 The [usage guide](docs/usage.md) covers [power profiles](docs/usage.md#battery-and-power-profiles),
-[Night Light schedules](docs/usage.md#night-light) and [world clocks](docs/usage.md#world-clock).
+[Night Light schedules](docs/usage.md#night-light), [world clocks](docs/usage.md#world-clock)
+and [weather forecasts](docs/usage.md#weather).
 
 ## Customise the bar
 

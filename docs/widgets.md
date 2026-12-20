@@ -197,7 +197,7 @@ such as `label`, `icon`, `fallback` and [styles](styling.md#inheritance).
 Set `source` in the definition only. It defaults to `command`. The built-in
 providers are `audio`, `battery`, `bluetooth`, `brightness`, `calendar`, `clock`,
 `media`, `network`, `night-light`, `notifications`, `resources`, `stopwatch`, `timer`,
-[`tray`](usage.md#system-tray) and `world-clock`.
+[`tray`](usage.md#system-tray), [`weather`](configuration.md#weather) and `world-clock`.
 Use at most one Audio control.
 
 Use `source: resources` with [metrics and a monitor command](configuration.md#resource-monitors)

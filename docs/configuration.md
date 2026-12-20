@@ -577,6 +577,43 @@ IDs from `/usr/share/zoneinfo/zone.tab`. The `cities` list sets the initial
 selection. Changing the list resets the saved cities, their order and
 the home city. See [World clock](usage.md#world-clock) for controls.
 
+## Weather
+
+Add `weather` to an island and [choose a city](usage.md#weather) in
+the panel. To set a default location, give the widget a label and
+coordinates.
+
+```yaml
+islands:
+  - id: forecast
+    position: right
+    widgets: [weather]
+widgets:
+  weather:
+    label: Johannesburg
+    location: {latitude: -26.2, longitude: 28.04}
+```
+
+Pleat saves the last selection and up to five recent cities locally.
+Changing the configured coordinates resets the selection.
+
+City searches send the name you type to [Open-Meteo](https://open-meteo.com/en/docs/geocoding-api)
+after two characters. Location data comes from [GeoNames](https://www.geonames.org/).
+Once you choose or configure a location, Pleat sends its coordinates to
+[Open-Meteo](https://open-meteo.com/en/docs) every ten minutes for the forecast.
+
+For rain notices, add the widget ID to the clock island's
+`dynamic.feedback` list. Leave the weather button in its own island.
+The [weather example](../config/examples/weather.yaml) shows both.
+Run `./pleat --config config/examples/weather.yaml` from the checkout
+to try it with Johannesburg.
+
+When it's dry and the next half hour includes at least 0.1 mm of rain
+in a 15-minute interval, Pleat shows a notice under the clock for six
+seconds. Click it to [inspect the forecast](usage.md#weather).
+Pleat limits notices to one per hour per widget while the bar runs.
+Setting `completion_ms: 0` also turns off rain notices.
+
 ## Resource monitors
 
 The default layout uses `resources` for CPU, RAM and GPU together.
