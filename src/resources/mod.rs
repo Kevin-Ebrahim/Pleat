@@ -147,6 +147,12 @@ pub fn stream(metric: Option<&str>, with_gpu: bool) -> io::Result<()> {
     let mut cpu = Cpu::new();
     let mut gpu = with_gpu.then(gpu::Gpu::detect);
     let mut apps = apps::Processes::default();
+    // CPU and GPU rankings need two readings. Shorten only the first
+    // interval so opening Apps doesn't cost a full refresh cycle.
+    let mut interval = match metric {
+        Some("cpu" | "gpu") => Duration::from_millis(200),
+        _ => Duration::from_secs(1),
+    };
     loop {
         let start = Instant::now();
         let stat = fs::read_to_string("/proc/stat").unwrap_or_default();
@@ -163,7 +169,8 @@ pub fn stream(metric: Option<&str>, with_gpu: bool) -> io::Result<()> {
                 Err(e)
             };
         }
-        thread::sleep(Duration::from_secs(1).saturating_sub(start.elapsed()));
+        thread::sleep(interval.saturating_sub(start.elapsed()));
+        interval = Duration::from_secs(1);
     }
 }
 
