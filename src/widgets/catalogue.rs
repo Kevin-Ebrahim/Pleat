@@ -150,6 +150,7 @@ pub struct DefinitionInfo {
     pub metadata: Option<Object>,
     pub setting_definitions: Object,
     pub kind: &'static str,
+    pub activity: bool,
 }
 
 impl DefinitionInfo {
@@ -170,6 +171,7 @@ impl DefinitionInfo {
             metadata: mapping("metadata"),
             setting_definitions: mapping("settings").unwrap_or_default(),
             kind: Self::kind(fields),
+            activity: fields.contains_key("activity"),
         }
     }
 

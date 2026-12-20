@@ -838,6 +838,7 @@ fn plan_reports_permission_changes_and_all_incoming_gestures() {
     let temp = tempfile::tempdir().unwrap();
     let root = temp.path();
     run(root, &["new", "memo", "--template", "popup"], true);
+    fs::create_dir(root.join("memo/old-empty")).unwrap();
     let helper = root.join("memo/copy");
     fs::write(&helper, "hello").unwrap();
     fs::set_permissions(&helper, fs::Permissions::from_mode(0o644)).unwrap();
@@ -846,6 +847,7 @@ fn plan_reports_permission_changes_and_all_incoming_gestures() {
     run(root, &["install", "memo", "--config", "layout.yaml"], true);
     let receipt = root.join("widgets/memo/.pleat-install.json");
     let before = fs::read(&receipt).unwrap();
+    fs::rename(root.join("memo/old-empty"), root.join("memo/new-empty")).unwrap();
     fs::set_permissions(&helper, fs::Permissions::from_mode(0o755)).unwrap();
     let args = ["update", "memo", "--config", "layout.yaml", "--dry-run"];
     let plan = String::from_utf8(run(root, &args, true).stdout).unwrap();
@@ -854,6 +856,9 @@ fn plan_reports_permission_changes_and_all_incoming_gestures() {
     for text in [
         "Changed",
         "copy  executable",
+        "0644 → 0755",
+        "new-empty/",
+        "old-empty/",
         "shortcut.left",
         "shortcut.right",
         "work",
