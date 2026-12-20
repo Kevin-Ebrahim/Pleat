@@ -19,6 +19,76 @@ fn isolated(executable: &Path, home: &Path) -> Command {
     command
 }
 
+fn fake_qs(home: &Path, script: &str) {
+    use std::os::unix::fs::PermissionsExt;
+    let qs = home.join("qs");
+    fs::write(&qs, format!("#!/bin/sh\n{script}\n")).unwrap();
+    fs::set_permissions(qs, fs::Permissions::from_mode(0o755)).unwrap();
+}
+
+#[test]
+fn confirmations_stay_with_the_original_instance() {
+    let dir = fixture();
+    let root = dir.path();
+    let binary = root.join("pleat");
+    fs::hard_link(BINARY, &binary).unwrap();
+    fs::create_dir(root.join("ui")).unwrap();
+    for name in ["ui/shell.qml", "ui/qmldir"] {
+        fs::write(root.join(name), "").unwrap();
+    }
+    fake_qs(
+        root,
+        r#"
+echo "$*" >> calls
+case "$1" in
+    list)
+        id=first
+        if [ -f replaced ]; then id=second; fi
+        printf '[{"id":"%s","config_path":"%s/ui/shell.qml"}]' "$id" "$PWD" ;;
+    kill) echo changed > replaced ;;
+    ipc)
+        case "$6" in
+          requestReload) echo changed > replaced; echo session/1 ;;
+          reloadResult) read -r result < reply; echo "$result" ;;
+        esac ;;
+esac"#,
+    );
+    let run = |action: &str| isolated(&binary, root).arg(action).output().unwrap();
+    fs::write(root.join("reply"), r#"{"state":"unchanged","revision":3}"#).unwrap();
+    let output = run("reload");
+    assert!(output.status.success(), "{output:?}");
+    let log = fs::read_to_string(root.join("calls")).unwrap();
+    assert_eq!(log.matches("list ").count(), 1, "{log}");
+    assert!(
+        log.contains("ipc --id first call pleat reloadResult session/1"),
+        "{log}"
+    );
+    fs::remove_file(root.join("replaced")).unwrap();
+    let stopped = run("stop");
+    assert!(stopped.status.success(), "{stopped:?}");
+    assert!(
+        fs::read_to_string(root.join("calls"))
+            .unwrap()
+            .contains("kill --id first")
+    );
+    for reply in [
+        r#"{"state":"applied"}"#,
+        r#"{"state":"applied","revision":4,"details":[{"action":"Added"}]}"#,
+        r#"{"state":"rejected","error":"bad input"}"#,
+        r#"{"state":"unchanged","revision":0}"#,
+        r#"{"state":"expired"}"#,
+        r#"{"state":"restarted"}"#,
+        r#"{"state":"superseded"}"#,
+    ] {
+        fs::write(root.join("reply"), reply).unwrap();
+        let out = run("reload");
+        assert!(
+            !out.status.success() && out.stdout.is_empty(),
+            "{reply}: {out:?}"
+        );
+    }
+}
+
 #[test]
 fn loose_binary_reports_missing_resources() {
     let dir = fixture();
@@ -51,8 +121,9 @@ fn moved_checkout_and_package_use_their_own_defaults_and_shell() {
     fs::write(&qs, r#"#!/bin/sh
 echo "$*" >> calls
 case "$*" in
-    -d*) echo "$PLEAT_LAUNCH" > launch ;;
-    *summary) read -r launch < launch; printf '{"launch":"%s","screen":"test","profile":"base"}' "$launch" ;;
+    list*) if [ -f launched ]; then read -r shell < launched; printf '[{"id":"active","config_path":"%s/shell.qml"}]' "$shell"; else echo '[]'; fi ;;
+    -d*) echo "$PLEAT_LAUNCH" > launch; echo "$4" > launched ;;
+    *summary) read -r launch < launch; printf '{"launch":"%s","screen":"test","profile":"base","revision":1,"path":"/running.yaml","count":2,"error":""}' "$launch" ;;
     *requestReload) echo test/1 ;;
     *reloadResult*) echo '{"state":"unchanged","revision":1}' ;;
     *) echo "$*" ;;
@@ -72,13 +143,13 @@ esac
         assert_eq!(snapshot["config"]["widgets"][0]["id"], "local");
         let shell = root.join("ui");
         assert!(run(&["start"]).contains("Started Pleat on test"));
+        assert!(run(&["start", "--config", "missing.yaml"]).contains("already running"));
         assert!(run(&["reload"]).contains("revision 1"));
         let log = fs::read_to_string(&calls).unwrap();
         assert!(log.contains(&format!("-d -n -p {}", shell.display())));
-        assert!(log.contains(&format!(
-            "ipc -p {} call pleat requestReload",
-            shell.display()
-        )));
+        assert_eq!(log.matches("-d -n").count(), 1);
+        assert!(log.contains("ipc --id active call pleat requestReload"));
+        fs::remove_file(dir.path().join("launched")).unwrap();
         for (command, method) in [
             ("volume-up", "volumeUp"),
             ("volume-down", "volumeDown"),
@@ -137,7 +208,7 @@ fn catalogue_uses_the_active_layout_before_and_after_init() {
 #[test]
 fn oversized_launch_snapshot_explains_the_environment_limit() {
     let dir = tempfile::tempdir().unwrap();
-    symlink("/bin/true", dir.path().join("qs")).unwrap();
+    fake_qs(dir.path(), "echo '[]'");
     let layout = dir.path().join("large.yaml");
     fs::write(
         &layout,
@@ -181,7 +252,8 @@ fn missing_defaults_preserve_recovery_commands_and_the_error_snapshot() {
         &qs,
         r#"#!/bin/sh
 case "$1" in
-    list) if [ -f broken ]; then echo "bad list"; else echo "No running instances."; fi ;;
+    list) if [ -f broken ]; then echo "bad list"; elif [ -f stopped ]; then echo "[]"; else printf '[{"id":"running","config_path":"%s/ui/shell.qml"}]' "$PWD"; fi ;;
+    kill) echo "$*" > stopped ;;
     *) echo "$*" ;;
 esac
 "#,
@@ -189,10 +261,9 @@ esac
     .unwrap();
     fs::set_permissions(&qs, fs::Permissions::from_mode(0o755)).unwrap();
     let run = |args: &[&str]| isolated(&binary, root).args(args).output().unwrap();
-    let shell = shell.display();
     for (command, expected) in [
-        ("status", format!("ipc -p {shell} call pleat status")),
-        ("stop", format!("kill -p {shell}\nStopped Pleat.")),
+        ("status", "ipc --id running call pleat status"),
+        ("stop", "Stopped Pleat."),
     ] {
         let out = run(&[command]);
         assert!(out.status.success(), "{out:?}");
@@ -200,6 +271,9 @@ esac
     }
     for args in [["status", "--json"], ["--json", "status"]] {
         assert_eq!(run(&args).stdout, run(&["status"]).stdout);
+    }
+    for command in ["stop", "reload"] {
+        assert_eq!(run(&[command]).status.code(), Some(255));
     }
     fs::write(root.join("broken"), "").unwrap();
     let failed = run(&["stop"]);

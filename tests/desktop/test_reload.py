@@ -1162,8 +1162,22 @@ class FirstLaunchTest(SwayTest):
         run("pleat", "init").check_returncode()
         layout = self.home / ".config/pleat/pleat.yaml"
         layout.write_text("islands: [{widgets: [audio]}]")
-        run("pleat", "start").check_returncode()
-        self.wait_for(lambda: run("pleat", "status").returncode == 0)
+        starts = [subprocess.Popen(["pleat", "start"], cwd=self.home, env=self.env,
+                                   text=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+                  for _ in range(2)]
+        replies = []
+        for process in starts:
+            stdout, stderr = process.communicate(timeout=6)
+            self.assertEqual(process.returncode, 0, (stdout, stderr))
+            replies.append(stdout)
+        self.assertEqual(sum("Started Pleat" in reply for reply in replies), 1, replies)
+        self.assertEqual(sum("already running" in reply for reply in replies), 1, replies)
+        state = json.loads(run("pleat", "status").stdout)["config"]
+        repeated = run("pleat", "start", "--config", self.home / "missing.yaml")
+        repeated.check_returncode()
+        self.assertIn("already running", repeated.stdout)
+        self.assertIn("~/.config/pleat/pleat.yaml", repeated.stdout)
+        self.assertEqual(json.loads(run("pleat", "status").stdout)["config"], state)
         self.assertIn("pleat stop", run("pleat", "uninstall").stderr)
         run("pleat", "stop").check_returncode()
         self.wait_for(lambda: run("pleat", "status").returncode != 0)

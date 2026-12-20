@@ -306,7 +306,7 @@ impl Values {
     }
 }
 
-#[derive(Clone, Debug, serde::Serialize)]
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
 pub struct RejectedSetting {
     pub instance: std::string::String,
     pub key: std::string::String,

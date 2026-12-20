@@ -175,18 +175,34 @@ fn run(args: Args) -> Result<ExitCode> {
         WorldZones => return world_zones::print_catalog(),
         SonoraQueue => return sonora::print_queue(),
         NotificationFeed { metadata } => return notifications::print_feed(metadata),
-        Stop => return installation.stop(),
-        Status if !args.json && std::io::IsTerminal::is_terminal(&std::io::stdout()) => {
-            return installation.status();
+        Status if args.json || !std::io::IsTerminal::is_terminal(&std::io::stdout()) => {
+            return Err(installation.call("status").into());
         }
-        Status => return Err(installation.call("status").into()),
+        Stop | Reload | Status => {
+            let Some(bar) = installation.running()? else {
+                eprintln!("Pleat is not running.");
+                return Ok(ExitCode::from(255));
+            };
+            match command {
+                Stop => {
+                    let code = bar.stop()?;
+                    if code == ExitCode::SUCCESS {
+                        println!("Stopped Pleat.");
+                    }
+                    return Ok(code);
+                }
+                Status => terminal::status(&bar.summary()?),
+                Reload => terminal::reload(&bar.reload()?),
+                _ => unreachable!(),
+            }
+            return Ok(ExitCode::SUCCESS);
+        }
         FocusIsland => return Err(installation.call("focusIsland").into()),
         VolumeUp => return Err(installation.adjust("volumeUp").into()),
         VolumeDown => return Err(installation.adjust("volumeDown").into()),
         ToggleMute => return Err(installation.adjust("toggleMute").into()),
         BrightnessUp => return Err(installation.adjust("brightnessUp").into()),
         BrightnessDown => return Err(installation.adjust("brightnessDown").into()),
-        Reload => return installation.reload(),
         _ => {}
     }
     let defaults = &installation.defaults;
@@ -265,6 +281,10 @@ fn run(args: Args) -> Result<ExitCode> {
             .any(|e| matches!(e.definition, Definition::Invalid { .. }));
         return Ok(ExitCode::from(failed as u8));
     }
+    if matches!(command, Start) {
+        terminal::started(&installation.start(&path, fallback, profile)?);
+        return Ok(ExitCode::SUCCESS);
+    }
     let result = snapshot(&path, defaults, profile);
     if args.json {
         if args.runtime_report
@@ -301,7 +321,7 @@ fn run(args: Args) -> Result<ExitCode> {
     if let Outcome::Error(error) = &result.outcome {
         bail!("{error}")
     }
-    installation.launch(&result, matches!(command, Start), fallback, profile)?;
+    installation.launch(&result, fallback, profile)?;
     Ok(ExitCode::SUCCESS)
 }
 
