@@ -60,6 +60,10 @@ esac"#,
     let log = fs::read_to_string(root.join("calls")).unwrap();
     assert_eq!(log.matches("list ").count(), 1, "{log}");
     assert!(
+        log.contains(&format!("list -p {}/ui --json", root.display())),
+        "{log}"
+    );
+    assert!(
         log.contains("ipc --id first call pleat reloadResult session/1"),
         "{log}"
     );
@@ -150,7 +154,13 @@ esac
             serde_json::from_slice(&fs::read(dir.path().join("snapshot")).unwrap()).unwrap();
         assert_eq!(launched, report);
         assert_eq!(launched["instances"]["local"]["definition"], "local");
-        assert!(run(&["start", "--config", "missing.yaml"]).contains("already running"));
+        assert!(run(&["start"]).contains("already running"));
+        let invalid = isolated(&binary, dir.path())
+            .args(["start", "--config", "missing.yaml"])
+            .output()
+            .unwrap();
+        assert_eq!(invalid.status.code(), Some(1));
+        assert!(String::from_utf8_lossy(&invalid.stderr).contains("missing.yaml"));
         assert!(run(&["reload"]).contains("revision 1"));
         let log = fs::read_to_string(&calls).unwrap();
         assert!(log.contains(&format!("-d -n -p {}", shell.display())));

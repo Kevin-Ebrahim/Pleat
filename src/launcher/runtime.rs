@@ -80,12 +80,18 @@ struct Instance {
     id: String,
 }
 
-fn instances(deadline: Instant) -> Result<Vec<Instance>> {
+fn instances(shell: Option<&Path>, deadline: Instant) -> Result<Vec<Instance>> {
     let mut cmd = Command::new("qs");
-    cmd.args(["list", "--all", "--json"]);
-    let data = reply(cmd, deadline)?;
-    // Quickshell 0.3.2 reports an empty list as plain text.
-    if data == "No running instances." {
+    cmd.arg("list");
+    if let Some(shell) = shell {
+        cmd.arg("-p").arg(shell);
+    } else {
+        cmd.arg("--all");
+    }
+    cmd.arg("--json");
+    let data = reply(cmd, deadline).context("Could not list Quickshell instances")?;
+    // Quickshell 0.3.2 reports both kinds of empty list as plain text.
+    if data == "No running instances." || data.starts_with("No running instances for \"") {
         return Ok(Vec::new());
     }
     serde_json::from_str(&data).context("Invalid Quickshell instance list")
@@ -195,19 +201,26 @@ impl Installation {
     fn find(&self, deadline: Instant) -> Result<Option<Bar>> {
         let current = self.shell.join("shell.qml");
         let legacy = self.shell.with_file_name("native").join("shell.qml");
-        let found = instances(deadline)?
+        if let Some(instance) = instances(Some(&self.shell), deadline)?
             .into_iter()
-            .filter(|i| i.config_path == current || i.config_path == legacy)
-            .min_by_key(|i| i.config_path != current);
-        let Some(instance) = found else {
-            return Ok(None);
-        };
-        ensure!(!instance.id.is_empty(), "Missing Quickshell instance ID");
-        Ok(Some(Bar {
-            id: instance.id,
-            legacy: instance.config_path == legacy,
-            deadline,
-        }))
+            .find(|i| i.config_path == current)
+        {
+            return Bar::new(instance.id, false, deadline).map(Some);
+        }
+
+        // The old native/ directory can be gone. Only the global list can
+        // still find it, so confirm display membership before using its ID.
+        for instance in instances(None, deadline)? {
+            if instance.config_path == legacy {
+                let bar = Bar::new(instance.id, true, deadline)?;
+                let mut probe = bar.target("ipc");
+                probe.arg("show");
+                if output(probe, deadline)?.status.success() {
+                    return Ok(Some(bar));
+                }
+            }
+        }
+        Ok(None)
     }
 
     pub fn start(
@@ -215,6 +228,7 @@ impl Installation {
         path: &Path,
         fallback: bool,
         profile: Option<&str>,
+        explicit: bool,
     ) -> Result<StartOutcome> {
         let deadline = Instant::now() + LIMIT;
         // Serialize the check and launch for this installation. Keep -n as
@@ -227,14 +241,21 @@ impl Installation {
                 Err(TryLockError::Error(error)) => return Err(error.into()),
             }
         }
+        let validate = || {
+            let snapshot = pleat::snapshot(path, &self.defaults, profile);
+            if let Some(error) = snapshot.inspection.errors.first() {
+                bail!("{}", crate::terminal::diagnostic(error));
+            }
+            Ok(snapshot)
+        };
         if let Some(bar) = self.find(deadline)? {
             Self::check_legacy(bar.legacy)?;
+            if explicit {
+                validate()?;
+            }
             return Ok(StartOutcome::AlreadyRunning(bar.ready()?));
         }
-        let snapshot = pleat::snapshot(path, &self.defaults, profile);
-        if let pleat::Outcome::Error(error) = &snapshot.outcome {
-            bail!("{error}");
-        }
+        let snapshot = validate()?;
         let launch = format!("{}-{:?}", std::process::id(), std::time::SystemTime::now());
         let mut qs = self.bar_command(fallback, profile)?;
         qs.arg("-d").env("PLEAT_LAUNCH", &launch);
@@ -261,6 +282,15 @@ impl Installation {
 }
 
 impl Bar {
+    fn new(id: String, legacy: bool, deadline: Instant) -> Result<Self> {
+        ensure!(!id.is_empty(), "Missing Quickshell instance ID");
+        Ok(Self {
+            id,
+            legacy,
+            deadline,
+        })
+    }
+
     pub(super) fn target(&self, action: &str) -> Command {
         let mut qs = Command::new("qs");
         qs.args([action, "--id", &self.id]);
@@ -293,7 +323,7 @@ impl Bar {
             eprint!("{}", String::from_utf8_lossy(&result.stderr));
             return Ok(ExitCode::from(result.status.code().unwrap_or(1) as u8));
         }
-        while instances(self.deadline)
+        while instances(None, self.deadline)
             .context("Could not confirm shutdown")?
             .iter()
             .any(|instance| instance.id == self.id)

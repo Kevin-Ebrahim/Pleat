@@ -219,6 +219,7 @@ fn run(args: Args) -> Result<ExitCode> {
         println!("{}", path.display());
         return Ok(ExitCode::SUCCESS);
     }
+    let explicit = args.config.is_some() || flag;
     let fallback = args.config.is_none() && !personal.is_file();
     let path = std::path::absolute(if fallback {
         defaults.join("pleat.yaml")
@@ -282,7 +283,7 @@ fn run(args: Args) -> Result<ExitCode> {
         return Ok(ExitCode::from(failed as u8));
     }
     if matches!(command, Start) {
-        terminal::started(&installation.start(&path, fallback, profile)?);
+        terminal::started(&installation.start(&path, fallback, profile, explicit)?);
         return Ok(ExitCode::SUCCESS);
     }
     let result = snapshot(&path, defaults, profile);

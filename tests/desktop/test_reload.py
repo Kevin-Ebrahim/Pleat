@@ -1122,6 +1122,35 @@ islands:
 
 
 class LauncherMigrationTest(SwayTest):
+    def test_same_installation_on_two_displays_uses_the_local_bar(self):
+        first = self.home / "first.yaml"
+        second = self.home / "second.yaml"
+        first.write_text("islands: [{widgets: [timer]}]")
+        second.write_text("islands: [{widgets: [stopwatch]}]")
+        self.host = self.start("./pleat", "--config", first)
+        self.wait_for(lambda: self.ipc("status").stdout.startswith("{"))
+
+        # Both compositors use the same runtime directory and installation.
+        original = self.env.pop("WAYLAND_DISPLAY")
+        self.start("sway", "-c", self.home / "sway.conf")
+        display = self.wait_for(lambda: next((p for p in self.home.glob("wayland-*")
+                                             if p.is_socket() and p.name != original), None))
+        self.env["WAYLAND_DISPLAY"] = display.name
+
+        def run(*args):
+            return subprocess.check_output([ROOT / "pleat", *args], env=self.env, text=True, timeout=6)
+
+        self.assertIn("Started Pleat", run("start", "--config", second))
+        try:
+            self.assertIn("already running", run("start"))
+            self.assertEqual(json.loads(run("status"))["config"]["path"], str(second))
+            self.assertIn("Already up to date", run("reload"))
+        finally:
+            self.assertIn("Stopped Pleat", run("stop"))
+        self.env["WAYLAND_DISPLAY"] = original
+        self.assertEqual(json.loads(run("status"))["config"]["path"], str(first))
+
+
     def test_manage_old_instance_after_native_directory_moves(self):
         binary = self.home / "pleat"
         built = ROOT / "target/release/pleat"
@@ -1237,7 +1266,11 @@ class FirstLaunchTest(SwayTest):
         self.assertEqual(sum("Started Pleat" in reply for reply in replies), 1, replies)
         self.assertEqual(sum("already running" in reply for reply in replies), 1, replies)
         state = json.loads(run("pleat", "status").stdout)["config"]
-        repeated = run("pleat", "start", "--config", self.home / "missing.yaml")
+        for option, value in [("--config", self.home / "missing.yaml"), ("--profile", "missing")]:
+            invalid = run("pleat", "start", option, value)
+            self.assertEqual(invalid.returncode, 1)
+            self.assertIn("missing", invalid.stderr)
+        repeated = run("pleat", "start")
         repeated.check_returncode()
         self.assertIn("already running", repeated.stdout)
         self.assertIn("~/.config/pleat/pleat.yaml", repeated.stdout)
