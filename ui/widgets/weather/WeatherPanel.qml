@@ -3,7 +3,7 @@ import QtQuick
 import Quickshell
 import "../.."
 
-Column {
+Item {
     id: root
     required property var weather
     readonly property var tones: weather.tones
@@ -21,7 +21,9 @@ Column {
     readonly property var reading: hours[selected]
     readonly property var sky: reading ? weather.condition(reading.code, reading.daylight) : null
     readonly property bool now: day === 0 && selected === 0
-    spacing: 14
+    readonly property int rowHeight: 36
+    readonly property int forecastHeight: 7 * rowHeight + 6 * week.spacing
+    implicitHeight: weather.location || reading ? footer.y + footer.height : status.implicitHeight
 
     function inspectRain() {
         const end = weather.forecast?.rain_at
@@ -45,26 +47,35 @@ Column {
         color: root.tones.muted
         textFormat: Text.PlainText
     }
-    Label {
+    Column {
+        id: status
         width: parent.width
-        visible: !root.reading || root.weather.stale
-        wrapMode: Text.Wrap
-        text: !root.weather.location ? "Set latitude and longitude under location in your weather widget."
-            : root.weather.stale ? "Showing the last forecast. Data may be out of date."
-            : root.weather.failed ? "Forecast unavailable" : "Getting forecast…"
-    }
-    PanelButton {
-        visible: root.weather.failed
-        enabled: !root.weather.loading
-        width: root.width
-        tones: root.tones
-        secondary: true
-        label: enabled ? "Retry" : "Updating…"
-        onActivated: root.weather.updateForecast()
+        anchors.verticalCenter: parent.verticalCenter
+        visible: !root.reading
+        spacing: 14
+        Label {
+            width: parent.width
+            wrapMode: Text.Wrap
+            horizontalAlignment: root.weather.location ? Text.AlignHCenter : Text.AlignLeft
+            text: !root.weather.location ? "Set latitude and longitude under location in your weather widget."
+                : root.weather.failed && !root.weather.loading ? "Forecast unavailable" : "Getting forecast…"
+        }
+        PanelButton {
+            width: 112
+            visible: root.weather.failed
+            enabled: !root.weather.loading
+            anchors.horizontalCenter: parent.horizontalCenter
+            tones: root.tones
+            secondary: true
+            label: enabled ? "Retry" : "Updating…"
+            onActivated: root.weather.updateForecast()
+        }
     }
     SegmentedControl {
         id: period
-        visible: !!root.reading
+        visible: !!root.reading || !!root.weather.location
+        enabled: !!root.reading
+        opacity: enabled ? 1 : 0.5
         width: parent.width
         tones: root.tones
         accented: true
@@ -73,9 +84,10 @@ Column {
         onChosen: index => root.weekly = index === 1
     }
     Column {
+        y: period.height + 14
         width: parent.width
         visible: !!root.reading && !root.weekly
-        spacing: 12
+        spacing: 19
         Item {
             width: parent.width; height: 46
             Glyph {
@@ -140,8 +152,9 @@ Column {
     }
     Column {
         id: week
+        y: period.height + 14
         width: parent.width
-        visible: root.weekly
+        visible: !!root.reading && root.weekly
         spacing: 2
         ListHover { id: hover }
         Repeater {
@@ -153,7 +166,7 @@ Column {
                 required property var modelData
                 readonly property var sky: root.weather.condition(modelData.code)
                 readonly property bool chosen: root.day === index
-                width: week.width; height: 36
+                width: week.width; height: root.rowHeight
                 label: ""
                 Accessible.name: [modelData.name, sky.label, modelData.low + "° to " + modelData.high + "°"].join(", ")
                 Accessible.selected: chosen
@@ -216,25 +229,36 @@ Column {
             }
         }
     }
-    PanelButton {
-        width: parent.width
-        visible: root.weather.rainSoon
-        tones: root.tones
-        label: "Rain likely within 30 min"
-        backgroundColor: Qt.alpha(tones.accent, 0.12)
-        onActivated: root.inspectRain()
-    }
-    PanelButton {
+    Item {
+        id: footer
         visible: !!root.reading
-        anchors.right: parent.right
-        tones: root.tones
-        height: 24
-        fontSize: 10
-        label: "Open-Meteo ↗"
-        labelColor: tones.muted
-        labelOpacity: 0.78 + 0.22 * highlight
-        Accessible.role: Accessible.Link
-        Accessible.name: "Open-Meteo data licence"
-        onActivated: Quickshell.execDetached(["xdg-open", "https://open-meteo.com/en/licence"])
+        y: week.y + root.forecastHeight + 14
+        width: parent.width; height: 29
+        PanelButton {
+            width: Math.min(160, parent.width - credit.width - 4)
+            visible: root.weather.rainSoon || root.weather.stale
+            enabled: !root.weather.stale || !root.weather.loading
+            tones: root.tones
+            fontSize: root.narrow ? 10 : 12
+            label: root.weather.stale ? (enabled ? "Stale · Retry" : "Updating…")
+                : root.narrow ? "Rain ≤30 min" : "Rain within 30 min"
+            backgroundColor: Qt.alpha(tones.accent, 0.12)
+            onActivated: {
+                if (root.weather.stale) root.weather.updateForecast()
+                else root.inspectRain()
+            }
+        }
+        PanelButton {
+            id: credit
+            anchors.right: parent.right
+            tones: root.tones
+            fontSize: 10
+            label: "Open-Meteo ↗"
+            labelColor: tones.muted
+            labelOpacity: 0.78 + 0.22 * highlight
+            Accessible.role: Accessible.Link
+            Accessible.name: "Open-Meteo data licence"
+            onActivated: Quickshell.execDetached(["xdg-open", "https://open-meteo.com/en/licence"])
+        }
     }
 }

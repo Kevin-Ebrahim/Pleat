@@ -67,6 +67,7 @@ fi
                 if (action === "bar") return state.suffix
                 if (action === "failed") return String(state.failed && !state.loading)
                 if (!page) return "closed"
+                if (action === "height") return String(page.implicitHeight)
                 if (page.weekly) return "week"
                 return [page.day, page.reading.hour].join(",")
             }
@@ -88,8 +89,10 @@ fi
         self.wait_for(lambda: json.loads(self.ipc("status").stdout)["activities"]["left"]["current"] == "timer")
         click(640, 58)
         self.wait_for(lambda: probe() == "0,16")
+        height = probe("height")
         click(1170, 132)
         self.wait_for(lambda: probe() == "week")
+        self.assertEqual(probe("height"), height)
         click(1100, 220)
         self.wait_for(lambda: probe() == "1,16")
         click(975, 259)
@@ -102,9 +105,12 @@ fi
         probe("refresh")
         self.wait_for(lambda: probe("failed") == "true")
         self.assertEqual(probe("bar"), "22°")
+        self.assertEqual(probe("height"), height)
         forecast.write_text(json.dumps(dict(days=days, rain_at=None)))
         probe("refresh")
         self.wait_for(lambda: probe("ready") == "true")
+        self.assertEqual(probe("height"), height)
+
         def refresh(updated):
             forecast.write_text(json.dumps(dict(days=updated)))
             probe("refresh")
