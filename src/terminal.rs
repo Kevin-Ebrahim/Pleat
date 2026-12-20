@@ -31,7 +31,7 @@ pub fn heading(message: &str) -> String {
 
 // Some older validators and YAML errors still start with a plain filename.
 // Only abbreviate the leading path. The rest can include literal user input.
-fn leading_path(mut message: String) -> String {
+pub(crate) fn leading_path(mut message: String) -> String {
     if let Some(home) = home()
         && let Some(rest) = message.strip_prefix(home.to_string_lossy().trim_end_matches('/'))
         && rest.starts_with('/')

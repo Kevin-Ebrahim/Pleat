@@ -988,3 +988,117 @@ fn package_inspection_keeps_saved_shortcuts_out_of_runtime_watches() {
     assert!(json.get("config").is_some(), "{json}");
     assert!(!json["watch"].as_array().unwrap().contains(&json!(note)));
 }
+
+#[test]
+fn changes_ignore_unrelated_provider_failures_but_require_readable_profiles() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let layout = root.join("pleat.yaml");
+    fs::create_dir(root.join("widgets")).unwrap();
+    fs::write(root.join("widgets/broken.yaml"), "icon: [").unwrap();
+    fs::write(&layout, "islands: [{widgets: [broken, missing, other]}]\nwidgets: {other: {use: timer, settings: {wrong: true}}}").unwrap();
+    run(root, &["new", "note", "--template", "popup"], true);
+    run(root, &["install", "note", "--config", "pleat.yaml"], true);
+    let update = ["update", "note", "--config", "pleat.yaml", "--dry-run"];
+    let remove = ["remove", "note", "--config", "pleat.yaml", "--dry-run"];
+    fs::write(root.join("note/extra"), "new file").unwrap();
+    run(root, &update, true);
+    run(root, &update[..4], true);
+    assert!(root.join("widgets/note/extra").is_file());
+    fs::write(&layout, "islands: []\nprofiles: {work: work.yaml}").unwrap();
+    fs::write(root.join("work.yaml"), "widgets: [").unwrap();
+    for command in [&update[..], &update[..4]] {
+        let output = run(root, command, true);
+        assert!(String::from_utf8_lossy(&output.stdout).contains("up to date"));
+    }
+    reject(
+        root,
+        &remove,
+        "cannot establish package dependencies for profile work",
+    );
+    fs::write(&layout, "islands: [{widgets: [broken]}]").unwrap();
+    run(root, &remove, true);
+    run(root, &remove[..4], true);
+    assert!(!root.join("widgets/note").exists());
+}
+
+#[test]
+fn setting_failures_identify_the_definition_and_the_winning_value() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    fs::create_dir(root.join("note")).unwrap();
+    let source = root.join("note/widget.yaml");
+    let original = "source: timer\nsettings: {n: {type: integer, default: 1, min: 1, max: 10}}";
+    fs::write(&source, original).unwrap();
+    fs::write(root.join("pleat.yaml"), "islands: [{widgets: [reader]}]\nprofiles: {work: work.yaml}\nwidgets: {reader: {use: note, settings: {n: 2}}}").unwrap();
+    fs::write(
+        root.join("work.yaml"),
+        "widgets:\n  reader: {settings: {n: 7}}",
+    )
+    .unwrap();
+    run(root, &["install", "note", "--config", "pleat.yaml"], true);
+    let update = ["update", "note", "--config", "pleat.yaml", "--dry-run"];
+    for (candidate, expected) in [
+        (original.replace("max: 10", "max: 6"), "integer from 1 to 6"),
+        ("source: timer".to_owned(), "setting not declared"),
+    ] {
+        fs::write(&source, candidate).unwrap();
+        for args in [&update[..], &update[..4]] {
+            let err = String::from_utf8(run(root, args, false).stderr).unwrap();
+            for text in [
+                "work.yaml: line 2",
+                "reader.n received 7",
+                "integer from 1 to 10",
+                expected,
+                "installed copy is unchanged",
+            ] {
+                assert!(err.contains(text), "{err}");
+            }
+        }
+    }
+    fs::write(
+        root.join("widgets/other.yaml"),
+        original.replace("max: 10", "max: 3"),
+    )
+    .unwrap();
+    fs::write(
+        root.join("work.yaml"),
+        "widgets: {other: {settings: {n: 7}}}",
+    )
+    .unwrap();
+    fs::write(
+        &source,
+        format!("{original}\ninteractions: {{left: 'popup:other'}}"),
+    )
+    .unwrap();
+    let err = String::from_utf8(run(root, &update, false).stderr).unwrap();
+    assert!(
+        err.contains("other.n received 7") && err.contains("integer from 1 to 3"),
+        "{err}"
+    );
+    assert!(
+        !err.contains("integer from 1 to 10") && !err.contains(".tmp"),
+        "{err}"
+    );
+    assert_eq!(
+        fs::read_to_string(root.join("widgets/note/widget.yaml")).unwrap(),
+        original
+    );
+}
+
+#[test]
+fn changing_a_button_cannot_strand_an_implicit_clock_shortcut() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    fs::create_dir(root.join("desk")).unwrap();
+    let manifest = root.join("desk/widget.yaml");
+    fs::write(&manifest, "source: timer").unwrap();
+    fs::write(root.join("pleat.yaml"), "islands: [{widgets: [desk, timer]}]\nwidgets: {timer: {interactions: {right: 'popup:bar.clock'}}}").unwrap();
+    run(root, &["install", "desk", "--config", "pleat.yaml"], true);
+    fs::write(&manifest, "source: clock").unwrap();
+    reject(
+        root,
+        &["update", "desk", "--config", "pleat.yaml"],
+        "popup target 'bar.clock'",
+    );
+}

@@ -1,3 +1,4 @@
+mod report;
 use super::{
     Operation,
     source::Source,
@@ -244,15 +245,46 @@ impl Change<'_> {
         } else {
             WidgetChange::Install(candidate.clone())
         };
-        let usage = validate_widget_change(layout, &defaults, id, proposal).map_err(|error| {
-            explain(error, &candidate, &target, proposed.as_ref(), old.is_some())
-        })?;
+        if old == proposed {
+            let previous = old.as_ref().unwrap();
+            ensure!(
+                Receipt::read(&target, id)? == *previous,
+                "installation changed, retry"
+            );
+            previous.check(&target)?;
+            println!("{id} is up to date.");
+            return Ok(());
+        }
+        let assessment =
+            validate_widget_change(layout, &defaults, id, proposal).map_err(|error| {
+                explain(error, &candidate, &target, proposed.as_ref(), old.is_some())
+            })?;
         if let Some(previous) = &old {
             ensure!(
                 Receipt::read(&target, id)? == *previous,
                 "installation changed, retry"
             );
             previous.check(&target)?;
+        }
+        let usage = assessment.usage;
+        if !assessment.problems.is_empty() {
+            let source = &proposed.as_ref().unwrap().origin;
+            let at = report::Location {
+                candidate: &candidate,
+                source,
+            };
+            let installed = old
+                .as_ref()
+                .and_then(|_| DefinitionInfo::read(&target).ok());
+            let mut messages = assessment
+                .problems
+                .iter()
+                .map(|problem| at.problem(id, problem, installed.as_ref()))
+                .collect::<Vec<_>>();
+            if old.is_some() {
+                messages.push("The installed copy is unchanged.".to_owned());
+            }
+            anyhow::bail!("{}", messages.join("\n"));
         }
         if removing {
             let reasons = usage
@@ -283,9 +315,7 @@ impl Change<'_> {
             proposed.as_ref(),
             usage,
         )?;
-        if old == proposed {
-            println!("{id} is up to date.");
-        } else if dry_run {
+        if dry_run {
             println!("Would {} {id} at {}", plan.verb, path(&target));
         } else if removing {
             fs::rename(&target, stage.path().join("removed"))?;
@@ -357,12 +387,11 @@ fn explain(
     let Some(receipt) = proposed else {
         return error;
     };
-    let source = &receipt.origin;
-    let location = match &source.reference {
-        Some(reference) => format!("{}@{reference}", source.source),
-        None => source.source.clone(),
+    let at = report::Location {
+        candidate,
+        source: &receipt.origin,
     };
-    let mut message = format!("{error:#}").replace(&*candidate.to_string_lossy(), &location);
+    let mut message = pleat::render_error(&error, |p| at.file(p), |s| at.legacy(s));
     if installed {
         message.push_str("\nThe installed copy is unchanged.")
     }

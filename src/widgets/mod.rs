@@ -1,7 +1,7 @@
 mod catalogue;
 mod change;
 pub use catalogue::{DefinitionInfo, Listing, Lookup, catalogue, entries, lookup};
-pub use change::{Usage, WidgetChange, usage, validate_widget_change};
+pub use change::{Assessment, ChangeProblem, Usage, WidgetChange, usage, validate_widget_change};
 mod controls;
 mod icons;
 mod inspect;

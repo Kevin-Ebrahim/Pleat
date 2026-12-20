@@ -15,8 +15,20 @@ pub struct Usage {
     pub missing: BTreeSet<String>,
 }
 
+pub struct ChangeProblem {
+    pub profile: String,
+    pub definition: Option<String>,
+    pub error: LayoutError,
+}
+
+#[derive(Default)]
+pub struct Assessment {
+    pub usage: Usage,
+    pub problems: Vec<ChangeProblem>,
+}
+
 pub fn usage(layout: &Path, defaults: &Path) -> Result<Usage> {
-    profiles(layout, defaults, None)
+    Ok(profiles(layout, defaults, None)?.usage)
 }
 
 pub fn validate_widget_change(
@@ -24,12 +36,17 @@ pub fn validate_widget_change(
     defaults: &Path,
     id: &str,
     proposal: WidgetChange,
-) -> Result<Usage> {
+) -> Result<Assessment> {
     profiles(layout, defaults, Some((id, proposal)))
 }
 
-fn profiles(layout: &Path, defaults: &Path, change: Option<(&str, WidgetChange)>) -> Result<Usage> {
-    let mut usage = Usage::default();
+fn profiles(
+    layout: &Path,
+    defaults: &Path,
+    change: Option<(&str, WidgetChange)>,
+) -> Result<Assessment> {
+    let mut result = Assessment::default();
+    let usage = &mut result.usage;
     let library = || {
         Library::directories(
             layout,
@@ -40,21 +57,29 @@ fn profiles(layout: &Path, defaults: &Path, change: Option<(&str, WidgetChange)>
     let mut files = Files::new();
     let empty = Catalog::new(library(), Layout::empty(layout, &mut files)?);
     let mut unplaced = empty.definition_names();
+    let mut clock_source_changed = false;
     if let Some((id, proposal)) = &change {
         if matches!(proposal, WidgetChange::Remove) {
             unplaced.remove(*id);
         } else {
             unplaced.insert(id.to_string());
-            empty
-                .resolve(id, &mut files)
+            let proposed = empty.resolve(id, &mut files);
+            proposed
                 .provider
                 .with_context(|| format!("invalid package '{id}'"))?;
+            let previous = Library::directories(layout, defaults, None)
+                .load(id, &mut files)
+                .ok()
+                .and_then(|(_, doc)| Source::from_definition(doc.value()));
+            clock_source_changed =
+                (proposed.source == Some(Source::Clock)) != (previous == Some(Source::Clock));
         }
     }
 
     let mut catalogs = Vec::new();
     if layout.try_exists()? {
-        let document = read(layout)?;
+        let document =
+            read(layout).context("cannot establish package dependencies from the layout")?;
         let profiles = section(document.value(), "profiles", "profiles")?;
         for profile in std::iter::once("base").chain(profiles.keys().map(String::as_str)) {
             if profile != "base"
@@ -64,7 +89,10 @@ fn profiles(layout: &Path, defaults: &Path, change: Option<(&str, WidgetChange)>
                 usage.skipped.push(profile.to_owned());
                 continue;
             }
-            let selected = Layout::read(layout, &mut files, Some(profile), &mut None)?;
+            let selected = Layout::read(layout, &mut files, Some(profile), &mut None)
+                .with_context(|| {
+                    format!("cannot establish package dependencies for profile {profile}")
+                })?;
             for name in selected
                 .buttons()
                 .chain(selected.overrides.value().keys())
@@ -78,22 +106,30 @@ fn profiles(layout: &Path, defaults: &Path, change: Option<(&str, WidgetChange)>
         catalogs.push(("base".into(), empty));
     }
 
-    let mut validation = Ok(());
     for (profile, catalog) in catalogs {
-        let (mut inspection, providers) = catalog.package_inspection(&unplaced, &mut files);
-        if let Some((id, proposal)) = &change
-            && validation.is_ok()
-        {
-            validation = catalog
-                .check_change(id, proposal, &mut inspection, &providers, &mut files)
-                .with_context(|| format!("{} (profile {profile})", layout.display()));
-        }
+        let mut inspection = catalog.package_inspection(&unplaced, &mut files);
         usage.missing.extend(
             inspection
                 .missing_definitions()
                 .into_iter()
                 .map(str::to_owned),
         );
+        if let Some((id, proposal)) = &change
+            && !matches!(proposal, WidgetChange::Remove)
+        {
+            let installing = matches!(proposal, WidgetChange::Install(_));
+            ensure!(
+                !installing || catalog.layout.definition_id(id) == *id,
+                "'{id}' is already a named instance in profile {profile}. Choose another ID with --as"
+            );
+            result.problems.extend(catalog.affected_problems(
+                id,
+                installing,
+                &profile,
+                &mut inspection,
+                clock_source_changed,
+            ));
+        }
         usage.references.extend(
             inspection
                 .references
@@ -102,21 +138,11 @@ fn profiles(layout: &Path, defaults: &Path, change: Option<(&str, WidgetChange)>
         );
         usage.checked.push(profile);
     }
-    if let Some((id, WidgetChange::Remove)) = change
-        && usage.references.iter().any(|(_, r)| r.definition == id)
-    {
-        return Ok(usage);
-    }
-    validation?;
-    Ok(usage)
+    Ok(result)
 }
 
 impl Catalog {
-    fn package_inspection(
-        &self,
-        unplaced: &BTreeSet<String>,
-        files: &mut Files,
-    ) -> (Inspection, Vec<Widget>) {
+    fn package_inspection(&self, unplaced: &BTreeSet<String>, files: &mut Files) -> Inspection {
         let mut report = self.layout_references();
         let providers = self.providers(files, &mut report, None);
         let mut widgets = providers.widgets;
@@ -139,68 +165,98 @@ impl Catalog {
             }
         }
         report.references.extend(saved);
-        (report, widgets)
+        // Recheck popup capability with all incoming sites, including
+        // saved gestures. Reuse already attempted providers and their errors.
+        report
+            .errors
+            .retain(|e| !matches!(e.failure, Failure::Popup(_)));
+        for (target, sites) in report.popup_sites(None) {
+            if let Some(widget) = widgets.iter().find(|w| w.id == target) {
+                if let Err(error) = widget.require_popup(&sites) {
+                    report.record(Failure::Popup(target), error);
+                }
+            } else if report.details(&target).is_none() {
+                if Layout::is_bar_element(&target) {
+                    report.record(
+                        Failure::Popup(target.clone()),
+                        sites[0]
+                            .error(format!("popup target '{target}' has no available provider"))
+                            .with_related(&sites[1..]),
+                    );
+                } else {
+                    let resolution = self.resolve(&target, files);
+                    if let Some(widget) = self.provider(&target, resolution, &mut report)
+                        && let Err(error) = widget.require_popup(&sites)
+                    {
+                        report.record(Failure::Popup(target), error);
+                    }
+                }
+            }
+        }
+        report
     }
 
-    fn check_change(
+    fn affected_problems(
         &self,
         id: &str,
-        proposal: &WidgetChange,
+        installing: bool,
+        profile: &str,
         report: &mut Inspection,
-        providers: &[Widget],
-        files: &mut Files,
-    ) -> Result<()> {
-        let installing = matches!(proposal, WidgetChange::Install(_));
-        ensure!(
-            !installing || self.layout.definition_id(id) == id,
-            "'{id}' is already a named instance. Choose another ID with --as"
-        );
-        for r in &report.references {
-            let ReferenceKind::Popup { from, .. } = &r.kind else {
+        clock_source_changed: bool,
+    ) -> Vec<ChangeProblem> {
+        let changed = |name: &str| self.layout.definition_id(name) == id;
+        // A changed button can also remove or restore the implicit clock.
+        let clock_changed = clock_source_changed
+            && !self.layout.clock_placed
+            && self.layout.buttons().any(|name| changed(name));
+        let affected = |name: &str| changed(name) || (name == "bar.clock" && clock_changed);
+        let errors = std::mem::take(&mut report.errors);
+        let sites = |target: &str| {
+            report
+                .incoming_shortcuts(target)
+                .filter(|r| {
+                    affected(target)
+                        || matches!(&r.kind, ReferenceKind::Popup {from, ..} if affected(from))
+                })
+                .map(|r| r.site.clone())
+                .collect::<Vec<_>>()
+        };
+        let mut problems = Vec::new();
+        for mut error in errors {
+            if installing && error.missing_definition().is_some() {
                 continue;
+            }
+            let relevant = match &error.failure {
+                Failure::Activity(name) | Failure::Feedback(name) => changed(name),
+                Failure::MultipleAudio(names) => names
+                    .iter()
+                    .any(|name| changed(name) || !sites(name).is_empty()),
+                Failure::Provider(name) | Failure::Popup(name) => {
+                    affected(name) || !sites(name).is_empty()
+                }
+                Failure::Layout => true,
             };
-            if r.definition != id && self.layout.definition_id(from) != id {
+            if !relevant {
                 continue;
             }
-            let target = &r.instance;
-            if let Some(widget) = providers.iter().find(|w| w.id == *target) {
-                widget.require_popup(std::slice::from_ref(&r.site))?;
-                continue;
-            }
-            ensure!(
-                !Layout::is_bar_element(target),
-                r.site
-                    .error(format!("popup target '{target}' has no available provider"))
-            );
-            match self.resolve(target, files).provider {
-                Ok(found) => found.widget.require_popup(std::slice::from_ref(&r.site))?,
-                Err(e) if installing && e.is::<package::MissingDefinition>() => {
-                    report.errors.push(LayoutError {
-                        failure: Failure::Provider(target.clone()),
-                        cause: e,
-                        context: None,
-                    });
-                }
-                Err(error) => {
-                    return Err(error.context(r.site.error(format!("popup target '{target}'"))));
-                }
-            }
-        }
-        if let Some(index) = report.errors.iter().position(|e| {
-            if let Failure::Provider(name) = &e.failure
-                && !report.requires_provider(name)
-                && self.layout.definition_id(name) != id
+            if let Failure::Provider(name) = &error.failure
+                && let Some((first, rest)) = sites(name).split_first()
             {
-                return false;
+                error.context = Some(Box::new(
+                    first
+                        .error(format!("popup target '{name}'"))
+                        .with_related(rest),
+                ));
             }
-            !installing || e.missing_definition().is_none()
-        }) {
-            let error = report.errors.remove(index);
-            return Err(match error.context {
-                Some(site) => error.cause.context(*site),
-                None => error.cause,
+            let definition = error
+                .rejected_setting()
+                .map(|setting| self.layout.definition_id(&setting.instance).to_owned());
+            problems.push(ChangeProblem {
+                profile: profile.into(),
+                definition,
+                error,
             });
         }
-        Ok(())
+        problems
     }
 }
