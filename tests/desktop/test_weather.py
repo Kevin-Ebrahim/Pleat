@@ -34,10 +34,26 @@ widgets:
             ]) for i, name in enumerate(["Today", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"])
         ]
         forecast.write_text(json.dumps(dict(days=days, rain_at=now+900)))
+        coast = [dict(days[0], hours=[dict(days[0]["hours"][0], temperature=14)])] + days[1:]
+        (self.home / "coast").write_text(json.dumps(dict(days=coast, rain_at=now+900)))
+        cities = self.home / "cities"
+        cities.write_text(json.dumps([
+            dict(id=1, name="Cape Town", admin1="Western Cape", country="South Africa",
+                 latitude=-33.92, longitude=18.42),
+            dict(id=2, name="Cape Coral", admin1="Florida", country="United States",
+                 latitude=26.56, longitude=-81.95),
+        ]))
         helper = self.home / "helper"
         helper.write_text(f"""#!/bin/sh
 if [ "$1" = weather-forecast ]; then
-  cat "$HOME/forecast"
+  echo "$2 $3" > "$HOME/coordinates"
+  if [ "$2" = "-33.92" ]; then
+    cat "$HOME/coast"
+  else
+    cat "$HOME/forecast"
+  fi
+elif [ "$1" = weather-cities ]; then
+  [ "$3" = cape ] && cat "$HOME/cities"
 else
   exec "{ROOT / 'pleat'}" "$@"
 fi
@@ -58,6 +74,15 @@ fi
                     keys.mouseClick(panel.contentItem, Number(x), Number(y))
                     return "ok"
                 }
+                if (action === "rain") return String(state.rainSoon)
+                if (action === "city") return state.location?.name ?? ""
+                if (action === "search") return page.searching ? "open" : "closed"
+                if (action === "escape") keys.keyClick(Qt.Key_Escape)
+                if (action === "type") {
+                    for (const key of [Qt.Key_C, Qt.Key_A, Qt.Key_P, Qt.Key_E]) keys.keyClick(key)
+                }
+                if (action === "searchFailed") return String(page.cityPicker.failed)
+                if (action === "count") return String(page.cityPicker.results.length)
                 if (action === "refresh") state.updateForecast()
                 if (action === "timer") bar.findWidget("timer").provider.start()
                 if (action === "ready") return String(!state.loading && !state.failed)
@@ -75,7 +100,7 @@ fi
                 if (!page) return "closed"
                 if (action === "height") return String(page.implicitHeight)
                 if (page.weekly) return "week"
-                return [page.day, page.reading.hour].join(",")
+                return page.reading ? [page.day, page.reading.hour].join(",") : "loading"
             }
         """))
         self.host = self.start("qs", "-n", "-p", shell)
@@ -153,5 +178,32 @@ fi
         refresh(late)
         self.assertEqual(probe("enter"), "1,23")
         self.assertEqual(probe("home"), "1,0")
+
+        click(1040, 78)
+        self.assertEqual(probe("search"), "open")
+        probe("escape")
+        self.assertEqual(probe("search"), "closed")
+        self.assertEqual(probe(), "1,0")
+        click(1040, 78)
+        cities.rename(self.home / "offline")
+        probe("type")
+        self.wait_for(lambda: probe("searchFailed") == "true")
+        self.assertEqual(probe("city"), "Johannesburg")
+        (self.home / "offline").rename(cities)
+        probe("enter")
+        self.wait_for(lambda: probe("count") == "2")
+        probe("down")
+        probe("enter")
+        self.wait_for(lambda: probe("city") == "Cape Town" and probe("ready") == "true")
+        self.assertEqual((self.home / "coordinates").read_text().strip(), "-33.92 18.42")
+        self.assertEqual(probe(), "0,15")
+        self.assertEqual(probe("bar"), "14°")
+        self.assertEqual(probe("rain"), "true")
+        click(1040, 78)
+        self.assertEqual(probe("count"), "2")
+        click(1040, 224)
+        self.wait_for(lambda: probe("city") == "Johannesburg" and probe("ready") == "true")
+        self.assertEqual((self.home / "coordinates").read_text().strip(), "-26.2 28.04")
+        self.assertEqual(probe("rain"), "false")
         self.assertNotRegex((self.home / "test.log").read_text(),
                             r"TypeError|ReferenceError|Binding loop|Unable to assign|Cannot assign")

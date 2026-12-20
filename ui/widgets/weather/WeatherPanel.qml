@@ -30,9 +30,90 @@ Item {
     readonly property bool now: day === 0 && selected === 0
     readonly property int rowHeight: 36
     readonly property int forecastHeight: 7 * rowHeight + 6 * week.spacing
-    implicitHeight: weather.location || reading ? footer.y + footer.height : status.implicitHeight
+    implicitHeight: footer.y + footer.height
+
+    property bool searching: false
+    readonly property alias cityPicker: picker
+    function openSearch() {
+        searching = true
+        picker.searchField.input.forceActiveFocus()
+    }
+    function closeSearch() {
+        searching = false
+        picker.reset()
+        forceActiveFocus()
+    }
+    function handleEscape() {
+        if (!searching) return false
+        closeSearch()
+        return true
+    }
+    readonly property Component panelHeader: Component {
+        Item {
+            PanelButton {
+                id: trigger
+                visible: !root.searching
+                x: -Style.rowInset
+                width: Math.min(parent.width - x, name.implicitWidth + 2 * Style.rowInset + 23)
+                height: parent.height
+                tones: root.tones
+                label: ""
+                Accessible.name: "Choose city, " + name.text
+                onActivated: root.openSearch()
+                PanelTitle {
+                    id: name
+                    x: Style.rowInset
+                    width: parent.width - 2 * x - 23
+                    tones: root.tones
+                    text: root.weather.location?.name ?? "Choose city"
+                }
+                Glyph {
+                    x: name.x + name.width + 6
+                    anchors.verticalCenter: parent.verticalCenter
+                    size: 17
+                    tint: root.tones.muted
+                    icon: "󰅀"
+                    fallback: "⌄"
+                }
+                PanelHint {
+                    tones: root.tones
+                    label: name.text
+                    requested: name.truncated && (trigger.hovered || trigger.activeFocus)
+                }
+            }
+            PanelBackButton {
+                id: back
+                visible: root.searching
+                tones: root.tones
+                onActivated: root.closeSearch()
+            }
+            PanelTitle {
+                visible: root.searching
+                x: back.titleX
+                width: parent.width - x
+                tones: root.tones
+                text: "Choose city"
+            }
+        }
+    }
+    WeatherCityPicker {
+        id: picker
+        width: parent.width
+        visible: root.searching
+        weather: root.weather
+        onChosen: city => {
+            if (city.id !== root.weather.location?.id) {
+                root.weekly = false
+                root.selectedTime = 0
+                root.followToday = true
+                root.weather.selectCity(city)
+            }
+            root.closeSearch()
+        }
+    }
 
     function inspectRain() {
+        if (searching) closeSearch()
         const end = weather.forecast?.rain_at
         if (!end) return
         for (let i = 0; i < days.length; ++i) {
@@ -55,13 +136,13 @@ Item {
         id: status
         width: parent.width
         anchors.verticalCenter: parent.verticalCenter
-        visible: !root.reading
+        visible: !root.searching && !root.reading
         spacing: 14
         Label {
             width: parent.width
             wrapMode: Text.Wrap
-            horizontalAlignment: root.weather.location ? Text.AlignHCenter : Text.AlignLeft
-            text: !root.weather.location ? "Set latitude and longitude under location in your weather widget."
+            horizontalAlignment: Text.AlignHCenter
+            text: !root.weather.location ? "Choose a city above to see its forecast."
                 : root.weather.failed && !root.weather.loading ? "Forecast unavailable" : "Getting forecast…"
         }
         PanelButton {
@@ -77,7 +158,7 @@ Item {
     }
     SegmentedControl {
         id: period
-        visible: !!root.reading || !!root.weather.location
+        visible: !root.searching && (!!root.reading || !!root.weather.location)
         enabled: !!root.reading
         opacity: enabled ? 1 : 0.5
         width: parent.width
@@ -90,7 +171,7 @@ Item {
     Column {
         y: period.height + 14
         width: parent.width
-        visible: !!root.reading && !root.weekly
+        visible: !root.searching && !!root.reading && !root.weekly
         spacing: 19
         Item {
             width: parent.width; height: 46
@@ -161,7 +242,7 @@ Item {
         id: week
         y: period.height + 14
         width: parent.width
-        visible: !!root.reading && root.weekly
+        visible: !root.searching && !!root.reading && root.weekly
         spacing: 2
         ListHover { id: hover }
         Repeater {
@@ -241,7 +322,7 @@ Item {
     }
     Item {
         id: footer
-        visible: !!root.reading
+        visible: !root.searching && !!root.reading
         y: week.y + root.forecastHeight + 14
         width: parent.width; height: 29
         PanelButton {

@@ -13,6 +13,7 @@ Column {
     required property Component delegate
     required property string hint
     required property string emptyMessage
+    property string noMatchesMessage: "No matches"
     property var searchText: entry => entry.name.toLowerCase()
     property var keyFor: entry => entry
     property var canChoose: entry => true
@@ -22,7 +23,7 @@ Column {
     property int rowSpacing: 0
     property PanelField searchField: search
     readonly property string query: searchField.input.text.trim().toLowerCase()
-    readonly property var results: query ? entries.filter((entry, i) => searchText(entry, i).includes(query)) : entries
+    readonly property var results: query && searchText ? entries.filter((entry, i) => searchText(entry, i).includes(query)) : entries
     // Replacing an array model resets ListView's scroll and keyboard selection.
     // Keep the existing delegates when another batch of results arrives.
     ListModel { id: rows; dynamicRoles: true }
@@ -86,7 +87,7 @@ Column {
     Text {
         visible: !list.count
         width: parent.width
-        text: root.query ? "No matches" : root.emptyMessage
+        text: root.query ? root.noMatchesMessage : root.emptyMessage
         color: root.tones.muted
         font.family: root.tones.family
         font.pixelSize: 13

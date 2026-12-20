@@ -184,21 +184,58 @@ pub fn print_forecast(latitude: f64, longitude: f64) -> Result<ExitCode> {
         &daily=temperature_2m_max,temperature_2m_min,weather_code\
         &minutely_15=rain,showers&forecast_minutely_15=6&timeformat=unixtime"
     );
+    let response: Response = request(&url, &[])?;
+    println!("{}", serde_json::to_string(&response.forecast()?)?);
+    Ok(ExitCode::SUCCESS)
+}
+
+#[derive(Deserialize)]
+struct Search {
+    #[serde(default)]
+    results: Vec<City>,
+}
+
+#[derive(Deserialize, Serialize)]
+struct City {
+    id: u64,
+    name: String,
+    admin1: Option<String>,
+    country: Option<String>,
+    latitude: f64,
+    longitude: f64,
+}
+
+pub fn print_cities(name: &str) -> Result<ExitCode> {
+    let name = name.trim();
+    ensure!(
+        (2..=128).contains(&name.chars().count()),
+        "invalid city name"
+    );
+    let search: Search = request(
+        "https://geocoding-api.open-meteo.com/v1/search",
+        &[("name", name), ("count", "10")],
+    )?;
+    println!("{}", serde_json::to_string(&search.results)?);
+    Ok(ExitCode::SUCCESS)
+}
+
+fn request<T: serde::de::DeserializeOwned>(url: &str, params: &[(&str, &str)]) -> Result<T> {
     let config = ureq::Agent::config_builder()
         .https_only(true)
         .timeout_global(Some(Duration::from_secs(15)))
         .build();
-    let body = ureq::Agent::new_with_config(config)
-        .get(&url)
+    let mut request = ureq::Agent::new_with_config(config).get(url);
+    for (key, value) in params {
+        request = request.query(key, value);
+    }
+    let body = request
         .call()
         .context("weather request failed")?
         .body_mut()
         .with_config()
         .limit(512 * 1024)
         .read_to_vec()?;
-    let response: Response = serde_json::from_slice(&body)?;
-    println!("{}", serde_json::to_string(&response.forecast()?)?);
-    Ok(ExitCode::SUCCESS)
+    Ok(serde_json::from_slice(&body)?)
 }
 
 #[cfg(test)]

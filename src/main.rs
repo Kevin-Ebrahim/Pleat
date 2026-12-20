@@ -122,6 +122,8 @@ Use pleat widget <COMMAND> --help for options.")]
     #[command(hide = true)]
     WorldZones,
     #[command(hide = true)]
+    WeatherCities { name: String },
+    #[command(hide = true)]
     WeatherForecast {
         #[arg(allow_negative_numbers = true)]
         latitude: f64,
@@ -212,6 +214,7 @@ fn run(args: Args) -> Result<ExitCode> {
         SaveTimer { id, expected, next } => {
             return state::save_timer(&id, &expected, &next);
         }
+        WeatherCities { name } => return weather::print_cities(&name),
         WeatherForecast {
             latitude,
             longitude,

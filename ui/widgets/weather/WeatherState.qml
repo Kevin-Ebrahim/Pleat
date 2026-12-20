@@ -6,7 +6,28 @@ import "../.."
 
 WidgetState {
     id: root
-    readonly property var location: spec.location
+    readonly property string executable: Quickshell.env("PLEAT_EXECUTABLE") || Quickshell.shellDir + "/../pleat"
+    readonly property WidgetStore store: WidgetStore { spec: root.spec }
+    readonly property string defaults: JSON.stringify(spec.location ?? null)
+    readonly property var configured: spec.location ? {id: 0, name: title, latitude: spec.location.latitude,
+        longitude: spec.location.longitude} : null
+    property var recent: []
+    property bool useDefault: true
+    readonly property var location: useDefault ? configured : recent[0]
+    readonly property var choices: !configured ? recent : useDefault ? [configured, ...recent] : [...recent, configured]
+
+    function selectCity(city) {
+        if (city.id === location?.id) return
+        forecast = null
+        failed = false
+        notifiedUntil = 0
+        useDefault = city.id === 0
+        if (!useDefault) recent = [city, ...recent.filter(c => c.id !== city.id)].slice(0, 5)
+        store.save({defaults, recent, useDefault})
+        if (loading) fetch.running = false
+        else updateForecast()
+    }
+
     property var forecast: null
     readonly property var current: forecast?.days[0].hours[0] ?? null
     readonly property bool loading: fetch.running
@@ -34,18 +55,31 @@ WidgetState {
     readonly property double minute: Math.floor(clock.date.getTime() / 60000)
     property double requested: 0
     onMinuteChanged: if (requested) refresh()
-    Component.onCompleted: refresh()
+    Component.onCompleted: {
+        const saved = store.load(null)
+        if (saved?.defaults === defaults && Array.isArray(saved.recent) && saved.recent.length) {
+            recent = saved.recent
+            useDefault = saved.useDefault
+        }
+        refresh()
+    }
     onRefresh: if (!requested || Math.abs(minute - requested) >= 10) updateForecast()
     function updateForecast() {
         if (!location || loading) return
         requested = minute
-        fetch.exec([Quickshell.env("PLEAT_EXECUTABLE") || Quickshell.shellDir + "/../pleat",
+        fetch.cityId = location.id
+        fetch.exec([executable,
             "weather-forecast", String(location.latitude), String(location.longitude)])
     }
     property Process request: Process {
         id: fetch
+        property double cityId: 0
         stdout: StdioCollector { id: output }
         onExited: code => {
+            if (cityId !== root.location?.id) {
+                Qt.callLater(root.updateForecast)
+                return
+            }
             let result
             try { result = code === 0 ? JSON.parse(output.text) : null }
             catch (error) { result = null }

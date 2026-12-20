@@ -27,7 +27,7 @@ IslandReveal {
     function prune() {
         if (!queue.length) return
         const live = queue.filter(entry => entry.slot?.provider?.available
-            && (entry.alert ? clock.feedback.configured(entry.slot.provider)
+            && (entry.alert ? entry.slot.provider.rainSoon && clock.feedback.configured(entry.slot.provider)
                             : clock.model.members.includes(entry.slot) && !entry.slot.provider.activityActive))
         if (live.length !== queue.length) queue = live
     }

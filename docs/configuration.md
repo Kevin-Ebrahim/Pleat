@@ -579,8 +579,9 @@ the home city. See [World clock](usage.md#world-clock) for controls.
 
 ## Weather
 
-Add `weather` to an island and set its coordinates under `widgets`.
-Use the name you want to see in the panel as the label.
+Add `weather` to an island and [choose a city](usage.md#weather) in
+the panel. To set a default location, give the widget a label and
+coordinates.
 
 ```yaml
 islands:
@@ -593,9 +594,13 @@ widgets:
     location: {latitude: -26.2, longitude: 28.04}
 ```
 
-Pleat sends the coordinates to [Open-Meteo](https://open-meteo.com/en/docs)
-every ten minutes. A city centre is enough. Without a location, the
-widget shows a setup hint and makes no requests.
+Pleat saves the last selection and up to five recent cities locally.
+Changing the configured coordinates resets the selection.
+
+City searches send the name you type to [Open-Meteo](https://open-meteo.com/en/docs/geocoding-api)
+after two characters. Location data comes from [GeoNames](https://www.geonames.org/).
+Once you choose or configure a location, Pleat sends its coordinates to
+[Open-Meteo](https://open-meteo.com/en/docs) every ten minutes for the forecast.
 
 For rain notices, add the widget ID to the clock island's
 `dynamic.feedback` list. Leave the weather button in its own island.

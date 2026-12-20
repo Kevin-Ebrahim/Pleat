@@ -257,6 +257,7 @@ Item {
             onVisibleChanged: if (!visible && root.host.anchor === slot) root.host.dismiss()
             Connections {
                 target: slot.provider as WeatherState
+                function onRainSoonChanged() { if (!target?.rainSoon) root.islandFeedback.completion.prune() }
                 function onRainExpected() { root.islandFeedback.completion.alert(slot, "Rain likely soon") }
             }
             Connections {

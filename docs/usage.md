@@ -102,11 +102,17 @@ coordinates, such as UTC, have no daylight estimate or map pin.
 
 ## Weather
 
-[Set a location](configuration.md#weather) to see the temperature in °C
-and current conditions in the bar. Click the temperature to open
-**Hourly**. The line shows temperature and the bars show the chance of
-precipitation. Move across the chart or focus it and press Left or Right
-to check a time. Times use the forecast location's time zone.
+Click the weather icon, then **Choose city**. Type a city name and
+select a result, or press Down and Enter. To switch cities, click the
+city name at the top of the forecast. You can pick a recent city or
+return to your [configured location](configuration.md#weather).
+Press Escape to go back without changing cities.
+
+The bar shows the temperature in °C and current conditions. Click the
+temperature to open **Hourly**. The line shows temperature and the
+bars show the chance of precipitation. Move across the chart or focus
+it and press Left or Right to check a time. Times use the forecast
+location's time zone.
 
 Choose **Week** to compare the daily lows and highs. Select a day to
 see its hourly forecast. Pleat keeps the same hour selected when
