@@ -2491,6 +2491,11 @@ fn creation_never_prompts_in_a_pipe() {
     assert_eq!(output.status.code(), Some(2));
     assert!(String::from_utf8_lossy(&output.stderr).contains("directory"));
     assert!(output.stdout.is_empty());
+    let output = run(dir.path(), &["new", "--template", "popup"], false);
+    assert_eq!(output.status.code(), Some(2));
+    assert!(output.stdout.is_empty());
+    assert!(dir.path().read_dir().unwrap().next().is_none());
+
     let output = run(
         dir.path(),
         &["new", "reading-note", "--template", "popup"],

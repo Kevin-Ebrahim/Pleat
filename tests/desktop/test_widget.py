@@ -1,6 +1,8 @@
 """Run the standalone widget preview beside a real bar on a private display."""
 
 import json
+import os
+import select
 import signal
 import subprocess
 import tempfile
@@ -9,6 +11,78 @@ from pathlib import Path
 
 from .pleat_cli import ROOT
 from .sway import SwayTest
+
+
+def terminal(test):
+    master, slave = os.openpty()
+    test.addCleanup(os.close, master)
+    test.addCleanup(os.close, slave)
+    return master, slave
+
+
+def read_available(master):
+    output = bytearray()
+    while select.select([master], [], [], 0)[0]:
+        output.extend(os.read(master, 4096))
+    return output
+
+
+class CreationTest(unittest.TestCase):
+    def setUp(self):
+        self.home = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.env = {"HOME": str(self.home), "PATH": str(self.home)}
+
+    def new(self, answers, *args, code=0):
+        master, slave = terminal(self)
+        if answers:
+            os.write(master, answers)
+        result = subprocess.run([ROOT / "pleat", "widget", "new", *args], cwd=self.home,
+                                env=self.env, stdin=slave, stdout=slave, stderr=slave, timeout=5)
+        output = read_available(master).decode()
+        self.assertEqual(result.returncode, code, output)
+        return output
+
+    def test_retries_invalid_answers_and_leaves_existing_widgets_alone(self):
+        output = self.new(b"BadName\nreading-note\n0\nPoPuP\nmaybe\nNo\n")
+        for description in ("reminder", "copy button", "dynamic island"):
+            self.assertIn(description, output)
+        self.assertIn("lowercase", output)
+        self.assertIn("name or number", output)
+        self.assertIn("yes or no", output)
+        self.assertIn("pleat widget preview ~/reading-note", output)
+        self.assertFalse((self.home / "BadName").exists())
+        panel = self.home / "reading-note/Panel.qml"
+        self.assertTrue(panel.is_file())
+        panel.write_text("local edit")
+        conflict = self.new(b"reading-note\n1\n", code=1)
+        self.assertIn("already contains a widget", conflict)
+        self.assertNotIn("Preview now?", conflict)
+        self.assertEqual(panel.read_text(), "local edit")
+
+    def test_defaults_and_end_of_input_before_and_after_creation(self):
+        self.new(b"early\n\x04", code=1)
+        self.assertFalse((self.home / "early").exists())
+        self.new(b"late\n2\n\x04")
+        self.assertTrue((self.home / "late/Panel.qml").is_file())
+        self.new(b"reminder\n\n\n")
+        self.assertIn("notify-send", (self.home / "reminder/widget.yaml").read_text())
+
+    def test_failed_preview_keeps_the_created_widget(self):
+        output = self.new(b"note\n2\ny\n", code=1)
+        self.assertIn("Install Quickshell", output)
+        self.assertIn("pleat widget preview ~/note", output)
+        self.assertTrue((self.home / "note/Panel.qml").is_file())
+
+    def test_explicit_paths_and_redirected_streams_never_prompt(self):
+        self.assertNotIn("Preview now?", self.new(b"", "explicit"))
+        self.new(b"", "--template", "command", code=2)
+        _, slave = terminal(self)
+        for stdin, stdout in [(slave, subprocess.PIPE), (subprocess.PIPE, slave)]:
+            result = subprocess.run([ROOT / "pleat", "widget", "new"], cwd=self.home,
+                                    env=self.env, stdin=stdin, stdout=stdout,
+                                    stderr=subprocess.PIPE, timeout=5)
+            self.assertEqual(result.returncode, 2)
+            self.assertIn(b"directory", result.stderr)
 
 
 class PreviewLaunchTest(unittest.TestCase):

@@ -1,4 +1,5 @@
 mod distribution;
+mod guide;
 pub(crate) mod lookup;
 pub(crate) mod preview;
 mod source;
@@ -33,9 +34,9 @@ pub enum Operation {
     New {
         /// Omit the directory for guided creation in a terminal
         directory: Option<PathBuf>,
-        /// Choose the starter (default: command)
-        #[arg(long, value_enum, requires = "directory")]
-        template: Option<Template>,
+        /// Choose the starter
+        #[arg(long, value_enum, default_value_t = Template::Command, requires = "directory")]
+        template: Template,
     },
     /// Validate a package or YAML file without running commands or QML
     Check(WidgetInput),
@@ -99,6 +100,12 @@ pub enum Template {
     Activity,
 }
 
+enum Mode {
+    Check,
+    Json { runtime_report: bool },
+    Preview { verbose: bool },
+}
+
 impl Operation {
     pub fn run(
         self,
@@ -106,21 +113,21 @@ impl Operation {
         config: Option<PathBuf>,
         runtime_report: bool,
     ) -> Result<ExitCode> {
-        let input = match &self {
+        match self {
             Self::New {
-                directory,
+                directory: None,
+                template,
+            } => guide::run(template),
+            Self::New {
+                directory: Some(path),
                 template,
             } => {
-                let Some(directory) = directory else {
-                    return guided();
-                };
-                create(
-                    &std::path::absolute(directory)?,
-                    template.unwrap_or(Template::Command),
-                )?;
-                return Ok(ExitCode::SUCCESS);
+                create(&std::path::absolute(path)?, template)?;
+                Ok(ExitCode::SUCCESS)
             }
-            Self::Check(input) | Self::Preview { input, .. } => input,
+            Self::Check(input) if json => input.run(Mode::Json { runtime_report }),
+            Self::Check(input) => input.run(Mode::Check),
+            Self::Preview { input, verbose } => input.run(Mode::Preview { verbose }),
             _ => {
                 let explicit = config.is_some();
                 let layout = std::path::absolute(config.unwrap_or_else(layout::personal))?;
@@ -131,12 +138,17 @@ impl Operation {
                         crate::terminal::printable(&crate::terminal::path(&layout))
                     );
                 }
-                return distribution::run(self, &layout, json);
+                distribution::run(self, &layout, json)
             }
-        };
-        let path = std::path::absolute(&input.path)?;
-        let result = widget_snapshot_with(&path, &input.set);
-        if json {
+        }
+    }
+}
+
+impl WidgetInput {
+    fn run(self, mode: Mode) -> Result<ExitCode> {
+        let path = std::path::absolute(self.path)?;
+        let result = widget_snapshot_with(&path, &self.set);
+        if let Mode::Json { runtime_report } = mode {
             if runtime_report {
                 println!("{}", preview::report(&result)?);
             } else {
@@ -163,13 +175,13 @@ impl Operation {
         let widget = config
             .widget(&manifest.id)
             .context("missing standalone provider")?;
-        if let Self::Preview { verbose, .. } = &self {
+        if let Mode::Preview { verbose } = mode {
             preview::intro(manifest, widget, instance);
             Installation::locate()?.preview(
                 &result,
                 &manifest.definition.path,
-                *verbose,
-                &input.set,
+                verbose,
+                &self.set,
             )?;
         } else {
             preview::check(manifest, widget, instance);
@@ -251,53 +263,4 @@ fn create(directory: &Path, template: Template) -> Result<()> {
         crate::terminal::quote(directory)
     );
     Ok(())
-}
-
-fn guided() -> Result<ExitCode> {
-    use std::io::{self, IsTerminal, Write};
-    if !io::stdin().is_terminal() || !io::stdout().is_terminal() {
-        eprintln!("Supply a directory in scripts, e.g. pleat widget new reading-note");
-        return Ok(ExitCode::from(2));
-    }
-    fn ask(prompt: &str) -> Result<String> {
-        print!("{prompt} ");
-        io::stdout().flush()?;
-        let mut input = String::new();
-        ensure!(io::stdin().read_line(&mut input)? > 0, "Input closed");
-        Ok(input.trim().to_owned())
-    }
-    let id = ask("Widget name (e.g. reading-note)")?;
-    ensure!(
-        valid_widget_id(&id),
-        "Use a lowercase name with letters, digits and hyphens."
-    );
-    println!(
-        "  1  Command    Run a command when clicked.
-  2  Popup      Open a QML panel with a copy button.
-  3  Activity   Add a counter beside the clock."
-    );
-    let template = loop {
-        match ask("Template [1]")?.to_ascii_lowercase().as_str() {
-            "" | "1" | "command" => break Template::Command,
-            "2" | "popup" => break Template::Popup,
-            "3" | "activity" => break Template::Activity,
-            _ => println!("Choose 1, 2 or 3."),
-        }
-    };
-    let directory = std::path::absolute(id)?;
-    create(&directory, template)?;
-    if matches!(
-        ask("Preview now? [y/N]")?.to_ascii_lowercase().as_str(),
-        "y" | "yes"
-    ) {
-        return Operation::Preview {
-            input: WidgetInput {
-                path: directory,
-                set: Vec::new(),
-            },
-            verbose: false,
-        }
-        .run(false, None, false);
-    }
-    Ok(ExitCode::SUCCESS)
 }
