@@ -40,6 +40,7 @@ defaults: {popup: {duration: 0}}
                 }
                 const [kind, value] = action.split(":")
                 if (kind === "text") return find(sheet, item => item.text === value) ? "yes" : "no"
+                if (kind === "icon") return find(sheet, item => item.label === value)?.icon ?? ""
                 if (kind === "apps") return find(sheet, item => item.rows?.length > 0) ? "ready" : "waiting"
                 if (kind === "launcher") {
                     const button = find(sheet, item => item.label === "Open btop ↗")
@@ -98,8 +99,9 @@ defaults: {popup: {duration: 0}}
         self.assertEqual(self.ipc("drive", "apps").stdout.strip(), "ready")
         click("tab:History")
         click("range:5 minutes")
+        self.assertEqual(self.ipc("drive", "icon:Pause").stdout.strip(), "󰏤")
         click("pause:Pause")
-        expect("Resume")
+        self.assertEqual(self.ipc("drive", "icon:Resume").stdout.strip(), "󰐊")
         click("resume:Resume")
         click("gear:Widget settings")
         click("mode:Solo")

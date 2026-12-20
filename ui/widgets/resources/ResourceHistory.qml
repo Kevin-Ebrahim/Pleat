@@ -131,7 +131,7 @@ Column {
         }
     }
     Item {
-        width: parent.width; height: 30
+        width: parent.width; height: pause.height
         Label {
             anchors.verticalCenter: parent.verticalCenter
             width: pause.x - 4
@@ -140,12 +140,14 @@ Column {
             text: !root.current ? "" : root.cursor >= 0 ? root.stamp(root.current.time)
                 : root.stamp(root.points[0].time) + " – " + root.stamp(root.endTime)
         }
-        PanelButton {
+        PanelIconButton {
             id: pause
             anchors.right: parent.right
             tones: root.tones
             secondary: true
             label: root.paused ? "Resume" : "Pause"
+            icon: root.paused ? "󰐊" : "󰏤"
+            fallback: root.paused ? "▶" : "Ⅱ"
             onActivated: {
                 root.cursor = -1
                 root.paused = root.paused ? null : root.history
