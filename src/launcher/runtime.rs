@@ -64,12 +64,23 @@ fn output(mut cmd: Command, deadline: Instant) -> Result<Output> {
     })
 }
 
+// Detached launches and IPC errors can report failures on either stream.
+fn diagnostics(result: &Output) -> String {
+    [&result.stdout, &result.stderr]
+        .into_iter()
+        .map(|bytes| String::from_utf8_lossy(bytes).trim().to_owned())
+        .filter(|part| !part.is_empty())
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
 fn reply(cmd: Command, deadline: Instant) -> Result<String> {
     let result = output(cmd, deadline)?;
     ensure!(
         result.status.success(),
-        "Could not contact the running bar. {}",
-        String::from_utf8_lossy(&result.stderr).trim()
+        "Quickshell failed ({}). {}",
+        result.status,
+        diagnostics(&result)
     );
     Ok(String::from_utf8(result.stdout)?.trim().to_owned())
 }
@@ -89,7 +100,16 @@ fn instances(shell: Option<&Path>, deadline: Instant) -> Result<Vec<Instance>> {
         cmd.arg("--all");
     }
     cmd.arg("--json");
-    let data = reply(cmd, deadline).context("Could not list Quickshell instances")?;
+    let data = reply(cmd, deadline).map_err(|error| {
+        if error
+            .downcast_ref::<std::io::Error>()
+            .is_some_and(|e| e.kind() == std::io::ErrorKind::NotFound)
+        {
+            error.context(super::QS_HELP)
+        } else {
+            error.context("Could not list Quickshell instances")
+        }
+    })?;
     // Quickshell 0.3.2 reports both kinds of empty list as plain text.
     if data == "No running instances." || data.starts_with("No running instances for \"") {
         return Ok(Vec::new());
@@ -110,7 +130,9 @@ pub struct Summary {
 
 impl Summary {
     fn parse(text: &str) -> Result<Self> {
-        let summary: Self = serde_json::from_str(text).context("Invalid bar summary")?;
+        let summary: Self = serde_json::from_str(text).context(
+            "Invalid bar summary. If the bar is running an older version, restart with `pleat stop` and `pleat start`"
+        )?;
         ensure!(
             summary.path.is_absolute() && !summary.profile.is_empty() && !summary.screen.is_empty(),
             "Incomplete bar summary"
@@ -131,6 +153,21 @@ pub struct SettingChange {
     pub after: Option<Value>,
 }
 
+fn setting_changes<'de, D: serde::Deserializer<'de>>(
+    input: D,
+) -> Result<Vec<SettingChange>, D::Error> {
+    let changes = Vec::<SettingChange>::deserialize(input)?;
+    if changes
+        .iter()
+        .any(|s| s.before.is_none() && s.after.is_none())
+    {
+        return Err(serde::de::Error::custom(
+            "a changed setting needs an old or new value",
+        ));
+    }
+    Ok(changes)
+}
+
 #[derive(Deserialize)]
 #[serde(tag = "action")]
 pub enum Change {
@@ -142,6 +179,7 @@ pub enum Change {
     },
     Updated {
         id: String,
+        #[serde(deserialize_with = "setting_changes")]
         settings: Vec<SettingChange>,
     },
 }
@@ -264,8 +302,13 @@ impl Installation {
         ensure!(
             result.status.success(),
             "Could not start Pleat. {}",
-            String::from_utf8_lossy(&result.stderr).trim()
+            diagnostics(&result)
         );
+        self.confirm_start(deadline, &launch)
+            .with_context(|| format!("Could not confirm startup. {}", diagnostics(&result)))
+    }
+
+    fn confirm_start(&self, deadline: Instant, launch: &str) -> Result<StartOutcome> {
         let bar = loop {
             if let Some(bar) = self.find(deadline)? {
                 break bar;
@@ -274,7 +317,7 @@ impl Installation {
         };
         let summary = bar.ready()?;
         ensure!(
-            summary.launch.as_deref() == Some(&launch),
+            summary.launch.as_deref() == Some(launch),
             "A different bar started. Check `pleat status`."
         );
         Ok(StartOutcome::Started(summary))
@@ -320,7 +363,7 @@ impl Bar {
     pub fn stop(self) -> Result<ExitCode> {
         let result = output(self.target("kill"), self.deadline)?;
         if !result.status.success() {
-            eprint!("{}", String::from_utf8_lossy(&result.stderr));
+            eprintln!("Could not stop Pleat. {}", diagnostics(&result));
             return Ok(ExitCode::from(result.status.code().unwrap_or(1) as u8));
         }
         while instances(None, self.deadline)
@@ -334,12 +377,14 @@ impl Bar {
     }
 
     pub fn reload(self) -> Result<ReloadOutcome> {
-        let id = self.rpc(&["requestReload"])?;
+        let id = self.rpc(&["requestReload"]).context(
+            "Could not request a confirmed reload. If the bar is running an older version, restart with `pleat stop` and `pleat start`"
+        )?;
         ensure!(
             id.split_once('/').is_some_and(
                 |(session, seq)| !session.is_empty() && seq.parse::<NonZeroU64>().is_ok()
             ),
-            "Bar did not acknowledge the reload. Restart Pleat to enable confirmation."
+            "Bar did not acknowledge the reload. Restart with `pleat stop` and `pleat start` to enable confirmation."
         );
         loop {
             let result = self

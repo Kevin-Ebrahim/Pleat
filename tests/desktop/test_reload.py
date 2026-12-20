@@ -10,6 +10,15 @@ from .pleat_cli import ROOT, snapshot
 from .sway import SwayTest
 
 
+def terminal_status(binary, env):
+    reader, writer = os.openpty()
+    with os.fdopen(reader, "rb") as terminal:
+        with os.fdopen(writer, "wb") as output:
+            result = subprocess.run([binary, "status"], env=env, stdout=output,
+                                    stderr=subprocess.PIPE, text=True, timeout=6)
+        return result, " ".join(terminal.read1(4096).decode().split()) if result.returncode == 0 else ""
+
+
 class ReloadSession(SwayTest):
     def setUp(self):
         super().setUp()
@@ -104,12 +113,8 @@ widgets: {reps: {settings: {increment: 4}}}
             self.assertIn(text, failed.stderr)
         self.expect(2, ["timer"], False, "must be at most 10")
 
-        reader, writer = os.openpty()
-        with os.fdopen(reader, "rb") as terminal:
-            with os.fdopen(writer, "wb") as output:
-                subprocess.run([ROOT / "pleat", "status"], env=self.env, stdout=output,
-                               stderr=subprocess.PIPE, check=True, timeout=6)
-            status = " ".join(terminal.read1(4096).decode().split())
+        result, status = terminal_status(ROOT / "pleat", self.env)
+        result.check_returncode()
         for text in ("Config ~/pleat.yaml", "Profile desk", "Display HEADLESS-1", "Revision 2",
                      "Widgets 3", "Last error", "~/desk.yaml", "must be at most 10"):
             self.assertIn(text, status)
@@ -1150,6 +1155,33 @@ class LauncherMigrationTest(SwayTest):
         self.env["WAYLAND_DISPLAY"] = original
         self.assertEqual(json.loads(run("status"))["config"]["path"], str(first))
 
+
+    def test_shell_without_confirmation_support_reports_how_to_restart(self):
+        binary = self.home / "pleat"
+        built = ROOT / "target/release/pleat"
+        shutil.copy2(built if built.exists() else ROOT / "pleat", binary)
+        ui = self.home / "ui"
+        ui.mkdir()
+        (ui / "qmldir").touch()
+        (ui / "shell.qml").write_text("""import Quickshell
+import Quickshell.Io
+ShellRoot {
+    IpcHandler {
+        target: "pleat"
+        function status(): string { return '{"legacy":true}' }
+        function reload(): void {}
+    }
+}""")
+        self.host = self.start("qs", "-p", ui)
+        self.wait_for(lambda: self.ipc("status").stdout.startswith("{"))
+        self.assertEqual(json.loads(subprocess.check_output([binary, "status"], env=self.env, timeout=5)),
+                         {"legacy": True})
+        status, _ = terminal_status(binary, self.env)
+        reload = subprocess.run([binary, "reload"], env=self.env, text=True, capture_output=True, timeout=6)
+        for command in (status, reload):
+            self.assertNotEqual(command.returncode, 0)
+            self.assertIn("pleat stop", command.stderr)
+            self.assertIn("pleat start", command.stderr)
 
     def test_manage_old_instance_after_native_directory_moves(self):
         binary = self.home / "pleat"

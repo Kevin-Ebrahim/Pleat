@@ -137,14 +137,15 @@ impl Installation {
     }
 }
 
+const QS_HELP: &str =
+    "could not launch Quickshell (qs). Install Quickshell 0.3.2 and put qs on PATH";
+
 fn launch_error(error: anyhow::Error, bytes: usize) -> anyhow::Error {
     match error.downcast_ref::<io::Error>().map(io::Error::kind) {
         Some(io::ErrorKind::ArgumentListTooLong) => anyhow::anyhow!(
             "Quickshell launch exceeded the system argument or environment limit (PLEAT_SNAPSHOT is {bytes} bytes). Reduce the layout or the environment size"
         ),
-        Some(_) => error.context(
-            "could not launch Quickshell (qs). Install Quickshell 0.3.2 and put qs on PATH",
-        ),
+        Some(_) => error.context(QS_HELP),
         None => error,
     }
 }

@@ -78,6 +78,7 @@ esac"#,
     for reply in [
         r#"{"state":"applied"}"#,
         r#"{"state":"applied","revision":4,"details":[{"action":"Added"}]}"#,
+        r#"{"state":"applied","revision":4,"details":[{"action":"Updated","id":"reps","settings":[{"key":"increment"}]}]}"#,
         r#"{"state":"rejected","error":"bad input"}"#,
         r#"{"state":"unchanged","revision":0}"#,
         r#"{"state":"failed","error":"validator exited"}"#,
@@ -90,6 +91,56 @@ esac"#,
         assert!(
             !out.status.success() && out.stdout.is_empty(),
             "{reply}: {out:?}"
+        );
+    }
+}
+
+#[test]
+fn launcher_preserves_quickshell_diagnostics_when_confirmation_fails() {
+    let dir = fixture();
+    let root = dir.path();
+    fs::write(root.join("layout.yaml"), "islands: []").unwrap();
+    let failure = |action: &str| {
+        let mut cmd = isolated(Path::new(BINARY), root);
+        if action == "start" {
+            cmd.args(["--config", "layout.yaml"]);
+        }
+        let out = cmd.arg(action).output().unwrap();
+        assert!(!out.status.success() && out.stdout.is_empty(), "{out:?}");
+        String::from_utf8(out.stderr).unwrap()
+    };
+    assert!(failure("start").contains("put qs on PATH"));
+    fake_qs(
+        root,
+        r#"
+case "$1" in
+    list) if [ -f attempted ]; then echo 'discovery failed'; exit 1; fi; echo '[]' ;;
+    -d) echo attempted > attempted
+        echo '@shell.qml[2:8]: Unexpected token'
+        echo 'Failed to load configuration' >&2 ;;
+esac"#,
+    );
+    let message = failure("start");
+    for detail in [
+        "@shell.qml[2:8]",
+        "Failed to load configuration",
+        "discovery failed",
+    ] {
+        assert!(message.contains(detail), "{message}");
+    }
+    fake_qs(
+        root,
+        r#"
+case "$1" in
+    list) printf '[{"id":"local","config_path":"%s/shell.qml"}]' "$3" ;;
+    kill|ipc) echo 'error from stdout'; echo 'error from stderr' >&2; exit 1 ;;
+esac"#,
+    );
+    for action in ["stop", "reload"] {
+        let message = failure(action);
+        assert!(
+            message.contains("error from stdout") && message.contains("error from stderr"),
+            "{message}"
         );
     }
 }
