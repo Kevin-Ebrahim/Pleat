@@ -56,11 +56,11 @@ Item {
         }
     }
     Repeater {
-        model: root.hours
+        model: root.count
         delegate: Item {
             id: point
             required property int index
-            required property var modelData
+            readonly property var reading: root.hours[index]
             readonly property bool chosen: index === root.selected
             x: root.xAt(index)
             Rectangle {
@@ -81,9 +81,9 @@ Item {
             Rectangle {
                 anchors.horizontalCenter: parent.horizontalCenter
                 width: Math.min(10, root.step * 0.56)
-                height: Math.max(2, (point.modelData.chance ?? 0) * 0.42)
+                height: Math.max(2, (point.reading?.chance ?? 0) * 0.42)
                 y: 116 - height; radius: width / 2
-                visible: point.modelData.chance != null
+                visible: point.reading?.chance != null
                 color: root.tones.accent
                 opacity: point.chosen ? 1 : 0.5
             }
@@ -91,7 +91,7 @@ Item {
                 y: 125
                 visible: point.index % root.stride === 0
                 anchors.horizontalCenter: parent.horizontalCenter
-                text: root.today && !point.index ? "Now" : String(point.modelData.hour).padStart(2, "0")
+                text: root.today && !point.index ? "Now" : String(point.reading?.hour).padStart(2, "0")
                 font.family: root.tones.family
                 font.pixelSize: 11
                 font.bold: point.chosen
@@ -120,7 +120,8 @@ Item {
         }
         function inspect(x) {
             const index = Math.round((x - 15) / Math.max(1, root.step))
-            root.inspected(Math.max(0, Math.min(root.count - 1, index)))
+            const next = Math.max(0, Math.min(root.count - 1, index))
+            if (next !== root.selected) root.inspected(next)
         }
         onPressed: mouse => {
             forceActiveFocus()

@@ -30,7 +30,10 @@ SearchList {
         failed = false
         matches = []
         if (search.running) search.running = false
-        if (query.length >= 2) delay.start()
+        if (query.length < 2) return
+        const cached = weather.searches.find(item => item.query === query)
+        if (cached) matches = cached.cities
+        else delay.start()
     }
     Timer {
         id: delay
@@ -47,7 +50,7 @@ SearchList {
         stdout: StdioCollector { id: output }
         onExited: code => {
             if (term !== root.query) {
-                if (root.query.length >= 2 && !delay.running) delay.start()
+                if (root.query.length >= 2 && !root.matches.length && !delay.running) delay.start()
                 return
             }
             let cities
@@ -55,6 +58,8 @@ SearchList {
             catch (error) { cities = null }
             root.failed = !Array.isArray(cities)
             root.matches = root.failed ? [] : cities
+            if (root.matches.length)
+                root.weather.searches = [{query: term, cities}, ...root.weather.searches].slice(0, 8)
         }
     }
     delegate: PanelButton {

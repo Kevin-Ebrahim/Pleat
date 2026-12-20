@@ -60,6 +60,10 @@ fi
 """)
         helper.chmod(0o755)
         self.env.update(PLEAT_EXECUTABLE=str(helper), PLEAT_SNAPSHOT=json.dumps(snapshot(layout)))
+        # Control the forecast clock without waiting for the next refresh.
+        provider = shell / "widgets/weather/WeatherState.qml"
+        provider.write_text(provider.read_text().replace("readonly property double minute:",
+                                                         "property double minute:"))
         source = shell / "shell.qml"
         source.write_text(source.read_text().replace("import QtQuick", "import QtQuick\nimport QtTest")
                           .replace("id: panel", "id: panel; TestCase { id: keys; when: false }")
@@ -83,6 +87,7 @@ fi
                 }
                 if (action === "searchFailed") return String(page.cityPicker.failed)
                 if (action === "count") return String(page.cityPicker.results.length)
+                if (action === "advance") state.minute += 10
                 if (action === "refresh") state.updateForecast()
                 if (action === "timer") bar.findWidget("timer").provider.start()
                 if (action === "ready") return String(!state.loading && !state.failed)
@@ -199,11 +204,25 @@ fi
         self.assertEqual(probe(), "0,15")
         self.assertEqual(probe("bar"), "14°")
         self.assertEqual(probe("rain"), "true")
+        # A repeat search and a return to a fresh forecast work offline.
+        cities.rename(self.home / "offline")
+        click(1040, 78)
+        probe("type")
+        self.assertEqual(probe("count"), "2")
+        probe("escape")
         click(1040, 78)
         self.assertEqual(probe("count"), "2")
         click(1040, 224)
-        self.wait_for(lambda: probe("city") == "Johannesburg" and probe("ready") == "true")
-        self.assertEqual((self.home / "coordinates").read_text().strip(), "-26.2 28.04")
+        self.assertEqual(probe("city"), "Johannesburg")
+        self.assertEqual(probe(), "0,23")
         self.assertEqual(probe("rain"), "false")
+        self.assertEqual((self.home / "coordinates").read_text().strip(), "-33.92 18.42")
+        probe("advance")
+        self.wait_for(lambda: probe("ready") == "true")
+        self.assertEqual((self.home / "coordinates").read_text().strip(), "-26.2 28.04")
+        click(1040, 78)
+        click(1040, 224)
+        self.wait_for(lambda: probe("bar") == "14°")
+        self.assertEqual((self.home / "coordinates").read_text().strip(), "-33.92 18.42")
         self.assertNotRegex((self.home / "test.log").read_text(),
                             r"TypeError|ReferenceError|Binding loop|Unable to assign|Cannot assign")

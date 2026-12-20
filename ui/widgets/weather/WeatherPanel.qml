@@ -12,10 +12,11 @@ Item {
     readonly property int low: Math.min(...days.map(d => d.low))
     readonly property int high: Math.max(low + 1, ...days.map(d => d.high))
     property bool weekly: false
+    onWeeklyChanged: if (weekly) rows.visited = true
     // A local hour can occur twice, and day indices change at midnight.
     property double selectedTime: 0
     readonly property int day: selectedTime
-        ? Math.max(0, days.findIndex(d => d.hours.some(h => h.time === selectedTime))) : 0
+        ? Math.max(0, days.findIndex(d => d.hours[d.hours.length - 1].time >= selectedTime)) : 0
     // Keep the overnight window in place while scrubbing across midnight.
     property bool followToday: true
     readonly property bool todayView: !day || (followToday && day === 1)
@@ -33,14 +34,15 @@ Item {
     implicitHeight: footer.y + footer.height
 
     property bool searching: false
-    readonly property alias cityPicker: picker
+    readonly property WeatherCityPicker cityPicker: picker.item as WeatherCityPicker
     function openSearch() {
         searching = true
-        picker.searchField.input.forceActiveFocus()
+        picker.active = true
+        cityPicker.searchField.input.forceActiveFocus()
     }
     function closeSearch() {
         searching = false
-        picker.reset()
+        cityPicker.reset()
         forceActiveFocus()
     }
     function handleEscape() {
@@ -96,19 +98,22 @@ Item {
             }
         }
     }
-    WeatherCityPicker {
+    Loader {
         id: picker
+        active: false
         width: parent.width
         visible: root.searching
-        weather: root.weather
-        onChosen: city => {
-            if (city.id !== root.weather.location?.id) {
-                root.weekly = false
-                root.selectedTime = 0
-                root.followToday = true
-                root.weather.selectCity(city)
+        sourceComponent: WeatherCityPicker {
+            weather: root.weather
+            onChosen: city => {
+                if (city.id !== root.weather.location?.id) {
+                    root.weekly = false
+                    root.selectedTime = 0
+                    root.followToday = true
+                    root.weather.selectCity(city)
+                }
+                root.closeSearch()
             }
-            root.closeSearch()
         }
     }
 
@@ -247,7 +252,8 @@ Item {
         ListHover { id: hover }
         Repeater {
             id: rows
-            model: root.days.length
+            property bool visited: false
+            model: visited ? root.days.length : 0
             delegate: PanelButton {
                 id: row
                 required property int index
