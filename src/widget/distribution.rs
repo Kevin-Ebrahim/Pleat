@@ -438,7 +438,7 @@ impl Change {
                 return Ok(PackagePlan::Blocked(details, Blocker::InUse));
             }
         } else {
-            details.proposed = Some(DefinitionInfo::read(&details.candidate)?);
+            details.proposed = assessment.proposed;
             if !assessment.problems.is_empty() {
                 return Ok(PackagePlan::Blocked(
                     details,

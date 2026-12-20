@@ -25,6 +25,7 @@ pub struct ChangeProblem {
 #[derive(Default)]
 pub struct Assessment {
     pub usage: Usage,
+    pub proposed: Option<DefinitionInfo>,
     pub problems: Vec<ChangeProblem>,
 }
 
@@ -64,16 +65,18 @@ fn profiles(
             unplaced.remove(*id);
         } else {
             unplaced.insert(id.to_string());
-            let proposed = empty.resolve(id, &mut files);
-            proposed
-                .provider
-                .with_context(|| format!("invalid package '{id}'"))?;
+            let invalid = || format!("invalid package '{id}'");
+            let checked = empty
+                .checked_definition(id, &mut files)
+                .with_context(invalid)?;
+            result.proposed = Some(DefinitionInfo::from_checked(&checked));
+            let proposed = empty.defaults(id, checked).with_context(invalid)?;
             let previous = Library::directories(layout, defaults, None)
                 .load(id, &mut files)
                 .ok()
                 .and_then(|(_, doc)| Source::from_definition(doc.value()));
             clock_source_changed =
-                (proposed.source == Some(Source::Clock)) != (previous == Some(Source::Clock));
+                (proposed.widget.source == Source::Clock) != (previous == Some(Source::Clock));
         }
     }
 
@@ -192,7 +195,15 @@ impl Catalog {
                 }
                 Failure::Layout => true,
             };
-            if !relevant {
+            let affected_asset = error
+                .cause
+                .downcast_ref::<AssetError>()
+                .is_some_and(|asset| {
+                    report.references_to(id).any(|r| {
+                        matches!(r.kind, ReferenceKind::Asset { .. }) && r.site == asset.site
+                    })
+                });
+            if !relevant && !affected_asset {
                 continue;
             }
             if let Failure::Provider(name) = &error.failure

@@ -171,7 +171,7 @@ impl DefinitionFile {
         settings: &mut Object,
         origin: &Field,
         values: &Values,
-        files: &mut Files,
+        files: &mut super::asset::WidgetFiles,
     ) -> Result<()> {
         let mut helpers = Object::new();
         for key in ["status", "action", "slider", "selection", "monitor"] {
@@ -201,22 +201,19 @@ impl DefinitionFile {
             if !program.starts_with("./") {
                 continue;
             }
-            let path = self
-                .path
-                .with_file_name(&*program)
-                .components()
-                .collect::<PathBuf>();
-            let version = assets::versioned_url(&path, files)
-                .filter(|_| access(&path, Access::EXEC_OK).is_ok())
+            let asset = files.locate(&field, program)?;
+            let version = assets::versioned_url_at(&asset.path, &asset.disk, files.watched)
+                .filter(|_| access(&asset.disk, Access::EXEC_OK).is_ok())
                 .ok_or_else(|| super::AssetError {
                     site: field.site(),
                     reason: "expected an executable at",
-                    path: path.clone(),
+                    path: asset.disk,
                 })?;
             // Replacing a helper changes the command's behaviour even if argv
             // stays identical. Keep the version out of the actual executable path.
             helpers.insert(key.into(), version.into());
-            *program = path
+            *program = asset
+                .path
                 .to_str()
                 .context("package command path must be UTF-8")?
                 .to_owned();

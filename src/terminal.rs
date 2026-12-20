@@ -119,6 +119,7 @@ pub fn reference(r: &pleat::Reference) -> String {
         } => format!("{side} of clock"),
         Feedback => "feedback".into(),
         Override => "saved overrides".into(),
+        Asset { path } => format!("uses {}/{}", r.definition, path.display()),
         DefinitionUse => format!("uses {}", r.definition),
         Popup { from, gesture } => printable(&format!("{from}.{gesture} opens popup")),
     }

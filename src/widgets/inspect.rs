@@ -26,6 +26,9 @@ pub enum ReferenceKind {
     Feedback,
     DefinitionUse,
     Override,
+    Asset {
+        path: PathBuf,
+    },
     Popup {
         from: String,
         gesture: String,

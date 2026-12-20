@@ -1,3 +1,4 @@
+mod asset;
 mod catalogue;
 mod change;
 pub use catalogue::{DefinitionInfo, Listing, Lookup, catalogue, entries, lookup};
@@ -82,6 +83,7 @@ struct Resolution {
     values: settings::Values,
     source: Option<Source>,
     targets: Vec<Reference>,
+    assets: Vec<Reference>,
     provider: Result<Resolved>,
     definition_error: Option<anyhow::Error>,
 }
@@ -286,6 +288,7 @@ impl Catalog {
                     values,
                     source: None,
                     targets: Vec::new(),
+                    assets: Vec::new(),
                     provider: Err(error),
                     definition_error: None,
                 };
@@ -316,17 +319,27 @@ impl Catalog {
                 values,
                 source,
                 targets,
+                assets: Vec::new(),
                 provider: Err(anyhow::anyhow!("invalid widget ID '{name}'")),
                 definition_error: loaded.err(),
             };
         }
+        let mut assets = Vec::new();
+        let mut paths = asset::WidgetFiles {
+            watched: files,
+            library: &self.library,
+            instance: name,
+            definition: id,
+            references: &mut assets,
+        };
         let provider = loaded
             .and_then(|loaded| CheckedDefinition::check(id, loaded))
-            .and_then(|checked| self.build(name, id, checked, overrides, files, &mut values));
+            .and_then(|checked| self.build(checked, overrides, &mut paths, &mut values));
         Resolution {
             values,
             source,
             targets,
+            assets,
             provider,
             definition_error: None,
         }
@@ -365,28 +378,36 @@ impl Catalog {
     fn definition(&self, id: &str) -> Result<Resolved> {
         let mut files = Files::new();
         let loaded = self.checked_definition(id, &mut files)?;
+        self.defaults(id, loaded)
+    }
+
+    fn defaults(&self, id: &str, checked: CheckedDefinition) -> Result<Resolved> {
         self.build(
-            id,
-            id,
-            loaded,
+            checked,
             self.layout.overrides.empty(),
-            &mut files,
+            &mut asset::WidgetFiles {
+                watched: &mut Files::new(),
+                library: &self.library,
+                instance: id,
+                definition: id,
+                references: &mut Vec::new(),
+            },
             &mut settings::Values::default(),
         )
     }
 
     fn build(
         &self,
-        name: &str,
-        id: &str,
         CheckedDefinition {
             file,
             doc: mut definition,
         }: CheckedDefinition,
         mut overrides: Document,
-        files: &mut Files,
+        files: &mut asset::WidgetFiles,
         values: &mut settings::Values,
     ) -> Result<Resolved> {
+        let name = files.instance;
+        let id = files.definition;
         let metadata = definition
             .take("metadata")
             .map(|node| node.into_mapping().map(|doc| doc.into_value()))
@@ -395,7 +416,7 @@ impl Catalog {
             settings::resolve(name, id, &mut definition, &mut overrides)?;
         *values = resolved;
         let mut appearance = self.layout.styles.widget(name, &definition, &overrides)?;
-        let choices = icons::resolve(name, [&overrides, &definition], files)?;
+        let choices = icons::resolve(name, [&overrides, &definition], files.watched)?;
 
         let mut effective = definition;
         effective.apply_overrides(overrides);
@@ -434,23 +455,19 @@ impl Catalog {
                 continue;
             };
             let field = origin.child(key).child("qml");
-            let component = field
-                .location
-                .file
-                .with_file_name(qml)
-                .components()
-                .collect::<PathBuf>();
-            section["qml"] = assets::versioned_url(&component, files)
-                .ok_or_else(|| AssetError {
-                    site: field.site(),
-                    reason: if key == "popup" {
-                        "missing popup"
-                    } else {
-                        "missing activity"
-                    },
-                    path: component,
-                })?
-                .into();
+            let component = files.locate(&field, qml)?;
+            section["qml"] =
+                assets::versioned_url_at(&component.path, &component.disk, files.watched)
+                    .ok_or_else(|| AssetError {
+                        site: field.site(),
+                        reason: if key == "popup" {
+                            "missing popup"
+                        } else {
+                            "missing activity"
+                        },
+                        path: component.disk,
+                    })?
+                    .into();
         }
         Ok(Resolved {
             path: file.path,
@@ -474,6 +491,7 @@ impl Catalog {
         resolution: Resolution,
         report: &mut Inspection,
     ) -> Option<Widget> {
+        report.references.extend(resolution.assets);
         let instance = self.instance(id, resolution.values);
         match resolution.provider {
             Ok(found) => {

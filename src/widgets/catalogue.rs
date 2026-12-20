@@ -163,7 +163,7 @@ impl DefinitionInfo {
         )?))
     }
 
-    fn from_checked(definition: &CheckedDefinition) -> Self {
+    pub(super) fn from_checked(definition: &CheckedDefinition) -> Self {
         let fields = definition.doc.value();
         let mapping = |key: &str| fields.get(key).and_then(Value::as_object).cloned();
         Self {
@@ -267,14 +267,7 @@ pub fn lookup(path: &Path, defaults: &Path, profile: Option<&str>, id: &str) -> 
             if same_instance && overrides.is_none_or(|o| o.keys().all(|k| k == "use")) {
                 return Ok(detail);
             }
-            catalog.build(
-                id,
-                id,
-                checked,
-                catalog.layout.overrides.empty(),
-                &mut files,
-                &mut settings::Values::default(),
-            )
+            catalog.defaults(id, checked)
         }
     };
     if let Err(cause) = defaults {

@@ -1254,3 +1254,126 @@ fn a_placement_and_an_independent_override_both_block_removal() {
         assert!(blocked.contains(text), "{blocked}");
     }
 }
+
+#[test]
+fn layout_assets_see_the_proposed_package_before_install_and_replacement() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path();
+    let source = root.join("note");
+    fs::create_dir(&source).unwrap();
+    fs::write(source.join("widget.yaml"), "icon: N\npopup: {}").unwrap();
+    fs::write(source.join("Panel.qml"), "import QtQuick\nItem {}").unwrap();
+    fs::write(root.join("pleat.yaml"), "islands: [{widgets: [note]}]\nwidgets:\n  note:\n    popup:\n      qml: widgets/note/Panel.qml").unwrap();
+    let install = ["install", "note", "--config", "pleat.yaml", "--dry-run"];
+    run(root, &install, true);
+    assert!(!root.join("widgets").exists());
+    run(root, &install[..4], true);
+    let target = root.join("widgets/note");
+    let receipt = fs::read(target.join(".pleat-install.json")).unwrap();
+    fs::remove_file(source.join("Panel.qml")).unwrap();
+    let update = ["update", "note", "--config", "pleat.yaml", "--dry-run"];
+    for command in [&update[..], &update[..4]] {
+        let error = String::from_utf8(run(root, command, false).stderr).unwrap();
+        for text in ["pleat.yaml: line 5", "widgets.note.popup.qml", "Panel.qml"] {
+            assert!(error.contains(text), "{error}");
+        }
+        assert!(!error.contains(".tmp"), "{error}");
+        assert_eq!(
+            fs::read(target.join(".pleat-install.json")).unwrap(),
+            receipt
+        );
+        assert!(target.join("Panel.qml").is_file());
+    }
+}
+
+#[test]
+fn other_widgets_can_depend_on_package_files_without_using_its_definition() {
+    use std::os::unix::fs::PermissionsExt;
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path();
+    let source = root.join("note");
+    fs::create_dir(&source).unwrap();
+    fs::write(source.join("widget.yaml"), "source: timer").unwrap();
+    fs::write(source.join("Panel.qml"), "import QtQuick\nItem {}").unwrap();
+    fs::write(source.join("open"), "#!/bin/sh\nexit 1").unwrap();
+    fs::set_permissions(source.join("open"), fs::Permissions::from_mode(0o755)).unwrap();
+    fs::write(root.join("pleat.yaml"), "islands: []").unwrap();
+    run(root, &["install", "note", "--config", "pleat.yaml"], true);
+    let target = root.join("widgets/note");
+    let receipt = fs::read(target.join(".pleat-install.json")).unwrap();
+    fs::create_dir(root.join("widgets/reader")).unwrap();
+    fs::write(
+        root.join("widgets/reader/widget.yaml"),
+        "icon: R\npopup: {}",
+    )
+    .unwrap();
+    symlink("widgets/note", root.join("shared")).unwrap();
+    for panel in ["widgets/note/Panel.qml", "shared/Panel.qml"] {
+        fs::write(
+            root.join("pleat.yaml"),
+            format!(
+                "islands: [{{widgets: [reader]}}]\nwidgets: {{reader: {{popup: {{qml: {panel}}}}}}}"
+            ),
+        )
+        .unwrap();
+        fs::remove_file(source.join("Panel.qml")).unwrap();
+        for action in ["update", "remove"] {
+            let command = [action, "note", "--config", "pleat.yaml", "--dry-run"];
+            reject(root, &command, "Panel.qml");
+            reject(root, &command[..4], "Panel.qml");
+        }
+        fs::write(source.join("Panel.qml"), "import QtQuick\nItem {}").unwrap();
+    }
+    fs::write(root.join("pleat.yaml"), "islands: [{widgets: [reader]}]").unwrap();
+    fs::write(
+        root.join("widgets/reader/widget.yaml"),
+        "icon: R\naction: [./../note/open]",
+    )
+    .unwrap();
+    fs::set_permissions(source.join("open"), fs::Permissions::from_mode(0o644)).unwrap();
+    reject(
+        root,
+        &["update", "note", "--config", "pleat.yaml"],
+        "expected an executable",
+    );
+    reject(
+        root,
+        &["remove", "note", "--config", "pleat.yaml"],
+        "note/open",
+    );
+    assert_eq!(
+        fs::read(target.join(".pleat-install.json")).unwrap(),
+        receipt
+    );
+}
+
+#[test]
+fn relative_paths_are_resolved_from_the_published_manifest() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path();
+    fs::create_dir_all(root.join("setup/widgets")).unwrap();
+    fs::write(root.join("setup/pleat.yaml"), "islands: []").unwrap();
+    fs::create_dir(root.join("note")).unwrap();
+    fs::write(
+        root.join("note/widget.yaml"),
+        "icon: N\npopup: {qml: ../../../Panel.qml}",
+    )
+    .unwrap();
+    fs::write(
+        root.join("setup/widgets/Panel.qml"),
+        "import QtQuick\nItem {}",
+    )
+    .unwrap();
+    let args = [
+        "install",
+        "note",
+        "--config",
+        "setup/pleat.yaml",
+        "--dry-run",
+    ];
+    reject(root, &args, "missing popup");
+    reject(root, &args[..4], "missing popup");
+    fs::write(root.join("Panel.qml"), "import QtQuick\nItem {}").unwrap();
+    run(root, &args, true);
+    run(root, &args[..4], true);
+}
