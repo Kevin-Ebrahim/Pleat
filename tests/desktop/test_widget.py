@@ -225,15 +225,28 @@ Item {
         second = self.start("./pleat", "widget", "preview", path)
         self.wait_for(lambda: any(w["active"] for w in self.status(second).get("widgets", [])))
 
-    def test_preview_loads_activity_in_the_island(self):
-        self.cli("widget", "new", "counter", "--template", "activity")
+    def test_guided_preview_loads_activity_in_the_island(self):
+        master, slave = terminal(self)
+        preview = subprocess.Popen([ROOT / "pleat", "widget", "new"], cwd=self.home, env=self.env,
+                                   stdin=slave, stdout=slave, stderr=self.log)
+        self.addCleanup(preview.wait, 5)
+        self.addCleanup(preview.terminate)
+        output = bytearray()
+
+        def reported(message):
+            output.extend(read_available(master))
+            return message in output
+
+        os.write(master, b"counter\n3\n")
+        self.wait_for(lambda: reported(b"Preview now?"))
         activity = self.home / "counter/Tally.qml"
         activity.write_text(activity.read_text().replace("id: tally", """id: tally
     Component.onCompleted: console.log("ordinary message\\nReady, revision 999")"""))
-        preview = self.start("./pleat", "widget", "preview", self.home / "counter")
-        log = self.home / "test.log"
-        self.wait_for(lambda: "Ready, revision 1" in log.read_text())
-        self.assertNotIn("revision 999", log.read_text())
+        os.write(master, b"Yes\n")
+        self.wait_for(lambda: reported(b"Ready, revision 1"))
+        self.assertIn(b"Previewing Counter", output)
+        self.assertNotIn(b"revision 999", output)
+        self.assertNotIn("revision 999", (self.home / "test.log").read_text())
         self.wait_for(lambda: self.status(preview).get("activities", {}).get("shortcut") == "Add")
         state = self.status(preview)
         self.assertEqual(state["activities"]["left"]["current"], "counter")

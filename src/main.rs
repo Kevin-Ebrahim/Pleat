@@ -69,7 +69,7 @@ enum Action {
     #[command(override_help = "Usage: pleat widget <COMMAND>
 
 Development
-  new        Create a widget from a template
+  new        Create a widget from a template or follow the prompts
   check      Inspect a definition without running it
   preview    Run a trusted widget in a separate bar
 
