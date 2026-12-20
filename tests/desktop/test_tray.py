@@ -30,6 +30,17 @@ class TraySession(SwayTest):
             property Item savedPin: null
             property var heights: []
             property var widths: []
+            property var frames: []
+            FrameAnimation {
+                running: side.visible && (side.fold !== 1 || side.currentPage?.trayPanel?.progress !== 1)
+                onTriggered: {
+                    const view = side.currentPage?.trayPanel
+                    if (!view) return
+                    const ink = view.children.filter(child => child.visible && (child instanceof GridView || child instanceof TrayMenu))
+                    panel.frames.push([side.fold, side.width, side.viewport.opacity, view.progress,
+                        ink.reduce((sum, child) => sum + child.opacity, 0)])
+                }
+            }
             Connections {
                 target: side
                 function onWidthChanged() {
@@ -69,6 +80,11 @@ class TraySession(SwayTest):
                         fold: side.fold, width: side.width, scale: side.viewport.scale, height: side.height, progress: page?.progress,
                         settled: page && page.progress === 1 && page.implicitHeight === page.contentHeight,
                         hint: !!find(panel.contentItem, "tip")})
+                }
+                if (name === "frames") {
+                    const history = panel.frames
+                    panel.frames = []
+                    return JSON.stringify(history)
                 }
                 if (name === "widths") {
                     const history = panel.widths
@@ -440,6 +456,11 @@ class TrayMotionTest(TraySession):
         self.click(name, "hover")
         self.wait_for(lambda: self.frame()["hint"])
         self.assertGreater(float(self.ipc("tip", "tipWidth")), self.frame()["width"])
+        opening = json.loads(self.ipc("frames"))
+        self.assertTrue(any(0 < fold < 1 for fold, *_ in opening))
+        for _, width, opacity, *_ in opening:
+            if width < 76:
+                self.assertEqual(opacity, 0)
         self.click(name, "right")
         self.click("Mute", "probe")
         self.wait_for(lambda: self.frame()["settled"])
@@ -457,6 +478,12 @@ class TrayMotionTest(TraySession):
         expanding = [page for surface, page in widths if 100 < surface < 322]
         self.assertTrue(expanding)
         self.assertEqual(set(expanding), {322})
+        frames = json.loads(self.ipc("frames"))
+        switching = [ink for fold, _, _, progress, ink in frames if fold == 1 and 0 < progress < 1]
+        self.assertTrue(switching)
+        self.assertGreaterEqual(min(switching), 0.99)
+        self.click("pin " + name, "right")
+        self.assertTrue(self.frame()["settled"])
         self.click("key", "Escape")
         self.click("tray")
         self.wait_for(lambda: not self.frame()["visible"])

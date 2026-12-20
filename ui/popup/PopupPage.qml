@@ -106,7 +106,8 @@ Loader {
             contentWidth: width
             contentHeight: body.implicitHeight + (page.headerless && !page.joined ? 0 : 8)
             boundsBehavior: Flickable.StopAtBounds
-            clip: true
+            // The host clips the outgoing tray menu while the grid already has its narrower layout.
+            clip: !page.trayPanel?.outgoing || Style.reduced
             readonly property Item focusedControl: body.activeFocus ? Window.activeFocusItem : null
             onFocusedControlChanged: revealFocus()
             onHeightChanged: revealFocus()

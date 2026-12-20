@@ -6,6 +6,7 @@ Item {
     required property var tones
     required property real contentHeight
     property real progress: 1
+    property int backDuration: Style.navigationMs
     property bool animateLateResize: false
     readonly property real slide: Style.reduced ? 0 : (navigation.forward ? 6 : -6) * (1 - progress)
 
@@ -15,9 +16,9 @@ Item {
             finishNavigation()
             return
         }
-        navigation.forward = forward
         if (navigation.running) navigation.stop()
         else progress = 0
+        navigation.forward = forward
         navigation.start()
     }
 
@@ -31,8 +32,8 @@ Item {
         property bool forward: true
         target: root; property: "progress"; to: 1
         duration: !root.enabled || root.tones.motionEnabled === false ? 0
-            : Style.reduced ? Style.feedbackMs : Style.navigationMs
-        onDurationChanged: root.finishNavigation()
+            : Style.reduced ? Style.feedbackMs : forward ? Style.navigationMs : root.backDuration
+        onDurationChanged: if (running || !duration) root.finishNavigation()
         easing.type: Easing.BezierSpline
         easing.bezierCurve: Style.feedbackEase
     }
@@ -47,7 +48,7 @@ Item {
     NumberAnimation {
         id: resize
         target: root; property: "implicitHeight"
-        duration: Style.navigationMs
+        duration: navigation.forward ? Style.navigationMs : root.backDuration
         easing.type: Easing.BezierSpline
         easing.bezierCurve: Style.feedbackEase
     }

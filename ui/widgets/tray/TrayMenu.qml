@@ -11,6 +11,9 @@ Column {
     required property SystemTrayItem entry
     readonly property var tones: tray.tones
     required property real limit
+    required property real viewportHeight
+    required property bool showHeading
+    required property real actionsOpacity
     required property bool hintsEnabled
     property var path: []
     readonly property bool canPin: !path.length && !!entry && !!tray.key(entry)
@@ -53,6 +56,7 @@ Column {
 
     Item {
         id: heading
+        opacity: root.showHeading ? 1 : 0
         width: root.width; height: 36
         PanelBackButton {
             id: previous
@@ -98,6 +102,7 @@ Column {
         model: root.entry?.hasMenu ? root.path.length + 1 : 0
         delegate: Column {
             id: level
+            opacity: root.actionsOpacity
             required property int index
             width: root.width
             visible: index === root.path.length
@@ -154,6 +159,10 @@ Column {
                     readonly property bool separator: modelData?.isSeparator ?? false
                     enabled: !separator && !!modelData?.enabled && (!!text || artwork.available)
                     visible: !!modelData
+                    // Keep the text clear of the moving bottom edge. Scrolling still clips normally.
+                    readonly property real rowBottom: level.y + actions.y + y - actions.contentY + height
+                    opacity: root.viewportHeight >= root.height ? 1
+                        : Math.max(0, Math.min(1, (root.viewportHeight - rowBottom + 6) / 6))
                     width: level.width
                     property int buttonType: QsMenuButtonType.None
                     Component.onCompleted: {

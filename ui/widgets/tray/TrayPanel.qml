@@ -7,8 +7,11 @@ import "../.."
 NavigablePanel {
     id: root
     required property var tray
-    property SystemTrayItem selected: null
+    property TrayMenu menu: null
+    readonly property SystemTrayItem selected: menu?.entry ?? null
+    property Item outgoing: null
     tones: tray.tones
+    backDuration: Style.dismissMs
     property PopupPage islandPage: null
     readonly property real limit: islandPage && isFinite(islandPage.bodyLimit) ? islandPage.bodyLimit : 480
     readonly property int padding: 12
@@ -20,19 +23,38 @@ NavigablePanel {
     readonly property real destinationWidth: selected ? menuWidth : gridWidth
     property real previousWidth: 0
     property real startProgress: 0
-    readonly property real surfaceWidth: {
-        if (Style.reduced || progress === 1) return destinationWidth
-        const fraction = (progress - startProgress) / (1 - startProgress)
-        return previousWidth + (destinationWidth - previousWidth) * fraction
-    }
-    // Begin the fade only when the controls fit inside the surface.
-    readonly property real reveal: {
-        const remaining = (destinationWidth - surfaceWidth) / 2
-        return Math.min(progress, Math.max(0, 1 - remaining / padding))
-    }
     property real gridCenter: -1
+    property real previousCenter: -1
     property real pinCenter: -1
-    readonly property real center: pinCenter >= 0 ? pinCenter : gridCenter
+    readonly property real destinationCenter: selected ? pinCenter : gridCenter
+    readonly property real fraction: (progress - startProgress) / (1 - startProgress)
+    readonly property real travel: Style.reduced ? 1 : fraction
+    readonly property bool shrinking: previousWidth > destinationWidth
+    // Fade wide rows before the surface can crop their ends on the way back.
+    readonly property real widthProgress: shrinking ? Math.max(0, 2 * travel - 1) : travel
+    readonly property real center: previousCenter + (destinationCenter - previousCenter) * travel
+    readonly property real surfaceWidth: previousWidth + (destinationWidth - previousWidth) * widthProgress
+
+    // Keep the old view painted until the incoming controls fit.
+    readonly property real reveal: shrinking ? (Style.reduced ? 1 : Math.min(1, 2 * fraction))
+        : Math.min(fraction, Math.max(0, 1 - (destinationWidth - surfaceWidth) / (2 * padding)))
+    function blend(view) {
+        if (outgoing === view) return 1 - reveal
+        if (view !== (selected ? menu : grid)) return 0
+        return outgoing ? reveal : 1
+    }
+    function releaseOutgoing() {
+        if (progress !== 1) return
+        outgoing = null
+        // A second switch can interrupt Back before its menu has been released.
+        for (const view of [first, second]) {
+            if (view !== menu && view.entry) {
+                view.reset()
+                view.entry = null
+            }
+        }
+    }
+    onProgressChanged: if (progress === 1) Qt.callLater(releaseOutgoing)
     property real previousHeight: 0
     contentHeight: selected ? menu.measuredHeight || Math.max(menu.minimumHeight, previousHeight) : grid.height
 
@@ -53,27 +75,41 @@ NavigablePanel {
         actionTaken = false
         hover.keyboardNavigation = true
         const currentWidth = surfaceWidth
+        const currentCenter = center
         previousHeight = enabled ? implicitHeight : 0
         animateLateResize = pointer
         navigate(pointer, forward)
+        previousCenter = currentCenter
         previousWidth = currentWidth
         startProgress = progress < 1 ? progress : 0
     }
 
-    function showMenu(item, pointer, center, opening) {
-        if (!opening && selected === item && !menu.path.length) return
-        pinCenter = center
-        switchView(pointer, true)
-        if (opening) previousWidth = menuWidth
-        selected = item
-        menu.reset()
+    function showMenu(item, pointer, anchor, opening) {
+        if (!opening && selected === item) {
+            if (menu.path.length) {
+                switchView(pointer, false)
+                menu.reset()
+                menu.forceActiveFocus()
+            }
+            return
+        }
+        const next = menu === first ? second : first
+        switchView(pointer && !opening, true)
+        outgoing = opening ? null : menu ?? grid
+        pinCenter = anchor
+        next.reset()
+        next.entry = item
+        menu = next
         menu.forceActiveFocus()
+        releaseOutgoing()
     }
     function goBack(pointer) {
         switchView(pointer, false)
         if (menu.pop(pointer)) return
         const index = slots.indexOf(selected)
-        selected = null
+        outgoing = menu
+        menu = null
+        releaseOutgoing()
         if (!pointer && index >= 0) {
             grid.currentIndex = index
             grid.forceActiveFocus()
@@ -88,7 +124,6 @@ NavigablePanel {
         // The app has already removed its menu. Don't flash the grid on exit.
         if (actionTaken) tray.dismissRequested(false)
         animateLateResize = false
-        pinCenter = -1
     }
     // Leave gaps until close so neither exits nor registrations replace a target under the pointer.
     ListModel {
@@ -114,13 +149,13 @@ NavigablePanel {
         target: root.tray
         function onItemsChanged() {
             slots.sync(root.tray.items)
-            if (root.selected && !root.tray.items.includes(root.selected)) root.selected = null
+            if (root.selected && !root.tray.items.includes(root.selected)) root.menu = null
         }
     }
     ListHover { id: hover; scrollBehavior: motion }
     GridView {
         id: grid
-        visible: !root.selected
+        visible: opacity > 0
         width: Math.max(1, root.gridWidth - 2 * root.padding)
         height: Math.min(Math.max(cellHeight, root.limit), contentHeight)
         readonly property int columns: Math.max(1, Math.min(root.columns, Math.floor(width / 60)))
@@ -151,9 +186,9 @@ NavigablePanel {
             hover.keyboardNavigation = true
             event.accepted = true
         }
-        opacity: root.reveal
-        enabled: opacity > 0
-        x: (root.width - width) / 2 + root.slide
+        opacity: root.blend(grid)
+        enabled: !root.selected && opacity > 0
+        x: (root.width - width) / 2
         model: slots
         delegate: TrayButton {
             required property SystemTrayItem app
@@ -166,19 +201,27 @@ NavigablePanel {
             showHover: hover.hoverEnabled
         }
     }
-    TrayMenu {
-        id: menu
-        visible: !!root.selected
+    // Alternate menu instances so a pin switch never replaces live rows mid-fade.
+    component AppMenu: TrayMenu {
+        id: view
+        visible: !!entry && opacity > 0
         tray: root.tray
         limit: root.limit
-        hintsEnabled: hover.hoverEnabled
-        entry: root.selected
+        viewportHeight: root.implicitHeight
+        hintsEnabled: enabled && hover.hoverEnabled
+        entry: null
         width: Math.max(1, root.menuWidth - 2 * root.padding)
-        opacity: root.reveal
-        enabled: opacity > 0
-        x: (root.width - width) / 2 + root.slide
+        // Swap the heading once. Only the action lists crossfade between apps.
+        readonly property bool switchingApps: !!root.selected && root.outgoing instanceof TrayMenu
+        opacity: switchingApps ? 1 : root.blend(view)
+        showHeading: !switchingApps || root.menu === view
+        actionsOpacity: switchingApps ? root.blend(view) : 1
+        enabled: root.menu === view && opacity > 0
+        x: (root.width - width) / 2
         onBack: pointer => root.goBack(pointer)
         onForward: pointer => root.switchView(pointer, true)
         onInvoked: root.actionTaken = true
     }
+    AppMenu { id: first }
+    AppMenu { id: second }
 }

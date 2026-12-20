@@ -215,7 +215,8 @@ Surface {
     }
 
     readonly property int openMs: Math.round(foldMs * speed * Math.sqrt(travel))
-    readonly property int closeMs: Math.round(245 * speed * Math.sqrt(travel))
+    readonly property int closeMs: currentPage?.trayPanel ? Math.round(openMs * 0.75)
+        : Math.round(245 * speed * Math.sqrt(travel))
     states: State {
         name: "open"
         when: root.opened && !Style.reduced
@@ -273,7 +274,10 @@ Surface {
             : (parent.width - width) / 2
         y: initial ? root.headerInset + root.motion.mix(initial.y, 0)
             : root.joined ? 0 : (parent.height - height) / 2
+        // The tray folds from a single icon. Hide its outer tiles until both edges clear the clip.
+        readonly property real trayInset: root.currentPage?.trayPanel?.padding ?? 0
         opacity: root.moving ? root.pageBlend * root.pageBlend
+               : trayInset ? Math.max(0, 1 - (root.fullWidth - root.width) / (2 * trayInset))
                : root.joined ? Math.max(0, (root.reveal - 0.62) / 0.38)
                : root.widget instanceof BatteryState ? root.extent : Math.max(0, (root.extent - 0.38) / 0.62)
         transformOrigin: {
