@@ -300,11 +300,16 @@ From a checkout, inspect the example without starting another bar.
 
 ```sh
 ./pleat widgets --config config/examples/instances.yaml
+./pleat widget show tally --config config/examples/instances.yaml
+./pleat widget show reps --config config/examples/instances.yaml
 ```
 
-Look for `sets` and `reps`. Both list `increment` and `unit`. Add `--json`
-to see each entry's declarations in `setting_definitions` and the values
-the widget receives in `settings.settings`.
+The catalogue puts `sets` to the left of the clock and `reps` to the right.
+`widget show tally` lists the settings and their defaults. Run `widget show reps`
+to see where the example sets `increment` to `2` and `unit` to `rep`.
+
+For scripts, add `--json` to `widgets`. Each entry lists declarations in
+`setting_definitions` and the values the widget receives in `settings.settings`.
 
 [Preview the layout](configuration.md#preview-a-layout) with
 `./pleat --config config/examples/instances.yaml`. Click a counter to

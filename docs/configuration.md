@@ -357,7 +357,10 @@ dynamic:
 Use each ID once. You can omit either side. Run `./pleat status --json` and
 look under `activities` for each side's widget, the shortcut and any
 waiting IDs.
-Use `./pleat widgets` to find widgets marked `activity` that have no bar button.
+
+Run `./pleat widgets` to see which activities appear to the left or right
+of the clock. In `./pleat widgets --json`, an activity without a bar button
+has `"activity": true` and `"placed": false`.
 
 Keep `bar.clock` alone in a centre island. Both `capsule` and `notch` work.
 The island uses the compact, joined layout. On narrow screens the clock
@@ -590,8 +593,9 @@ Keep the existing entries under that key. The `widgets` list inside an
 island controls placement. An override alone won't put Audio on the bar.
 
 To [write a new widget](widgets.md), save its definition in a `widgets/`
-directory beside your layout. Run `./pleat widgets` to see which files
-Pleat uses and which widgets appear in the layout.
+directory beside your layout. Run `./pleat widgets` to see where widgets
+appear in the layout. Use `./pleat widget show <id>` with the definition ID
+to find its file, or `./pleat widgets --json` for all catalogue paths.
 
 Set `reduced_motion: true` at the top level to fade panels in place.
 See [Use the bar](usage.md) for clicks, scrolling and keyboard controls.

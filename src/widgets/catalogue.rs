@@ -120,6 +120,13 @@ pub fn catalogue(path: &Path, defaults: &Path, profile: Option<&str>) -> Result<
             available.insert(id.clone(), Definition::from_result(id, result));
         }
     }
+    // Direct overrides can outlive their definition files. Show them without
+    // changing the script-facing inventory or its exit status.
+    for id in catalog.layout.overrides.value().keys() {
+        if !remaining.contains(id) {
+            catalog.inspect_saved(id, &mut inspection);
+        }
+    }
     for id in shadowed {
         let definition = Definition::from_result(&id, catalog.definition(&id));
         available.insert(id, definition);

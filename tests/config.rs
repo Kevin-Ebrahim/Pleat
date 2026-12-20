@@ -4518,3 +4518,48 @@ fn lookup_scopes_shared_popup_errors_to_the_requested_sender_or_target() {
         }
     }
 }
+
+#[test]
+fn catalogue_includes_unavailable_saved_overrides_only_in_human_output() {
+    let f = Fixture::new();
+    f.write(
+        "pleat.yaml",
+        "islands: []\nwidgets: {spare: {label: Spare}}",
+    );
+    let (text, error) = f.lookup(&["widgets"], 0);
+    assert!(
+        text.contains("Unplaced instances")
+            && text
+                .lines()
+                .any(|line| line.trim_start().starts_with("spare ")
+                    && line.contains("unplaced, invalid")),
+        "{text}"
+    );
+    assert!(error.contains("Unknown definition 'spare'"), "{error}");
+    let (json, error) = f.lookup(&["widgets", "--json"], 0);
+    let entries: Vec<Value> = serde_json::from_str(&json).unwrap();
+    assert!(entries.iter().all(|row| row["id"] != "spare"));
+    assert!(error.is_empty(), "{error}");
+}
+
+#[test]
+fn catalogue_escapes_control_characters_in_choice_keys_and_labels() {
+    let f = Fixture::new();
+    f.write("pleat.yaml", "islands: []");
+    let spec = json!({"type":"choice", "default":"k", "options":{"k":"K", "a\nb\u{1b}":"A\nB"}});
+    f.write(
+        "widgets/note.yaml",
+        &json!({"source":"timer", "settings":{"unit":spec}}).to_string(),
+    );
+    let (text, _) = f.lookup(&["widget", "show", "note"], 0);
+    assert!(text.contains(r"a\nb\u{1b} (A\nB)"), "{text:?}");
+    assert!(!text.contains('\u{1b}') && !text.contains("a\nb"));
+    let rows = f.run("widgets");
+    let note = rows
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|r| r["id"] == "note")
+        .unwrap();
+    assert_eq!(note["setting_definitions"]["unit"], spec);
+}

@@ -80,7 +80,7 @@ pub fn constraints(spec: &serde_json::Value) -> String {
             " [{}]",
             options
                 .iter()
-                .map(|(k, v)| format!("{k} ({})", value(v)))
+                .map(|(k, v)| format!("{} ({})", k.escape_debug(), value(v)))
                 .collect::<Vec<_>>()
                 .join(", ")
         ));
