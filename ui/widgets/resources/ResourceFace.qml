@@ -62,6 +62,7 @@ Row {
                     Repeater {
                         model: hit.combined ? hit.modelData : []
                         delegate: ResourceDial {
+                            motionEnabled: root.source.tones.motionEnabled
                             id: dial
                             required property string modelData
                             small: true

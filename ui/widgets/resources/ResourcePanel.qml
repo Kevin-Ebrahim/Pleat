@@ -118,6 +118,7 @@ Column {
                 backgroundColor: current ? Qt.alpha(root.tones.accent, 0.2) : "transparent"
                 onActivated: root.source.selected = modelData
                 ResourceDial {
+                    motionEnabled: root.tones.motionEnabled
                     anchors.horizontalCenter: parent.horizontalCenter
                     y: 7
                     accent: root.source.colors[option.modelData]
