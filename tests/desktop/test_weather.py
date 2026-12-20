@@ -81,6 +81,7 @@ fi
                 if (action === "rain") return String(state.rainSoon)
                 if (action === "city") return state.location?.name ?? ""
                 if (action === "search") return page.searching ? "open" : "closed"
+                if (action === "delete") keys.keyClick(Qt.Key_Delete)
                 if (action === "escape") keys.keyClick(Qt.Key_Escape)
                 if (action === "type") {
                     for (const key of [Qt.Key_C, Qt.Key_A, Qt.Key_P, Qt.Key_E]) keys.keyClick(key)
@@ -224,5 +225,23 @@ fi
         click(1040, 224)
         self.wait_for(lambda: probe("bar") == "14°")
         self.assertEqual((self.home / "coordinates").read_text().strip(), "-33.92 18.42")
+        # Remove the active city without closing the picker, then remove
+        # an inactive city with the keyboard without changing the forecast.
+        click(1040, 78)
+        click(1228, 180)
+        self.assertEqual(probe("search"), "open")
+        self.assertEqual(probe("count"), "1")
+        self.assertEqual(probe("city"), "Johannesburg")
+        probe("type")
+        click(1040, 180)
+        self.wait_for(lambda: probe("bar") == "14°")
+        click(1040, 78)
+        click(1040, 224)
+        click(1040, 78)
+        probe("down")
+        probe("down")
+        probe("delete")
+        self.assertEqual(probe("count"), "1")
+        self.assertEqual(probe("city"), "Johannesburg")
         self.assertNotRegex((self.home / "test.log").read_text(),
                             r"TypeError|ReferenceError|Binding loop|Unable to assign|Cannot assign")

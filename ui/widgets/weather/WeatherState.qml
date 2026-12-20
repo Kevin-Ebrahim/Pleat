@@ -46,11 +46,28 @@ WidgetState {
 
     function selectCity(city) {
         if (city.id === location?.id) return
-        failed = false
         useDefault = city.id === 0
         if (!useDefault) recent = [city, ...recent.filter(c => c.id !== city.id)].slice(0, 5)
+        changeLocation()
+    }
+
+    function removeCity(id) {
+        const city = recent.find(c => c.id === id)
+        if (!city) return
+        const active = location?.id === id
+        if (active) useDefault = !!configured
+        recent = recent.filter(c => c.id !== id)
+        const key = city.latitude + "," + city.longitude
+        if (locationKey !== key) forecasts = forecasts.filter(item => item.key !== key)
+        if (active) changeLocation()
+        else store.save({defaults, recent, useDefault})
+    }
+
+    function changeLocation() {
+        failed = false
         restoreForecast()
         if (forecast) rememberForecast()
+        else store.store.setValue("forecast", "null")
         store.save({defaults, recent, useDefault})
         if (loading) fetch.running = false
         else if (!forecast) updateForecast()

@@ -62,7 +62,7 @@ SearchList {
                 root.weather.searches = [{query: term, cities}, ...root.weather.searches].slice(0, 8)
         }
     }
-    delegate: PanelButton {
+    delegate: FocusScope {
         id: row
         required property int index
         required property var entry
@@ -71,54 +71,79 @@ SearchList {
             : [entry.admin1, entry.country].filter(Boolean).join(", ")
         width: root.width
         height: root.rowHeight
-        tones: root.tones
-        hoverEnabled: root.hoverEnabled
-        activeFocusOnTab: false
-        label: ""
-        Accessible.name: [entry.name, detail].join(", ")
-        Accessible.selected: current
-        onActivated: root.choose(root.results[index], pointerActivation)
-        Column {
-            x: Style.rowInset
-            width: parent.width - x * 2 - (row.current ? 22 : 0)
-            anchors.verticalCenter: parent.verticalCenter
-            spacing: 2
-            Text {
-                id: city
-                width: parent.width
-                text: row.entry.name
-                textFormat: Text.PlainText
-                elide: Text.ElideRight
-                font.family: root.tones.family
-                font.pixelSize: 14
-                color: row.current ? root.tones.accent : root.tones.ink
-            }
-            Text {
-                id: region
-                visible: !!text
-                width: parent.width
-                text: row.detail
-                textFormat: Text.PlainText
-                elide: Text.ElideRight
-                font.family: root.tones.family
-                font.pixelSize: 11
-                color: root.tones.muted
-            }
+        function removeCity() {
+            if (!remove.visible) return
+            const id = entry.id
+            root.searchField.input.forceActiveFocus()
+            root.weather.removeCity(id)
         }
-        Glyph {
-            visible: row.current
+        Keys.onDeletePressed: removeCity()
+        PanelIconButton {
+            id: remove
+            visible: !root.query && row.entry.id !== 0
             anchors.right: parent.right
-            anchors.rightMargin: Style.rowInset
             anchors.verticalCenter: parent.verticalCenter
-            size: 16
-            tint: root.tones.accent
-            icon: "󰄬"
-            fallback: "✓"
-        }
-        PanelHint {
+            activeFocusOnTab: false
             tones: root.tones
-            label: row.Accessible.name
-            requested: (city.truncated || region.truncated) && (row.hovered || row.activeFocus)
+            hoverEnabled: root.hoverEnabled
+            icon: "󰅖"; fallback: "×"; size: 16
+            label: "Remove " + row.entry.name
+            onActivated: row.removeCity()
+        }
+        PanelButton {
+            id: choose
+            focus: true
+            width: parent.width - (remove.visible ? remove.width + 2 : 0)
+            height: parent.height
+            tones: root.tones
+            hoverEnabled: root.hoverEnabled
+            activeFocusOnTab: false
+            label: ""
+            Accessible.name: [row.entry.name, row.detail].join(", ")
+            Accessible.selected: row.current
+            onActivated: root.choose(root.results[row.index], pointerActivation)
+            Column {
+                x: Style.rowInset
+                width: parent.width - x * 2 - (row.current ? 22 : 0)
+                anchors.verticalCenter: parent.verticalCenter
+                spacing: 2
+                Text {
+                    id: city
+                    width: parent.width
+                    text: row.entry.name
+                    textFormat: Text.PlainText
+                    elide: Text.ElideRight
+                    font.family: root.tones.family
+                    font.pixelSize: 14
+                    color: row.current ? root.tones.accent : root.tones.ink
+                }
+                Text {
+                    id: region
+                    visible: !!text
+                    width: parent.width
+                    text: row.detail
+                    textFormat: Text.PlainText
+                    elide: Text.ElideRight
+                    font.family: root.tones.family
+                    font.pixelSize: 11
+                    color: root.tones.muted
+                }
+            }
+            Glyph {
+                visible: row.current
+                anchors.right: parent.right
+                anchors.rightMargin: Style.rowInset
+                anchors.verticalCenter: parent.verticalCenter
+                size: 16
+                tint: root.tones.accent
+                icon: "󰄬"
+                fallback: "✓"
+            }
+            PanelHint {
+                tones: root.tones
+                label: choose.Accessible.name
+                requested: (city.truncated || region.truncated) && (choose.hovered || row.activeFocus)
+            }
         }
     }
 }

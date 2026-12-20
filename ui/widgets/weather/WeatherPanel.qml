@@ -106,14 +106,18 @@ Item {
         sourceComponent: WeatherCityPicker {
             weather: root.weather
             onChosen: city => {
-                if (city.id !== root.weather.location?.id) {
-                    root.weekly = false
-                    root.selectedTime = 0
-                    root.followToday = true
-                    root.weather.selectCity(city)
-                }
+                root.weather.selectCity(city)
                 root.closeSearch()
             }
+        }
+    }
+
+    Connections {
+        target: root.weather
+        function onLocationKeyChanged() {
+            root.weekly = false
+            root.selectedTime = 0
+            root.followToday = true
         }
     }
 
