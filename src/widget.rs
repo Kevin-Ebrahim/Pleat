@@ -15,6 +15,16 @@ use std::{
     process::ExitCode,
 };
 
+#[derive(clap::Args)]
+pub struct WidgetInput {
+    /// Package directory, widget.yaml or single YAML file
+    #[arg(default_value = ".")]
+    path: PathBuf,
+    /// Override a declared setting for this command. Repeat for more settings
+    #[arg(long, value_name = "KEY=VALUE")]
+    set: Vec<String>,
+}
+
 #[derive(Subcommand)]
 pub enum Operation {
     /// Inspect a definition or instance in the selected layout
@@ -26,20 +36,11 @@ pub enum Operation {
         template: Template,
     },
     /// Validate a package or YAML file without running commands or QML
-    Check {
-        #[arg(default_value = ".")]
-        path: PathBuf,
-        /// Temporarily override a declared setting (repeatable)
-        #[arg(long, value_name = "KEY=VALUE")]
-        set: Vec<String>,
-    },
+    Check(WidgetInput),
     /// Run a trusted widget in a separate bar until Ctrl+C
     Preview {
-        #[arg(default_value = ".")]
-        path: PathBuf,
-        /// Temporarily override a declared setting (repeatable)
-        #[arg(long, value_name = "KEY=VALUE")]
-        set: Vec<String>,
+        #[command(flatten)]
+        input: WidgetInput,
         /// Include routine Quickshell logs
         #[arg(long)]
         verbose: bool,
@@ -75,7 +76,7 @@ pub enum Operation {
         #[arg(long)]
         dry_run: bool,
     },
-    /// List installed packages, their sources and local changes
+    /// List managed packages, their sources, usage and local edits
     List {
         /// Show packages without references in the checked profiles
         #[arg(long)]
@@ -103,14 +104,7 @@ impl Operation {
         config: Option<PathBuf>,
         runtime_report: bool,
     ) -> Result<ExitCode> {
-        if !matches!(
-            self,
-            Self::New { .. } | Self::Check { .. } | Self::Preview { .. }
-        ) {
-            let layout = std::path::absolute(config.unwrap_or_else(layout::personal))?;
-            return distribution::run(self, &layout, json);
-        }
-        let (path, overrides) = match &self {
+        let input = match &self {
             Self::New {
                 directory,
                 template,
@@ -118,12 +112,14 @@ impl Operation {
                 create(&std::path::absolute(directory)?, *template)?;
                 return Ok(ExitCode::SUCCESS);
             }
-            Self::Check { path, set } | Self::Preview { path, set, .. } => {
-                (std::path::absolute(path)?, set)
+            Self::Check(input) | Self::Preview { input, .. } => input,
+            _ => {
+                let layout = std::path::absolute(config.unwrap_or_else(layout::personal))?;
+                return distribution::run(self, &layout, json);
             }
-            _ => unreachable!(),
         };
-        let result = widget_snapshot_with(&path, overrides);
+        let path = std::path::absolute(&input.path)?;
+        let result = widget_snapshot_with(&path, &input.set);
         if json {
             if runtime_report {
                 println!("{}", preview::report(&result)?);
@@ -157,7 +153,7 @@ impl Operation {
                 &result,
                 &manifest.definition.path,
                 *verbose,
-                overrides,
+                &input.set,
             )?;
         } else {
             preview::check(manifest, widget, instance);

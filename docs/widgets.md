@@ -54,28 +54,35 @@ Pleat treats `widgets/widget.yaml` as a single file with the ID `widget`.
 For a package named `widgets`, pass the directory instead.
 
 Omit the path to use the current directory. Both commands ignore personal
-layouts and profiles. Try temporary settings from the checkout.
+layouts and profiles. Run `pleat check` on the full layout to test saved
+settings and links to other widgets.
+
+`pleat widget check` validates the YAML, setting defaults, file references
+and package helper permissions. It lists the files and shows the command
+arguments with the effective settings filled in. Add `--json` for the
+resolved preview layout or error and the list of watched paths.
+
+The check runs no commands and loads no QML. It cannot catch QML syntax
+errors or missing programs on `PATH`. Review scripts and QML before using
+`widget preview`. It runs them with your permissions.
+
+### Try settings without editing YAML
+
+From the checkout, try Tally. Middle-click the counter to add five reps.
 
 ```sh
 ./pleat widget check config/examples/widgets/tally --set increment=5
 ./pleat widget preview config/examples/widgets/tally --set increment=5 --set unit=rep
 ```
 
-The preview checks your overrides again on each save. If you lower the
-maximum below 5, the previous revision stays visible. Restore the maximum
-to recover. The overrides disappear when you exit. Neither command writes
-them to the package.
-Run `pleat check` on the full layout to test overrides and links to other
-widgets.
+Repeat `--set` for each setting. Pleat checks every value in order. If you
+repeat a key, the last value wins. Quote arguments that contain spaces,
+such as `--set message="Read one page"`.
 
-`pleat widget check` validates the YAML, setting defaults, file references
-and package helper permissions. It lists the files and shows command
-arguments with the defaults filled in. It runs no commands and loads no
-QML. Add `--json` for the resolved preview layout or error and the list of
-watched paths.
-The check cannot catch QML syntax errors or missing programs on `PATH`.
-Review scripts and QML before using `widget preview`. It runs them with
-your permissions.
+The preview checks the arguments again on each save. Lower the maximum
+increment to 4 and the preview keeps the last accepted revision. Restore
+the maximum and save to recover. The overrides expire when you exit.
+They never change the YAML or your regular bar.
 
 ## Install and update widgets
 
@@ -118,15 +125,25 @@ follows the repository's default branch. Use `--as` to avoid a name
 conflict. Use `--ref` to choose a branch or tag. Later updates reuse the
 last source and ref. Pleat fetches updates only when you ask.
 
-Run `pleat widget list --json` to see the source, Git commit and local
-edit status of each managed package. Run `pleat widgets` for the full
-catalogue, including bundled widgets and files you placed there yourself.
+### Find where a package is used
 
-Use `pleat widget list --modified` to find local edits or `--unused` to
-find packages without references in the profiles Pleat could check.
-Combine both filters to find edited packages you no longer use. For the
-installed files, source and references in each profile, run
-`pleat widget show reading-note`.
+Run `pleat widget show reading-note` to see the installed files, source and
+local edits. The first section describes the selected profile. The package
+section lists references across profiles, including saved shortcuts and
+their source lines.
+
+`pleat widget list` reads local packages without fetching updates. Use
+`--unused` to find packages with no references in the profiles Pleat
+checked. Use `--modified` to find local edits. Combine the flags to find
+packages that meet both conditions.
+
+Pleat warns when a profile file is missing and limits the results to
+the profiles it checked. If an existing profile fails to load, Pleat
+still shows known uses, but `--unused` stops with an error.
+
+Run `pleat widget list --json` for the source, Git commit and local edit
+status of each managed package. Run `pleat widgets` for the full catalogue,
+including bundled widgets and files you placed there yourself.
 
 ### Check a change or remove a widget
 

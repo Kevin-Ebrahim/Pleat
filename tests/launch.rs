@@ -744,6 +744,14 @@ fn help_matches_the_command() {
             expected,
             "{help}"
         );
+        assert_eq!(
+            help.contains("--set "),
+            matches!(args, "widget preview" | "widget check"),
+            "{help}"
+        );
+        for flag in ["--unused", "--modified"] {
+            assert_eq!(help.contains(flag), args == "widget list", "{help}");
+        }
         assert!(!help.contains('\x1b'));
     }
 }
