@@ -8,13 +8,14 @@ mod widgets;
 pub use assets::file_url;
 pub use config::schema::settings::literal;
 pub use config::{
-    Outcome, RejectedSetting, Site, Snapshot, fragment_schema, layout_schema, snapshot,
-    validate_starter, widget_schema, widget_snapshot,
+    Outcome, RejectedSetting, Site, Snapshot, check_layout, fragment_schema, layout_schema,
+    snapshot, validate_starter, widget_schema, widget_snapshot,
 };
 pub use widgets::{
-    Definition, DefinitionInfo, Entry, Failure, Inspection, Instance, LayoutError, Listing, Lookup,
-    Origin, Reference, ReferenceKind, WidgetChange, WidgetSuggestion, catalogue, entries, inspect,
-    lookup, render_error, valid_widget_id, validate_widget_change,
+    Assessment, ChangeProblem, Definition, DefinitionInfo, Entry, Failure, Inspection, Instance,
+    LayoutError, Listing, Lookup, Origin, Reference, ReferenceKind, Usage, WidgetChange,
+    WidgetSuggestion, catalogue, entries, inspect, lookup, render_error, usage, valid_widget_id,
+    validate_widget_change,
 };
 
 type Object = Map<String, Value>;

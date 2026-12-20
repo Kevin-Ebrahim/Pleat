@@ -61,8 +61,12 @@ fn modified(m: &fs::Metadata) -> i128 {
 }
 
 pub fn versioned_url(path: &Path, files: &mut Files) -> Option<String> {
+    versioned_url_at(path, path, files)
+}
+
+pub(crate) fn versioned_url_at(path: &Path, disk: &Path, files: &mut Files) -> Option<String> {
     watch_asset(path, files);
-    let m = path.metadata().ok().filter(|m| m.is_file())?;
+    let m = disk.metadata().ok().filter(|m| m.is_file())?;
     let changed = m.ctime() as i128 * 1_000_000_000 + m.ctime_nsec() as i128;
     Some(format!(
         "{}?v={}-{}-{}-{changed}",

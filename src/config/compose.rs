@@ -3,7 +3,7 @@ use super::{
     document::{self, Document},
     schema::LAYOUT,
 };
-use crate::{Files, assets};
+use crate::Files;
 use anyhow::{Context, Result, bail, ensure};
 use serde_json::Value;
 use std::path::{Path, PathBuf};
@@ -18,12 +18,12 @@ pub(super) type Resets = Vec<(Vec<String>, Value, super::Site)>;
 
 pub(super) fn load(
     path: &Path,
-    files: &mut Files,
+    inputs: &mut Files,
     requested: Option<&str>,
     selected: &mut Option<String>,
 ) -> Result<(Document, Option<String>, Resets)> {
     let mut loader = Loader {
-        files,
+        inputs,
         active: Vec::new(),
         remaining: 256,
         requested,
@@ -37,7 +37,7 @@ pub(super) fn load(
 }
 
 struct Loader<'a> {
-    files: &'a mut Files,
+    inputs: &'a mut Files,
     requested: Option<&'a str>,
     selected: &'a mut Option<String>,
     resets: Resets,
@@ -47,7 +47,7 @@ struct Loader<'a> {
 
 impl Loader<'_> {
     fn apply(&mut self, path: &Path, layout: &mut Document) -> Result<Option<String>> {
-        assets::watch_asset(path, self.files);
+        self.inputs.insert(path.to_owned());
         let identity = path
             .canonicalize()
             .map_err(|e| FileContext::read(path, e))?;

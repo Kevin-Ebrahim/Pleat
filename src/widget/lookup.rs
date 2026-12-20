@@ -102,6 +102,7 @@ fn describe(id: &str, definition: &DefinitionInfo) {
         metadata,
         setting_definitions,
         kind,
+        ..
     } = definition;
     let metadata = metadata.as_ref();
     let meta = |k: &str| metadata.and_then(|m| m.get(k)).map(value);

@@ -73,6 +73,11 @@ impl Catalog {
         if Layout::is_bar_element(id) || report.requires_provider(id) {
             return;
         }
+        self.saved_reference(id, report);
+        self.provider(id, self.resolve(id, &mut Files::new()), report);
+    }
+
+    pub(super) fn saved_reference(&self, id: &str, report: &mut Inspection) {
         let overrides = &self.layout.overrides;
         if overrides.value()[id].get("use").is_none() {
             report.references.push(Reference {
@@ -86,7 +91,6 @@ impl Catalog {
                     .site(),
             });
         }
-        self.provider(id, self.resolve(id, &mut Files::new()), report);
     }
 }
 
@@ -146,10 +150,20 @@ pub struct DefinitionInfo {
     pub metadata: Option<Object>,
     pub setting_definitions: Object,
     pub kind: &'static str,
+    pub activity: bool,
 }
 
 impl DefinitionInfo {
-    fn from_checked(definition: &CheckedDefinition) -> Self {
+    pub fn read(input: &Path) -> Result<Self> {
+        let (id, file) = DefinitionFile::standalone(input, &mut Files::new())?;
+        let doc = read(&file.path)?;
+        Ok(Self::from_checked(&CheckedDefinition::check(
+            &id,
+            (file, doc),
+        )?))
+    }
+
+    pub(super) fn from_checked(definition: &CheckedDefinition) -> Self {
         let fields = definition.doc.value();
         let mapping = |key: &str| fields.get(key).and_then(Value::as_object).cloned();
         Self {
@@ -157,6 +171,7 @@ impl DefinitionInfo {
             metadata: mapping("metadata"),
             setting_definitions: mapping("settings").unwrap_or_default(),
             kind: Self::kind(fields),
+            activity: fields.contains_key("activity"),
         }
     }
 
@@ -204,7 +219,7 @@ pub fn lookup(path: &Path, defaults: &Path, profile: Option<&str>, id: &str) -> 
     let mut files = Files::new();
     let catalog = Catalog::open(path, defaults, &mut files, profile, &mut None)?;
     let mut inspection = catalog.layout_references();
-    catalog.providers(&mut files, &mut inspection, Some(id));
+    catalog.providers(&mut files, &mut inspection, View::Lookup(id));
     for name in catalog.layout.overrides.value().keys() {
         if name == id || catalog.layout.definition_id(name) == id {
             catalog.inspect_saved(name, &mut inspection);
@@ -252,14 +267,7 @@ pub fn lookup(path: &Path, defaults: &Path, profile: Option<&str>, id: &str) -> 
             if same_instance && overrides.is_none_or(|o| o.keys().all(|k| k == "use")) {
                 return Ok(detail);
             }
-            catalog.build(
-                id,
-                id,
-                checked,
-                catalog.layout.overrides.empty(),
-                &mut files,
-                &mut settings::Values::default(),
-            )
+            catalog.defaults(id, checked)
         }
     };
     if let Err(cause) = defaults {

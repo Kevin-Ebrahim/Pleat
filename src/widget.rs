@@ -37,7 +37,7 @@ pub enum Operation {
         /// Follow a Git branch or tag
         #[arg(long = "ref")]
         reference: Option<String>,
-        /// Fetch and validate without installing
+        /// Fetch (including Git sources) and validate without installing
         #[arg(long)]
         dry_run: bool,
     },
@@ -47,7 +47,7 @@ pub enum Operation {
         /// Switch to this Git branch or tag
         #[arg(long = "ref")]
         reference: Option<String>,
-        /// Fetch and check the update without replacing the installed files
+        /// Fetch and compare files and permissions without replacing the installed copy
         #[arg(long)]
         dry_run: bool,
     },

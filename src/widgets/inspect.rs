@@ -26,6 +26,9 @@ pub enum ReferenceKind {
     Feedback,
     DefinitionUse,
     Override,
+    Asset {
+        path: PathBuf,
+    },
     Popup {
         from: String,
         gesture: String,
@@ -99,14 +102,14 @@ pub fn render_error(
                 diagnostic.render(|site| {
                     format!("{}: line {}: {}", path(&site.file), site.line, site.path)
                 })
-            } else if let Some(missing) = part.downcast_ref::<MissingComponent>() {
+            } else if let Some(missing) = part.downcast_ref::<AssetError>() {
                 let site = &missing.site;
                 format!(
-                    "{}: line {}: {}: missing {} {}",
+                    "{}: line {}: {}: {} {}",
                     path(&site.file),
                     site.line,
                     site.path,
-                    missing.kind,
+                    missing.reason,
                     path(&missing.path)
                 )
             } else if let Some(context) = part.downcast_ref::<FileContext>() {
@@ -138,8 +141,8 @@ impl LayoutError {
 
     pub(super) fn same_cause(&self, other: &Self) -> bool {
         use crate::config::Diagnostic;
-        if let Some(a) = self.cause.downcast_ref::<MissingComponent>() {
-            return Some(a) == other.cause.downcast_ref::<MissingComponent>();
+        if let Some(a) = self.cause.downcast_ref::<AssetError>() {
+            return Some(a) == other.cause.downcast_ref::<AssetError>();
         }
         matches!((self.cause.downcast_ref::<Diagnostic>(), other.cause.downcast_ref::<Diagnostic>()),
             (Some(a), Some(b)) if a.site == b.site && a.message == b.message
@@ -200,6 +203,8 @@ pub struct Inspection {
     pub buttons: usize,
     pub activities: usize,
     pub references: Vec<Reference>,
+    pub(crate) saved: Vec<Reference>,
+    pub(crate) clock_buttons: BTreeSet<String>,
     pub instances: BTreeMap<String, Instance>,
     pub(crate) incomplete: BTreeMap<String, Instance>,
     pub(crate) declarations: BTreeMap<String, Object>,
@@ -330,8 +335,7 @@ impl Inspection {
             .filter(move |r| r.definition == definition)
     }
 
-    // Human checks can probe saved aliases without loading their providers or
-    // adding dormant definitions to the running shell's watch list.
+    // Saved bindings do not affect runtime validity or its file watches.
     pub fn missing_unplaced(
         &self,
         layout: &Path,
@@ -341,8 +345,12 @@ impl Inspection {
         let mut names = None;
         let mut warnings = Vec::new();
         let missing = self.missing_definitions();
-        for alias in &self.references {
-            if !matches!(alias.kind, ReferenceKind::DefinitionUse)
+        let aliases = self
+            .references
+            .iter()
+            .filter(|r| matches!(r.kind, ReferenceKind::DefinitionUse));
+        for alias in aliases.chain(&self.saved) {
+            if Layout::is_bar_element(&alias.definition)
                 || self.references.iter().any(|r| {
                     r.instance == alias.instance
                         && r.definition == alias.definition
@@ -376,7 +384,7 @@ pub fn inspect(path: &Path, defaults: &Path, profile: Option<&str>) -> Result<In
 impl Catalog {
     pub(super) fn inspect(&self, files: &mut Files) -> Inspection {
         let mut report = self.layout_references();
-        self.providers(files, &mut report, None);
+        self.providers(files, &mut report, View::Active);
         report
     }
 
@@ -390,6 +398,62 @@ impl Catalog {
             references: layout.references.clone(),
             ..Default::default()
         }
+    }
+
+    pub(super) fn saved_roots(
+        &self,
+        report: &mut Inspection,
+        shortcuts: Vec<Reference>,
+    ) -> BTreeSet<String> {
+        let mut pending = BTreeSet::new();
+        for name in self.layout.overrides.value().keys() {
+            if !Layout::is_bar_element(name) {
+                self.saved_reference(name, report);
+                pending.insert(name.clone());
+            }
+        }
+        pending.extend(shortcuts.iter().map(|r| r.instance.clone()));
+        report.references.extend(shortcuts);
+        pending
+    }
+
+    pub(super) fn follow_saved(
+        &self,
+        report: &mut Inspection,
+        mut pending: BTreeSet<String>,
+        validate: bool,
+    ) -> Vec<Widget> {
+        let mut visited = BTreeSet::new();
+        let mut dormant = Vec::new();
+        let mut definitions = BTreeMap::new();
+        let mut files = Files::new();
+        while let Some(name) = pending.pop_first() {
+            if Layout::is_bar_element(&name)
+                || report.details(&name).is_some()
+                || !visited.insert(name.clone())
+            {
+                continue;
+            }
+            let outgoing = if validate {
+                let mut resolution = self.resolve(&name, &mut files);
+                let targets = std::mem::take(&mut resolution.targets);
+                dormant.extend(self.provider(&name, resolution, report));
+                targets
+            } else {
+                // Human check needs only bindings for unplaced warnings.
+                let id = self.layout.definition_id(&name);
+                let definition = definitions
+                    .entry(id.to_owned())
+                    .or_insert_with(|| self.library.load(id, &mut files).ok());
+                let Ok(overrides) = self.layout.overrides.section(&name) else {
+                    continue;
+                };
+                self.shortcuts(&name, definition.as_ref(), &overrides)
+            };
+            pending.extend(outgoing.iter().map(|r| r.instance.clone()));
+            report.references.extend(outgoing);
+        }
+        dormant
     }
 
     pub(super) fn shortcuts(

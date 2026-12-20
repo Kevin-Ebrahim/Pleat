@@ -4,13 +4,20 @@ use crate::{
     config::{Field, schema::settings::Values},
 };
 use anyhow::{Context, Result, bail, ensure};
-use rustix::fs::{Access, access};
 use serde_json::Value;
 use std::{
     collections::BTreeSet,
     fs,
     path::{Path, PathBuf},
 };
+
+pub(super) const COMMANDS: [(&str, bool); 5] = [
+    ("status", false),
+    ("action", false),
+    ("slider", true),
+    ("selection", true),
+    ("monitor", false),
+];
 
 const MANIFEST: &str = "widget.yaml";
 
@@ -137,6 +144,10 @@ impl DefinitionFile {
     }
 
     pub fn discover(dirs: &[PathBuf]) -> BTreeSet<String> {
+        Self::inventory(dirs, |_, _| {})
+    }
+
+    pub fn inventory(dirs: &[PathBuf], mut linked: impl FnMut(&str, PathBuf)) -> BTreeSet<String> {
         let mut ids = BTreeSet::new();
         for dir in dirs {
             for entry in fs::read_dir(dir).into_iter().flatten().flatten() {
@@ -147,8 +158,19 @@ impl DefinitionFile {
                 // A dangling link is a broken catalogue entry. Lookup reports why.
                 if let Some(id) = name.strip_suffix(".yaml") {
                     ids.insert(id.to_owned());
-                } else if entry.path().join(MANIFEST).is_file() {
-                    ids.insert(name.to_owned());
+                    if super::valid_widget_id(id) && entry.path().is_symlink() {
+                        linked(id, entry.path());
+                    }
+                } else {
+                    let manifest = entry.path().join(MANIFEST);
+                    if manifest.is_file() {
+                        ids.insert(name.to_owned());
+                    }
+                    if super::valid_widget_id(name)
+                        && (entry.path().is_symlink() || manifest.is_symlink())
+                    {
+                        linked(name, manifest);
+                    }
                 }
             }
         }
@@ -164,6 +186,10 @@ impl DefinitionFile {
             .collect()
     }
 
+    pub(super) fn is_helper(&self, field: &Field, program: &str) -> bool {
+        self.packaged && field.location.file == self.path && program.starts_with("./")
+    }
+
     // Expand settings in argv before Quickshell compares provider identities.
     // Only the package itself can opt into package-relative executables.
     pub fn resolve_commands(
@@ -171,15 +197,14 @@ impl DefinitionFile {
         settings: &mut Object,
         origin: &Field,
         values: &Values,
-        files: &mut Files,
+        files: &mut super::asset::WidgetFiles,
     ) -> Result<()> {
         let mut helpers = Object::new();
-        for key in ["status", "action", "slider", "selection", "monitor"] {
+        for (key, setter) in COMMANDS {
             let Some(value) = settings.get_mut(key) else {
                 continue;
             };
             let field = origin.child(key);
-            let setter = matches!(key, "slider" | "selection");
             let (args, field) = if setter {
                 let Some(set) = value.get_mut("set") else {
                     continue;
@@ -192,25 +217,13 @@ impl DefinitionFile {
                 continue;
             };
             expand(args, &field, values, setter)?;
-            if !self.packaged || field.location.file != self.path {
-                continue;
-            }
             let Some(Value::String(program)) = args.first_mut() else {
                 continue;
             };
-            if !program.starts_with("./") {
+            if !self.is_helper(&field, program) {
                 continue;
             }
-            let path = self
-                .path
-                .with_file_name(&*program)
-                .components()
-                .collect::<PathBuf>();
-            let version = assets::versioned_url(&path, files)
-                .filter(|_| access(&path, Access::EXEC_OK).is_ok())
-                .with_context(|| {
-                    format!("{field}: expected an executable at {}", path.display())
-                })?;
+            let (path, version) = files.required(&field, program, super::asset::Kind::Helper)?;
             // Replacing a helper changes the command's behaviour even if argv
             // stays identical. Keep the version out of the actual executable path.
             helpers.insert(key.into(), version.into());
