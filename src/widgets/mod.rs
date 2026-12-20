@@ -590,6 +590,12 @@ impl Catalog {
     ) -> Option<Widget> {
         match self.allow_missing(resolution.provider) {
             Ok(Some(found)) => {
+                if !found.setting_definitions.is_empty() {
+                    report
+                        .declarations
+                        .entry(found.definition_id.clone())
+                        .or_insert(found.setting_definitions);
+                }
                 let instance = self.instance(&found.widget, found.definition_id, found.origins);
                 report.instances.insert(id.into(), instance);
                 Some(found.widget)

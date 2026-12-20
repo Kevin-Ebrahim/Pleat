@@ -149,7 +149,9 @@ pub enum StartOutcome {
 #[derive(Deserialize)]
 pub struct SettingChange {
     pub key: String,
+    #[serde(default, rename = "beforeJson", with = "pleat::literal")]
     pub before: Option<Value>,
+    #[serde(default, rename = "afterJson", with = "pleat::literal")]
     pub after: Option<Value>,
 }
 
@@ -188,7 +190,10 @@ pub enum Change {
 pub struct Rejection {
     #[serde(flatten)]
     pub setting: pleat::RejectedSetting,
+    #[serde(default, rename = "acceptedJson", with = "pleat::literal")]
     pub accepted: Option<Value>,
+    #[serde(default, rename = "acceptedSpecJson", with = "pleat::literal")]
+    pub accepted_spec: Option<Value>,
 }
 
 #[derive(Deserialize)]

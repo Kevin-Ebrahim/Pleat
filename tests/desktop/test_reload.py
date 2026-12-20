@@ -55,8 +55,8 @@ class CustomLaunchTest(ReloadSession):
 
         request = self.ipc("requestReload").stdout.strip()
 
-        def outcome():
-            return json.loads(self.ipc("reloadResult", request).stdout)
+        def outcome(token=request):
+            return json.loads(self.ipc("reloadResult", token).stdout)
 
         self.wait_for(lambda: outcome()["state"] != "pending")
         failed = outcome()
@@ -69,6 +69,80 @@ class CustomLaunchTest(ReloadSession):
         self.expect(2, ["stopwatch"], False)
         self.assertEqual(outcome(), failed)
 
+        # Hold a completed check open while a save and another manual reload
+        # arrive. The older result must not answer the newer request.
+        validator.rename(self.home / "real-validator")
+        gate = self.home / "release"
+        os.mkfifo(gate)
+        validator.write_text("""#!/bin/sh
+"$HOME/real-validator" "$@" || exit $?
+if [ "$1" = check ] && [ ! -e "$HOME/blocked" ]; then
+    exec 3<> "$HOME/release"
+    touch "$HOME/blocked"
+    read -r line <&3
+fi
+""")
+        validator.chmod(0o700)
+        held = self.ipc("requestReload").stdout.strip()
+        self.wait_for((self.home / "blocked").exists)
+        with os.fdopen(os.open(gate, os.O_WRONLY | os.O_NONBLOCK), "wb") as release:
+            try:
+                self.layout.write_text("islands: [{widgets: [timer]}]")
+                newer = self.ipc("requestReload").stdout.strip()
+                self.assertEqual(outcome(held)["state"], "superseded")
+                self.assertEqual(outcome(newer)["state"], "pending")
+            finally:
+                release.write(b"go\n")
+        self.expect(3, ["timer"], False)
+        self.assertEqual(outcome(newer)["state"], "applied")
+        self.assertEqual(outcome(held)["state"], "superseded")
+
+    def test_reload_preserves_exact_numbers_and_the_last_accepted_declaration(self):
+        widget = self.home / "widgets/demo.yaml"
+        widget.parent.mkdir()
+        widget.write_text("""icon: D
+settings: {n: {type: number, default: 0, max: 9007199254740995}}
+action: [echo, '{settings.n}']
+""")
+
+        def save(value):
+            self.layout.write_text(f"islands: [{{widgets: [demo]}}]\nwidgets: {{demo: {{settings: {{n: {value}}}}}}}")
+
+        def cli(*args):
+            return subprocess.run([ROOT / "pleat", *args], env=self.env, text=True,
+                                  capture_output=True, timeout=6, check=True)
+
+        save(9007199254740992)
+        launch = json.loads(cli("check", "--json", "--runtime-report", "--config", self.layout).stdout)
+        launch["watch"] = []
+        self.env.update(PLEAT_SNAPSHOT=json.dumps(launch), PLEAT_EXECUTABLE=str(ROOT / "pleat"))
+        self.host = self.start("qs", "-n", "-p", ROOT / "ui")
+        self.expect(1, ["demo"], False)
+        save(9007199254740993)
+        output = " ".join(cli("reload").stdout.split())
+        self.assertIn("demo.n 9007199254740992 → 9007199254740993", output)
+        self.expect(2, ["demo"], False)
+        save(9007199254740997)
+        rejected = cli("reload").stderr
+        self.assertIn("received 9007199254740997", rejected)
+        self.assertIn("Declared as number at most 9007199254740995", rejected)
+        self.assertIn("revision 2 with demo.n set to 9007199254740993", rejected)
+
+        save("[1, 2]")
+        invalid = cli("reload").stderr
+        self.assertIn("demo.n received [1,2]", invalid)
+        self.assertIn("expected a boolean, number or text", invalid)
+        self.assertIn("Last accepted declaration", invalid)
+        self.assertIn("number at most 9007199254740995", invalid)
+        self.assertIn("revision 2 with demo.n set to 9007199254740993", invalid)
+
+        widget.write_text("icon: D\naction: [echo]")
+        save(4)
+        removed = cli("reload").stderr
+        self.assertIn("demo.n received 4 (unknown widget setting)", removed)
+        self.assertIn("Last accepted declaration", removed)
+        self.assertIn("number at most 9007199254740995", removed)
+        self.assertIn("revision 2 with demo.n set to 9007199254740993", removed)
 
     def test_reload_remembers_rejection_after_profile_recovery(self):
         examples = ROOT / "config/examples"
@@ -129,8 +203,14 @@ widgets: {reps: {settings: {increment: 4}}}
         earlier = json.loads(self.ipc("reloadResult", request).stdout)
         self.assertEqual(earlier["details"]["reason"], "must be at most 10")
         self.assertEqual(earlier["details"]["receivedJson"], "11")
-        self.assertEqual(earlier["details"]["accepted"], 4)
+        self.assertEqual(earlier["details"]["acceptedJson"], "4")
         self.assertEqual(earlier["revision"], 2)
+        desk.write_text("widgets: {reps: {settings: {increment: [1, 2]}}}")
+        early = cli("reload").stderr
+        self.assertIn("~/desk.yaml:1", early)
+        self.assertIn("reps.increment received [1,2]", early)
+        self.assertIn("integer from 1 to 10", early)
+        self.assertIn("set to 1", early)
         save(9007199254740993)
         rejection = cli("reload").stderr
         self.assertIn("received 9007199254740993", rejection)

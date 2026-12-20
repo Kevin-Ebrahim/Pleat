@@ -62,18 +62,30 @@ QtObject {
         pending = ""
     }
 
+    // Keep numbers in the exact form Rust supplied. Text and booleans
+    // can be encoded here, including for older launch snapshots.
+    function literals(spec: var, numbers: var): var {
+        const values = Object.create(null)
+        for (const [key, value] of Object.entries(spec.settings ?? {})) {
+            const exact = typeof value === "number" ? numbers?.[key] : undefined
+            values[key] = exact ?? JSON.stringify(value)
+        }
+        return values
+    }
+
     function instances(saved: var): var {
         const items = Object.create(null)
         if (saved.instances) {
             for (const [id, entry] of Object.entries(saved.instances)) {
                 const [group, index] = entry.provider
-                items[id] = {spec: saved.config[group][index],
+                const spec = saved.config[group][index]
+                items[id] = {spec, values: literals(spec, entry.numbers),
                     definition: entry.definition, placements: entry.placements}
             }
         } else {
             // A shell hot reload can inherit a launch from before the index existed.
             for (const spec of saved.config.widgets.concat(saved.config.auxiliary ?? []))
-                items[spec.id] = {spec}
+                items[spec.id] = {spec, values: literals(spec, null)}
         }
         return items
     }
@@ -87,11 +99,11 @@ QtObject {
             if (!a[id] || !b[id]) {
                 diff.push({id, action: a[id] ? "Removed" : "Added"})
             } else if (!(indexed ? sameSettings(a[id], b[id]) : sameSettings(a[id].spec, b[id].spec))) {
-                const old = a[id].spec.settings ?? {}
-                const next = b[id].spec.settings ?? {}
+                const old = a[id].values
+                const next = b[id].values
                 const settings = []
                 for (const key of new Set([...Object.keys(old), ...Object.keys(next)])) {
-                    if (old[key] !== next[key]) settings.push({key, before: old[key], after: next[key]})
+                    if (old[key] !== next[key]) settings.push({key, beforeJson: old[key], afterJson: next[key]})
                 }
                 diff.push({id, action: "Updated", settings})
             }
@@ -144,8 +156,12 @@ QtObject {
                 const union = Array.from(new Set([...snapshot.watch, ...next.watch]))
                 if (JSON.stringify(paths) !== JSON.stringify(union)) paths = union
                 const rejection = next.rejected ?? null
-                if (rejection)
-                    rejection.accepted = instances(snapshot)[rejection.instance]?.spec.settings?.[rejection.key]
+                if (rejection) {
+                    const accepted = instances(snapshot)[rejection.instance]
+                    rejection.acceptedJson = accepted?.values[rejection.key]
+                    if (accepted && !rejection.specJson)
+                        rejection.acceptedSpecJson = snapshot.declarations?.[accepted.definition]?.[rejection.key]
+                }
                 error = String(Error(next.error))
                 diagnostic = next.diagnostic ?? ""
                 finish(id, "rejected", rejection, next.path)
@@ -162,6 +178,7 @@ QtObject {
                     && (!snapshot.instances || sameSettings(snapshot.instances, next.instances))) {
                 snapshot.watch = next.watch
                 snapshot.instances = next.instances
+                snapshot.declarations = next.declarations
                 finish(id, "unchanged")
                 return
             }

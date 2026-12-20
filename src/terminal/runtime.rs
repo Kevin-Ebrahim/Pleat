@@ -1,4 +1,4 @@
-use super::{declaration, path, print_error, value};
+use super::{constraints, declaration, path, print_error, value};
 use crate::launcher::runtime::{Change, ReloadOutcome, StartOutcome, Summary};
 
 pub fn started(outcome: &StartOutcome) {
@@ -76,6 +76,11 @@ pub fn reload(outcome: &ReloadOutcome) {
                 if let Some(detail) = declaration(setting) {
                     reason.push('\n');
                     reason.push_str(&detail);
+                } else if let Some(spec) = &details.accepted_spec {
+                    reason.push_str(&format!(
+                        "\n  Last accepted declaration was {}.",
+                        constraints(spec)
+                    ));
                 }
                 if let Some(previous) = &details.accepted {
                     kept = format!("{name} set to {previous}")

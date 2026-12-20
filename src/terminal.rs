@@ -89,10 +89,11 @@ pub fn constraints(spec: &serde_json::Value) -> String {
 }
 
 fn declaration(setting: &pleat::RejectedSetting) -> Option<String> {
+    let spec = setting.spec.as_ref()?;
     ["min", "max", "step", "options"]
         .iter()
-        .any(|key| setting.spec.get(key).is_some())
-        .then(|| format!("  Declared as {}.", constraints(&setting.spec)))
+        .any(|key| spec.get(key).is_some())
+        .then(|| format!("  Declared as {}.", constraints(spec)))
 }
 
 pub fn reference(r: &pleat::Reference) -> String {

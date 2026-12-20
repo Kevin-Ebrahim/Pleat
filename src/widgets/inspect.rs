@@ -131,7 +131,11 @@ impl LayoutError {
     }
 
     pub fn rejected_setting(&self) -> Option<&settings::RejectedSetting> {
-        self.cause.downcast_ref()
+        self.cause.chain().find_map(|part| {
+            part.downcast_ref::<crate::config::Diagnostic>()?
+                .rejection
+                .as_deref()
+        })
     }
 
     pub fn site(&self) -> Option<&Site> {
@@ -162,6 +166,7 @@ pub struct Inspection {
     pub activities: usize,
     pub references: Vec<Reference>,
     pub instances: BTreeMap<String, Instance>,
+    pub(crate) declarations: BTreeMap<String, Object>,
     pub errors: Vec<LayoutError>,
 }
 

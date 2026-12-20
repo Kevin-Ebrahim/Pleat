@@ -4089,12 +4089,19 @@ fn runtime_rejection_preserves_the_validator_reason_without_changing_check_json(
         "widgets/demo.yaml",
         "source: timer\nsettings: {stepper: {type: integer, default: 2, step: 2}}",
     );
-    for (value, reason) in [
-        ("2147483648", "expected a 32-bit integer"),
-        ("3", "must follow step 2 starting at 0"),
+    for (key, value, reason, declared) in [
+        ("stepper", "2147483648", "expected a 32-bit integer", true),
+        ("stepper", "3", "must follow step 2 starting at 0", true),
+        (
+            "stepper",
+            "[1,2]",
+            "expected a boolean, number or text",
+            false,
+        ),
+        ("removed", "42", "unknown widget setting", false),
     ] {
         let yaml = format!(
-            "islands: [{{widgets: [demo]}}]\nwidgets: {{demo: {{settings: {{stepper: {value}}}}}}}"
+            "islands: [{{widgets: [demo]}}]\nwidgets: {{demo: {{settings: {{{key}: {value}}}}}}}"
         );
         let public = f.invalid(&yaml, reason);
         let mut report = f.json(&["check", "--runtime-report"], None);
@@ -4103,6 +4110,12 @@ fn runtime_rejection_preserves_the_validator_reason_without_changing_check_json(
         assert_eq!(rejection["reason"], reason);
         assert_eq!(rejection["site"]["line"], 2);
         assert_eq!(rejection["receivedJson"], value);
+        assert_eq!(rejection["instance"], "demo");
+        assert_eq!(rejection["key"], key);
+        assert_eq!(rejection.get("specJson").is_some(), declared);
+        if !declared {
+            assert!(!public["error"].as_str().unwrap().contains("received"));
+        }
         let message = fields.remove("diagnostic").unwrap();
         assert!(message.as_str().unwrap().contains("pleat.yaml: line 2"));
         assert_eq!(report, public);
