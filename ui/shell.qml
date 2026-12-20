@@ -163,7 +163,7 @@ ShellRoot {
                                   icon: widget.displayedIcon, failed: widget.failed,
                                   brightness: brightness?.data, battery: battery?.data,
                                   bluetooth: bluetooth?.data, network: network?.data,
-                                  media: media?.data,
+                                  media: media?.data, resources: widget.resourceProvider?.data,
                                   notifications: notifications?.data,
                                   tray: widget.tray?.data,
                                   selection: command?.selection ? command.selected : undefined,

@@ -1,0 +1,4 @@
+label: Resources
+source: resources
+metrics: [cpu, ram, gpu]
+popup: {width: 322}

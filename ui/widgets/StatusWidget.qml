@@ -13,6 +13,7 @@ import "network"
 import "nightlight"
 import "notifications"
 import "time"
+import "resources"
 import "tray"
 
 PopupTarget {
@@ -26,13 +27,15 @@ PopupTarget {
     readonly property bool counter: spec.source === "timer" || spec.source === "stopwatch"
 
     provider: backend.item as WidgetState
+    readonly property ResourceState resourceProvider: provider as ResourceState
+    readonly property bool resourceFace: (resourceProvider?.metrics.length ?? 0) > 1
     readonly property bool active: provider?.active ?? false
     readonly property TrayState tray: provider as TrayState
     readonly property real pinWidth: (pins.item as Item)?.implicitWidth ?? 0
     readonly property bool unread: tray?.attention ?? (provider as NotificationsState)?.unread ?? false
     readonly property bool failed: provider?.failed ?? false
     readonly property string displayedIcon: glyph.selected || glyph.fallback
-    readonly property int pillInset: 3
+    readonly property int pillInset: Style.pillInset
     // Keep the hit target stable when hover or pressed styles change the radius.
     readonly property real hitRadius: Math.min(pill.width / 2, pill.height / 2, spec.radius ?? pill.baseRadius)
     readonly property TrayPanel trayPanel: page?.trayPanel ?? null
@@ -47,7 +50,7 @@ PopupTarget {
     readonly property bool interactive: Object.values(spec.interactions).some(value => value !== "none")
     visible: provider?.available ?? false
     height: Style.diameter
-    width: clock ? (spec.padding === undefined ? Math.max(86, label.width + 40) : label.width + 2 * spec.padding)
+    width: resourceFace ? resourceRow.implicitWidth : clock ? (spec.padding === undefined ? Math.max(86, label.width + 40) : label.width + 2 * spec.padding)
          : label.text ? label.x + label.width + pillInset + (spec.padding ?? Style.pillLabelPadding) : pinWidth + cellWidth
     opacity: paint.opacity ?? 1
 
@@ -68,6 +71,7 @@ PopupTarget {
             case "night-light": return root.spec.missing_omarchy ? null : nightLight
             case "notifications": return notifications
             case "battery": return battery
+            case "resources": return resourceState
             case "tray": return systemTray
             default: return root.spec.activity ? customActivity : command
             }
@@ -89,6 +93,7 @@ PopupTarget {
     Component { id: media; MediaState { spec: root.spec } }
     Component { id: network; NetworkState { spec: root.spec } }
     Component { id: notifications; NotificationsState { spec: root.spec } }
+    Component { id: resourceState; ResourceState { spec: root.spec } }
     Component {
         id: systemTray
         TrayState {
@@ -127,6 +132,7 @@ PopupTarget {
     Component { id: command; CommandState { spec: root.spec } }
 
     function click(gesture, byPointer = false) {
+        if (gesture === "right" && resourceProvider && spec.interactions.right === "action" && !resourceProvider.shortcut) return
         const binding = spec.interactions[gesture]
         if (binding === "popup") popupRequested(spec.id, !!tray && !byPointer)
         else if (binding?.startsWith("popup:")) popupRequested(binding.slice(6), false)
@@ -137,8 +143,18 @@ PopupTarget {
         }
     }
 
+    Loader {
+        id: resourceRow
+        active: root.resourceFace
+        sourceComponent: ResourceFace {
+            source: root.resourceProvider
+            popupOpen: root.popupOpen
+            onClicked: gesture => root.click(gesture, true)
+        }
+    }
     PressFace {
         id: face
+        visible: !root.resourceFace
         anchors.fill: parent
         anchors.leftMargin: root.pinWidth
         down: pointer.pressed && pointer.containsMouse
@@ -192,7 +208,7 @@ PopupTarget {
         TextMetrics {
             id: labelSize
             font: label.font
-            text: label.text && (root.spec.source === "battery" || root.spec.source === "brightness") ? "100%"
+            text: label.text && (root.resourceProvider || root.spec.source === "battery" || root.spec.source === "brightness") ? "100%"
                 : root.clock || root.counter ? label.text.replace(/[0-9]/g, "8") : label.text
         }
         Text {
@@ -205,7 +221,7 @@ PopupTarget {
             maximumLineCount: 1
             anchors.verticalCenter: parent.verticalCenter
             x: root.clock ? (parent.width - width) / 2 : glyph.x + (root.spec.padding === undefined ? Math.max(18, glyph.size) : glyph.size)
-               + (root.spec.gap ?? 4)
+               + (root.spec.gap ?? Style.pillLabelGap)
             font.family: root.spec.font ?? Style.family
             font.pixelSize: root.spec.font_size ?? (root.clock ? 15 : 13)
             font.weight: root.spec.font_weight ?? (root.clock ? Font.Bold : Font.Normal)
@@ -221,6 +237,7 @@ PopupTarget {
     }
     MouseArea {
         id: pointer
+        visible: !root.resourceFace
         anchors.fill: parent
         anchors.leftMargin: root.pinWidth
         enabled: root.clock || root.interactive || !!root.spec.states?.hover

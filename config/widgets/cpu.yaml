@@ -1,0 +1,5 @@
+label: CPU
+fallback: C
+source: resources
+metrics: [cpu]
+popup: {width: 322}

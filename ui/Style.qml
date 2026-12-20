@@ -43,6 +43,8 @@ QtObject {
     readonly property int switchInset: 7
     readonly property int hoverGlowMs: 180
     readonly property int hoverGlowBlur: 7
+    readonly property int pillInset: 3
+    readonly property int pillLabelGap: 4
     readonly property int pillIconPadding: 7
     readonly property int pillLabelPadding: 9
 

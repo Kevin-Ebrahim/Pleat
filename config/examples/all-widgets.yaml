@@ -24,6 +24,10 @@ islands:
   - id: examples
     position: right
     widgets: [tally, memory]
+  - id: resources
+    padding: 0
+    position: right
+    widgets: [resources]
   - id: system
     position: right
     widgets: [tray, media, notifications, brightness, bluetooth, network, night-light, audio, battery]
