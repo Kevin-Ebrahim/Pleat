@@ -1,5 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import Quickshell
 import "../.."
 
 Column {
@@ -222,10 +223,26 @@ Column {
         backgroundColor: Qt.alpha(tones.accent, 0.12)
         onActivated: root.inspectRain()
     }
-    Label {
+    component Credit: PanelButton {
+        required property string url
+        tones: root.tones
+        height: 24
+        fontSize: 10
+        labelColor: tones.muted
+        labelOpacity: 0.78 + 0.22 * highlight
+        Accessible.role: Accessible.Link
+        onActivated: Quickshell.execDetached(["xdg-open", url])
+    }
+    Row {
         visible: !!root.reading
-        anchors.horizontalCenter: parent.horizontalCenter
-        font.pixelSize: 11
-        text: "Weather by Open-Meteo"
+        anchors.right: parent.right
+        Credit {
+            label: "CC BY 4.0"
+            url: "https://creativecommons.org/licenses/by/4.0/"
+        }
+        Credit {
+            label: "Open-Meteo ↗"
+            url: "https://open-meteo.com/"
+        }
     }
 }
