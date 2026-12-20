@@ -42,6 +42,15 @@ pub struct Configuration {
     pub(crate) trackpad_speed: f64,
 }
 
+impl Configuration {
+    pub fn widget(&self, id: &str) -> Option<&Widget> {
+        self.widgets
+            .iter()
+            .chain(&self.auxiliary)
+            .find(|widget| widget.id == id)
+    }
+}
+
 #[derive(Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Outcome {
@@ -54,7 +63,7 @@ pub struct Snapshot<'a> {
     path: &'a Path,
     #[serde(flatten)]
     pub outcome: Outcome,
-    watch: Files,
+    pub watch: Files,
     #[serde(skip)]
     pub rejected: Option<RejectedSetting>,
     #[serde(skip)]
@@ -75,14 +84,22 @@ pub fn check_layout(path: &Path, defaults: &Path, profile: Option<&str>) -> Insp
 }
 
 pub fn widget_snapshot(path: &Path) -> Snapshot<'_> {
-    load(path, View::Active, |files, _| {
-        Catalog::standalone(path, "omarchy", files)
-    })
+    let mut original = None;
+    let mut snapshot = load(path, View::Active, |files, _| {
+        Catalog::standalone(path, "omarchy", files, |file| {
+            let (_, source) = original.insert((file.to_owned(), document::read_source(file)?));
+            document::decode(file, source)
+        })
+    });
+    if let Some((file, source)) = original {
+        snapshot.inspection.attach_source(file, &source);
+    }
+    snapshot
 }
 
 pub fn validate_starter(path: &Path) -> anyhow::Result<()> {
     let mut files = Files::new();
-    Catalog::standalone(path, "custom", &mut files)?
+    Catalog::standalone(path, "custom", &mut files, read)?
         .analyze(&mut files, View::Active)
         .inspection
         .validate()

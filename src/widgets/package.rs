@@ -72,7 +72,7 @@ impl std::error::Error for MissingDefinition {}
 #[derive(Clone)]
 pub(super) struct DefinitionFile {
     pub path: PathBuf,
-    packaged: bool,
+    pub(super) packaged: bool,
 }
 
 impl DefinitionFile {

@@ -60,7 +60,8 @@ pub(super) fn parse() -> Result<Args> {
         "{label} does not take --config"
     );
     ensure!(
-        !args.runtime_report || (name == "check" && args.json),
+        !args.runtime_report
+            || (args.json && (name == "check" || (name == "widget" && operation == Some("check")))),
         "--runtime-report requires check --json"
     );
     if args.json && !flags.contains(&"json") {

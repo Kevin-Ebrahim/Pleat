@@ -115,6 +115,12 @@ Use pleat widget <COMMAND> --help for options.")]
     /// Stop this copy of the bar
     Stop,
     #[command(hide = true)]
+    PreviewLog {
+        manifest: PathBuf,
+        #[arg(long)]
+        verbose: bool,
+    },
+    #[command(hide = true)]
     NotificationFeed {
         #[arg(long)]
         metadata: bool,
@@ -176,8 +182,12 @@ fn run(args: Args) -> Result<ExitCode> {
         },
         action => action,
     };
+    if let PreviewLog { manifest, verbose } = command {
+        widget::preview::log(&manifest, verbose)?;
+        return Ok(ExitCode::SUCCESS);
+    }
     if let Widget { operation } = command {
-        return operation.run(args.json, args.config);
+        return operation.run(args.json, args.config, args.runtime_report);
     }
     let flag = args.profile.is_some();
     let requested = args.profile.or_else(|| std::env::var("PLEAT_PROFILE").ok());

@@ -1,5 +1,6 @@
 mod distribution;
 pub(crate) mod lookup;
+pub(crate) mod preview;
 mod source;
 mod tree;
 
@@ -27,7 +28,12 @@ pub enum Operation {
     /// Validate a package or YAML file without running commands or QML
     Check { path: PathBuf },
     /// Run a trusted widget in a separate bar until Ctrl+C
-    Preview { path: PathBuf },
+    Preview {
+        path: PathBuf,
+        /// Include routine Quickshell logs
+        #[arg(long)]
+        verbose: bool,
+    },
     /// Install a trusted package folder or HTTPS Git repository beside the layout
     Install {
         source: String,
@@ -74,7 +80,12 @@ pub enum Template {
 }
 
 impl Operation {
-    pub fn run(self, json: bool, config: Option<PathBuf>) -> Result<ExitCode> {
+    pub fn run(
+        self,
+        json: bool,
+        config: Option<PathBuf>,
+        runtime_report: bool,
+    ) -> Result<ExitCode> {
         if !matches!(
             self,
             Self::New { .. } | Self::Check { .. } | Self::Preview { .. }
@@ -90,23 +101,37 @@ impl Operation {
                 create(&std::path::absolute(directory)?, *template)?;
                 return Ok(ExitCode::SUCCESS);
             }
-            Self::Check { path } | Self::Preview { path } => std::path::absolute(path)?,
+            Self::Check { path } | Self::Preview { path, .. } => std::path::absolute(path)?,
             _ => unreachable!(),
         };
         let result = widget_snapshot(&path);
         if json {
-            println!("{}", serde_json::to_string(&result)?);
+            if runtime_report {
+                println!("{}", preview::report(&result)?);
+            } else {
+                println!("{}", serde_json::to_string(&result)?);
+            }
             return Ok(ExitCode::from(
                 matches!(result.outcome, Outcome::Error(_)) as u8
             ));
         }
-        if let Outcome::Error(message) = &result.outcome {
-            anyhow::bail!("{message}");
-        }
-        if matches!(self, Self::Preview { .. }) {
-            Installation::locate()?.preview(&result)?;
+        let Outcome::Config(config) = &result.outcome else {
+            preview::rejection(&result);
+            return Ok(ExitCode::FAILURE);
+        };
+        let manifest = result
+            .inspection
+            .standalone
+            .as_ref()
+            .context("missing standalone definition")?;
+        let widget = config
+            .widget(&manifest.id)
+            .context("missing standalone provider")?;
+        if let Self::Preview { verbose, .. } = self {
+            preview::intro(manifest, widget);
+            Installation::locate()?.preview(&result, &manifest.definition.path, verbose)?;
         } else {
-            println!("{}: widget valid", path.display());
+            preview::check(manifest, widget);
         }
         Ok(ExitCode::SUCCESS)
     }
@@ -121,6 +146,13 @@ fn create(directory: &Path, template: Template) -> Result<()> {
             "use a lowercase directory name such as reading-list, with letters, digits and hyphens",
         )?;
     let parent = directory.parent().context("missing widget directory")?;
+    if directory.is_dir() && !directory.is_symlink() && directory.join("widget.yaml").is_file() {
+        anyhow::bail!(
+            "{} already contains a widget. Try pleat widget preview {}",
+            crate::terminal::path(directory),
+            crate::terminal::quote(directory)
+        );
+    }
     let flat = directory.with_extension("yaml");
     ensure!(
         !flat.is_symlink() && !flat.try_exists()?,
@@ -164,6 +196,18 @@ fn create(directory: &Path, template: Template) -> Result<()> {
             directory.display()
         )
     })?;
-    println!("{}", directory.join("widget.yaml").display());
+    println!(
+        "Created {}\n\n  widget.yaml    Widget definition",
+        crate::terminal::path(directory)
+    );
+    match template {
+        Template::Command => (),
+        Template::Popup => println!("  Panel.qml      Popup interface"),
+        Template::Activity => println!("  Tally.qml      Activity and controls"),
+    }
+    println!(
+        "\nTry it with pleat widget preview {}",
+        crate::terminal::quote(directory)
+    );
     Ok(())
 }

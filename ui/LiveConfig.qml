@@ -111,6 +111,12 @@ QtObject {
         return diff
     }
 
+    property var changesQueued: []
+    readonly property PreviewFeedback feedback: PreviewFeedback {
+        snapshot: root.snapshot
+        revision: root.revision
+    }
+
     function reload() {
         debounce.restart()
     }
@@ -139,12 +145,14 @@ QtObject {
         error = message
         diagnostic = ""
         finish(id, "failed")
-        console.warn("Pleat kept its previous configuration:", error)
+        if (preview) feedback.send("failed", {diagnostic: error})
+        else console.warn("Pleat kept its previous configuration:", error)
     }
 
-    function receive(id, text) {
+    function receive(id, text, files) {
         // Never let the next save answer a request for a discarded attempt.
         if (debounce.running) {
+            if (preview) changesQueued = Array.from(new Set([...files, ...changesQueued]))
             finish(id, "superseded")
             return
         }
@@ -165,10 +173,12 @@ QtObject {
                 error = String(Error(next.error))
                 diagnostic = next.diagnostic ?? ""
                 finish(id, "rejected", rejection, next.path)
-                console.warn("Pleat kept its previous configuration:", error)
+                if (preview) feedback.send("rejected", {files, diagnostic: diagnostic || error, excerpt: next.excerpt})
+                else console.warn("Pleat kept its previous configuration:", error)
                 return
             }
             if (!next.config || !Array.isArray(next.watch)) throw Error("Missing configuration")
+            const recovery = Boolean(error)
             error = ""
             if (JSON.stringify(paths) !== JSON.stringify(next.watch)) paths = next.watch
             // Creating a state directory can move a watch closer to a missing
@@ -179,12 +189,14 @@ QtObject {
                 snapshot.watch = next.watch
                 snapshot.instances = next.instances
                 snapshot.declarations = next.declarations
+                if (preview) feedback.accepted(files, recovery, false)
                 finish(id, "unchanged")
                 return
             }
             const diff = id ? changes(snapshot, next) : null
-            snapshot = next
             revision++
+            snapshot = next
+            if (preview) feedback.accepted(files, recovery, true)
             finish(id, "applied", diff)
         } catch (failure) {
             failed(id, String(failure))
@@ -201,6 +213,8 @@ QtObject {
             onFileChanged: {
                 reload()
                 if (root.paths.some(p => p.startsWith(modelData + "/"))) root.refreshWatches = true
+                else if (root.preview && !root.changesQueued.includes(modelData))
+                    root.changesQueued.push(modelData)
                 root.reload()
             }
         }
@@ -222,14 +236,15 @@ QtObject {
         id: checker
         command: {
             const pleat = Quickshell.env("PLEAT_EXECUTABLE") || Quickshell.shellDir + "/../pleat"
-            if (root.preview) return [pleat, "widget", "check", root.snapshot.path, "--json"]
+            if (root.preview) return [pleat, "widget", "check", root.snapshot.path, "--json", "--runtime-report"]
             return [pleat, "check", "--json", "--runtime-report"].concat(root.bundled ? [] : ["--config", root.snapshot.path])
         }
         // A failed start emits runningChanged(false) without output or exited.
         // An empty request ID belongs to the file watcher.
         property var attempt: null
         function begin(id: string): void {
-            attempt = {id, started: false}
+            attempt = {id, started: false, files: root.changesQueued}
+            if (root.preview) root.changesQueued = []
             running = true
         }
         onStarted: attempt.started = true
@@ -242,12 +257,12 @@ QtObject {
         }
         stdout: StdioCollector { id: output }
         onExited: (code, status) => {
-            const id = attempt.id
+            const {id, files} = attempt
             attempt = null
             if (status !== 0 || code > 1)
                 root.failed(id, "Layout validator exited unexpectedly (code " + code + ")")
             else
-                root.receive(id, output.text)
+                root.receive(id, output.text, files)
         }
     }
 }

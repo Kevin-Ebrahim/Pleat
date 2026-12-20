@@ -36,7 +36,12 @@ fn starters_are_standalone_and_can_be_moved() {
     fs::write(root.join(".config/pleat/pleat.yaml"), "broken: [").unwrap();
     for template in ["command", "popup", "activity"] {
         let path = format!("my widgets/{template}-demo");
-        run(root, &["new", &path, "--template", template], true);
+        let created = run(root, &["new", &path, "--template", template], true);
+        let message = String::from_utf8(created.stdout).unwrap();
+        assert!(message.contains(&format!("pleat widget preview ~/'{path}'")));
+        assert!(message.contains("widget.yaml"));
+        assert_eq!(message.contains("Panel.qml"), template == "popup");
+        assert_eq!(message.contains("Tally.qml"), template == "activity");
         let dir = root.join(&path);
         let manifest = dir.join("widget.yaml");
         let snap = check(root, &path, true);
@@ -86,7 +91,8 @@ fn new_refuses_conflicts_before_publishing_any_files() {
     run(root, &["new", "reading"], true);
     let file = root.join("reading/widget.yaml");
     fs::write(&file, "local changes").unwrap();
-    run(root, &["new", "reading", "--template", "activity"], false);
+    let existing = run(root, &["new", "reading", "--template", "activity"], false);
+    assert!(String::from_utf8_lossy(&existing.stderr).contains("pleat widget preview ~/reading"));
     assert_eq!(fs::read_to_string(file).unwrap(), "local changes");
     assert!(!root.join("reading/Tally.qml").exists());
     fs::write(root.join("flat.yaml"), "source: timer").unwrap();
@@ -121,6 +127,11 @@ fn check_resolves_helpers_without_executing_anything() {
     assert_eq!(
         result["config"]["widgets"][0]["action"],
         json!([script, "marker"])
+    );
+    let checked = String::from_utf8(run(root, &["check", "audio"], true).stdout).unwrap();
+    assert!(
+        checked.contains("marker") && checked.contains("have not run"),
+        "{checked}"
     );
     assert!(!root.join("marker").exists());
     fs::write(&file, "icon: X\npopup: {qml: Missing.qml}").unwrap();
@@ -1744,4 +1755,186 @@ fn package_changes_cannot_invalidate_configuration_inputs() {
                 .is_empty()
         );
     }
+}
+
+#[test]
+fn standalone_checks_show_external_files_and_resolved_commands_without_running_them() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    fs::create_dir(root.join("sub")).unwrap();
+    fs::write(root.join("External.qml"), "this is invalid QML").unwrap();
+    fs::write(root.join("sub/demo.yaml"), format!(
+        "icon: N\npopup: {{qml: {}/External.qml}}\nsettings:\n  n: {{type: integer, default: 4, max: 9, description: Pages}}\naction: [/usr/bin/touch, marker, '{{settings.n}}']", root.display()
+    )).unwrap();
+    let output = run(root, &["check", "sub/demo.yaml"], true);
+    let text = String::from_utf8(output.stdout).unwrap();
+    for field in [
+        "~/External.qml",
+        "demo.yaml",
+        "Pages",
+        "at most 9",
+        "default 4",
+        r#"["/usr/bin/touch","marker","4"]"#,
+    ] {
+        assert!(text.contains(field), "{field}: {text}");
+    }
+    assert!(!root.join("marker").exists());
+    let data = check(root, "sub/demo.yaml", true);
+    assert_eq!(data.as_object().unwrap().len(), 3);
+    fs::write(
+        root.join("stats.yaml"),
+        "source: resources\nmonitor: [/usr/bin/touch, marker]",
+    )
+    .unwrap();
+    let output = run(root, &["check", "stats.yaml"], true);
+    assert!(
+        String::from_utf8(output.stdout)
+            .unwrap()
+            .contains(r#"["/usr/bin/touch","marker"]"#)
+    );
+    assert!(!root.join("marker").exists());
+}
+
+#[test]
+fn popup_guidance_matches_the_standalone_input() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let body = "source: timer\ninteractions: {left: 'popup:calendar'}";
+    fs::write(root.join("single.yaml"), body).unwrap();
+    let flat = run(root, &["check", "single.yaml"], false);
+    let message = String::from_utf8(flat.stderr).unwrap();
+    assert!(
+        message.contains("pleat check --config") && !message.contains("widget install"),
+        "{message}"
+    );
+    fs::create_dir_all(root.join("my widgets/note")).unwrap();
+    fs::write(root.join("my widgets/note/widget.yaml"), body).unwrap();
+    for path in ["my widgets/note", "my widgets/note/widget.yaml"] {
+        reject(
+            root,
+            &["check", path],
+            "pleat widget install ~/'my widgets/note' --dry-run --config",
+        );
+    }
+    fs::write(root.join("pleat.yaml"), "islands: []").unwrap();
+    run(
+        root,
+        &[
+            "install",
+            "my widgets/note",
+            "--as",
+            "reading",
+            "--config",
+            "pleat.yaml",
+        ],
+        true,
+    );
+    reject(
+        root,
+        &["check", "widgets/reading"],
+        "pleat widget update reading --dry-run",
+    );
+}
+
+#[test]
+fn only_private_widget_reports_include_preview_components_and_rejected_source() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let path = root.join("note.yaml");
+    let report = |ok| {
+        let output = run(
+            root,
+            &["check", "note.yaml", "--json", "--runtime-report"],
+            ok,
+        );
+        serde_json::from_slice::<Value>(&output.stdout).unwrap()
+    };
+    for (body, line) in [
+        ("icon: R\nlabel: [", 2),
+        ("icon: R\nicon: S", 2),
+        ("icon: R\ntrue: S", 2),
+        ("icon: R\nactivity: {qml: Missing.qml}", 2),
+        ("icon: R\nactivity: {unknown: true}", 2),
+        ("icon: R\nactivity: {qml: 1}", 2),
+        ("icon: R\npopup: {qml: Missing.qml}", 2),
+        ("icon: R\nunknown: 1", 2),
+        (
+            "icon: R\nsettings:\n  step: {type: integer, default: 7, max: 5}",
+            3,
+        ),
+    ] {
+        fs::write(&path, body).unwrap();
+        let public = check(root, "note.yaml", false);
+        assert_eq!(public.as_object().unwrap().len(), 3);
+        let private = report(false);
+        assert_eq!(public["error"], private["error"]);
+        assert_eq!(
+            private["excerpt"],
+            json!({
+                "file": path, "line": line, "text": body.lines().nth(line - 1).unwrap()
+            }),
+            "{private}"
+        );
+    }
+    fs::write(root.join("Tally.qml"), "not valid QML").unwrap();
+    fs::write(&path, "icon: R\nactivity: {qml: Tally.qml}").unwrap();
+    let public = check(root, "note.yaml", true);
+    let private = report(true);
+    assert_eq!(public.as_object().unwrap().len(), 3);
+    assert_eq!(public["config"], private["config"]);
+    assert_eq!(
+        private["activity"],
+        public["config"]["auxiliary"][1]["activity"]["qml"]
+    );
+    assert!(private["activity"].is_string());
+}
+
+#[test]
+fn activity_errors_quote_the_original_declaration_without_the_generated_placement() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    run(root, &["new", "counter", "--template", "activity"], true);
+    let file = root.join("counter/widget.yaml");
+    let original = fs::read_to_string(&file).unwrap();
+    let broken = original.replace("default: 1", "default: 15");
+    fs::write(&file, &broken).unwrap();
+    let output = run(root, &["check", "counter"], false);
+    let message = String::from_utf8(output.stderr).unwrap();
+    assert!(
+        message.contains("8 │") && message.contains("default: 15"),
+        "{message}"
+    );
+    assert!(!message.contains("islands["), "{message}");
+    let snapshot = pleat::widget_snapshot(&file);
+    fs::write(&file, original).unwrap();
+    let excerpt = snapshot.inspection.excerpt.unwrap();
+    assert_eq!(excerpt.line, 8);
+    assert_eq!(excerpt.text, broken.lines().nth(7).unwrap());
+}
+
+#[test]
+fn standalone_files_include_missing_declared_icons_and_preview_omits_choice_catalogues() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let mut body = String::from(
+        "icon: ./missing.svg\nactive_icon: ./absent.png\naction: [echo]\nsettings:\n  mode:\n    type: choice\n    default: a0\n    options:\n",
+    );
+    for i in 0..950 {
+        body.push_str(&format!("      a{i}: {}\n", "A".repeat(145)));
+    }
+    fs::write(root.join("demo.yaml"), body).unwrap();
+    let output = run(root, &["check", "demo.yaml"], true);
+    let text = String::from_utf8(output.stdout).unwrap();
+    for file in ["missing.svg", "absent.png"] {
+        assert!(text.contains(&format!("{file} (optional icon missing)")));
+    }
+    let output = run(
+        root,
+        &["check", "demo.yaml", "--json", "--runtime-report"],
+        true,
+    );
+    let report: Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert!(report.get("declarations").is_none());
+    assert_eq!(report["config"]["widgets"][0]["settings"]["mode"], "a0");
+    assert!(output.stdout.len() < 131072);
 }

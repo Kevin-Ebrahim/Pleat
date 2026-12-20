@@ -164,10 +164,14 @@ impl DefinitionInfo {
     }
 
     pub(super) fn from_checked(definition: &CheckedDefinition) -> Self {
-        let fields = definition.doc.value();
+        Self::from_document(&definition.file, &definition.doc)
+    }
+
+    pub(super) fn from_document(file: &DefinitionFile, document: &Document) -> Self {
+        let fields = document.value();
         let mapping = |key: &str| fields.get(key).and_then(Value::as_object).cloned();
         Self {
-            path: definition.file.path.clone(),
+            path: file.path.clone(),
             metadata: mapping("metadata"),
             setting_definitions: mapping("settings").unwrap_or_default(),
             kind: Self::kind(fields),

@@ -2,6 +2,14 @@ use super::*;
 
 pub use settings::Origin;
 
+pub struct Standalone {
+    pub id: String,
+    pub definition: DefinitionInfo,
+    pub packaged: bool,
+    pub palette_file: Option<PathBuf>,
+    pub assets: BTreeMap<PathBuf, bool>,
+}
+
 pub struct Instance {
     pub metadata: Option<Object>,
     pub definition: String,
@@ -170,6 +178,18 @@ impl LayoutError {
         })
     }
 
+    pub fn source_location(&self) -> Option<(&Path, usize)> {
+        if let Some(site) = self.site() {
+            return Some((&site.file, site.line));
+        }
+        if let Some(asset) = self.cause.downcast_ref::<AssetError>() {
+            return Some((&asset.site.file, asset.site.line));
+        }
+        self.cause
+            .downcast_ref::<crate::config::FileContext>()?
+            .yaml_location()
+    }
+
     pub fn site(&self) -> Option<&Site> {
         if let Some(context) = &self.context {
             return Some(&context.site);
@@ -196,8 +216,17 @@ impl Serialize for LayoutError {
     }
 }
 
+#[derive(Serialize, serde::Deserialize)]
+pub struct Excerpt {
+    pub file: PathBuf,
+    pub line: usize,
+    pub text: String,
+}
+
 #[derive(Default)]
 pub struct Inspection {
+    pub excerpt: Option<Excerpt>,
+    pub standalone: Option<Standalone>,
     pub profile: Option<String>,
     pub islands: usize,
     pub buttons: usize,
@@ -212,6 +241,32 @@ pub struct Inspection {
 }
 
 impl Inspection {
+    // The standalone placement is synthetic. Keep it in the public snapshot
+    // error for compatibility, but show the author's declaration in the CLI.
+    pub(crate) fn attach_source(&mut self, file: PathBuf, source: &str) {
+        let Some(problem) = self.errors.first_mut() else {
+            return;
+        };
+        if let Failure::Provider(id) = &problem.failure
+            && self
+                .standalone
+                .as_ref()
+                .is_some_and(|input| &input.id == id)
+        {
+            problem.context = None;
+        }
+        if let Some((path, line)) = problem.source_location()
+            && path == file
+            && let Some(text) = source.lines().nth(line.saturating_sub(1))
+        {
+            self.excerpt = Some(Excerpt {
+                file,
+                line,
+                text: text.to_owned(),
+            });
+        }
+    }
+
     // Only complete providers belong to the runtime instance map.
     pub fn details(&self, id: &str) -> Option<&Instance> {
         self.instances.get(id).or_else(|| self.incomplete.get(id))

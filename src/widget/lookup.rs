@@ -96,7 +96,7 @@ fn site(at: &Site) -> String {
     format!("{}:{}", printable(&path(&at.file)), at.line)
 }
 
-fn describe(id: &str, definition: &DefinitionInfo) {
+pub(super) fn describe(id: &str, definition: &DefinitionInfo) {
     let DefinitionInfo {
         path: file,
         metadata,

@@ -157,15 +157,16 @@ Loader {
     Component {
         id: custom
         Item {
-            implicitHeight: view.status === Loader.Error ? 40 : view.implicitHeight
-            Loader {
+            implicitHeight: view.failed ? 40 : view.panelHeight
+            WidgetLoader {
                 id: view
                 width: parent.width
-                property string path: page.options.qml ?? ""
-                onPathChanged: if (path) setSource(path, {widget: page.widget})
+                role: "popup"
+                widget: page.widget
+                path: page.options.qml ?? ""
             }
             Text {
-                visible: view.status === Loader.Error
+                visible: view.failed
                 text: "Unable to load panel"
                 font.family: page.tones.family
                 color: page.tones.muted

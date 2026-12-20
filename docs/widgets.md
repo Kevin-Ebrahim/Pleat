@@ -20,6 +20,20 @@ The preview runs alongside your bar and uses the current Omarchy theme.
 It keeps its own saved widget state. Press Ctrl+C in the preview terminal
 to close it. Commands such as `pleat stop` still target your regular bar.
 
+The terminal shows which file changed and which revision the preview
+accepted. If Pleat rejects an edit to `widget.yaml`, the previous revision
+stays on screen. Fix the highlighted line and save again.
+
+Before the preview reports `Ready`, a QML activity must load and supply a
+boolean `active` property. If you name a shortcut, the activity must also
+supply `trigger()`.
+
+A popup loads when you open it. If you edit the panel while the definition
+is invalid, Pleat waits for a valid save before opening the edited panel.
+If you break `Panel.qml`, Pleat can accept the definition and report an error
+when you click the note. Save the fix with the popup open to see it reload.
+Use `pleat widget preview reading-note --verbose` to include Quickshell logs.
+
 Choose a starter with `--template`.
 
 | Starter | What you get |
@@ -44,8 +58,10 @@ Run `pleat check` on the full layout to test overrides and links to other
 widgets.
 
 `pleat widget check` validates the YAML, setting defaults, file references
-and package helper permissions without running the widget. Add `--json`
-for the resolved preview layout or error and the list of watched paths.
+and package helper permissions. It lists the files and shows command
+arguments with the defaults filled in. It runs no commands and loads no
+QML. Add `--json` for the resolved preview layout or error and the list of
+watched paths.
 The check cannot catch QML syntax errors or missing programs on `PATH`.
 Review scripts and QML before using `widget preview`. It runs them with
 your permissions.
