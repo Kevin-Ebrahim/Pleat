@@ -144,12 +144,6 @@ impl Cpu {
 }
 
 pub fn stream(metric: Option<&str>, with_gpu: bool) -> io::Result<()> {
-    // Keep the more expensive per-process scan at one second.
-    let interval = if metric.is_some() {
-        Duration::from_secs(1)
-    } else {
-        Duration::from_millis(500)
-    };
     let mut cpu = Cpu::new();
     let mut gpu = with_gpu.then(gpu::Gpu::detect);
     let mut apps = apps::Processes::default();
@@ -169,7 +163,7 @@ pub fn stream(metric: Option<&str>, with_gpu: bool) -> io::Result<()> {
                 Err(e)
             };
         }
-        thread::sleep(interval.saturating_sub(start.elapsed()));
+        thread::sleep(Duration::from_secs(1).saturating_sub(start.elapsed()));
     }
 }
 
