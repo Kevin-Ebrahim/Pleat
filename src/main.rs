@@ -85,6 +85,7 @@ Package changes check all available profiles in the selected layout.
 Examples
   pleat widget new reading-note --template popup
   pleat widget preview reading-note
+  pleat widget show timer
   pleat widget install ./reading-note
   pleat widget update reading-note --dry-run
 
