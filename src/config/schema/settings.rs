@@ -271,6 +271,10 @@ pub(crate) struct Values {
 }
 
 impl Values {
+    pub(crate) fn data(&self) -> &Object {
+        &self.data
+    }
+
     fn insert(&mut self, key: &str, spec: &Value, value: &Value, site: ValueSite) {
         let value = if spec["type"] == "integer" {
             Value::from(integer(value).unwrap())

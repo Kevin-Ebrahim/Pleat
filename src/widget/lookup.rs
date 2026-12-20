@@ -1,4 +1,4 @@
-use crate::terminal::{self, constraints, heading, path, value};
+use crate::terminal::{self, constraints, heading, path, printable, value};
 use anyhow::Result;
 use pleat::{Definition, DefinitionInfo, Inspection, Listing, Origin, ReferenceKind, Site};
 use std::{path::Path, process::ExitCode};
@@ -83,7 +83,7 @@ pub fn list(listing: &Listing, defaults: &Path) {
         if !rows.is_empty() {
             println!("{}", heading(label));
             for row in rows {
-                println!("  {row}");
+                println!("  {}", printable(&row));
             }
         }
     }
@@ -93,7 +93,7 @@ pub fn list(listing: &Listing, defaults: &Path) {
 }
 
 fn site(at: &Site) -> String {
-    format!("{}:{}", path(&at.file), at.line)
+    format!("{}:{}", printable(&path(&at.file)), at.line)
 }
 
 fn describe(id: &str, definition: &DefinitionInfo) {
@@ -127,7 +127,7 @@ fn describe(id: &str, definition: &DefinitionInfo) {
     println!(
         "ID           {}\nDefinition   {}\nType         {}",
         id,
-        path(file),
+        printable(&path(file)),
         kind
     );
     if !setting_definitions.is_empty() {
@@ -148,11 +148,11 @@ fn describe(id: &str, definition: &DefinitionInfo) {
 fn instance(report: &Inspection, id: &str, definition: &str) {
     println!(
         "{}\nDefinition   {}\nPlacement    {}",
-        heading(&format!("Instance · {id}")),
-        definition,
+        heading(&printable(&format!("Instance · {id}"))),
+        printable(definition),
         roles(report, id, definition)
     );
-    let Some(item) = report.instances.get(id) else {
+    let Some(item) = report.details(id) else {
         return;
     };
     if !item.overrides.is_empty() {
@@ -177,6 +177,10 @@ fn instance(report: &Inspection, id: &str, definition: &str) {
 pub fn show(layout: &Path, defaults: &Path, profile: Option<&str>, id: &str) -> Result<ExitCode> {
     let detail = pleat::lookup(layout, defaults, profile, id)?;
     let report = &detail.inspection;
+    if detail.builtin {
+        println!("{}", heading(&format!("Built-in · {id}")));
+        println!("Configure this element under {id}.");
+    }
     if let Some(target) = &detail.instance {
         instance(report, id, target);
     }
@@ -197,16 +201,25 @@ pub fn show(layout: &Path, defaults: &Path, profile: Option<&str>, id: &str) -> 
         println!("\nUsed by");
         for name in users {
             let label = report
-                .instances
-                .get(name)
+                .details(name)
                 .and_then(|item| item.overrides.get("label"))
                 .map(value)
                 .unwrap_or_default();
-            println!("  {name:<14} {label:<16} {}", roles(report, name, id));
+            println!(
+                "  {:<14} {label:<16} {}",
+                printable(name),
+                roles(report, name, id)
+            );
         }
     }
     for problem in detail.errors() {
         terminal::print_error(&terminal::diagnostic(problem));
+    }
+    if let Some(error) = &detail.default_error {
+        terminal::print_error(&format!(
+            "Definition defaults: {}",
+            terminal::diagnostic(error)
+        ));
     }
     Ok(ExitCode::from(detail.failed() as u8))
 }

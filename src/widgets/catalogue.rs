@@ -86,7 +86,7 @@ impl Catalog {
                     .site(),
             });
         }
-        self.provider(id, self.resolve(id, &mut Files::new()), report, None);
+        self.provider(id, self.resolve(id, &mut Files::new()), report);
     }
 }
 
@@ -181,43 +181,41 @@ pub struct Lookup {
     id: String,
     pub inspection: Inspection,
     pub instance: Option<String>,
+    pub builtin: bool,
     pub definition: Option<DefinitionInfo>,
     pub warning: Option<LayoutError>,
-    default_error: Option<LayoutError>,
+    pub default_error: Option<LayoutError>,
 }
 
 impl Lookup {
     pub fn errors(&self) -> impl Iterator<Item = &LayoutError> {
-        self.inspection
-            .errors
-            .iter()
-            .filter(|error| {
-                error.missing_definition() == Some(self.id.as_str())
-                    || self.inspection.affects(error, &self.id)
-            })
-            .chain(&self.default_error)
+        self.inspection.errors.iter().filter(|error| {
+            error.missing_definition() == Some(self.id.as_str())
+                || self.inspection.affects(error, &self.id)
+        })
     }
 
     pub fn failed(&self) -> bool {
-        self.errors().next().is_some()
+        self.default_error.is_some() || self.errors().next().is_some()
     }
 }
 
 pub fn lookup(path: &Path, defaults: &Path, profile: Option<&str>, id: &str) -> Result<Lookup> {
     let mut files = Files::new();
     let catalog = Catalog::open(path, defaults, &mut files, profile, &mut None)?;
-    let mut inspection = catalog.inspect(&mut files);
+    let mut inspection = catalog.layout_references();
+    catalog.providers(&mut files, &mut inspection, Some(id));
     for name in catalog.layout.overrides.value().keys() {
         if name == id || catalog.layout.definition_id(name) == id {
             catalog.inspect_saved(name, &mut inspection);
         }
     }
-    inspection.focus_shortcuts(id);
     let instance = inspection.instance_names().get(id).map(|s| s.to_string());
     let referenced = inspection.references_to(id).next().is_some();
-    let discovered = catalog.definition_names().contains(id);
+    let builtin = Layout::is_bar_element(id);
+    let discovered = !builtin && catalog.definition_names().contains(id);
     ensure!(
-        instance.is_some() || referenced || discovered,
+        builtin || instance.is_some() || referenced || discovered,
         "Unknown widget '{id}'. See `pleat widgets`."
     );
 
@@ -225,12 +223,16 @@ pub fn lookup(path: &Path, defaults: &Path, profile: Option<&str>, id: &str) -> 
         id: id.into(),
         inspection,
         instance,
+        builtin,
         definition: None,
         warning: None,
         default_error: None,
     };
     // Prefer located use errors over a second, unlocated missing-file error.
-    if (!referenced && !discovered) || detail.inspection.missing_definitions().contains(id) {
+    if builtin
+        || (!referenced && !discovered)
+        || detail.inspection.missing_definitions().contains(id)
+    {
         return Ok(detail);
     }
     let same_instance = detail.instance.as_deref() == Some(id);
@@ -256,17 +258,23 @@ pub fn lookup(path: &Path, defaults: &Path, profile: Option<&str>, id: &str) -> 
                 checked,
                 catalog.layout.overrides.empty(),
                 &mut files,
+                &mut settings::Values::default(),
             )
         }
     };
     if let Err(cause) = defaults {
         let error = LayoutError {
+            context: None,
             failure: Failure::Provider(id.into()),
             cause,
         };
         if same_instance && detail.inspection.instances.contains_key(id) {
             detail.warning = Some(error);
-        } else {
+        } else if !same_instance
+            || !detail.errors().any(|e| {
+                matches!(&e.failure, Failure::Provider(name) if name == id) && e.same_cause(&error)
+            })
+        {
             detail.default_error = Some(error);
         }
     }

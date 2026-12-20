@@ -34,6 +34,27 @@ pub struct Widget {
     settings: Object,
 }
 
+#[derive(Debug, Eq, PartialEq)]
+struct MissingComponent {
+    site: Site,
+    kind: &'static str,
+    path: PathBuf,
+}
+
+impl std::fmt::Display for MissingComponent {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(
+            f,
+            "{}: missing {} {}",
+            self.site,
+            self.kind,
+            self.path.display()
+        )
+    }
+}
+
+impl std::error::Error for MissingComponent {}
+
 struct CheckedDefinition {
     file: DefinitionFile,
     doc: Document,
@@ -62,6 +83,7 @@ impl Widget {
 
 // The definition and its effective bindings can survive a failed instance.
 struct Resolution {
+    values: settings::Values,
     source: Option<Source>,
     targets: Vec<Reference>,
     provider: Result<Resolved>,
@@ -74,7 +96,6 @@ struct Resolved {
     metadata: Option<Object>,
     definition_id: String,
     setting_definitions: Object,
-    origins: BTreeMap<String, Origin>,
 }
 
 #[derive(Serialize)]
@@ -120,6 +141,7 @@ impl Definition {
     fn invalid(id: &str, cause: anyhow::Error) -> Self {
         Self::Invalid {
             error: LayoutError {
+                context: None,
                 failure: Failure::Provider(id.into()),
                 cause,
             },
@@ -326,10 +348,12 @@ impl Catalog {
     }
 
     fn resolve(&self, name: &str, files: &mut Files) -> Resolution {
+        let mut values = settings::Values::default();
         let mut overrides = match self.layout.overrides.section(name) {
             Ok(overrides) => overrides,
             Err(error) => {
                 return Resolution {
+                    values,
                     source: None,
                     targets: Vec::new(),
                     provider: Err(error),
@@ -359,6 +383,7 @@ impl Catalog {
         let targets = self.shortcuts(name, definition, &overrides);
         if reference.is_some() && !valid_widget_id(name) {
             return Resolution {
+                values,
                 source,
                 targets,
                 provider: Err(anyhow::anyhow!("invalid widget ID '{name}'")),
@@ -367,8 +392,9 @@ impl Catalog {
         }
         let provider = loaded
             .and_then(|loaded| CheckedDefinition::check(id, loaded))
-            .and_then(|checked| self.build(name, id, checked, overrides, files));
+            .and_then(|checked| self.build(name, id, checked, overrides, files, &mut values));
         Resolution {
+            values,
             source,
             targets,
             provider,
@@ -409,7 +435,14 @@ impl Catalog {
     fn definition(&self, id: &str) -> Result<Resolved> {
         let mut files = Files::new();
         let loaded = self.checked_definition(id, &mut files)?;
-        self.build(id, id, loaded, self.layout.overrides.empty(), &mut files)
+        self.build(
+            id,
+            id,
+            loaded,
+            self.layout.overrides.empty(),
+            &mut files,
+            &mut settings::Values::default(),
+        )
     }
 
     fn build(
@@ -422,13 +455,15 @@ impl Catalog {
         }: CheckedDefinition,
         mut overrides: Document,
         files: &mut Files,
+        values: &mut settings::Values,
     ) -> Result<Resolved> {
         let metadata = definition
             .take("metadata")
             .map(|node| node.into_mapping().map(|doc| doc.into_value()))
             .transpose()?;
-        let (setting_definitions, values) =
+        let (setting_definitions, resolved) =
             settings::resolve(name, id, &mut definition, &mut overrides)?;
+        *values = resolved;
         let mut appearance = self.layout.styles.widget(name, &definition, &overrides)?;
         let choices = icons::resolve(name, [&overrides, &definition], files)?;
 
@@ -443,10 +478,9 @@ impl Catalog {
         effective.overlay(appearance);
         let origin = effective.root().at(name).widget(&file.path);
         let mut settings = effective.value().clone();
-        file.resolve_commands(&mut settings, &origin, &values, files)?;
-        let (values, origins) = values.into_parts(name, &self.layout.resets);
-        if !values.is_empty() {
-            settings.insert("settings".into(), Value::Object(values));
+        file.resolve_commands(&mut settings, &origin, values, files)?;
+        if !values.data().is_empty() {
+            settings.insert("settings".into(), Value::Object(values.data().clone()));
         }
         let source = controls::resolve(&origin, &mut settings)?;
         if let Some(Value::Object(panel)) = settings.get_mut("popup")
@@ -477,7 +511,11 @@ impl Catalog {
                 .components()
                 .collect::<PathBuf>();
             section["qml"] = assets::versioned_url(&component, files)
-                .with_context(|| format!("{field}: missing {key} {}", component.display()))?
+                .ok_or_else(|| MissingComponent {
+                    site: field.site(),
+                    kind: key,
+                    path: component,
+                })?
                 .into();
         }
         Ok(Resolved {
@@ -486,7 +524,6 @@ impl Catalog {
             setting_definitions,
             metadata,
             widget,
-            origins,
         })
     }
 
@@ -581,8 +618,8 @@ impl Catalog {
         id: &str,
         resolution: Resolution,
         report: &mut Inspection,
-        context: Option<(&str, &Site)>,
     ) -> Option<Widget> {
+        let instance = self.instance(id, resolution.values);
         match self.allow_missing(resolution.provider) {
             Ok(Some(found)) => {
                 if !found.setting_definitions.is_empty() {
@@ -591,21 +628,17 @@ impl Catalog {
                         .entry(found.definition_id.clone())
                         .or_insert(found.setting_definitions);
                 }
-                let instance = self.instance(
-                    &found.widget,
-                    found.definition_id,
-                    found.origins,
-                    found.metadata,
-                );
+                let instance = Instance {
+                    metadata: found.metadata,
+                    ..instance
+                };
                 report.instances.insert(id.into(), instance);
                 Some(found.widget)
             }
             Ok(None) => None,
-            Err(mut error) => {
-                if let Some((kind, site)) = context {
-                    error = error.context(site.error(format!("{kind} '{id}'")));
-                }
-                report.record(Failure::Provider(id.into()), error);
+            Err(cause) => {
+                report.incomplete.insert(id.into(), instance);
+                report.record(Failure::Provider(id.into()), cause);
                 if let Some(error) = resolution.definition_error {
                     report.record(Failure::Provider(id.into()), error);
                 }
@@ -618,7 +651,7 @@ impl Catalog {
     // independently established failure, including those across providers.
     pub(crate) fn analyze(self, files: &mut Files) -> Analysis {
         let mut inspection = self.layout_references();
-        let providers = self.providers(files, &mut inspection);
+        let providers = self.providers(files, &mut inspection, None);
         let outcome = match inspection.errors.first() {
             Some(error) => Outcome::Error(error.to_string()),
             None => Outcome::Config(Box::new(self.configuration(providers))),
@@ -646,7 +679,12 @@ impl Catalog {
         })
     }
 
-    fn providers(&self, files: &mut Files, report: &mut Inspection) -> Providers {
+    fn providers(
+        &self,
+        files: &mut Files,
+        report: &mut Inspection,
+        focus: Option<&str>,
+    ) -> Providers {
         // Keep clock errors first for snapshot consumers. Its shortcuts
         // only become active once we know the clock hasn't been replaced.
         let clock = match self.clock() {
@@ -664,7 +702,7 @@ impl Catalog {
             let mut button = self.resolve(id, files);
             report.references.append(&mut button.targets);
             has_clock |= button.source == Some(Source::Clock);
-            if let Some(widget) = self.provider(id, button, report, None) {
+            if let Some(widget) = self.provider(id, button, report) {
                 widgets.push(widget);
             }
         }
@@ -687,15 +725,7 @@ impl Catalog {
             .activities()
             .map(|r| (&r.instance, &r.site))
             .collect();
-        let mut targets = BTreeMap::<String, Vec<Site>>::new();
-        for r in &report.references {
-            if matches!(r.kind, ReferenceKind::Popup { .. }) {
-                targets
-                    .entry(r.instance.clone())
-                    .or_default()
-                    .push(r.site.clone());
-            }
-        }
+        let targets = report.popup_sites(focus);
         for id in targets
             .keys()
             .chain(activities.keys().copied())
@@ -703,20 +733,38 @@ impl Catalog {
         {
             // Workspaces have a placement without a provider. The implicit
             // clock has a provider without an explicit placement.
-            if !attempted.contains(id.as_str()) {
-                let site = activities
-                    .get(id)
-                    .map(|&site| ("activity", site))
-                    .or_else(|| {
-                        targets
-                            .get(id)
-                            .and_then(|sites| sites.first())
-                            .map(|site| ("popup target", site))
-                    });
-                if let Some(widget) = self.provider(id, self.resolve(id, files), report, site) {
-                    auxiliary.push(widget);
-                }
+            if !attempted.contains(id.as_str())
+                && let Some(widget) = self.provider(id, self.resolve(id, files), report)
+            {
+                auxiliary.push(widget);
             }
+        }
+
+        // Incoming gestures are complete only after all buttons have been
+        // inspected. Keep the provider's cause independent of its callers.
+        for problem in &mut report.errors {
+            let Failure::Provider(id) = &problem.failure else {
+                continue;
+            };
+            let sites = targets.get(id).map_or(&[][..], Vec::as_slice);
+            let context = if focus.is_some()
+                && let Some((first, rest)) = sites.split_first()
+            {
+                Some(
+                    first
+                        .error(format!("popup target '{id}'"))
+                        .with_related(rest),
+                )
+            } else if attempted.contains(id.as_str()) {
+                None
+            } else if let Some(site) = activities.get(id) {
+                Some(site.error(format!("activity '{id}'")))
+            } else {
+                sites
+                    .first()
+                    .map(|site| site.error(format!("popup target '{id}'")))
+            };
+            problem.context = context.map(Box::new);
         }
         let providers = widgets.iter().chain(&auxiliary);
         let mut audio = Vec::new();

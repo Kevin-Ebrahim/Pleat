@@ -41,12 +41,25 @@ fn leading_path(mut message: String) -> String {
     message
 }
 
+// Escape control characters without quoting already formatted paths or values.
+pub fn printable(text: &str) -> String {
+    let mut result = String::with_capacity(text.len());
+    for ch in text.chars() {
+        if ch.is_control() {
+            result.extend(ch.escape_debug());
+        } else {
+            result.push(ch);
+        }
+    }
+    result
+}
+
 pub fn diagnostic(problem: &pleat::LayoutError) -> String {
-    problem.render(path, leading_path)
+    printable(&problem.render(path, leading_path))
 }
 
 pub fn error(error: &anyhow::Error) {
-    print_error(&pleat::render_error(error, path, leading_path));
+    print_error(&printable(&pleat::render_error(error, path, leading_path)));
 }
 
 pub fn print_error(message: &str) {
@@ -107,7 +120,7 @@ pub fn reference(r: &pleat::Reference) -> String {
         Feedback => "feedback".into(),
         Override => "saved overrides".into(),
         DefinitionUse => format!("uses {}", r.definition),
-        Popup { from, gesture } => format!("{from}.{gesture} opens popup"),
+        Popup { from, gesture } => printable(&format!("{from}.{gesture} opens popup")),
     }
 }
 
@@ -152,7 +165,7 @@ pub fn diagnostics(layout: &Path, defaults: &Path, report: &pleat::Inspection, o
             "Warning: {}:{}  Unplaced widget '{}' uses missing definition '{}'.{hint} See `pleat widgets`.",
             path(&alias.site.file),
             alias.site.line,
-            alias.instance,
+            printable(&alias.instance),
             alias.definition
         );
     }
@@ -167,7 +180,7 @@ pub fn diagnostics(layout: &Path, defaults: &Path, report: &pleat::Inspection, o
                 "  {}:{}  {}  {}",
                 path(&r.site.file),
                 r.site.line,
-                r.instance,
+                printable(&r.instance),
                 reference(r)
             );
         }
