@@ -19,6 +19,132 @@ fn isolated(executable: &Path, home: &Path) -> Command {
     command
 }
 
+fn fake_qs(home: &Path, script: &str) {
+    use std::os::unix::fs::PermissionsExt;
+    let qs = home.join("qs");
+    fs::write(&qs, format!("#!/bin/sh\n{script}\n")).unwrap();
+    fs::set_permissions(qs, fs::Permissions::from_mode(0o755)).unwrap();
+}
+
+#[test]
+fn confirmations_stay_with_the_original_instance() {
+    let dir = fixture();
+    let root = dir.path();
+    let binary = root.join("pleat");
+    fs::hard_link(BINARY, &binary).unwrap();
+    fs::create_dir(root.join("ui")).unwrap();
+    for name in ["ui/shell.qml", "ui/qmldir"] {
+        fs::write(root.join(name), "").unwrap();
+    }
+    fake_qs(
+        root,
+        r#"
+echo "$*" >> calls
+case "$1" in
+    list)
+        id=first
+        if [ -f replaced ]; then id=second; fi
+        printf '[{"id":"%s","config_path":"%s/ui/shell.qml"}]' "$id" "$PWD" ;;
+    kill) echo changed > replaced ;;
+    ipc)
+        case "$6" in
+          requestReload) echo changed > replaced; echo session/1 ;;
+          reloadResult) read -r result < reply; echo "$result" ;;
+        esac ;;
+esac"#,
+    );
+    let run = |action: &str| isolated(&binary, root).arg(action).output().unwrap();
+    fs::write(root.join("reply"), r#"{"state":"unchanged","revision":3}"#).unwrap();
+    let output = run("reload");
+    assert!(output.status.success(), "{output:?}");
+    let log = fs::read_to_string(root.join("calls")).unwrap();
+    assert_eq!(log.matches("list ").count(), 1, "{log}");
+    assert!(
+        log.contains(&format!("list -p {}/ui --json", root.display())),
+        "{log}"
+    );
+    assert!(
+        log.contains("ipc --id first call pleat reloadResult session/1"),
+        "{log}"
+    );
+    fs::remove_file(root.join("replaced")).unwrap();
+    let stopped = run("stop");
+    assert!(stopped.status.success(), "{stopped:?}");
+    assert!(
+        fs::read_to_string(root.join("calls"))
+            .unwrap()
+            .contains("kill --id first")
+    );
+    for reply in [
+        r#"{"state":"applied"}"#,
+        r#"{"state":"applied","revision":4,"details":[{"action":"Added"}]}"#,
+        r#"{"state":"applied","revision":4,"details":[{"action":"Updated","id":"reps","settings":[{"key":"increment"}]}]}"#,
+        r#"{"state":"rejected","error":"bad input"}"#,
+        r#"{"state":"unchanged","revision":0}"#,
+        r#"{"state":"failed","error":"validator exited"}"#,
+        r#"{"state":"expired"}"#,
+        r#"{"state":"restarted"}"#,
+        r#"{"state":"superseded"}"#,
+    ] {
+        fs::write(root.join("reply"), reply).unwrap();
+        let out = run("reload");
+        assert!(
+            !out.status.success() && out.stdout.is_empty(),
+            "{reply}: {out:?}"
+        );
+    }
+}
+
+#[test]
+fn launcher_preserves_quickshell_diagnostics_when_confirmation_fails() {
+    let dir = fixture();
+    let root = dir.path();
+    fs::write(root.join("layout.yaml"), "islands: []").unwrap();
+    let failure = |action: &str| {
+        let mut cmd = isolated(Path::new(BINARY), root);
+        if action == "start" {
+            cmd.args(["--config", "layout.yaml"]);
+        }
+        let out = cmd.arg(action).output().unwrap();
+        assert!(!out.status.success() && out.stdout.is_empty(), "{out:?}");
+        String::from_utf8(out.stderr).unwrap()
+    };
+    assert!(failure("start").contains("put qs on PATH"));
+    fake_qs(
+        root,
+        r#"
+case "$1" in
+    list) if [ -f attempted ]; then echo 'discovery failed'; exit 1; fi; echo '[]' ;;
+    -d) echo attempted > attempted
+        echo '@shell.qml[2:8]: Unexpected token'
+        echo 'Failed to load configuration' >&2 ;;
+esac"#,
+    );
+    let message = failure("start");
+    for detail in [
+        "@shell.qml[2:8]",
+        "Failed to load configuration",
+        "discovery failed",
+    ] {
+        assert!(message.contains(detail), "{message}");
+    }
+    fake_qs(
+        root,
+        r#"
+case "$1" in
+    list) printf '[{"id":"local","config_path":"%s/shell.qml"}]' "$3" ;;
+    kill|ipc) echo 'error from stdout'; echo 'error from stderr' >&2; exit 1 ;;
+esac"#,
+    );
+    for action in ["stop", "reload"] {
+        let message = failure(action);
+        assert!(
+            message.contains("error from stdout") && message.contains("error from stderr"),
+            "{message}"
+        );
+    }
+}
+
 #[test]
 fn loose_binary_reports_missing_resources() {
     let dir = fixture();
@@ -48,7 +174,17 @@ fn moved_checkout_and_package_use_their_own_defaults_and_shell() {
     use std::os::unix::fs::PermissionsExt;
     let qs = dir.path().join("qs");
     let calls = dir.path().join("calls");
-    fs::write(&qs, "#!/bin/sh\necho \"$*\" >> calls\necho \"$*\"\n").unwrap();
+    fs::write(&qs, r#"#!/bin/sh
+echo "$*" >> calls
+case "$*" in
+    list*) if [ -f launched ]; then read -r shell < launched; printf '[{"id":"active","config_path":"%s/shell.qml"}]' "$shell"; else echo '[]'; fi ;;
+    -d*) printf '%s' "$PLEAT_SNAPSHOT" > snapshot; echo "$PLEAT_LAUNCH" > launch; echo "$4" > launched ;;
+    *summary) read -r launch < launch; printf '{"launch":"%s","screen":"test","profile":"base","revision":1,"path":"/running.yaml","count":2,"error":""}' "$launch" ;;
+    *requestReload) echo test/1 ;;
+    *reloadResult*) echo '{"state":"unchanged","revision":1}' ;;
+    *) echo "$*" ;;
+esac
+"#).unwrap();
     fs::set_permissions(&qs, fs::Permissions::from_mode(0o755)).unwrap();
     for name in ["target/release/pleat", "pleat"] {
         let binary = root.join(name);
@@ -62,11 +198,37 @@ fn moved_checkout_and_package_use_their_own_defaults_and_shell() {
         assert_eq!(snapshot["path"], layout.to_str().unwrap());
         assert_eq!(snapshot["config"]["widgets"][0]["id"], "local");
         let shell = root.join("ui");
-        assert_eq!(run(&["start"]), format!("-d -n -p {}\n", shell.display()));
-        assert_eq!(
-            run(&["reload"]),
-            format!("ipc -p {} call pleat reload\n", shell.display())
-        );
+        let report: Value =
+            serde_json::from_str(&run(&["check", "--json", "--runtime-report"])).unwrap();
+        assert!(run(&["start"]).contains("Started Pleat on test"));
+        let launched: Value =
+            serde_json::from_slice(&fs::read(dir.path().join("snapshot")).unwrap()).unwrap();
+        assert_eq!(launched, report);
+        assert_eq!(launched["instances"]["local"]["definition"], "local");
+        assert!(run(&["start"]).contains("already running"));
+        let with_env = |args: &[&str]| {
+            isolated(&binary, dir.path())
+                .env("PLEAT_PROFILE", "missing")
+                .args(args)
+                .output()
+                .unwrap()
+        };
+        let missing = with_env(&["start"]);
+        assert_eq!(missing.status.code(), Some(1));
+        assert!(String::from_utf8_lossy(&missing.stderr).contains("missing"));
+        assert!(with_env(&["start", "--profile", "base"]).status.success());
+        let invalid = isolated(&binary, dir.path())
+            .args(["start", "--config", "missing.yaml"])
+            .output()
+            .unwrap();
+        assert_eq!(invalid.status.code(), Some(1));
+        assert!(String::from_utf8_lossy(&invalid.stderr).contains("missing.yaml"));
+        assert!(run(&["reload"]).contains("revision 1"));
+        let log = fs::read_to_string(&calls).unwrap();
+        assert!(log.contains(&format!("-d -n -p {}", shell.display())));
+        assert_eq!(log.matches("-d -n").count(), 1);
+        assert!(log.contains("ipc --id active call pleat requestReload"));
+        fs::remove_file(dir.path().join("launched")).unwrap();
         for (command, method) in [
             ("volume-up", "volumeUp"),
             ("volume-down", "volumeDown"),
@@ -125,7 +287,7 @@ fn catalogue_uses_the_active_layout_before_and_after_init() {
 #[test]
 fn oversized_launch_snapshot_explains_the_environment_limit() {
     let dir = tempfile::tempdir().unwrap();
-    symlink("/bin/true", dir.path().join("qs")).unwrap();
+    fake_qs(dir.path(), "echo '[]'");
     let layout = dir.path().join("large.yaml");
     fs::write(
         &layout,
@@ -139,15 +301,17 @@ fn oversized_launch_snapshot_explains_the_environment_limit() {
     cmd.arg("--config").arg(layout);
     let check = cmd.arg("check").output().unwrap();
     assert!(check.status.success(), "{check:?}");
-    let result = isolated(Path::new(BINARY), dir.path())
-        .args(["run", "--config", "large.yaml"])
-        .output()
-        .unwrap();
-    assert!(!result.status.success());
-    assert!(
-        String::from_utf8_lossy(&result.stderr).contains("PLEAT_SNAPSHOT"),
-        "{result:?}"
-    );
+    for action in ["run", "start"] {
+        let result = isolated(Path::new(BINARY), dir.path())
+            .args([action, "--config", "large.yaml"])
+            .output()
+            .unwrap();
+        assert!(!result.status.success());
+        assert!(
+            String::from_utf8_lossy(&result.stderr).contains("PLEAT_SNAPSHOT"),
+            "{result:?}"
+        );
+    }
 }
 
 #[test]
@@ -161,18 +325,39 @@ fn missing_defaults_preserve_recovery_commands_and_the_error_snapshot() {
     }
     let binary = root.join("pleat");
     fs::hard_link(BINARY, &binary).unwrap();
-    symlink("/bin/echo", root.join("qs")).unwrap();
+    use std::os::unix::fs::PermissionsExt;
+    let qs = root.join("qs");
+    fs::write(
+        &qs,
+        r#"#!/bin/sh
+case "$1" in
+    list) if [ -f broken ]; then echo "bad list"; elif [ -f stopped ]; then echo "[]"; else printf '[{"id":"running","config_path":"%s/ui/shell.qml"}]' "$PWD"; fi ;;
+    kill) echo "$*" > stopped ;;
+    *) echo "$*" ;;
+esac
+"#,
+    )
+    .unwrap();
+    fs::set_permissions(&qs, fs::Permissions::from_mode(0o755)).unwrap();
     let run = |args: &[&str]| isolated(&binary, root).args(args).output().unwrap();
-    let shell = shell.display();
     for (command, expected) in [
-        ("status", format!("ipc -p {shell} call pleat status")),
-        ("reload", format!("ipc -p {shell} call pleat reload")),
-        ("stop", format!("kill -p {shell}")),
+        ("status", "ipc --id running call pleat status"),
+        ("stop", "Stopped Pleat."),
     ] {
         let out = run(&[command]);
         assert!(out.status.success(), "{out:?}");
         assert_eq!(String::from_utf8_lossy(&out.stdout).trim(), expected);
     }
+    for args in [["status", "--json"], ["--json", "status"]] {
+        assert_eq!(run(&args).stdout, run(&["status"]).stdout);
+    }
+    for command in ["stop", "reload"] {
+        assert_eq!(run(&[command]).status.code(), Some(255));
+    }
+    fs::write(root.join("broken"), "").unwrap();
+    let failed = run(&["stop"]);
+    assert!(!failed.status.success());
+    assert!(!String::from_utf8_lossy(&failed.stdout).contains("Stopped Pleat"));
     fs::create_dir(root.join("config")).unwrap();
     let layout = root.join("config/pleat.yaml");
     let out = run(&["check", "--json"]);
@@ -379,7 +564,7 @@ fn migrate_newest_valid_widget_state_once_without_replacing_preferences() {
     let hint = root.join("media-queue.ini");
     run("check");
     assert!(!hint.exists());
-    let report = run("start");
+    let report = run("run");
     assert!(report.contains("b/media-queue.ini"), "{report}");
     assert_eq!(
         fs::read_to_string(&hint).unwrap(),

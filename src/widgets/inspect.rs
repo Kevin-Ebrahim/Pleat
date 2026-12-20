@@ -9,22 +9,37 @@ pub struct Instance {
     pub origins: BTreeMap<String, Origin>,
 }
 
-#[derive(Clone)]
+#[derive(Clone, Serialize)]
+#[serde(tag = "role", rename_all = "lowercase")]
 pub enum ReferenceKind {
-    Button { position: String },
-    Activity { side: Option<String> },
+    Button {
+        island: String,
+        position: String,
+        index: usize,
+    },
+    Activity {
+        island: String,
+        side: Option<String>,
+        index: usize,
+    },
     Feedback,
     DefinitionUse,
-    Popup { from: String, gesture: String },
+    Popup {
+        from: String,
+        gesture: String,
+    },
 }
 
 impl ReferenceKind {
-    fn is_placement(&self) -> bool {
-        matches!(self, Self::Button { .. } | Self::Activity { .. })
+    pub(crate) fn placement_island(&self) -> Option<&str> {
+        match self {
+            Self::Button { island, .. } | Self::Activity { island, .. } => Some(island),
+            _ => None,
+        }
     }
 
     fn needs_provider(&self) -> bool {
-        self.is_placement() || matches!(self, Self::Popup { .. })
+        self.placement_island().is_some() || matches!(self, Self::Popup { .. })
     }
 }
 
@@ -116,7 +131,11 @@ impl LayoutError {
     }
 
     pub fn rejected_setting(&self) -> Option<&settings::RejectedSetting> {
-        self.cause.downcast_ref()
+        self.cause.chain().find_map(|part| {
+            part.downcast_ref::<crate::config::Diagnostic>()?
+                .rejection
+                .as_deref()
+        })
     }
 
     pub fn site(&self) -> Option<&Site> {
@@ -147,6 +166,7 @@ pub struct Inspection {
     pub activities: usize,
     pub references: Vec<Reference>,
     pub instances: BTreeMap<String, Instance>,
+    pub(crate) declarations: BTreeMap<String, Object>,
     pub errors: Vec<LayoutError>,
 }
 
@@ -185,7 +205,7 @@ impl Inspection {
     pub fn placements_of(&self, id: &str) -> impl Iterator<Item = &Reference> {
         self.references
             .iter()
-            .filter(move |r| r.instance == id && r.kind.is_placement())
+            .filter(move |r| r.instance == id && r.kind.placement_island().is_some())
     }
 
     pub fn incoming_shortcuts(&self, id: &str) -> impl Iterator<Item = &Reference> {

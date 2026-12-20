@@ -131,6 +131,8 @@ struct Args {
     /// Print machine-readable JSON
     #[arg(long, global = true)]
     json: bool,
+    #[arg(long, hide = true, global = true)]
+    runtime_report: bool,
 }
 
 fn run(args: Args) -> Result<ExitCode> {
@@ -173,15 +175,34 @@ fn run(args: Args) -> Result<ExitCode> {
         WorldZones => return world_zones::print_catalog(),
         SonoraQueue => return sonora::print_queue(),
         NotificationFeed { metadata } => return notifications::print_feed(metadata),
-        Stop => return Err(installation.stop().into()),
-        Status => return Err(installation.call("status").into()),
+        Status if args.json || !std::io::IsTerminal::is_terminal(&std::io::stdout()) => {
+            return Err(installation.call("status").into());
+        }
+        Stop | Reload | Status => {
+            let Some(bar) = installation.running()? else {
+                eprintln!("Pleat is not running.");
+                return Ok(ExitCode::from(255));
+            };
+            match command {
+                Stop => {
+                    let code = bar.stop()?;
+                    if code == ExitCode::SUCCESS {
+                        println!("Stopped Pleat.");
+                    }
+                    return Ok(code);
+                }
+                Status => terminal::status(&bar.summary()?),
+                Reload => terminal::reload(&bar.reload()?),
+                _ => unreachable!(),
+            }
+            return Ok(ExitCode::SUCCESS);
+        }
         FocusIsland => return Err(installation.call("focusIsland").into()),
         VolumeUp => return Err(installation.adjust("volumeUp").into()),
         VolumeDown => return Err(installation.adjust("volumeDown").into()),
         ToggleMute => return Err(installation.adjust("toggleMute").into()),
         BrightnessUp => return Err(installation.adjust("brightnessUp").into()),
         BrightnessDown => return Err(installation.adjust("brightnessDown").into()),
-        Reload => return Err(installation.call("reload").into()),
         _ => {}
     }
     let defaults = &installation.defaults;
@@ -198,6 +219,7 @@ fn run(args: Args) -> Result<ExitCode> {
         println!("{}", path.display());
         return Ok(ExitCode::SUCCESS);
     }
+    let explicit = args.config.is_some() || profile.is_some();
     let fallback = args.config.is_none() && !personal.is_file();
     let path = std::path::absolute(if fallback {
         defaults.join("pleat.yaml")
@@ -260,9 +282,20 @@ fn run(args: Args) -> Result<ExitCode> {
             .any(|e| matches!(e.definition, Definition::Invalid { .. }));
         return Ok(ExitCode::from(failed as u8));
     }
+    if matches!(command, Start) {
+        terminal::started(&installation.start(&path, fallback, profile, explicit)?);
+        return Ok(ExitCode::SUCCESS);
+    }
     let result = snapshot(&path, defaults, profile);
     if args.json {
-        println!("{}", serde_json::to_string(&result)?);
+        if args.runtime_report {
+            println!(
+                "{}",
+                serde_json::to_string(&result.runtime_report(terminal::diagnostic))?
+            );
+        } else {
+            println!("{}", serde_json::to_string(&result)?);
+        }
         return Ok(ExitCode::from(
             matches!(result.outcome, Outcome::Error(_)) as u8
         ));
@@ -288,7 +321,7 @@ fn run(args: Args) -> Result<ExitCode> {
     if let Outcome::Error(error) = &result.outcome {
         bail!("{error}")
     }
-    installation.launch(&result, matches!(command, Start), fallback, profile)?;
+    installation.launch(&result, fallback, profile)?;
     Ok(ExitCode::SUCCESS)
 }
 

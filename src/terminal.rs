@@ -1,3 +1,5 @@
+mod runtime;
+pub use runtime::{reload, started, status};
 use std::{
     env,
     io::{self, IsTerminal},
@@ -47,7 +49,7 @@ pub fn error(error: &anyhow::Error) {
     print_error(&pleat::render_error(error, path, leading_path));
 }
 
-fn print_error(message: &str) {
+pub fn print_error(message: &str) {
     let label = if io::stderr().is_terminal() && env::var_os("NO_COLOR").is_none() {
         "\x1b[31mpleat:\x1b[0m"
     } else {
@@ -86,12 +88,22 @@ pub fn constraints(spec: &serde_json::Value) -> String {
     desc
 }
 
+fn declaration(setting: &pleat::RejectedSetting) -> Option<String> {
+    let spec = setting.spec.as_ref()?;
+    ["min", "max", "step", "options"]
+        .iter()
+        .any(|key| spec.get(key).is_some())
+        .then(|| format!("  Declared as {}.", constraints(spec)))
+}
+
 pub fn reference(r: &pleat::Reference) -> String {
     use pleat::ReferenceKind::*;
     match &r.kind {
-        Button { position } => format!("{position} island"),
-        Activity { side: None } => "dynamic island".into(),
-        Activity { side: Some(side) } => format!("{side} of clock"),
+        Button { position, .. } => format!("{position} island"),
+        Activity { side: None, .. } => "dynamic island".into(),
+        Activity {
+            side: Some(side), ..
+        } => format!("{side} of clock"),
         Feedback => "feedback".into(),
         DefinitionUse => format!("uses {}", r.definition),
         Popup { from, gesture } => format!("{from}.{gesture} opens popup"),
@@ -123,12 +135,8 @@ pub fn diagnostics(layout: &Path, defaults: &Path, report: &pleat::Inspection, o
         }
         blocked = true;
         print_error(&diagnostic(problem));
-        if let Some(setting) = problem.rejected_setting()
-            && ["min", "max", "step", "options"]
-                .iter()
-                .any(|key| setting.spec.get(key).is_some())
-        {
-            eprintln!("  Declared as {}.", constraints(&setting.spec));
+        if let Some(detail) = problem.rejected_setting().and_then(declaration) {
+            eprintln!("{detail}");
         }
     }
     for (alias, hint) in report.missing_unplaced(layout, defaults) {

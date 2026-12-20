@@ -28,56 +28,55 @@ pub struct Layout {
 const ELEMENTS: [(&str, &str); 2] = [("bar.workspaces", "left"), ("bar.clock", "center")];
 
 fn dynamic(
+    island: &str,
     value: &Value,
     path: &Field,
     record: &mut impl FnMut(&str, ReferenceKind, Site),
 ) -> Result<Value> {
     let options = mapping(value, &path.to_string())?;
     let mut seen = BTreeSet::new();
-    let mut add = |value: &Value, path: &Field, label, kind: ReferenceKind| -> Result<()> {
-        let ids = value
-            .as_array()
-            .with_context(|| format!("{path} needs a list of widget IDs"))?;
-        for (index, id) in ids.iter().enumerate() {
-            let name = id
-                .as_str()
-                .with_context(|| format!("{path} needs widget IDs"))?;
-            let field = path.index(index);
-            ensure!(
-                seen.insert((label, name.to_owned())),
-                field.error(format!("duplicate {label} '{name}'"))
-            );
-            record(name, kind.clone(), field.site());
-        }
-        Ok(())
-    };
+    let mut add =
+        |value: &Value, path: &Field, label, kind: &dyn Fn(usize) -> ReferenceKind| -> Result<()> {
+            let ids = value
+                .as_array()
+                .with_context(|| format!("{path} needs a list of widget IDs"))?;
+            for (index, id) in ids.iter().enumerate() {
+                let name = id
+                    .as_str()
+                    .with_context(|| format!("{path} needs widget IDs"))?;
+                let field = path.index(index);
+                ensure!(
+                    seen.insert((label, name.to_owned())),
+                    field.error(format!("duplicate {label} '{name}'"))
+                );
+                record(name, kind(index), field.site());
+            }
+            Ok(())
+        };
     let at = path.child("activities");
     if let Some(sides) = value["activities"].as_object() {
         for (side, ids) in sides {
-            add(
-                ids,
-                &at.child(side),
-                "activity",
+            add(ids, &at.child(side), "activity", &|index| {
                 ReferenceKind::Activity {
+                    island: island.into(),
+                    index,
                     side: Some(side.clone()),
-                },
-            )?;
+                }
+            })?;
         }
     } else {
-        add(
-            &value["activities"],
-            &at,
-            "activity",
-            ReferenceKind::Activity { side: None },
-        )?;
+        add(&value["activities"], &at, "activity", &|index| {
+            ReferenceKind::Activity {
+                island: island.into(),
+                index,
+                side: None,
+            }
+        })?;
     }
     if let Some(ids) = options.get("feedback") {
-        add(
-            ids,
-            &path.child("feedback"),
-            "feedback",
-            ReferenceKind::Feedback,
-        )?;
+        add(ids, &path.child("feedback"), "feedback", &|_| {
+            ReferenceKind::Feedback
+        })?;
     }
     let mut dynamic = value.clone();
     dynamic["mode"] = json!("compact");
@@ -109,7 +108,9 @@ impl Layout {
     pub fn buttons(&self) -> impl Iterator<Item = &String> {
         self.references
             .iter()
-            .filter(|r| matches!(r.kind, ReferenceKind::Button { .. }))
+            .filter(|r| {
+                matches!(r.kind, ReferenceKind::Button { .. }) && !Self::is_bar_element(&r.instance)
+            })
             .map(|r| &r.instance)
     }
 
@@ -233,15 +234,15 @@ impl Layout {
                         .related(placement)
                         .into());
                 }
-                if !Self::is_bar_element(name) {
-                    record(
-                        name,
-                        ReferenceKind::Button {
-                            position: position.into(),
-                        },
-                        placement.site(),
-                    );
-                }
+                record(
+                    name,
+                    ReferenceKind::Button {
+                        island: id.into(),
+                        position: position.into(),
+                        index: j,
+                    },
+                    placement.site(),
+                );
                 members.push(name.to_owned());
             }
             let style = styles.island(&entry, &at.path, &members)?;
@@ -260,7 +261,7 @@ impl Layout {
                     }
                     return Err(error.into());
                 }
-                group["dynamic"] = dynamic(options, &field, &mut record)?;
+                group["dynamic"] = dynamic(id, options, &field, &mut record)?;
             }
             islands.push(group);
         }

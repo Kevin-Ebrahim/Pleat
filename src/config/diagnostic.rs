@@ -122,7 +122,7 @@ impl fmt::Display for Field<'_> {
 }
 
 // References checked after building the layout keep just their source site.
-#[derive(Clone, Debug, serde::Serialize)]
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
 pub struct Site {
     pub file: PathBuf,
     pub line: usize,
@@ -135,6 +135,7 @@ impl Site {
             site: self.clone(),
             message: message.into(),
             related: Vec::new(),
+            rejection: None,
         }
     }
 }
@@ -154,8 +155,9 @@ impl fmt::Display for Site {
 #[derive(Debug)]
 pub(crate) struct Diagnostic {
     pub(crate) site: Site,
-    message: String,
+    pub(crate) message: String,
     related: Vec<Site>,
+    pub(crate) rejection: Option<Box<super::RejectedSetting>>,
 }
 
 impl Diagnostic {
@@ -171,6 +173,12 @@ impl Diagnostic {
 
     pub(crate) fn render(&self, site: impl Fn(&Site) -> String) -> String {
         let mut text = format!("{} {}", site(&self.site), self.message);
+        // Keep the public check error unchanged for early schema failures.
+        if let Some(setting) = &self.rejection
+            && setting.spec.is_some()
+        {
+            text = format!("{setting}: {text}");
+        }
         if !self.related.is_empty() {
             let related = self.related.iter().map(site).collect::<Vec<_>>();
             text.push_str(&format!(" (see {})", related.join(", ")));
