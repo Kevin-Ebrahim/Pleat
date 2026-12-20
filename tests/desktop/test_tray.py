@@ -27,6 +27,7 @@ class TraySession(SwayTest):
         source.write_text(source.read_text().replace("import QtQuick", "import QtQuick\nimport QtTest")
                           .replace("id: panel", """
             id: panel; TestCase { id: keys; when: false }
+            property Item savedPin: null
             property var heights: []
             property var widths: []
             Connections {
@@ -43,6 +44,7 @@ class TraySession(SwayTest):
             function drive(name: string, button: string): string {
                 function find(parent, name) {
                     if (!parent.visible) return null
+                    if (name === "divider" && parent.separator === true) return parent
                     if (parent instanceof PanelTitle && name === "heading " + parent.text) return parent
                     if (parent instanceof PanelHint && name === "tip" && parent.active) return parent
                     if (parent instanceof TrayIcon && name === "icon") return parent
@@ -89,7 +91,10 @@ class TraySession(SwayTest):
                 if (button === "description") return target?.Accessible.description ?? ""
                 if (button === "hint") return target?.hint ?? ""
                 if (button === "icon") return String(target && find(target, "icon")?.available)
-                if (!target || !target.enabled) return "waiting"
+                if (!target || (!target.enabled && name !== "divider")) return "waiting"
+                if (button === "save") { panel.savedPin = target; return "ok" }
+                if (button === "same") return String(panel.savedPin === target)
+                if (button === "open") return String(target.menuOpen)
                 if (button === "height") return String(target.height)
                 if (button === "checked") return String(target.Accessible.checked)
                 if (button.startsWith("mark ")) {
@@ -195,6 +200,8 @@ class TrayTest(TraySession):
         self.assertEqual(self.ipc(toggle, "checked"), "true")
         self.assertGreater(float(self.ipc("Quit", "mark ⇥")), 0.9)
         self.assertEqual(self.ipc("Mute", "mark ⇥"), "-1")
+        self.click("divider", "hover")
+        self.assertFalse(json.loads(self.ipc("frame"))["hint"])
         self.click("key", "Tab")
         self.click("key", "Tab")
         self.assertEqual(self.ipc("focus"), "Pin to bar")
@@ -266,11 +273,18 @@ class TrayTest(TraySession):
         self.click("pin Work", "probe")
         self.assertEqual(self.status()[2]["pinned"], 1)
         self.click("tray")
-        self.click("Personal", "right")
+        self.click("pin Work", "save")
+        self.click("Personal", "hover")
+        center = self.ipc("Personal", "center")
         self.click("Pin to bar")
+        self.assertEqual(self.ipc("Personal", "center"), center)
         self.assertEqual(self.status()[2]["pinned"], 2)
+        self.assertEqual(self.ipc("pin Work", "same"), "true")
         self.click("pin Work", "right")
+        self.assertEqual(self.ipc("pin Work", "open"), "true")
+        center = self.ipc("Unpin from bar", "center")
         self.click("Unpin from bar")
+        self.assertEqual(self.ipc("Pin to bar", "center"), center)
         self.click("pin Personal", "probe")
         self.assertEqual(self.status()[2]["pinned"], 1)
 

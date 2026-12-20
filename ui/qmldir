@@ -71,6 +71,7 @@ TrayButton 1.0 widgets/tray/TrayButton.qml
 TrayIcon 1.0 widgets/tray/TrayIcon.qml
 TrayPanel 1.0 widgets/tray/TrayPanel.qml
 TrayMenu 1.0 widgets/tray/TrayMenu.qml
+TrayPin 1.0 widgets/tray/TrayPin.qml
 AudioChannel 1.0 widgets/audio/AudioChannel.qml
 AudioDevice 1.0 widgets/audio/AudioDevice.qml
 AudioPanel 1.0 widgets/audio/AudioPanel.qml

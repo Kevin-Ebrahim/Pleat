@@ -10,6 +10,7 @@ MouseArea {
     required property SystemTrayItem entry
     enabled: !!entry
     property bool inBar: false
+    property bool menuOpen: false
     property bool showHover: true
     property bool hintsEnabled: true
     readonly property var tones: inBar ? Style : tray.tones
@@ -61,7 +62,8 @@ MouseArea {
         color: fill.value
         ColorFade {
             id: fill
-            target: !root.highlighted ? "transparent"
+            target: root.menuOpen ? Style.paint(root.tray, false, true, false).background
+                : !root.highlighted ? "transparent"
                 : root.inBar ? root.tones.line : Qt.alpha(root.tones.ink, 0.09)
             motionEnabled: face.motionEnabled && root.showHover
         }
@@ -73,7 +75,7 @@ MouseArea {
             source: root.entry ? root.entry.icon : ""
             Glyph {
                 anchors.centerIn: parent
-                visible: !appIcon.available
+                visible: appIcon.missing
                 family: root.tones.family
                 tint: root.tones.ink
                 size: root.iconSize * 0.8
@@ -107,21 +109,23 @@ MouseArea {
                 motionEnabled: face.motionEnabled && root.showHover && !root.activeFocus
             }
         }
-        Glyph {
-            visible: !root.inBar && root.tray.isPinned(root.entry)
-            x: 2; y: 4
-            family: root.tones.family
-            icon: "󰐃"
-            fallback: "•"
-            tint: root.tones.accent
-            size: 11
-        }
+    }
+    TrayPin {
+        id: pin
+        tray: root.tray
+        entry: root.entry
+        compact: true
+        width: 20; height: 20
+        size: 12
+        activeFocusOnTab: false
+        visible: !root.inBar && !!root.tray.key(root.entry) && (accented || root.highlighted || pressed)
+        hoverEnabled: root.showHover
     }
     FocusRing { tones: root.tones }
     PanelHint {
         tones: root.tones
         label: root.hint
-        requested: root.hintsEnabled && root.highlighted && !root.pressed
+        requested: root.hintsEnabled && root.highlighted && !root.pressed && !pin.hovered && !pin.pressed
         useWindowBounds: true
         topBoundary: root
     }

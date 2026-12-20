@@ -6,6 +6,9 @@ Item {
     property alias source: image.source
     readonly property bool available: image.status === Image.Ready && probe.valid
 
+    readonly property bool missing: image.status === Image.Null || image.status === Image.Error
+        || (image.status === Image.Ready && probe.checked && !probe.valid)
+
     Image {
         id: image
         anchors.fill: parent
@@ -22,8 +25,10 @@ Item {
         width: 16; height: 16
         opacity: 0
         property bool valid: false
+        property bool checked: false
         property url pending
         function load() {
+            checked = false
             valid = false
             if (!available) return
             if (pending.toString()) unloadImage(pending)
@@ -56,6 +61,7 @@ Item {
             }
             unloadImage(pending)
             pending = ""
+            checked = true
         }
     }
 }

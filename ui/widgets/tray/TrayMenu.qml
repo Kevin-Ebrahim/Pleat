@@ -31,7 +31,7 @@ Column {
 
     signal back(bool pointer)
     signal forward(bool pointer)
-    signal invoked(bool pointer)
+    signal invoked()
     signal moveFocus(int key, var fromEntry)
 
     Keys.onPressed: event => {
@@ -80,26 +80,14 @@ Column {
                 label: title.text
             }
         }
-        PanelIconButton {
+        TrayPin {
             id: pin
+            tray: root.tray
+            entry: root.entry
             anchors.right: parent.right
             anchors.verticalCenter: parent.verticalCenter
             visible: root.canPin
             hoverEnabled: root.hintsEnabled
-            tones: root.tones
-            accented: root.tray.isPinned(root.entry)
-            Accessible.checkable: true
-            Accessible.checked: accented
-            label: accented ? "Unpin from bar" : "Pin to bar"
-            icon: accented ? "󰐃" : "󰤱"
-            fallback: accented ? "✓" : "+"
-            iconRotation: 36
-            onActivated: root.tray.togglePin(root.entry)
-            PanelHint {
-                tones: root.tones
-                requested: root.hintsEnabled && pin.hovered && !pin.pressed
-                label: pin.label
-            }
         }
     }
 
@@ -208,7 +196,7 @@ Column {
                                 root.forward(pointerActivation)
                                 root.path = [...root.path, row.modelData]
                             } else {
-                                root.invoked(pointerActivation)
+                                root.invoked()
                                 row.modelData.triggered()
                             }
                         }
@@ -244,6 +232,15 @@ Column {
                             anchors.right: parent.right
                             anchors.rightMargin: Style.rowInset
                             anchors.verticalCenter: parent.verticalCenter
+                            Rectangle {
+                                visible: indicators.checkable && !option.Accessible.checked
+                                width: check.width
+                                height: width
+                                color: "transparent"
+                                radius: check.radio ? width / 2 : 4
+                                border.color: root.tones.muted
+                                opacity: 0.55
+                            }
                             Glyph {
                                 id: check
                                 visible: option.Accessible.checked
@@ -274,8 +271,9 @@ Column {
                     }
                     PanelHint {
                         tones: root.tones
-                        requested: root.hintsEnabled && hover.hoverEnabled && rowHover.hovered && caption.truncated
-                        label: option.label
+                        requested: !row.separator && !!row.text && caption.truncated
+                            && root.hintsEnabled && hover.hoverEnabled && rowHover.hovered
+                        label: row.text
                     }
                 }
             }

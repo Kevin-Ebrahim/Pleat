@@ -30,20 +30,21 @@ NavigablePanel {
         const remaining = (destinationWidth - surfaceWidth) / 2
         return Math.min(progress, Math.max(0, 1 - remaining / padding))
     }
+    property real gridCenter: -1
     property real pinCenter: -1
+    readonly property real center: pinCenter >= 0 ? pinCenter : gridCenter
     property real previousHeight: 0
     contentHeight: selected ? menu.measuredHeight || Math.max(menu.minimumHeight, previousHeight) : grid.height
 
     // Tray commands don't say whether they open a window. Keep the menu
     // usable until focus moves to an app or the selected tray item exits.
     property bool actionTaken: false
-    property bool actionByPointer: false
     onEnabledChanged: if (!enabled) actionTaken = false
     Connections {
         target: ToplevelManager
         enabled: root.actionTaken
         function onActiveToplevelChanged() {
-            if (ToplevelManager.activeToplevel) root.tray.dismissRequested(root.actionByPointer)
+            if (ToplevelManager.activeToplevel) root.tray.dismissRequested(false)
         }
     }
 
@@ -60,6 +61,7 @@ NavigablePanel {
     }
 
     function showMenu(item, pointer, center, opening) {
+        if (!opening && selected === item && !menu.path.length) return
         pinCenter = center
         switchView(pointer, true)
         if (opening) previousWidth = menuWidth
@@ -177,9 +179,6 @@ NavigablePanel {
         x: (root.width - width) / 2 + root.slide
         onBack: pointer => root.goBack(pointer)
         onForward: pointer => root.switchView(pointer, true)
-        onInvoked: pointer => {
-            root.actionByPointer = pointer
-            root.actionTaken = true
-        }
+        onInvoked: root.actionTaken = true
     }
 }
