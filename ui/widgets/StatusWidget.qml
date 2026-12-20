@@ -31,7 +31,7 @@ PopupTarget {
     readonly property bool unread: (provider as NotificationsState)?.unread ?? false
     readonly property bool failed: provider?.failed ?? false
     readonly property string displayedIcon: glyph.selected || glyph.fallback
-    readonly property int pillInset: 3
+    readonly property int pillInset: Style.pillInset
     // Keep the hit target stable when hover or pressed styles change the radius.
     readonly property real hitRadius: Math.min(pill.width / 2, pill.height / 2, spec.radius ?? pill.baseRadius)
     readonly property var paint: Style.paint(provider, !dynamicClock && pointer.containsMouse, popupOpen, pointer.pressed && pointer.containsMouse)
@@ -178,7 +178,7 @@ PopupTarget {
             maximumLineCount: 1
             anchors.verticalCenter: parent.verticalCenter
             x: root.clock ? (parent.width - width) / 2 : glyph.x + (root.spec.padding === undefined ? Math.max(18, glyph.size) : glyph.size)
-               + (root.spec.gap ?? 4)
+               + (root.spec.gap ?? Style.pillLabelGap)
             font.family: root.spec.font ?? Style.family
             font.pixelSize: root.spec.font_size ?? (root.clock ? 15 : 13)
             font.weight: root.spec.font_weight ?? (root.clock ? Font.Bold : Font.Normal)

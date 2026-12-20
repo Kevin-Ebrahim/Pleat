@@ -19,7 +19,9 @@ Row {
             readonly property var paint: Style.paint(root.source, containsMouse, selected, pressed && containsMouse)
             readonly property string summary: modelData.map(k => k.toUpperCase() + " " + root.source.percentage(k)).join(", ")
             height: Style.diameter
-            width: row.width + 2 * (root.spec.padding ?? Style.pillLabelPadding)
+            readonly property int trailing: root.spec.padding ?? Style.pillLabelPadding
+            readonly property int leading: combined || !label.visible ? trailing : (root.spec.padding ?? Style.pillIconPadding)
+            width: row.width + leading + trailing + 2 * Style.pillInset
             hoverEnabled: true
             cursorShape: Qt.PointingHandCursor
             acceptedButtons: Qt.LeftButton | Qt.MiddleButton | Qt.RightButton
@@ -44,7 +46,7 @@ Row {
                 Surface {
                     id: pill
                     anchors.fill: parent
-                    anchors.margins: 3
+                    anchors.margins: Style.pillInset
                     skin: hit.paint
                     baseColor: Qt.alpha(Style.line, 0)
                     ColorFade { id: topFade; target: pill.topFill; motionEnabled: root.source.tones.motionEnabled }
@@ -54,8 +56,9 @@ Row {
                 }
                 Row {
                     id: row
-                    anchors.centerIn: parent
-                    spacing: root.spec.gap ?? 6
+                    x: Style.pillInset + hit.leading
+                    anchors.verticalCenter: parent.verticalCenter
+                    spacing: root.spec.gap ?? (hit.combined ? 6 : Style.pillLabelGap)
                     Repeater {
                         model: hit.combined ? hit.modelData : []
                         delegate: ResourceDial {

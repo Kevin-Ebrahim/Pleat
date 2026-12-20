@@ -9,6 +9,7 @@ bar:
 
 islands:
   - id: resources
+    padding: 0
     position: right
     widgets: [resources]
   - id: system

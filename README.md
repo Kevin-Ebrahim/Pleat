@@ -93,6 +93,7 @@ islands:
     position: center
     widgets: [bar.clock, timer]
   - id: resources
+    padding: 0
     position: right
     widgets: [resources]
   - id: system
