@@ -66,11 +66,14 @@ pub fn versioned_url(path: &Path, files: &mut Files) -> Option<String> {
 
 pub(crate) fn versioned_url_at(path: &Path, disk: &Path, files: &mut Files) -> Option<String> {
     watch_asset(path, files);
+    Some(format!("{}?v={}", file_url(path), asset_version(disk)?))
+}
+
+pub fn asset_version(disk: &Path) -> Option<String> {
     let m = disk.metadata().ok().filter(|m| m.is_file())?;
     let changed = m.ctime() as i128 * 1_000_000_000 + m.ctime_nsec() as i128;
     Some(format!(
-        "{}?v={}-{}-{}-{changed}",
-        file_url(path),
+        "{}-{}-{}-{changed}",
         m.dev(),
         m.ino(),
         modified(&m)

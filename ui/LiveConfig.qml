@@ -149,14 +149,13 @@ QtObject {
         else console.warn("Pleat kept its previous configuration:", error)
     }
 
-    function receive(id, text, pathsChanged) {
+    function receive(id, text, files) {
         // Never let the next save answer a request for a discarded attempt.
         if (debounce.running) {
-            if (preview) changesQueued = Array.from(new Set([...pathsChanged, ...changesQueued]))
+            if (preview) changesQueued = Array.from(new Set([...files, ...changesQueued]))
             finish(id, "superseded")
             return
         }
-        const files = pathsChanged.map(path => path.split("/").pop())
         diagnostic = ""
         try {
             const next = JSON.parse(text)

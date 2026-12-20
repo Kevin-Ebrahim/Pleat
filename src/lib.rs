@@ -5,7 +5,7 @@ use std::{collections::BTreeSet, env, path::PathBuf};
 mod assets;
 mod config;
 mod widgets;
-pub use assets::file_url;
+pub use assets::{asset_version, file_url};
 pub use config::schema::settings::literal;
 pub use config::{
     Outcome, RejectedSetting, Site, Snapshot, check_layout, fragment_schema, layout_schema,

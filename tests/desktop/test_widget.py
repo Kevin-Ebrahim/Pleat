@@ -177,6 +177,8 @@ Item {
         self.wait_for(lambda: "Could not load Tally.qml, revision 1" in log.read_text())
         self.assertEqual(self.status(preview)["activities"]["failed"], ["counter"])
         self.assertIn("2 │ Item { broken:", log.read_text())
+        # The theme watcher can see state directories appear during a save.
+        (self.home / ".local/state").mkdir(parents=True, exist_ok=True)
         activity.write_text("import QtQuick\nItem { required property var widget }")
         self.wait_for(lambda: "needs a boolean active property" in log.read_text())
         self.assertEqual(self.status(preview)["activities"]["failed"], ["counter"])
@@ -185,6 +187,7 @@ Item {
         self.wait_for(lambda: "Ready, revision 3" in log.read_text())
         self.assertEqual(self.status(preview)["activities"]["left"]["current"], "counter")
         text = log.read_text()
+        self.assertNotIn("Changed .local", text)
         self.assertEqual(text.count("Ready, revision"), 1)
         self.assertEqual(text.count("Loaded Tally.qml"), 1)
         self.assertLess(text.index("Loaded Tally.qml, revision 3"), text.index("Ready, revision 3"))
@@ -217,3 +220,9 @@ Item {
         self.wait_for(lambda: "Loaded Panel.qml, revision 4" in log.read_text())
         self.assertNotIn("Accepted Panel.qml, revision 3", log.read_text())
         self.assertIn("2 │ Item { broken:", log.read_text())
+        panel.write_text(original.replace("id: panel", """id: panel
+    Component.onCompleted: { throw new Error("runtime example") }"""))
+        self.wait_for(lambda: "Error: runtime example" in log.read_text())
+        self.wait_for(lambda: "Loaded Panel.qml, revision 5" in log.read_text())
+        self.assertIn("│     Component.onCompleted:", log.read_text())
+        self.assertNotIn("Rejected", log.read_text())

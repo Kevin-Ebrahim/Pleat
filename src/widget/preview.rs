@@ -1,26 +1,29 @@
 use crate::terminal::{self, printable, value};
 use anyhow::Result;
 use pleat::{Failure, Outcome, Snapshot, Standalone, Widget};
-use std::{fs, io, path::Path};
+use std::{
+    fs, io,
+    path::{Path, PathBuf},
+};
 
-fn palette() -> std::path::PathBuf {
+fn palette() -> PathBuf {
     pleat::xdg("XDG_STATE_HOME", ".local/state").join("omarchy/current/theme/colors.toml")
+}
+
+fn display_file(manifest: &Path, path: &Path) -> String {
+    let relative = manifest
+        .parent()
+        .and_then(|dir| path.strip_prefix(dir).ok());
+    printable(&terminal::path(relative.unwrap_or(path)))
 }
 
 fn files(manifest: &Standalone, snapshot: &Snapshot, include_theme: bool) -> String {
     let theme = palette();
-    let root = manifest.definition.path.parent().unwrap();
     snapshot
         .watch
         .iter()
         .filter(|p| (include_theme || **p != theme) && p.is_file())
-        .map(|p| {
-            let name = match p.strip_prefix(root) {
-                Ok(relative) => relative.display().to_string(),
-                Err(_) => terminal::path(p),
-            };
-            printable(&name)
-        })
+        .map(|p| display_file(&manifest.definition.path, p))
         .collect::<Vec<_>>()
         .join(", ")
 }
@@ -72,7 +75,7 @@ pub fn check(manifest: &Standalone, widget: &Widget, snapshot: &Snapshot) {
 // contain another edit by the time the terminal receives the event.
 #[derive(serde::Serialize, serde::Deserialize)]
 struct Excerpt {
-    file: std::path::PathBuf,
+    file: PathBuf,
     line: usize,
     text: String,
 }
@@ -171,12 +174,12 @@ struct Event {
 enum EventKind {
     Ready,
     Accepted {
-        files: Vec<String>,
+        files: Vec<PathBuf>,
         recovered: bool,
         changed: bool,
     },
     Rejected {
-        files: Vec<String>,
+        files: Vec<PathBuf>,
         excerpt: Option<Excerpt>,
         diagnostic: String,
     },
@@ -193,7 +196,7 @@ enum EventKind {
 }
 
 impl Event {
-    fn show(self) {
+    fn show(self, manifest: &Path) {
         let time = printable(&self.time);
         let revision = self.revision;
         let message = match self.kind {
@@ -203,11 +206,20 @@ impl Event {
                 recovered,
                 changed,
             } => {
+                // Directory watches let a missing dependency recover. They
+                // also fire on unrelated changes in those directories.
+                let files: Vec<_> = files.iter().filter(|p| !p.is_dir()).collect();
+                if files.is_empty() && !changed && !recovered {
+                    return;
+                }
                 let action = if recovered {
                     "Recovered"
                 } else if !changed {
                     "Unchanged"
-                } else if files.iter().any(|f| f.ends_with(".qml")) {
+                } else if files
+                    .iter()
+                    .any(|f| f.extension().is_some_and(|s| s == "qml"))
+                {
                     "Changed"
                 } else {
                     "Accepted"
@@ -215,7 +227,11 @@ impl Event {
                 let names = if files.is_empty() {
                     "definition".to_owned()
                 } else {
-                    printable(&files.join(", "))
+                    files
+                        .iter()
+                        .map(|p| display_file(manifest, p))
+                        .collect::<Vec<_>>()
+                        .join(", ")
                 };
                 format!("{action} {names}")
             }
@@ -237,9 +253,10 @@ impl Event {
             } => {
                 let file = excerpt
                     .as_ref()
-                    .and_then(|e| e.file.file_name())
+                    .map(|e| &e.file)
+                    .or_else(|| files.iter().find(|path| !path.is_dir()))
+                    .and_then(|path| path.file_name())
                     .map(|name| name.to_string_lossy().into_owned())
-                    .or_else(|| files.first().cloned())
                     .unwrap_or_else(|| "definition".into());
                 eprintln!(
                     "{time}   Rejected {}  {}",
@@ -268,7 +285,7 @@ pub fn log(manifest: &Path, verbose: bool) -> Result<()> {
         let line = line?;
         if let Some((_, data)) = line.split_once(&channel) {
             match serde_json::from_str::<Event>(data) {
-                Ok(event) => event.show(),
+                Ok(event) => event.show(manifest),
                 Err(error) => eprintln!("Invalid preview event: {error}"),
             }
             continue;
@@ -279,7 +296,7 @@ pub fn log(manifest: &Path, verbose: bool) -> Result<()> {
         }
         if line.contains(".qml") && (log.starts_with("WARN") || log.starts_with("ERROR")) {
             eprintln!("QML error: {line}");
-            if let Some((url, pos)) = line.rsplit_once('[')
+            if let Some((url, pos)) = line.split_once('[')
                 && let Ok(n) = pos.split(':').next().unwrap_or("").parse::<usize>()
                 && let Some(dir) = manifest.parent()
                 && let Some((_, file)) = url.split_once("file://")
@@ -296,7 +313,7 @@ pub fn log(manifest: &Path, verbose: bool) -> Result<()> {
 
 // Quickshell diagnostics carry the versioned file URL. Resolve the whole
 // path so a nested panel cannot pick up a namesake in the package root.
-fn component_file(dir: &Path, file: &str) -> Option<std::path::PathBuf> {
+fn component_file(dir: &Path, file: &str) -> Option<PathBuf> {
     use std::{ffi::OsString, os::unix::ffi::OsStringExt};
     let mut bytes = file.split('?').next()?.bytes();
     let mut decoded = Vec::new();
@@ -308,10 +325,17 @@ fn component_file(dir: &Path, file: &str) -> Option<std::path::PathBuf> {
             byte
         });
     }
-    let path = Path::new(&OsString::from_vec(decoded))
-        .canonicalize()
-        .ok()?;
-    (path.extension()? == "qml" && path.starts_with(dir.canonicalize().ok()?)).then_some(path)
+    let path = PathBuf::from(OsString::from_vec(decoded));
+    if path.extension()? != "qml" {
+        return None;
+    }
+    // Qt can report a file outside the package. Match the asset version
+    // before quoting it, including when another save raced the warning.
+    if let Some((_, version)) = file.split_once("?v=") {
+        return (pleat::asset_version(&path)? == version).then_some(path);
+    }
+    let path = path.canonicalize().ok()?;
+    path.starts_with(dir.canonicalize().ok()?).then_some(path)
 }
 
 fn excerpt(file: &Path, n: usize) {
@@ -321,5 +345,27 @@ fn excerpt(file: &Path, n: usize) {
         && let Some(source) = text.lines().nth(n - 1)
     {
         eprintln!("  {n} │ {}", source.escape_debug())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn external_excerpts_must_match_the_version_quickshell_loaded() {
+        let dir = tempfile::tempdir().unwrap();
+        let package = dir.path().join("note");
+        fs::create_dir(&package).unwrap();
+        let source = dir.path().join("Panel #1.qml");
+        fs::write(&source, "invalid").unwrap();
+        let url = pleat::file_url(&source);
+        let file = url.strip_prefix("file://").unwrap();
+        assert_eq!(component_file(&package, file), None);
+        let file = format!("{file}?v={}", pleat::asset_version(&source).unwrap());
+        assert_eq!(component_file(&package, &file).as_ref(), Some(&source));
+        fs::rename(&source, dir.path().join("previous")).unwrap();
+        fs::write(&source, "edited").unwrap();
+        assert_eq!(component_file(&package, &file), None);
     }
 }
