@@ -223,26 +223,17 @@ Column {
         backgroundColor: Qt.alpha(tones.accent, 0.12)
         onActivated: root.inspectRain()
     }
-    component Credit: PanelButton {
-        required property string url
+    PanelButton {
+        visible: !!root.reading
+        anchors.right: parent.right
         tones: root.tones
         height: 24
         fontSize: 10
+        label: "Open-Meteo ↗"
         labelColor: tones.muted
         labelOpacity: 0.78 + 0.22 * highlight
         Accessible.role: Accessible.Link
-        onActivated: Quickshell.execDetached(["xdg-open", url])
-    }
-    Row {
-        visible: !!root.reading
-        anchors.right: parent.right
-        Credit {
-            label: "CC BY 4.0"
-            url: "https://creativecommons.org/licenses/by/4.0/"
-        }
-        Credit {
-            label: "Open-Meteo ↗"
-            url: "https://open-meteo.com/"
-        }
+        Accessible.name: "Open-Meteo data licence"
+        onActivated: Quickshell.execDetached(["xdg-open", "https://open-meteo.com/en/licence"])
     }
 }
