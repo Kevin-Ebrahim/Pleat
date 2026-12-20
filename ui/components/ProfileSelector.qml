@@ -51,7 +51,7 @@ Item {
         onActivated: index => root.activated(index)
         contentItem: Text {
             id: caption
-            leftPadding: symbol.visible ? symbol.width + 6 : 0
+            leftPadding: root.icon ? symbol.width + 6 : 0
             verticalAlignment: Text.AlignVCenter
             horizontalAlignment: Text.AlignRight
             textFormat: Text.PlainText

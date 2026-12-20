@@ -88,7 +88,7 @@ ShellRoot {
             maxHeight: Math.max(120, panel.screen.height - Style.top - Style.diameter - 40)
             edge: bar.x
             barScale: bar.scale
-            origin: anchor ? bar.x + (anchor.x + anchor.iconCenter) * bar.scale : 0
+            origin: anchor ? bar.x + (anchor.x + anchor.popupCenter) * bar.scale : 0
         }
         component Shadow: PopupShadow {
             required property PopupHost surface
@@ -165,6 +165,7 @@ ShellRoot {
                                   bluetooth: bluetooth?.data, network: network?.data,
                                   media: media?.data,
                                   notifications: notifications?.data,
+                                  tray: widget.tray?.data,
                                   selection: command?.selection ? command.selected : undefined,
                                   value: command?.hasValue ? command.value : undefined})
                 }

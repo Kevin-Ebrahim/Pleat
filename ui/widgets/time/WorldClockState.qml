@@ -4,7 +4,7 @@ import "../.."
 
 WidgetState {
     id: root
-    property TimeStore store: TimeStore { spec: root.spec }
+    property WidgetStore store: WidgetStore { spec: root.spec }
     readonly property string defaults: JSON.stringify(spec.cities ?? [])
     property var session: ({cities: [], home: ""})
     property bool twelveHour: false
