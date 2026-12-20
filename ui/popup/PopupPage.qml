@@ -11,6 +11,9 @@ Loader {
     required property PopupHost host
     property real previousWidth: 0
     readonly property TrayPanel trayPanel: panel as TrayPanel
+    // A page can lay out its next view before the surface finishes resizing.
+    readonly property real requestedWidth: trayPanel?.destinationWidth ?? options.width ?? Style.popupWidth
+    readonly property real surfaceWidth: trayPanel?.surfaceWidth ?? host.targetWidth
     readonly property real inset: trayPanel?.padding ?? Style.popupInset
     width: selected ? Math.max(0, host.targetWidth - 2 * inset) : previousWidth
     height: Math.min(options.height ?? implicitHeight, host.maxHeight)

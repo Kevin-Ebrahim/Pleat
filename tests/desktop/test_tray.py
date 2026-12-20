@@ -37,8 +37,12 @@ class TraySession(SwayTest):
                     const view = side.currentPage?.trayPanel
                     if (!view) return
                     const ink = view.children.filter(child => child.visible && (child instanceof GridView || child instanceof TrayMenu))
-                    panel.frames.push([side.fold, side.width, side.viewport.opacity, view.progress,
-                        ink.reduce((sum, child) => sum + child.opacity, 0)])
+                    const content = side.viewport
+                    const start = content.mapToItem(side, 0, 0)
+                    const end = content.mapToItem(side, content.width, content.height)
+                    panel.frames.push([side.fold, content.opacity, view.progress,
+                        ink.reduce((sum, child) => sum + child.opacity, 0),
+                        Math.min(start.x, start.y, side.width - end.x, side.height - end.y)])
                 }
             }
             Connections {
@@ -76,8 +80,7 @@ class TraySession(SwayTest):
                 if (name === "frame") {
                     const page = side.currentPage?.panel
                     return JSON.stringify({visible: side.visible, instant: side.instant, origin: side.origin,
-                        fromTop: [Item.TopLeft, Item.Top, Item.TopRight].includes(side.viewport.transformOrigin),
-                        fold: side.fold, width: side.width, scale: side.viewport.scale, height: side.height, progress: page?.progress,
+                        fold: side.fold, width: side.width, height: side.height, progress: page?.progress,
                         settled: page && page.progress === 1 && page.implicitHeight === page.contentHeight,
                         hint: !!find(panel.contentItem, "tip")})
                 }
@@ -388,6 +391,12 @@ class TrayMotionTest(TraySession):
     def frame(self):
         return json.loads(self.ipc("frame"))
 
+    def assert_fold(self):
+        frames = json.loads(self.ipc("frames"))
+        insets = [inset for fold, opacity, _, _, inset in frames if 0 < fold < 1 and opacity > 0]
+        self.assertTrue(insets, "Content should appear during the fold")
+        self.assertGreaterEqual(min(insets), -0.01, "Content extends past the folding surface")
+
     def open_grid(self):
         self.click("tray")
         self.wait_for(lambda: self.frame()["fold"] == 1)
@@ -456,11 +465,7 @@ class TrayMotionTest(TraySession):
         self.click(name, "hover")
         self.wait_for(lambda: self.frame()["hint"])
         self.assertGreater(float(self.ipc("tip", "tipWidth")), self.frame()["width"])
-        opening = json.loads(self.ipc("frames"))
-        self.assertTrue(any(0 < fold < 1 for fold, *_ in opening))
-        for _, width, opacity, *_ in opening:
-            if width < 76:
-                self.assertEqual(opacity, 0)
+        self.assert_fold()
         self.click(name, "right")
         self.click("Mute", "probe")
         self.wait_for(lambda: self.frame()["settled"])
@@ -479,7 +484,7 @@ class TrayMotionTest(TraySession):
         self.assertTrue(expanding)
         self.assertEqual(set(expanding), {322})
         frames = json.loads(self.ipc("frames"))
-        switching = [ink for fold, _, _, progress, ink in frames if fold == 1 and 0 < progress < 1]
+        switching = [ink for fold, _, progress, ink, _ in frames if fold == 1 and 0 < progress < 1]
         self.assertTrue(switching)
         self.assertGreaterEqual(min(switching), 0.99)
         self.click("pin " + name, "right")
@@ -487,15 +492,15 @@ class TrayMotionTest(TraySession):
         self.click("key", "Escape")
         self.click("tray")
         self.wait_for(lambda: not self.frame()["visible"])
+        self.assert_fold()
         self.click("pin " + name, "hover")
         self.wait_for(lambda: self.frame()["hint"])
         center = float(self.ipc("pin " + name, "center"))
         self.click("pin " + name, "right")
         opening = self.frame()
         self.assertAlmostEqual(opening["origin"], center)
-        self.assertTrue(opening["fromTop"])
-        self.assertGreaterEqual(opening["scale"], 0.95)
         self.wait_for(lambda: self.frame()["fold"] == 1)
+        self.assert_fold()
         self.assertFalse(self.frame()["hint"])
         self.click("heading " + name, "hover")
         self.wait_for(lambda: self.frame()["hint"])

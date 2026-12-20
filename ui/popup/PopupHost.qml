@@ -55,7 +55,7 @@ Surface {
         // compact panel, when supplied, takes priority in the fold.
         return target?.spec.popup?.qml ? !!target.spec.activity : !!target?.provider?.compactPanel
     }
-    readonly property real requestedWidth: options.width ?? Style.popupWidth
+    readonly property real requestedWidth: currentPage?.requestedWidth ?? Style.popupWidth
     readonly property real joinedWidth: Math.min(requestedWidth, clockSpace)
     readonly property bool joined: !!trigger && canJoin(owner)
         && joinedWidth >= Math.max(Style.popupMinWidth, clockMinimum)
@@ -71,19 +71,15 @@ Surface {
     readonly property alias viewport: content
     readonly property WidgetState widget: owner?.provider ?? null
     readonly property var options: owner?.spec.popup ?? ({})
-    readonly property int foldMs: 285
-    readonly property var foldEase: [0.34, 0.1, 0.28, 1, 1, 1]
-    readonly property real speed: (options.duration ?? foldMs) / foldMs
+    readonly property real speed: (options.duration ?? Style.popupOpenMs) / Style.popupOpenMs
     // Snapshot the remaining travel once, before retargeting a pointer fold.
     property real travel: 1
     property real fold: Style.reduced ? 1 : 0
     property real dock: Style.reduced ? 1 : 0
     readonly property real maxWidth: parent.width - 2 * edge
-    readonly property real targetWidth: joined ? joinedWidth
-        : Math.min(currentPage?.trayPanel?.destinationWidth ?? requestedWidth, maxWidth)
+    readonly property real targetWidth: joined ? joinedWidth : Math.min(requestedWidth, maxWidth)
     readonly property real targetHeight: currentPage?.height ?? 0
-    // The tray page lays out at its destination while the surface clips it.
-    readonly property real surfaceWidth: currentPage?.trayPanel?.surfaceWidth ?? targetWidth
+    readonly property real surfaceWidth: currentPage?.surfaceWidth ?? targetWidth
     readonly property real targetX: Math.min(parent.width - edge - surfaceWidth,
                                             Math.max(edge, origin - surfaceWidth / 2))
     readonly property real fullWidth: interpolate(startWidth, surfaceWidth)
@@ -161,7 +157,7 @@ Surface {
 
     function dismiss(immediate = false, switching = false) {
         if (!opened) return
-        instant = immediate || (widget instanceof TrayState && !widget.available)
+        instant = immediate || !widget?.available
         travel = fold
         opened = false
         if (moving && !switching) motion.dismiss(instant)
@@ -182,9 +178,8 @@ Surface {
     onDockChanged: if (!dock) Qt.callLater(settle)
     onOpacityChanged: if (!opacity) Qt.callLater(settle)
     onOwnerChanged: if (!owner) opened = false
-    // An empty tray has already left the bar layout. Its former anchor
-    // can no longer supply a position, even during an interrupted close.
-    visible: !!owner && (!(widget instanceof TrayState) || widget.available)
+    // An unavailable widget may already have lost its position in the bar.
+    visible: !!widget?.available
     focus: opened
     // Focused editors and menus get first refusal. The header, body and close
     // button then share the selected panel's navigation before dismissal.
@@ -214,9 +209,9 @@ Surface {
         NumberAnimation { duration: (root.opened ? Style.navigationMs : Style.dismissMs) * root.speed }
     }
 
-    readonly property int openMs: Math.round(foldMs * speed * Math.sqrt(travel))
-    readonly property int closeMs: currentPage?.trayPanel ? Math.round(openMs * 0.75)
-        : Math.round(245 * speed * Math.sqrt(travel))
+    readonly property real foldTiming: speed * Math.sqrt(travel)
+    readonly property int openMs: Math.round(Style.popupOpenMs * foldTiming)
+    readonly property int closeMs: Math.round(Style.popupCloseMs * foldTiming)
     states: State {
         name: "open"
         when: root.opened && !Style.reduced
@@ -229,13 +224,12 @@ Surface {
             NumberAnimation {
                 property: "fold"; duration: root.openMs
                 easing.type: Easing.BezierSpline
-                easing.bezierCurve: root.widget instanceof BatteryState || root.currentPage?.headerless
-                    ? Style.feedbackEase : root.foldEase
+                easing.bezierCurve: Style.popupFoldEase
             }
             NumberAnimation {
-                property: "dock"; duration: root.joined ? 0 : Math.round(215 * root.speed * Math.sqrt(root.travel))
+                property: "dock"; duration: root.joined ? 0 : Math.round(Style.popupDockMs * root.foldTiming)
                 easing.type: Easing.BezierSpline
-                easing.bezierCurve: [0.22, 0.75, 0.26, 1, 1, 1]
+                easing.bezierCurve: Style.popupDockEase
             }
         },
         Transition {
@@ -244,7 +238,7 @@ Surface {
             NumberAnimation {
                 property: "fold"; duration: root.closeMs
                 easing.type: Easing.BezierSpline
-                easing.bezierCurve: root.foldEase
+                easing.bezierCurve: Style.popupFoldEase
             }
             NumberAnimation {
                 property: "dock"; duration: root.joined ? 0 : root.closeMs
@@ -266,7 +260,7 @@ Surface {
 
     Item {
         id: content
-        width: root.joined || root.currentPage?.trayPanel ? root.targetWidth : root.fullWidth
+        width: root.joined ? root.targetWidth : root.interpolate(root.startWidth, root.targetWidth)
         height: root.joined ? root.targetHeight : root.fullHeight
         readonly property var initial: !root.moving ? null
             : root.islandSurface ? root.motion.start.islandFrame : root.motion.start.sideFrame
@@ -274,21 +268,14 @@ Surface {
             : (parent.width - width) / 2
         y: initial ? root.headerInset + root.motion.mix(initial.y, 0)
             : root.joined ? 0 : (parent.height - height) / 2
-        // The tray folds from a single icon. Hide its outer tiles until both edges clear the clip.
-        readonly property real trayInset: root.currentPage?.trayPanel?.padding ?? 0
         opacity: root.moving ? root.pageBlend * root.pageBlend
-               : trayInset ? Math.max(0, 1 - (root.fullWidth - root.width) / (2 * trayInset))
                : root.joined ? Math.max(0, (root.reveal - 0.62) / 0.38)
-               : root.widget instanceof BatteryState ? root.extent : Math.max(0, (root.extent - 0.38) / 0.62)
-        transformOrigin: {
-            if (root.moving) return root.joined ? Item.Top : Item.TopRight
-            if (!root.currentPage?.headerless) return Item.Center
-            const anchor = root.origin - root.targetX
-            return anchor < width / 4 ? Item.TopLeft : anchor > 3 * width / 4 ? Item.TopRight : Item.Top
-        }
+               : Math.max(0, (root.extent - 0.38) / 0.62)
+        transformOrigin: !root.moving ? Item.Center : root.joined ? Item.Top : Item.TopRight
         scale: {
-            if (!initial && root.currentPage?.headerless) return Style.popupScale(opacity)
-            if (!initial) return root.joined ? 1 : root.width / width
+            // Fit both axes during a fold. Internal page resizes keep their own layout.
+            if (!initial) return root.joined ? 1 : Math.min(root.width / Math.max(1, root.fullWidth),
+                                                          root.height / Math.max(1, root.fullHeight))
             const target = root.motion.destination === root ? 1 : Math.min(initial.scale, Style.popupScale(0))
             return root.motion.mix(initial.scale, target)
         }
