@@ -66,6 +66,20 @@ round them. If validation stops before the current declaration loads,
 the CLI can show the last accepted constraints and labels them as such.
 These details stay out of public `check --json` output.
 
+## Changing a widget package
+
+`src/widgets/change.rs` uses the layout resolver to inspect the proposed
+package in each available profile. For removal it inspects the installed
+copy. Saved aliases and shortcuts count even when the referring widget
+fails to load. Inspecting an unplaced widget here adds no watches to the bar.
+
+`src/widget/tree.rs` reads the same files, directories and permission bits
+for the receipt and the file comparison. Only a ready plan in
+`src/widget/distribution.rs` can publish a change. It holds the directory
+lock and rechecks the installed files and receipt just before the atomic
+rename. The lock coordinates Pleat commands. External editors can still
+write during that final check or before the rename.
+
 ## UI components
 
 Each built-in widget keeps its provider and panel together under

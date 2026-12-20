@@ -612,7 +612,15 @@ fn profile_settings_and_references_are_checked_before_publication() {
         fs::read_to_string(target.join("widget.yaml")).unwrap(),
         original
     );
-    reject(root, &remove, "still in use");
+    let blocked = String::from_utf8(run(root, &remove, false).stderr).unwrap();
+    for text in [
+        "still in use",
+        "Skipped unavailable profile 'remote'",
+        "work.yaml",
+        "setup/pleat.yaml",
+    ] {
+        assert!(blocked.contains(text), "{blocked}");
+    }
     assert_eq!(fs::read_to_string(&layout).unwrap(), setup);
     fs::write(&source, "bad: [").unwrap();
     reject(root, &update, "invalid package");
@@ -744,15 +752,32 @@ exec git -c "url.file://$HOME/remote.insteadOf=https://example.invalid/reading.g
     let second = git(&["rev-parse", "HEAD"]);
     run(root, &["update", "reading"], true);
     assert_eq!(list()[0]["revision"], first);
-    run(
+    let dry = run(
         root,
         &["update", "reading", "--ref", "main", "--dry-run"],
         true,
     );
+    let summary = String::from_utf8(dry.stdout).unwrap();
+    assert!(
+        summary.contains("v1 → main") && summary.contains(&format!("{first} → {second}")),
+        "{summary}"
+    );
+    assert!(String::from_utf8_lossy(&dry.stderr).contains("Fetching"));
     assert_eq!(list()[0]["ref"], "v1");
     run(root, &["update", "reading", "--ref", "main"], true);
     assert_eq!(list()[0]["revision"], second);
     assert_eq!(list()[0]["ref"], "main");
+    fs::write(repo.join("widget.yaml"), "icon: N\naction: [./oops]").unwrap();
+    git(&["commit", "-am", "broken helper"]);
+    let error =
+        String::from_utf8(run(root, &["update", "reading", "--dry-run"], false).stderr).unwrap();
+    for file in ["widget.yaml", "oops"] {
+        assert!(
+            error.contains(&format!("https://example.invalid/reading.git@main/{file}")),
+            "{error}"
+        );
+    }
+    assert!(!error.contains(".tmp"), "{error}");
     reject(
         root,
         &["update", "reading", "--ref", "missing"],
@@ -1106,4 +1131,27 @@ fn changing_a_button_cannot_strand_an_implicit_clock_shortcut() {
         &["update", "desk", "--config", "pleat.yaml"],
         "popup target 'bar.clock'",
     );
+}
+
+#[test]
+fn package_errors_show_original_asset_paths_with_the_installed_id() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    fs::create_dir(root.join("my source")).unwrap();
+    let manifest = root.join("my source/widget.yaml");
+    let args = ["install", "my source", "--as", "book", "--dry-run"];
+    for (definition, path) in [
+        ("icon: N\naction: [./open]", "~/my source/open"),
+        ("icon: N\npopup: {qml: Note.qml}", "~/my source/Note.qml"),
+    ] {
+        fs::write(&manifest, definition).unwrap();
+        for command in [&args[..], &args[..4]] {
+            let err = String::from_utf8(run(root, command, false).stderr).unwrap();
+            for expected in ["~/my source/widget.yaml: line 2", "book.", path] {
+                assert!(err.contains(expected), "{err}");
+            }
+            assert!(!err.contains(".tmp"), "{err}");
+        }
+    }
+    assert!(!root.join(".config/pleat/widgets/book").exists());
 }

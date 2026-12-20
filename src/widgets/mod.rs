@@ -37,25 +37,19 @@ pub struct Widget {
 }
 
 #[derive(Debug, Eq, PartialEq)]
-struct MissingComponent {
+struct AssetError {
     site: Site,
-    kind: &'static str,
+    reason: &'static str,
     path: PathBuf,
 }
 
-impl std::fmt::Display for MissingComponent {
+impl std::fmt::Display for AssetError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(
-            f,
-            "{}: missing {} {}",
-            self.site,
-            self.kind,
-            self.path.display()
-        )
+        write!(f, "{}: {} {}", self.site, self.reason, self.path.display())
     }
 }
 
-impl std::error::Error for MissingComponent {}
+impl std::error::Error for AssetError {}
 
 struct CheckedDefinition {
     file: DefinitionFile,
@@ -441,9 +435,13 @@ impl Catalog {
                 .components()
                 .collect::<PathBuf>();
             section["qml"] = assets::versioned_url(&component, files)
-                .ok_or_else(|| MissingComponent {
+                .ok_or_else(|| AssetError {
                     site: field.site(),
-                    kind: key,
+                    reason: if key == "popup" {
+                        "missing popup"
+                    } else {
+                        "missing activity"
+                    },
                     path: component,
                 })?
                 .into();

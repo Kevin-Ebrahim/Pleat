@@ -208,8 +208,10 @@ impl DefinitionFile {
                 .collect::<PathBuf>();
             let version = assets::versioned_url(&path, files)
                 .filter(|_| access(&path, Access::EXEC_OK).is_ok())
-                .with_context(|| {
-                    format!("{field}: expected an executable at {}", path.display())
+                .ok_or_else(|| super::AssetError {
+                    site: field.site(),
+                    reason: "expected an executable at",
+                    path: path.clone(),
                 })?;
             // Replacing a helper changes the command's behaviour even if argv
             // stays identical. Keep the version out of the actual executable path.

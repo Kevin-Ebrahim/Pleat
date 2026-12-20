@@ -99,14 +99,14 @@ pub fn render_error(
                 diagnostic.render(|site| {
                     format!("{}: line {}: {}", path(&site.file), site.line, site.path)
                 })
-            } else if let Some(missing) = part.downcast_ref::<MissingComponent>() {
+            } else if let Some(missing) = part.downcast_ref::<AssetError>() {
                 let site = &missing.site;
                 format!(
-                    "{}: line {}: {}: missing {} {}",
+                    "{}: line {}: {}: {} {}",
                     path(&site.file),
                     site.line,
                     site.path,
-                    missing.kind,
+                    missing.reason,
                     path(&missing.path)
                 )
             } else if let Some(context) = part.downcast_ref::<FileContext>() {
@@ -138,8 +138,8 @@ impl LayoutError {
 
     pub(super) fn same_cause(&self, other: &Self) -> bool {
         use crate::config::Diagnostic;
-        if let Some(a) = self.cause.downcast_ref::<MissingComponent>() {
-            return Some(a) == other.cause.downcast_ref::<MissingComponent>();
+        if let Some(a) = self.cause.downcast_ref::<AssetError>() {
+            return Some(a) == other.cause.downcast_ref::<AssetError>();
         }
         matches!((self.cause.downcast_ref::<Diagnostic>(), other.cause.downcast_ref::<Diagnostic>()),
             (Some(a), Some(b)) if a.site == b.site && a.message == b.message
