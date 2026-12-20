@@ -1,0 +1,108 @@
+"""Click a rain alert and navigate the native forecast without a network."""
+
+import json
+import shutil
+import time
+
+from .pleat_cli import ROOT, snapshot
+from .sway import SwayTest
+
+
+class WeatherTest(SwayTest):
+    def test_weather(self):
+        shell = shutil.copytree(ROOT / "ui", self.home / "ui")
+        layout = self.home / "pleat.yaml"
+        layout.write_text("""
+islands:
+  - position: center
+    widgets: [bar.clock]
+    dynamic: {activities: [timer], feedback: [weather]}
+  - widgets: [weather]
+widgets:
+  weather:
+    label: Johannesburg
+    location: {latitude: -26.2, longitude: 28.04}
+    popup: {duration: 0}
+""")
+        forecast = self.home / "forecast"
+        now = int(time.time())
+        days = [
+            dict(name=name, code=i, low=11+i, high=25+i, hours=[
+                dict(hour=h, time=now+(i*24+h-15)*3600, temperature=22+i-abs(h-15),
+                     code=61 if h == 16 else 2, wind=10, daylight=h < 19, chance=80 if h == 16 else 10)
+                for h in range(0 if i else 15, 24)
+            ]) for i, name in enumerate(["Today", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"])
+        ]
+        forecast.write_text(json.dumps(dict(days=days, rain_at=now+900)))
+        helper = self.home / "helper"
+        helper.write_text(f"""#!/bin/sh
+if [ "$1" = weather-forecast ]; then
+  cat "$HOME/forecast"
+else
+  exec "{ROOT / 'pleat'}" "$@"
+fi
+""")
+        helper.chmod(0o755)
+        self.env.update(PLEAT_EXECUTABLE=str(helper), PLEAT_SNAPSHOT=json.dumps(snapshot(layout)))
+        source = shell / "shell.qml"
+        source.write_text(source.read_text().replace("import QtQuick", "import QtQuick\nimport QtTest")
+                          .replace("id: panel", "id: panel; TestCase { id: keys; when: false }")
+                          .replace('target: "pleat"', """
+            target: "pleat"
+            function probe(action: string): string {
+                const slot = bar.findWidget("weather")
+                const state = slot.provider
+                const page = slot.page.panel
+                if (action.startsWith("press:")) {
+                    const [_, x, y] = action.split(":")
+                    keys.mouseClick(panel.contentItem, Number(x), Number(y))
+                    return "ok"
+                }
+                if (action === "refresh") state.updateForecast()
+                if (action === "timer") bar.findWidget("timer").provider.start()
+                if (action === "ready") return String(!state.loading && !state.failed)
+                if (action === "key") keys.keyClick(Qt.Key_Right)
+                if (action === "alert") return String(bar.islandFeedback.completion.clickable)
+                if (action === "bar") return state.suffix
+                if (action === "failed") return String(state.failed && !state.loading)
+                if (!page) return "closed"
+                if (page.weekly) return "week"
+                return [page.day, page.reading.hour].join(",")
+            }
+        """))
+        self.host = self.start("qs", "-n", "-p", shell)
+        self.wait_for(lambda: self.ipc("status").returncode == 0)
+
+        def probe(action="read"):
+            result = self.ipc("probe", action)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            return result.stdout.strip()
+
+        def click(x, y):
+            probe(f"press:{x}:{y}")
+
+        self.wait_for(lambda: probe("alert") == "true")
+        self.assertEqual(probe("bar"), "22°")
+        probe("timer")
+        self.wait_for(lambda: json.loads(self.ipc("status").stdout)["activities"]["left"]["current"] == "timer")
+        click(640, 58)
+        self.wait_for(lambda: probe() == "0,16")
+        click(1170, 132)
+        self.wait_for(lambda: probe() == "week")
+        click(1100, 220)
+        self.wait_for(lambda: probe() == "1,16")
+        click(975, 259)
+        self.wait_for(lambda: probe() == "1,0")
+        self.assertEqual(probe("key"), "1,1")
+        probe("refresh")
+        self.wait_for(lambda: probe("ready") == "true")
+        self.assertEqual(probe("alert"), "false")
+        forecast.write_text("broken")
+        probe("refresh")
+        self.wait_for(lambda: probe("failed") == "true")
+        self.assertEqual(probe("bar"), "22°")
+        forecast.write_text(json.dumps(dict(days=days, rain_at=None)))
+        probe("refresh")
+        self.wait_for(lambda: probe("ready") == "true")
+        self.assertNotRegex((self.home / "test.log").read_text(),
+                            r"TypeError|ReferenceError|Binding loop|Unable to assign|Cannot assign")

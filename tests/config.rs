@@ -1649,6 +1649,15 @@ fn schemas_distinguish_definitions_overrides_and_shared_styles() {
     for (key, field) in root.as_object().unwrap() {
         if matches!(key.as_str(), "profiles" | "machines") {
             assert!(fragment["properties"].get(key).is_none());
+        } else if key == "widgets" {
+            // A fragment can supply one coordinate and inherit the other.
+            let mut partial = field.clone();
+            let location = &mut partial["additionalProperties"]["properties"]["location"];
+            assert_eq!(
+                location.as_object_mut().unwrap().remove("required"),
+                Some(json!(["latitude", "longitude"]))
+            );
+            assert_eq!(fragment["properties"][key], partial);
         } else if key != "islands" {
             assert_eq!(&fragment["properties"][key], field);
         }

@@ -157,6 +157,7 @@ ShellRoot {
                     const brightness = widget.provider as BrightnessState
                     const bluetooth = widget.provider as BluetoothState
                     const media = widget.provider as MediaState
+                    const weather = widget.provider as WeatherState
                     const network = widget.provider as NetworkState
                     const notifications = widget.provider as NotificationsState
                     widgets.push({id: widget.spec.id, visible: widget.visible, active: widget.active,
@@ -164,6 +165,7 @@ ShellRoot {
                                   brightness: brightness?.data, battery: battery?.data,
                                   bluetooth: bluetooth?.data, network: network?.data,
                                   media: media?.data, resources: widget.resourceProvider?.data,
+                                  weather: weather?.data,
                                   notifications: notifications?.data,
                                   tray: widget.tray?.data,
                                   selection: command?.selection ? command.selected : undefined,
