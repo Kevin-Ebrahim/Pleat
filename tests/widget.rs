@@ -228,7 +228,17 @@ fn managed_packages_are_copied_and_available_before_init() {
     assert_eq!(installed()[0]["modified"], false);
     fs::write(target.join("open"), "edited").unwrap();
     assert_eq!(installed()[0]["modified"], true);
+    let moved = root.join("renamed");
+    fs::rename(&source, &moved).unwrap();
     reject(root, &["update", "book"], "local changes");
+    fs::rename(&moved, &source).unwrap();
+    symlink("open", target.join("link")).unwrap();
+    reject(
+        root,
+        &["update", "book", "--dry-run"],
+        "Copy your edits elsewhere",
+    );
+    fs::remove_file(target.join("link")).unwrap();
     reject(root, &["remove", "book"], "local changes");
     fs::write(target.join("open"), "#!/bin/sh\necho two").unwrap();
     run(root, &["remove", "book", "--dry-run"], true);
@@ -731,6 +741,22 @@ exec git -c "url.file://$HOME/remote.insteadOf=https://example.invalid/reading.g
     )
     .unwrap();
     fs::set_permissions(wrapper, fs::Permissions::from_mode(0o755)).unwrap();
+    let default = run(
+        root,
+        &[
+            "install",
+            "https://example.invalid/reading.git",
+            "--dry-run",
+        ],
+        true,
+    );
+    let output = String::from_utf8(default.stdout).unwrap();
+    assert!(
+        output
+            .lines()
+            .any(|line| line.trim_start().starts_with("Ref ") && line.ends_with("HEAD")),
+        "{output}"
+    );
     run(
         root,
         &[
@@ -1089,9 +1115,9 @@ fn setting_failures_identify_the_definition_and_the_winning_value() {
         fs::write(&source, candidate).unwrap();
         for args in [&update[..], &update[..4]] {
             let err = String::from_utf8(run(root, args, false).stderr).unwrap();
+            assert_eq!(err.matches("reader.n received 7").count(), 1, "{err}");
             for text in [
                 "work.yaml: line 2",
-                "reader.n received 7",
                 "integer from 1 to 10",
                 expected,
                 "installed copy is unchanged",
@@ -1376,4 +1402,44 @@ fn relative_paths_are_resolved_from_the_published_manifest() {
     fs::write(root.join("Panel.qml"), "import QtQuick\nItem {}").unwrap();
     run(root, &args, true);
     run(root, &args[..4], true);
+}
+
+#[test]
+fn previews_inherit_the_same_directory_permissions_as_publication() {
+    use std::os::unix::fs::PermissionsExt;
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path();
+    let widgets = root.join("widgets");
+    fs::create_dir(&widgets).unwrap();
+    fs::set_permissions(&widgets, fs::Permissions::from_mode(0o2755)).unwrap();
+    fs::create_dir_all(root.join("note/sub")).unwrap();
+    fs::write(root.join("note/widget.yaml"), "source: timer").unwrap();
+    fs::write(root.join("pleat.yaml"), "islands: []").unwrap();
+    run(root, &["install", "note", "--config", "pleat.yaml"], true);
+    let installed = widgets.join("note");
+    let receipt = fs::read(installed.join(".pleat-install.json")).unwrap();
+    assert_ne!(
+        installed
+            .join("sub")
+            .metadata()
+            .unwrap()
+            .permissions()
+            .mode()
+            & 0o2000,
+        0
+    );
+    fs::write(root.join("pleat.yaml"), "islands: [").unwrap();
+    let args = ["update", "note", "--config", "pleat.yaml", "--dry-run"];
+    for command in [&args[..], &args[..4]] {
+        let output = String::from_utf8(run(root, command, true).stdout).unwrap();
+        assert!(
+            output.contains("up to date") && !output.contains("Changed"),
+            "{output}"
+        );
+        assert_eq!(
+            fs::read(installed.join(".pleat-install.json")).unwrap(),
+            receipt
+        );
+        assert_eq!(fs::read_dir(&widgets).unwrap().count(), 1);
+    }
 }

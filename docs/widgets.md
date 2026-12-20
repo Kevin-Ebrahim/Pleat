@@ -100,7 +100,9 @@ catalogue, including bundled widgets and files you placed there yourself.
 Use `--dry-run` to see which files and permissions would change. Pleat
 flags executable helpers and shows version changes when the widget declares
 a version. A Git dry run fetches the requested ref and compares commits.
-It leaves the installed copy, receipt and layout alone.
+If the `widgets/` directory exists, Pleat stages the dry run there to
+inherit the same permissions as a real update. It removes the temporary
+directory and leaves the installed copy, receipt and layout alone.
 
 ```sh
 pleat widget update reading-note --dry-run
@@ -118,14 +120,19 @@ If the new version rejects a saved setting, the report shows the value,
 where you set it and how the allowed values changed. The installed copy
 stays in place.
 
-When restoring a copied layout, install the missing packages one at a time.
+When restoring a copied layout, run `pleat check` first. Warnings about
+missing definitions in unplaced widgets and their shortcuts let you
+restore them before you add those widgets to the bar.
+
+Install the missing packages one at a time.
 Each install lists the definitions still missing across the checked profiles.
 Run `pleat check` after the last install.
 
 To remove the note, follow the file and line references in the dry run.
 Remove its placements, aliases and popup shortcuts, including shortcuts on
-widgets you haven't placed. Then run `pleat widget remove reading-note`.
-Your source folder stays intact.
+widgets you haven't placed. If another widget uses a QML file or helper
+from the note's folder, point it to a replacement. Then run
+`pleat widget remove reading-note`. Your source folder stays intact.
 
 ## Inspect a widget
 

@@ -39,16 +39,20 @@ impl Receipt {
         Ok(info)
     }
 
+    fn recovery(target: &Path) -> String {
+        format!(
+            "{} has local changes or could not be verified. Copy your edits elsewhere, restore the original files and permissions from the recorded source, then retry",
+            target.display()
+        )
+    }
+
     fn check(&self, target: &Path) -> Result<()> {
-        self.verify(target, &tree::digest(target)?)
+        let digest = tree::digest(target).with_context(|| Self::recovery(target))?;
+        self.verify(target, &digest)
     }
 
     fn verify(&self, target: &Path, digest: &str) -> Result<()> {
-        ensure!(
-            digest == self.digest,
-            "{} has local changes. Copy your edits elsewhere, restore the original files from the recorded source, then retry",
-            target.display()
-        );
+        ensure!(digest == self.digest, Self::recovery(target));
         Ok(())
     }
 }
@@ -90,7 +94,7 @@ fn list(dir: &Path, json: bool) -> Result<()> {
         for row in rows {
             let origin = row.receipt.origin;
             print!("{:<20} {}", row.receipt.id, origin.source.escape_debug());
-            if let Some(reference) = origin.reference {
+            if let Some(reference) = report::git_ref(&origin) {
                 print!(" ({})", reference.escape_debug());
             }
             if let Some(revision) = origin.revision {
@@ -343,12 +347,9 @@ impl Change {
         } = self;
         let dir = layout.with_file_name("widgets");
         let target = dir.join(&id);
-        if let Some(origin) = &origin {
-            origin.check_destination(&dir)?;
-            check_flat(&target, &id)?;
-        }
         let before = if let Some(previous) = &installed {
-            let (digest, entries) = tree::inspect(&target)?;
+            let (digest, entries) =
+                tree::inspect(&target).with_context(|| Receipt::recovery(&target))?;
             previous.verify(&target, &digest)?;
             entries
         } else {
@@ -358,12 +359,19 @@ impl Change {
                 "'{id}' is bundled with Pleat. Choose another ID with --as"
             );
             check_vacant(&target)?;
-            if !dry_run {
-                fs::create_dir_all(&dir)?;
-            }
             tree::Inventory::new()
         };
-        let stage = if dry_run {
+        if let Some(origin) = &origin {
+            origin.check_destination(&dir)?;
+            check_flat(&target, &id)?;
+        }
+        if !dry_run && installed.is_none() {
+            fs::create_dir_all(&dir)?;
+        }
+        // Staging beside the destination gives previews the same inherited
+        // permissions (including setgid) as publication. A first dry run
+        // must not create the personal layout or widgets directory.
+        let stage = if dry_run && !dir.is_dir() {
             tempfile::tempdir()?
         } else {
             tempfile::tempdir_in(&dir)?

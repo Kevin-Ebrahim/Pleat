@@ -70,8 +70,15 @@ These details stay out of public `check --json` output.
 
 `src/widgets/change.rs` uses the layout resolver to inspect the proposed
 package in each available profile. For removal it inspects the installed
-copy. Saved aliases and shortcuts count even when the referring widget
-fails to load. Inspecting an unplaced widget here adds no watches to the bar.
+copy. The resolver follows saved shortcuts once per instance in each
+profile, so cycles terminate and aliases keep their local meaning. Saved
+bindings count even when the referring widget fails to load. Inspecting an
+unplaced widget here adds no watches to the bar.
+
+`src/widgets/asset.rs` resolves QML and helper paths from the files that
+declare them. For an install or update it reads files under the package's
+destination from the staged copy. This also covers layout overrides and
+other widgets that use files from that package.
 
 `src/widget/tree.rs` reads the same files, directories and permission bits
 for the receipt and the file comparison. Only a ready plan in

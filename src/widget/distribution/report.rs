@@ -9,10 +9,17 @@ struct Location<'a> {
     pub source: &'a Source,
 }
 
+pub(super) fn git_ref(origin: &Source) -> Option<&str> {
+    origin
+        .source
+        .starts_with("https://")
+        .then_some(origin.reference.as_deref().unwrap_or("HEAD"))
+}
+
 pub(super) fn source(origin: &Source) -> String {
     let name = &origin.source;
-    if name.starts_with("https://") {
-        format!("{name}@{}", origin.reference.as_deref().unwrap_or("HEAD"))
+    if let Some(reference) = git_ref(origin) {
+        format!("{name}@{reference}")
     } else {
         path(Path::new(name))
     }
@@ -44,7 +51,9 @@ impl Location<'_> {
         let message = error.render(|p| self.file(p), |s| self.legacy(s));
         let mut text = printable(&format!("profile {}  {message}", problem.profile));
         if let Some(setting) = error.rejected_setting() {
-            text.push_str(&format!("\n  {}", printable(&setting.to_string())));
+            if setting.spec.is_none() {
+                text.push_str(&format!("\n  {}", printable(&setting.to_string())));
+            }
             let same = problem.definition.as_deref() == Some(id);
             if let Some(previous) = installed
                 .filter(|_| same)
@@ -245,8 +254,8 @@ pub(super) fn summary(layout: &Path, plan: &Details, preview: bool) {
     let previous = plan.action.installed().filter(|_| plan.proposed.is_some());
     field(
         "Ref",
-        previous.and_then(|r| r.origin.reference.as_deref()),
-        receipt.origin.reference.as_deref(),
+        previous.and_then(|r| git_ref(&r.origin)),
+        git_ref(&receipt.origin),
     );
     field(
         "Commit",
