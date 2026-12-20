@@ -21,6 +21,7 @@ pub(super) enum Source {
     Timer,
     Stopwatch,
     WorldClock,
+    Weather,
     Media,
     Network,
     NightLight,
@@ -40,6 +41,7 @@ const SOURCES: &[(&str, Source)] = &[
     ("timer", Source::Timer),
     ("stopwatch", Source::Stopwatch),
     ("world-clock", Source::WorldClock),
+    ("weather", Source::Weather),
     ("media", Source::Media),
     ("network", Source::Network),
     ("night-light", Source::NightLight),
@@ -214,6 +216,13 @@ pub(super) fn resolve(name: &Field, w: &mut Object) -> Result<Source> {
         let path = name.child("queue");
         ensure!(source == Source::Media, "{path} needs a media widget");
     }
+    if w.contains_key("location") {
+        ensure!(
+            source == Source::Weather,
+            "{} needs a weather widget",
+            name.child("location")
+        );
+    }
     if let Some(cities) = w.get("cities") {
         let list = cities
             .as_array()
@@ -319,6 +328,7 @@ pub(super) fn resolve(name: &Field, w: &mut Object) -> Result<Source> {
         | Source::Timer
         | Source::Stopwatch
         | Source::WorldClock
+        | Source::Weather
         | Source::Audio
         | Source::Media
         | Source::Notifications
@@ -402,6 +412,7 @@ pub(super) fn resolve(name: &Field, w: &mut Object) -> Result<Source> {
                 | Source::Timer
                 | Source::Stopwatch
                 | Source::WorldClock
+                | Source::Weather
                 | Source::Tray
         )
     {

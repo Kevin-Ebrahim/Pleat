@@ -809,10 +809,10 @@ impl Catalog {
                 w.id == *id
                     && matches!(
                         w.source,
-                        Source::Audio | Source::Brightness | Source::NightLight
+                        Source::Audio | Source::Brightness | Source::NightLight | Source::Weather
                     )
             }) {
-                report.record(Failure::Feedback(id.clone()), site.error(format!("dynamic feedback {id} must reference a placed audio, brightness or night-light widget")));
+                report.record(Failure::Feedback(id.clone()), site.error(format!("dynamic feedback {id} must reference a placed audio, brightness, night-light or weather widget")));
             }
         }
         Providers {
