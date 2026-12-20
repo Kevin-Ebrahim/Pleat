@@ -1046,6 +1046,20 @@ fn changes_ignore_unrelated_provider_failures_but_require_readable_profiles() {
         &remove,
         "cannot establish package dependencies for profile work",
     );
+    fs::write(
+        &layout,
+        "islands: [{widgets: [note]}]\nprofiles: {away: absent.yaml, work: work.yaml}",
+    )
+    .unwrap();
+    let blocked = String::from_utf8(run(root, &remove, false).stderr).unwrap();
+    for text in [
+        "cannot establish package dependencies for profile work",
+        "profile base",
+        "Skipped unavailable profile 'away'",
+        "pleat.yaml:1",
+    ] {
+        assert!(blocked.contains(text), "{blocked}");
+    }
     fs::write(&layout, "islands: [{widgets: [broken]}]").unwrap();
     run(root, &remove, true);
     run(root, &remove[..4], true);
@@ -1131,6 +1145,21 @@ fn changing_a_button_cannot_strand_an_implicit_clock_shortcut() {
         &["update", "desk", "--config", "pleat.yaml"],
         "popup target 'bar.clock'",
     );
+    for setup in [
+        "islands: [{widgets: [desk, timer, clock]}]",
+        "islands: [{widgets: [desk, timer]}]\nbar: {clock: {visible: false}}",
+    ] {
+        fs::write(
+            root.join("pleat.yaml"),
+            format!("{setup}\nwidgets: {{timer: {{interactions: {{right: 'popup:bar.clock'}}}}}}"),
+        )
+        .unwrap();
+        run(
+            root,
+            &["update", "desk", "--config", "pleat.yaml", "--dry-run"],
+            true,
+        );
+    }
 }
 
 #[test]
@@ -1154,4 +1183,74 @@ fn package_errors_show_original_asset_paths_with_the_installed_id() {
         }
     }
     assert!(!root.join(".config/pleat/widgets/book").exists());
+}
+
+#[test]
+fn saved_shortcuts_follow_cycles_with_the_aliases_of_each_profile() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let layout = root.join("pleat.yaml");
+    fs::write(&layout, "islands: []").unwrap();
+    for (id, manifest) in [
+        ("note", "source: timer"),
+        (
+            "bridge",
+            "source: timer\ninteractions: {left: 'popup:note', right: 'popup:dormant'}",
+        ),
+    ] {
+        fs::create_dir(root.join(id)).unwrap();
+        fs::write(root.join(id).join("widget.yaml"), manifest).unwrap();
+        run(root, &["install", id, "--config", "pleat.yaml"], true);
+    }
+    fs::write(&layout, "islands: []\nprofiles: {work: work.yaml}\nwidgets:\n  dormant: {use: timer, interactions: {left: 'popup:bridge'}}").unwrap();
+    fs::write(root.join("work.yaml"), "islands: [{position: center, widgets: [bar.clock], dynamic: {activities: [bridge]}}]\nwidgets: {note: {use: timer}}").unwrap();
+    fs::write(root.join("note/widget.yaml"), "icon: N\naction: [echo]").unwrap();
+    let target = root.join("widgets/note");
+    let receipt = fs::read(target.join(".pleat-install.json")).unwrap();
+    for (op, reason) in [("remove", "bridge.left"), ("update", "note has no popup")] {
+        let args = [op, "note", "--config", "pleat.yaml", "--dry-run"];
+        for command in [&args[..], &args[..4]] {
+            let error = String::from_utf8(run(root, command, false).stderr).unwrap();
+            assert!(
+                error.contains("profile base")
+                    && error.contains(reason)
+                    && error.contains("bridge/widget.yaml"),
+                "{error}"
+            );
+            assert!(!error.contains("profile work"), "{error}");
+            assert_eq!(
+                fs::read(target.join(".pleat-install.json")).unwrap(),
+                receipt
+            );
+            assert_eq!(
+                fs::read_to_string(target.join("widget.yaml")).unwrap(),
+                "source: timer"
+            );
+        }
+    }
+    fs::write(&layout, "islands: []\nprofiles: {work: work.yaml}").unwrap();
+    run(
+        root,
+        &["remove", "note", "--config", "pleat.yaml", "--dry-run"],
+        true,
+    );
+}
+
+#[test]
+fn a_placement_and_an_independent_override_both_block_removal() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    run(root, &["new", "note"], true);
+    fs::write(
+        root.join("pleat.yaml"),
+        "islands:\n  - widgets: [note]\nwidgets:\n  note: {label: Clock}",
+    )
+    .unwrap();
+    run(root, &["install", "note", "--config", "pleat.yaml"], true);
+    let blocked =
+        String::from_utf8(run(root, &["remove", "note", "--config", "pleat.yaml"], false).stderr)
+            .unwrap();
+    for text in ["pleat.yaml:2", "pleat.yaml:4", "saved overrides"] {
+        assert!(blocked.contains(text), "{blocked}");
+    }
 }

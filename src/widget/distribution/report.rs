@@ -120,7 +120,14 @@ pub(super) fn blocked(layout: &Path, plan: &Details, reason: &Blocker) {
     for line in coverage(plan) {
         eprintln!("  {line}");
     }
+    for (profile, error) in &plan.usage.unchecked {
+        eprintln!(
+            "  cannot establish package dependencies for profile {profile}: {}",
+            printable(&pleat::render_error(error, path, leading_path))
+        );
+    }
     match reason {
+        Blocker::Incomplete => {}
         Blocker::InUse => {
             eprintln!("{id} is still in use.");
             for line in references(plan) {

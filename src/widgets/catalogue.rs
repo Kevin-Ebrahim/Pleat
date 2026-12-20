@@ -219,7 +219,7 @@ pub fn lookup(path: &Path, defaults: &Path, profile: Option<&str>, id: &str) -> 
     let mut files = Files::new();
     let catalog = Catalog::open(path, defaults, &mut files, profile, &mut None)?;
     let mut inspection = catalog.layout_references();
-    catalog.providers(&mut files, &mut inspection, Some(id));
+    catalog.providers(&mut files, &mut inspection, View::Lookup(id));
     for name in catalog.layout.overrides.value().keys() {
         if name == id || catalog.layout.definition_id(name) == id {
             catalog.inspect_saved(name, &mut inspection);

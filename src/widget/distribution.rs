@@ -175,6 +175,7 @@ impl Details {
 
 enum Blocker {
     InUse,
+    Incomplete,
     Invalid(Vec<ChangeProblem>),
     Inspection(anyhow::Error),
 }
@@ -444,6 +445,9 @@ impl Change {
                     Blocker::Invalid(assessment.problems),
                 ));
             }
+        }
+        if !details.usage.unchecked.is_empty() {
+            return Ok(PackagePlan::Blocked(details, Blocker::Incomplete));
         }
         if dry_run {
             details.recheck()?;

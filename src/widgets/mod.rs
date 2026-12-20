@@ -162,7 +162,13 @@ struct Providers {
     widgets: Vec<Widget>,
     auxiliary: Vec<Widget>,
     replaced_clock: bool,
-    saved_shortcuts: Vec<Reference>,
+}
+
+pub(crate) enum View<'a> {
+    Active,
+    Lookup(&'a str),
+    Check,
+    Package(&'a BTreeSet<String>),
 }
 
 pub(crate) struct Catalog {
@@ -497,9 +503,9 @@ impl Catalog {
 
     // A snapshot exposes one primary error. Inspection retains every
     // independently established failure, including those across providers.
-    pub(crate) fn analyze(self, files: &mut Files) -> Analysis {
+    pub(crate) fn analyze(self, files: &mut Files, view: View) -> Analysis {
         let mut inspection = self.layout_references();
-        let providers = self.providers(files, &mut inspection, None);
+        let providers = self.providers(files, &mut inspection, view);
         let outcome = match inspection.errors.first() {
             Some(error) => Outcome::Error(error.to_string()),
             None => Outcome::Config(Box::new(self.configuration(providers))),
@@ -527,12 +533,7 @@ impl Catalog {
         })
     }
 
-    fn providers(
-        &self,
-        files: &mut Files,
-        report: &mut Inspection,
-        focus: Option<&str>,
-    ) -> Providers {
+    fn providers(&self, files: &mut Files, report: &mut Inspection, view: View) -> Providers {
         // Keep clock errors first for snapshot consumers. Its shortcuts
         // only become active once we know the clock hasn't been replaced.
         let clock = match self.clock() {
@@ -544,19 +545,23 @@ impl Catalog {
         };
         let mut attempted = BTreeSet::new();
         let mut widgets = Vec::new();
-        let mut has_clock = false;
+
         for id in self.layout.buttons() {
             attempted.insert(id.as_str());
             let mut button = self.resolve(id, files);
             report.references.append(&mut button.targets);
-            has_clock |= button.source == Some(Source::Clock);
+            if button.source == Some(Source::Clock) {
+                report
+                    .clock_buttons
+                    .insert(self.layout.definition_id(id).to_owned());
+            }
             if let Some(widget) = self.provider(id, button, report) {
                 widgets.push(widget);
             }
         }
         let mut auxiliary = vec![];
         let visible = self.layout.styles.bar["clock"]["visible"] != false;
-        let replaced = !self.layout.clock_placed && has_clock;
+        let replaced = !self.layout.clock_placed && !report.clock_buttons.is_empty();
         if visible && !replaced {
             attempted.insert("bar.clock");
             let bindings = &self.layout.clock;
@@ -573,7 +578,12 @@ impl Catalog {
             .activities()
             .map(|r| (&r.instance, &r.site))
             .collect();
-        let targets = report.popup_sites(focus);
+        let focus = if let View::Lookup(id) = view {
+            Some(id)
+        } else {
+            None
+        };
+        let mut targets = report.popup_sites(focus);
         let mut saved_shortcuts = Vec::new();
         for id in targets
             .keys()
@@ -591,6 +601,33 @@ impl Catalog {
                 }
                 auxiliary.extend(self.provider(id, resolution, report));
             }
+        }
+
+        let mut dormant = Vec::new();
+        match view {
+            View::Package(roots) => {
+                dormant = self.follow_saved(report, saved_shortcuts, roots, true);
+                targets = report.popup_sites(None);
+                for (target, sites) in &targets {
+                    if Layout::is_bar_element(target)
+                        && !attempted.contains(target.as_str())
+                        && report.details(target).is_none()
+                    {
+                        report.record(
+                            Failure::Popup(target.clone()),
+                            sites[0]
+                                .error(format!("popup target '{target}' has no available provider"))
+                                .with_related(&sites[1..]),
+                        );
+                    }
+                }
+            }
+            View::Check => {
+                let active = report.references.len();
+                self.follow_saved(report, saved_shortcuts, &BTreeSet::new(), false);
+                report.saved = report.references.split_off(active);
+            }
+            _ => {}
         }
 
         // Incoming gestures are complete only after all buttons have been
@@ -641,6 +678,13 @@ impl Catalog {
                 audio.push(id.clone());
             }
         }
+        for widget in dormant {
+            if let Some(sites) = targets.get(&widget.id)
+                && let Err(error) = widget.require_popup(sites)
+            {
+                report.record(Failure::Popup(widget.id), error);
+            }
+        }
         if audio.len() > 1 {
             report.record(
                 Failure::MultipleAudio(audio),
@@ -672,7 +716,6 @@ impl Catalog {
             widgets,
             auxiliary,
             replaced_clock: replaced && visible,
-            saved_shortcuts,
         }
     }
 

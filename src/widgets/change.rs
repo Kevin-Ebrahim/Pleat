@@ -11,6 +11,7 @@ pub enum WidgetChange {
 pub struct Usage {
     pub checked: Vec<String>,
     pub skipped: Vec<String>,
+    pub unchecked: Vec<(String, anyhow::Error)>,
     pub references: Vec<(String, Reference)>,
     pub missing: BTreeSet<String>,
 }
@@ -89,10 +90,13 @@ fn profiles(
                 usage.skipped.push(profile.to_owned());
                 continue;
             }
-            let selected = Layout::read(layout, &mut files, Some(profile), &mut None)
-                .with_context(|| {
-                    format!("cannot establish package dependencies for profile {profile}")
-                })?;
+            let selected = match Layout::read(layout, &mut files, Some(profile), &mut None) {
+                Ok(layout) => layout,
+                Err(error) => {
+                    usage.unchecked.push((profile.to_owned(), error));
+                    continue;
+                }
+            };
             for name in selected
                 .buttons()
                 .chain(selected.overrides.value().keys())
@@ -107,7 +111,8 @@ fn profiles(
     }
 
     for (profile, catalog) in catalogs {
-        let mut inspection = catalog.package_inspection(&unplaced, &mut files);
+        let mut inspection = catalog.layout_references();
+        catalog.providers(&mut files, &mut inspection, View::Package(&unplaced));
         usage.missing.extend(
             inspection
                 .missing_definitions()
@@ -142,60 +147,6 @@ fn profiles(
 }
 
 impl Catalog {
-    fn package_inspection(&self, unplaced: &BTreeSet<String>, files: &mut Files) -> Inspection {
-        let mut report = self.layout_references();
-        let providers = self.providers(files, &mut report, None);
-        let mut widgets = providers.widgets;
-        widgets.extend(providers.auxiliary);
-
-        // Use the active set before adding saved bindings. A dormant target
-        // may itself have overrides and shortcuts that need inspection.
-        let mut saved = providers.saved_shortcuts;
-        let overrides = self.layout.overrides.value();
-        let names: BTreeSet<_> = unplaced.iter().chain(overrides.keys()).collect();
-        for name in names {
-            if Layout::is_bar_element(name) || report.requires_provider(name) {
-                continue;
-            }
-            let mut resolution = self.resolve(name, files);
-            saved.append(&mut resolution.targets);
-            if overrides.contains_key(name) {
-                self.saved_reference(name, &mut report);
-                widgets.extend(self.provider(name, resolution, &mut report));
-            }
-        }
-        report.references.extend(saved);
-        // Recheck popup capability with all incoming sites, including
-        // saved gestures. Reuse already attempted providers and their errors.
-        report
-            .errors
-            .retain(|e| !matches!(e.failure, Failure::Popup(_)));
-        for (target, sites) in report.popup_sites(None) {
-            if let Some(widget) = widgets.iter().find(|w| w.id == target) {
-                if let Err(error) = widget.require_popup(&sites) {
-                    report.record(Failure::Popup(target), error);
-                }
-            } else if report.details(&target).is_none() {
-                if Layout::is_bar_element(&target) {
-                    report.record(
-                        Failure::Popup(target.clone()),
-                        sites[0]
-                            .error(format!("popup target '{target}' has no available provider"))
-                            .with_related(&sites[1..]),
-                    );
-                } else {
-                    let resolution = self.resolve(&target, files);
-                    if let Some(widget) = self.provider(&target, resolution, &mut report)
-                        && let Err(error) = widget.require_popup(&sites)
-                    {
-                        report.record(Failure::Popup(target), error);
-                    }
-                }
-            }
-        }
-        report
-    }
-
     fn affected_problems(
         &self,
         id: &str,
@@ -208,6 +159,11 @@ impl Catalog {
         // A changed button can also remove or restore the implicit clock.
         let clock_changed = clock_source_changed
             && !self.layout.clock_placed
+            && self.layout.styles.bar["clock"]["visible"] != false
+            && report
+                .clock_buttons
+                .iter()
+                .all(|definition| definition == id)
             && self.layout.buttons().any(|name| changed(name));
         let affected = |name: &str| changed(name) || (name == "bar.clock" && clock_changed);
         let errors = std::mem::take(&mut report.errors);

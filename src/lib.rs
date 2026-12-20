@@ -8,8 +8,8 @@ mod widgets;
 pub use assets::file_url;
 pub use config::schema::settings::literal;
 pub use config::{
-    Outcome, RejectedSetting, Site, Snapshot, fragment_schema, layout_schema, snapshot,
-    validate_starter, widget_schema, widget_snapshot,
+    Outcome, RejectedSetting, Site, Snapshot, check_layout, fragment_schema, layout_schema,
+    snapshot, validate_starter, widget_schema, widget_snapshot,
 };
 pub use widgets::{
     Assessment, ChangeProblem, Definition, DefinitionInfo, Entry, Failure, Inspection, Instance,

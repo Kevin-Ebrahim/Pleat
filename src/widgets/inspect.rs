@@ -200,6 +200,8 @@ pub struct Inspection {
     pub buttons: usize,
     pub activities: usize,
     pub references: Vec<Reference>,
+    pub(crate) saved: Vec<Reference>,
+    pub(crate) clock_buttons: BTreeSet<String>,
     pub instances: BTreeMap<String, Instance>,
     pub(crate) incomplete: BTreeMap<String, Instance>,
     pub(crate) declarations: BTreeMap<String, Object>,
@@ -330,8 +332,7 @@ impl Inspection {
             .filter(move |r| r.definition == definition)
     }
 
-    // Human checks can probe saved aliases without loading their providers or
-    // adding dormant definitions to the running shell's watch list.
+    // Saved bindings do not affect runtime validity or its file watches.
     pub fn missing_unplaced(
         &self,
         layout: &Path,
@@ -341,8 +342,12 @@ impl Inspection {
         let mut names = None;
         let mut warnings = Vec::new();
         let missing = self.missing_definitions();
-        for alias in &self.references {
-            if !matches!(alias.kind, ReferenceKind::DefinitionUse)
+        let aliases = self
+            .references
+            .iter()
+            .filter(|r| matches!(r.kind, ReferenceKind::DefinitionUse));
+        for alias in aliases.chain(&self.saved) {
+            if Layout::is_bar_element(&alias.definition)
                 || self.references.iter().any(|r| {
                     r.instance == alias.instance
                         && r.definition == alias.definition
@@ -376,7 +381,7 @@ pub fn inspect(path: &Path, defaults: &Path, profile: Option<&str>) -> Result<In
 impl Catalog {
     pub(super) fn inspect(&self, files: &mut Files) -> Inspection {
         let mut report = self.layout_references();
-        self.providers(files, &mut report, None);
+        self.providers(files, &mut report, View::Active);
         report
     }
 
@@ -390,6 +395,44 @@ impl Catalog {
             references: layout.references.clone(),
             ..Default::default()
         }
+    }
+
+    // Follow every saved gesture in the profile where it was found. Roots
+    // add standalone definitions only when no profile configured them.
+    pub(super) fn follow_saved(
+        &self,
+        report: &mut Inspection,
+        shortcuts: Vec<Reference>,
+        roots: &BTreeSet<String>,
+        validate: bool,
+    ) -> Vec<Widget> {
+        let mut pending = roots.clone();
+        let mut visited = BTreeSet::new();
+        let mut dormant = Vec::new();
+        for name in self.layout.overrides.value().keys() {
+            if !Layout::is_bar_element(name) {
+                self.saved_reference(name, report);
+                pending.insert(name.clone());
+            }
+        }
+        pending.extend(shortcuts.iter().map(|r| r.instance.clone()));
+        report.references.extend(shortcuts);
+        let mut files = Files::new();
+        while let Some(name) = pending.pop_first() {
+            if Layout::is_bar_element(&name)
+                || report.details(&name).is_some()
+                || !visited.insert(name.clone())
+            {
+                continue;
+            }
+            let mut resolution = self.resolve(&name, &mut files);
+            pending.extend(resolution.targets.iter().map(|r| r.instance.clone()));
+            report.references.append(&mut resolution.targets);
+            if validate {
+                dormant.extend(self.provider(&name, resolution, report));
+            }
+        }
+        dormant
     }
 
     pub(super) fn shortcuts(

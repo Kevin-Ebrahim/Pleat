@@ -161,12 +161,18 @@ pub fn diagnostics(layout: &Path, defaults: &Path, report: &pleat::Inspection, o
         let hint = hint
             .map(|name| format!(" Did you mean '{name}'?"))
             .unwrap_or_default();
+        let subject = match &alias.kind {
+            pleat::ReferenceKind::Popup { from, gesture } => {
+                format!("Saved shortcut {from}.{gesture}")
+            }
+            _ => format!("Unplaced widget '{}'", alias.instance),
+        };
         eprintln!(
-            "Warning: {}:{}  Unplaced widget '{}' uses missing definition '{}'.{hint} See `pleat widgets`.",
-            path(&alias.site.file),
+            "Warning: {}:{}  {} uses missing definition '{}'.{hint} See `pleat widgets`.",
+            printable(&path(&alias.site.file)),
             alias.site.line,
-            printable(&alias.instance),
-            alias.definition
+            printable(&subject),
+            printable(&alias.definition)
         );
     }
 
