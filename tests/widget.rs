@@ -1655,3 +1655,67 @@ fn first_preview_models_the_directories_install_will_create() {
     run(root, &install[..4], true);
     layout_valid(root);
 }
+
+#[test]
+fn package_changes_cannot_invalidate_configuration_inputs() {
+    for kind in ["import", "profile", "entry", "definition", "directory"] {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path();
+        let layout = root.join("pleat.yaml");
+        fs::write(&layout, "islands: []").unwrap();
+        fs::create_dir_all(root.join("note/shared")).unwrap();
+        fs::write(root.join("note/widget.yaml"), "source: timer").unwrap();
+        let fragment = root.join("note/shared/widget.yaml");
+        let original = if matches!(kind, "definition" | "directory") {
+            "source: timer"
+        } else {
+            "islands: [{widgets: [timer]}]"
+        };
+        fs::write(&fragment, original).unwrap();
+        run(root, &["install", "note", "--config", "pleat.yaml"], true);
+        let input = "widgets/note/shared/widget.yaml";
+        match kind {
+            "entry" => {
+                fs::remove_file(&layout).unwrap();
+                symlink(input, &layout).unwrap();
+            }
+            "import" => {
+                fs::write(root.join("nested.yaml"), format!("imports: [{input}]")).unwrap();
+                fs::write(&layout, "imports: [nested.yaml]").unwrap();
+            }
+            "profile" => {
+                fs::write(&layout, format!("profiles: {{work: {input}}}\nislands: []")).unwrap()
+            }
+            _ => {
+                if kind == "directory" {
+                    symlink("note/shared", root.join("widgets/reader")).unwrap();
+                } else {
+                    symlink("note/shared/widget.yaml", root.join("widgets/reader.yaml")).unwrap();
+                }
+                fs::write(&layout, "islands: [{widgets: [reader]}]").unwrap();
+            }
+        }
+        let implicated = match kind {
+            "entry" => "pleat.yaml",
+            "definition" | "directory" => "reader",
+            _ => "shared/widget.yaml",
+        };
+        remains_installed(root, "remove", implicated);
+        fs::write(&fragment, "invalid: [").unwrap();
+        remains_installed(root, "update", implicated);
+        fs::remove_file(&fragment).unwrap();
+        remains_installed(root, "update", implicated);
+        // Updating other files while preserving this input is safe.
+        fs::write(&fragment, original).unwrap();
+        fs::write(root.join("note/extra"), "ok").unwrap();
+        run(root, &["update", "note", "--config", "pleat.yaml"], true);
+        layout_valid(root);
+        let defaults = Path::new(env!("CARGO_MANIFEST_DIR")).join("config");
+        assert!(
+            pleat::usage(&layout, &defaults)
+                .unwrap()
+                .unchecked
+                .is_empty()
+        );
+    }
+}

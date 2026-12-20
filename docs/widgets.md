@@ -100,9 +100,9 @@ catalogue, including bundled widgets and files you placed there yourself.
 Use `--dry-run` to see which files and permissions would change. Pleat
 flags executable helpers and shows version changes when the widget declares
 a version. A Git dry run fetches the requested ref and compares commits.
-If the `widgets/` directory exists, Pleat stages the dry run there to
-inherit the same permissions as a real update. It removes the temporary
-directory and leaves the installed copy, receipt and layout alone.
+Pleat stages the dry run in `widgets/` or its nearest existing parent.
+You need permission to write there. Pleat removes the temporary directory
+and leaves the installed copy, receipt and layout alone.
 
 ```sh
 pleat widget update reading-note --dry-run
@@ -119,6 +119,11 @@ An unrelated broken widget can stay broken while you update the note.
 If the new version rejects a saved setting, the report shows the value,
 where you set it and how the allowed values changed. The installed copy
 stays in place.
+
+If the layout imports a file from the package, Pleat blocks updates that
+change or remove that file. The same rule applies to profile files and
+widget definitions linked into the package. To edit one of these files,
+copy it outside the package and point the layout or link at the copy.
 
 When restoring a copied layout, run `pleat check` first. Warnings about
 missing definitions in unplaced widgets and their shortcuts let you

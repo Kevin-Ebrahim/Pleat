@@ -71,14 +71,19 @@ These details stay out of public `check --json` output.
 `src/widgets/change.rs` uses the layout resolver to inspect the proposed
 package in each available profile. For removal it inspects the installed
 copy. The resolver follows saved shortcuts once per instance in each
-profile, so cycles terminate and aliases keep their local meaning. Saved
-bindings count even when the referring widget fails to load. Inspecting an
-unplaced widget here adds no watches to the bar.
+profile, so cycles terminate and aliases keep their local meaning. It
+checks a definition on its own in every profile only if no profile
+reaches it. Inspecting an unplaced widget adds no watches to the bar.
 
-`src/widgets/asset.rs` resolves QML and helper paths from the files that
-declare them. For an install or update it reads files under the package's
-destination from the staged copy. This also covers layout overrides and
-other widgets that use files from that package.
+`src/widgets/asset.rs` records QML and helper paths from the effective
+widget settings even when the provider fails to load. `src/widgets/files.rs`
+tracks the package directories each path crosses, including directories
+it leaves through `..`. It reads the proposed package from staging and
+uses the original filesystem path for lookups outside the change.
+
+Pleat reads layouts, imports, profiles and linked definitions from disk.
+If a proposed change would alter one of those inputs, Pleat blocks it
+because the validation results would no longer describe the layout.
 
 `src/widget/tree.rs` reads the same files, directories and permission bits
 for the receipt and the file comparison. Only a ready plan in

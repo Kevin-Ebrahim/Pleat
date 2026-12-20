@@ -29,6 +29,50 @@ pub struct Assessment {
     pub problems: Vec<ChangeProblem>,
 }
 
+impl Assessment {
+    // Composition and discovery read live files. Those results remain valid
+    // only if the proposal leaves their inputs intact.
+    fn input(&mut self, tree: &files::PackageFiles, profile: &str, owner: &str, file: &Path) {
+        let lookup = tree.lookup(file);
+        if !file.is_file() && !lookup.disk.as_ref().is_ok_and(|p| p.is_file()) {
+            return;
+        }
+        for (id, path) in lookup.packages {
+            let site = Site {
+                file: file.to_owned(),
+                line: 1,
+                path: owner.to_owned(),
+            };
+            if tree.candidate(&id).is_some()
+                && !lookup
+                    .disk
+                    .as_ref()
+                    .is_ok_and(|proposed| files::same_input(file, proposed))
+            {
+                let error = site.error(format!("package '{id}' would change a configuration input. Move the input outside the package or preserve its contents"));
+                self.problems.push(ChangeProblem {
+                    profile: profile.to_owned(),
+                    definition: None,
+                    error: LayoutError {
+                        failure: Failure::Layout,
+                        context: None,
+                        cause: error.into(),
+                    },
+                });
+            }
+            self.usage.references.push((
+                profile.to_owned(),
+                Reference {
+                    instance: owner.to_owned(),
+                    definition: id,
+                    kind: ReferenceKind::Asset { path },
+                    site,
+                },
+            ));
+        }
+    }
+}
+
 pub fn usage(layout: &Path, defaults: &Path) -> Result<Usage> {
     Ok(profiles(layout, defaults, None)?.usage)
 }
@@ -48,7 +92,6 @@ fn profiles(
     change: Option<(&str, WidgetChange)>,
 ) -> Result<Assessment> {
     let mut result = Assessment::default();
-    let usage = &mut result.usage;
     let packages = Rc::new(files::PackageFiles::new(
         &layout.with_file_name("widgets"),
         change.as_ref(),
@@ -56,7 +99,9 @@ fn profiles(
     let library = || Library::directories(layout, defaults, Some(packages.clone()));
     let mut files = Files::new();
     let empty = Catalog::new(library(), Layout::empty(layout, &mut files)?);
-    let mut unplaced = empty.definition_names();
+    let mut unplaced = DefinitionFile::inventory(&Library::roots(layout, defaults), |id, path| {
+        result.input(&packages, "base", id, &path);
+    });
     let mut clock_source_changed = false;
     if let Some((id, proposal)) = &change {
         if matches!(proposal, WidgetChange::Remove) {
@@ -88,24 +133,30 @@ fn profiles(
                 && let Some(file) = profiles[profile].as_str()
                 && !layout.with_file_name(file).try_exists()?
             {
-                usage.skipped.push(profile.to_owned());
+                result.input(&packages, profile, "layout", &layout.with_file_name(file));
+                result.usage.skipped.push(profile.to_owned());
                 continue;
             }
             let selected = match Layout::read(layout, &mut files, Some(profile), &mut None) {
                 Ok(layout) => layout,
                 Err(error) => {
-                    usage.unchecked.push((profile.to_owned(), error));
+                    result.usage.unchecked.push((profile.to_owned(), error));
                     continue;
                 }
             };
+            for input in &selected.inputs {
+                result.input(&packages, profile, "layout", input);
+            }
             catalogs.push((profile.to_owned(), Catalog::new(library(), selected)));
         }
     } else {
+        result.input(&packages, "base", "layout", layout);
         catalogs.push(("base".into(), empty));
     }
 
     // Discover profile-local reachability before assigning standalone roots.
     // A transitive shortcut can be the only use of a definition.
+    let usage = &mut result.usage;
     let mut reachable = Vec::new();
     for (profile, catalog) in catalogs {
         let mut inspection = catalog.layout_references();

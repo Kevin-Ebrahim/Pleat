@@ -144,6 +144,10 @@ impl DefinitionFile {
     }
 
     pub fn discover(dirs: &[PathBuf]) -> BTreeSet<String> {
+        Self::inventory(dirs, |_, _| {})
+    }
+
+    pub fn inventory(dirs: &[PathBuf], mut linked: impl FnMut(&str, PathBuf)) -> BTreeSet<String> {
         let mut ids = BTreeSet::new();
         for dir in dirs {
             for entry in fs::read_dir(dir).into_iter().flatten().flatten() {
@@ -154,8 +158,19 @@ impl DefinitionFile {
                 // A dangling link is a broken catalogue entry. Lookup reports why.
                 if let Some(id) = name.strip_suffix(".yaml") {
                     ids.insert(id.to_owned());
-                } else if entry.path().join(MANIFEST).is_file() {
-                    ids.insert(name.to_owned());
+                    if super::valid_widget_id(id) && entry.path().is_symlink() {
+                        linked(id, entry.path());
+                    }
+                } else {
+                    let manifest = entry.path().join(MANIFEST);
+                    if manifest.is_file() {
+                        ids.insert(name.to_owned());
+                    }
+                    if super::valid_widget_id(name)
+                        && (entry.path().is_symlink() || manifest.is_symlink())
+                    {
+                        linked(name, manifest);
+                    }
                 }
             }
         }

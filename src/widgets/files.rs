@@ -3,7 +3,7 @@
 use super::{WidgetChange, valid_widget_id};
 use std::{
     collections::BTreeMap,
-    io,
+    fs, io,
     path::{Component, Path, PathBuf},
 };
 
@@ -158,4 +158,11 @@ impl Trace<'_> {
         }
         Ok(())
     }
+}
+
+pub(super) fn same_input(before: &Path, after: &Path) -> bool {
+    before.is_file()
+        && after.is_file()
+        && (before == after
+            || matches!((fs::read(before), fs::read(after)), (Ok(a), Ok(b)) if a == b))
 }
