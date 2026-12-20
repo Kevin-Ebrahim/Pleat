@@ -21,6 +21,16 @@ definitions, local assets and the current Omarchy palette.
 `./pleat check --config config/examples/split.yaml` to check another file without
 applying it. Add `--json` to inspect resolved settings and watched paths.
 
+Run `./pleat status` to see the file, profile and revision the bar accepted.
+Use `./pleat status --json` for the full state. Piping `status` also gives
+you JSON.
+
+`./pleat reload` waits for the bar to finish checking. If the file watcher
+already applied your edit, the command reports the current revision. A
+rejected edit leaves the previous revision running. Pleat writes the
+reason to stderr. The exit code still reports whether the request reached
+the bar. Use `./pleat check` to test validity in a script.
+
 ## Split a layout across files
 
 Try the [modular layout](../config/examples/modular.yaml) in a fresh
@@ -263,7 +273,7 @@ meets the top edge. Try `shape: notch` with `bar.top` set to `0`. See
 The bar reserves 54 logical pixels by default. Opening a panel keeps the
 same reservation. On narrow screens Pleat shifts the centre group, then
 reduces gaps and finally scales the row. Unavailable widgets and empty
-islands take no space. Check `layout` in `./pleat status` for bounds and
+islands take no space. Check `layout` in `./pleat status --json` for bounds and
 scale. Moving a widget keeps its open panel and current reading.
 
 ## Show activities around the clock
@@ -344,10 +354,13 @@ dynamic:
     right: [media]
 ```
 
-Use each ID once. You can omit either side. Run `./pleat status` and
+Use each ID once. You can omit either side. Run `./pleat status --json` and
 look under `activities` for each side's widget, the shortcut and any
 waiting IDs.
-Use `./pleat widgets` to find widgets marked `activity` that have no bar button.
+
+Run `./pleat widgets` to see which activities appear to the left or right
+of the clock. In `./pleat widgets --json`, an activity without a bar button
+has `"activity": true` and `"placed": false`.
 
 Keep `bar.clock` alone in a centre island. Both `capsule` and `notch` work.
 The island uses the compact, joined layout. On narrow screens the clock
@@ -612,8 +625,9 @@ Keep the existing entries under that key. The `widgets` list inside an
 island controls placement. An override alone won't put Audio on the bar.
 
 To [write a new widget](widgets.md), save its definition in a `widgets/`
-directory beside your layout. Run `./pleat widgets` to see which files
-Pleat uses and which widgets appear in the layout.
+directory beside your layout. Run `./pleat widgets` to see where widgets
+appear in the layout. Use `./pleat widget show <id>` with the definition ID
+to find its file, or `./pleat widgets --json` for all catalogue paths.
 
 Set `reduced_motion: true` at the top level to fade panels in place.
 See [Use the bar](usage.md) for clicks, scrolling and keyboard controls.

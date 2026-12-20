@@ -1,7 +1,7 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import QtCore
-import "../.."
+import ".."
 
 QtObject {
     id: root

@@ -7,7 +7,7 @@ import "Duration.js" as Duration
 
 WidgetState {
     id: root
-    property TimeStore store: TimeStore { spec: root.spec }
+    property WidgetStore store: WidgetStore { spec: root.spec }
     property int preset: 1500
     property double total: 0
     property double deadline: 0

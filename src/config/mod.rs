@@ -4,6 +4,7 @@ mod edits;
 mod layout;
 mod path;
 mod profiles;
+mod runtime;
 pub(crate) mod schema;
 pub use schema::{fragment_schema, layout_schema, widget_schema};
 mod document;
@@ -12,18 +13,21 @@ mod theme;
 
 use crate::{
     Files, Object,
-    widgets::{Catalog, Widget},
+    widgets::{Analysis, Catalog, Failure, Inspection, Widget},
 };
 use serde::Serialize;
 use serde_json::Value;
 use std::path::Path;
 pub(crate) use {
-    diagnostic::{Field, Site},
+    diagnostic::{Diagnostic, Field, FileContext, closest, suggestion},
     document::{Document, Location, read},
     layout::Layout,
     schema::Scope,
     theme::hex,
 };
+
+pub use diagnostic::Site;
+pub use schema::settings::RejectedSetting;
 
 #[derive(Serialize)]
 pub struct Configuration {
@@ -51,28 +55,58 @@ pub struct Snapshot<'a> {
     #[serde(flatten)]
     pub outcome: Outcome,
     watch: Files,
+    #[serde(skip)]
+    pub rejected: Option<RejectedSetting>,
+    #[serde(skip)]
+    pub inspection: Inspection,
 }
 
 pub fn snapshot<'a>(path: &'a Path, defaults: &Path, profile: Option<&str>) -> Snapshot<'a> {
-    load(path, |files| Catalog::open(path, defaults, files, profile))
+    load(path, |files, selected| {
+        Catalog::open(path, defaults, files, profile, selected)
+    })
 }
 
 pub fn widget_snapshot(path: &Path) -> Snapshot<'_> {
-    load(path, |files| Catalog::standalone(path, "omarchy", files))
+    load(path, |files, _| Catalog::standalone(path, "omarchy", files))
 }
 
 pub fn validate_starter(path: &Path) -> anyhow::Result<()> {
     let mut files = Files::new();
-    Catalog::standalone(path, "custom", &mut files)?.load(&mut files)?;
-    Ok(())
+    Catalog::standalone(path, "custom", &mut files)?
+        .analyze(&mut files)
+        .inspection
+        .validate()
 }
 
-fn load(path: &Path, open: impl FnOnce(&mut Files) -> anyhow::Result<Catalog>) -> Snapshot<'_> {
+fn load(
+    path: &Path,
+    open: impl FnOnce(&mut Files, &mut Option<String>) -> anyhow::Result<Catalog>,
+) -> Snapshot<'_> {
     let mut files = Files::from([path.to_owned()]);
-    let outcome = match open(&mut files).and_then(|catalog| catalog.load(&mut files)) {
-        Ok(config) => Outcome::Config(Box::new(config)),
-        Err(e) => Outcome::Error(format!("{e:#}")),
+    let mut profile = None;
+    let Analysis {
+        inspection,
+        outcome,
+    } = match open(&mut files, &mut profile) {
+        Ok(catalog) => catalog.analyze(&mut files),
+        Err(error) => {
+            let mut inspection = Inspection {
+                profile,
+                ..Default::default()
+            };
+            inspection.record(Failure::Layout, error);
+            Analysis {
+                outcome: Outcome::Error(inspection.errors[0].to_string()),
+                inspection,
+            }
+        }
     };
+    let rejected = inspection
+        .errors
+        .first()
+        .and_then(|error| error.rejected_setting())
+        .cloned();
     // FileView can watch a missing file only if its parent exists.
     let watch = files
         .into_iter()
@@ -85,5 +119,7 @@ fn load(path: &Path, open: impl FnOnce(&mut Files) -> anyhow::Result<Catalog>) -
         path,
         outcome,
         watch,
+        rejected,
+        inspection,
     }
 }

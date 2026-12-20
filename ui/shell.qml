@@ -88,7 +88,7 @@ ShellRoot {
             maxHeight: Math.max(120, panel.screen.height - Style.top - Style.diameter - 40)
             edge: bar.x
             barScale: bar.scale
-            origin: anchor ? bar.x + (anchor.x + anchor.iconCenter) * bar.scale : 0
+            origin: anchor ? bar.x + (anchor.x + anchor.popupCenter) * bar.scale : 0
         }
         component Shadow: PopupShadow {
             required property PopupHost surface
@@ -137,6 +137,16 @@ ShellRoot {
             function brightnessUp(): void { bar.adjustmentTarget("brightness")?.adjust(1) }
             function brightnessDown(): void { bar.adjustmentTarget("brightness")?.adjust(-1) }
             function reload(): void { LiveConfig.reload() }
+            function requestReload(): string { return LiveConfig.request() }
+            function reloadResult(request: string): string { return LiveConfig.result(request) }
+            function summary(): string {
+                const c = LiveConfig.config
+                const saved = LiveConfig.snapshot
+                return JSON.stringify({path: saved.path, revision: LiveConfig.revision,
+                    profile: c.profile ?? "base", error: LiveConfig.diagnostic || LiveConfig.error, screen: panel.screen.name,
+                    count: Object.keys(saved.instances ?? LiveConfig.instances(saved)).length,
+                    launch: Quickshell.env("PLEAT_LAUNCH")})
+            }
             function status(): string {
                 const widgets = []
                 let audio = {}
@@ -155,6 +165,7 @@ ShellRoot {
                                   bluetooth: bluetooth?.data, network: network?.data,
                                   media: media?.data, resources: widget.resourceProvider?.data,
                                   notifications: notifications?.data,
+                                  tray: widget.tray?.data,
                                   selection: command?.selection ? command.selected : undefined,
                                   value: command?.hasValue ? command.value : undefined})
                 }

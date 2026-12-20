@@ -30,7 +30,7 @@ islands:
     widgets: [resources]
   - id: system
     position: right
-    widgets: [media, notifications, brightness, bluetooth, network, night-light, audio, battery]
+    widgets: [tray, media, notifications, brightness, bluetooth, network, night-light, audio, battery]
 
 widgets:
   clock:
