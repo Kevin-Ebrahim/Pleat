@@ -176,8 +176,19 @@ fn instance(report: &Inspection, id: &str, definition: &str) {
     }
 }
 
-pub fn show(layout: &Path, defaults: &Path, profile: Option<&str>, id: &str) -> Result<ExitCode> {
-    let detail = pleat::lookup(layout, defaults, profile, id)?;
+pub fn show(
+    id: &str,
+    lookup: Result<pleat::Lookup>,
+    layout: &Path,
+    defaults: &Path,
+) -> Result<ExitCode> {
+    let detail = match lookup {
+        Ok(detail) => detail,
+        Err(error) => {
+            super::distribution::details(layout, defaults, id, None)?;
+            return Err(error);
+        }
+    };
     let report = &detail.inspection;
     if detail.builtin {
         println!("{}", heading(&format!("Built-in · {id}")));
@@ -191,7 +202,6 @@ pub fn show(layout: &Path, defaults: &Path, profile: Option<&str>, id: &str) -> 
             println!("\nDefinition · {id}");
         }
         describe(id, definition);
-        super::distribution::details(id, definition, layout)?;
     }
     if let Some(warning) = &detail.warning {
         eprintln!(
@@ -215,6 +225,7 @@ pub fn show(layout: &Path, defaults: &Path, profile: Option<&str>, id: &str) -> 
             );
         }
     }
+    super::distribution::details(layout, defaults, id, detail.instance.as_deref())?;
     for problem in detail.errors() {
         terminal::print_error(&terminal::diagnostic(problem));
     }

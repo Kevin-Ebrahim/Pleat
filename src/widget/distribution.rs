@@ -1,14 +1,13 @@
+mod installed;
 mod report;
 use super::{
     Operation,
     source::Source,
     tree::{self, RECEIPT},
 };
-use crate::{
-    launcher::Installation,
-    terminal::{path, printable, reference, value},
-};
+use crate::launcher::Installation;
 use anyhow::{Context, Result, ensure};
+pub(super) use installed::details;
 use pleat::{ChangeProblem, DefinitionInfo, Usage};
 use pleat::{WidgetChange, valid_widget_id, validate_widget_change};
 use rustix::fs::{CWD, RenameFlags, renameat_with};
@@ -60,88 +59,6 @@ impl Receipt {
     }
 }
 
-fn list(dir: &Path, layout: &Path, json: bool, unused: bool, modified: bool) -> Result<()> {
-    #[derive(Serialize)]
-    struct Installed {
-        #[serde(flatten)]
-        receipt: Receipt,
-        modified: bool,
-    }
-    let mut rows = Vec::new();
-    if dir.try_exists()? {
-        for entry in fs::read_dir(dir)? {
-            let entry = entry?;
-            let path = entry.path();
-            let Some(id) = path
-                .file_name()
-                .and_then(|s| s.to_str())
-                .filter(|s| valid_widget_id(s))
-            else {
-                continue;
-            };
-            if entry.file_type()?.is_dir() && path.join(RECEIPT).try_exists()? {
-                let receipt = Receipt::read(&path, id)?;
-                rows.push(Installed {
-                    modified: receipt.check(&path).is_err(),
-                    receipt,
-                });
-            }
-        }
-    }
-    rows.sort_by(|a, b| a.receipt.id.cmp(&b.receipt.id));
-    if modified {
-        rows.retain(|r| r.modified)
-    }
-    let usage = if (unused || !json) && !rows.is_empty() {
-        package_usage(layout, &Installation::locate()?.defaults, unused)?
-    } else {
-        None
-    };
-    let used = |id: &str| {
-        usage
-            .as_ref()
-            .is_some_and(|u| u.references.iter().any(|(_, r)| r.definition == id))
-    };
-    if unused {
-        rows.retain(|r| !used(&r.receipt.id))
-    }
-    if json {
-        println!("{}", serde_json::to_string(&rows)?);
-    } else {
-        println!(
-            "{} managed package{} in {}",
-            rows.len(),
-            if rows.len() == 1 { "" } else { "s" },
-            path(dir)
-        );
-        for row in rows {
-            let id = &row.receipt.id;
-            let version = DefinitionInfo::read(&dir.join(id))
-                .ok()
-                .and_then(|m| m.metadata?.get("version").map(value))
-                .unwrap_or_default();
-            let state = match &usage {
-                None => "unknown",
-                Some(_) if used(id) => "in use",
-                Some(u) if u.skipped.is_empty() => "unused",
-                Some(_) => "unused in checked profiles",
-            };
-            let origin = row.receipt.origin;
-            let source = origin
-                .source
-                .strip_prefix("https://")
-                .map(|s| s.trim_end_matches(".git").to_owned())
-                .unwrap_or_else(|| path(Path::new(&origin.source)));
-            println!(
-                "  {id:<18} {version:<10} {state}{}  {}",
-                if row.modified { ", modified" } else { "" },
-                source.escape_debug()
-            );
-        }
-    }
-    Ok(())
-}
-
 enum Action {
     Install(Receipt),
     Update {
@@ -186,11 +103,7 @@ struct Details {
 
 impl Details {
     fn references(&self) -> impl Iterator<Item = (&str, &pleat::Reference)> {
-        self.usage
-            .references
-            .iter()
-            .filter(|(_, r)| r.definition == self.action.receipt().id)
-            .map(|(profile, r)| (profile.as_str(), r))
+        self.usage.references_to(&self.action.receipt().id)
     }
 
     fn recheck(&self) -> Result<()> {
@@ -265,7 +178,7 @@ pub(super) fn run(operation: Operation, layout: &Path, json: bool) -> Result<Exi
     );
     let dir = layout.with_file_name("widgets");
     if let Operation::List { unused, modified } = operation {
-        list(&dir, layout, json, unused, modified)?;
+        installed::list(&dir, layout, json, unused, modified)?;
         return Ok(ExitCode::SUCCESS);
     }
     let change = Change::new(operation, &dir)?;
@@ -571,100 +484,4 @@ mod tests {
         assert_eq!(fs::read_to_string(&manifest)?, "source: timer");
         Ok(())
     }
-}
-
-// Only the --unused filter requires a successful cross-profile scan.
-fn package_usage(layout: &Path, defaults: &Path, required: bool) -> Result<Option<Usage>> {
-    let usage = match pleat::usage(layout, defaults) {
-        Ok(usage) => usage,
-        Err(error) if required => return Err(error.context("Cannot check usage")),
-        Err(error) => {
-            eprintln!("Usage unknown: {error:#}");
-            return Ok(None);
-        }
-    };
-    if let Some((profile, error)) = usage.unchecked.first() {
-        ensure!(
-            !required,
-            "Cannot check usage in profile {profile}: {error:#}"
-        );
-        eprintln!("Usage unknown in profile {profile}: {error:#}");
-        return Ok(None);
-    }
-    if !usage.skipped.is_empty() {
-        eprintln!(
-            "Usage covers only {}. Skipped unavailable profiles: {}",
-            usage.checked.join(", "),
-            usage.skipped.join(", ")
-        );
-    }
-    Ok(Some(usage))
-}
-
-pub(super) fn details(id: &str, manifest: &DefinitionInfo, layout: &Path) -> Result<()> {
-    if !manifest.path.ends_with("widget.yaml") {
-        return Ok(());
-    }
-    let Some(dir) = manifest.path.parent() else {
-        return Ok(());
-    };
-    if !dir.join(RECEIPT).is_file() {
-        return Ok(());
-    }
-    let receipt = Receipt::read(dir, id)?;
-    println!(
-        "\nManaged package\n  Directory    {}\n  Source       {}",
-        path(dir),
-        path(Path::new(&receipt.origin.source))
-    );
-    if let Some(reference) = &receipt.origin.reference {
-        println!("  Ref          {reference}")
-    }
-    if let Some(commit) = &receipt.origin.revision {
-        println!("  Commit       {commit}")
-    }
-    println!(
-        "  Local edits  {}",
-        if receipt.check(dir).is_err() {
-            "yes"
-        } else {
-            "no"
-        }
-    );
-    println!(
-        "  Files        {}",
-        tree::inspect(dir)?
-            .1
-            .keys()
-            .filter(|p| !p.as_os_str().is_empty())
-            .map(|p| p.display().to_string().escape_debug().to_string())
-            .collect::<Vec<_>>()
-            .join(", ")
-    );
-    let installation = Installation::locate()?;
-    let personal = crate::layout::personal();
-    let selected = if layout == installation.defaults.join("pleat.yaml")
-        && dir.starts_with(personal.with_file_name("widgets"))
-    {
-        &personal
-    } else {
-        layout
-    };
-    let Some(usage) = package_usage(selected, &installation.defaults, false)? else {
-        return Ok(());
-    };
-    println!("\nUsage across profiles");
-    let mut any = false;
-    for (profile, r) in usage.references.iter().filter(|(_, r)| r.definition == id) {
-        println!(
-            "  {profile:<14} {:<15} {}",
-            printable(&r.instance),
-            printable(&reference(r))
-        );
-        any = true;
-    }
-    if !any {
-        println!("  Unused in the checked profiles.")
-    }
-    Ok(())
 }

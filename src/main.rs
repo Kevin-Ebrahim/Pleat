@@ -292,7 +292,9 @@ fn run(args: Args) -> Result<ExitCode> {
             defaults
         };
         if let Some(Lookup::Show { id }) = operation {
-            return widget::lookup::show(&path, secondary, profile, &id);
+            let detail = pleat::lookup(&path, secondary, profile, &id);
+            let packages = if fallback { &personal } else { &path };
+            return widget::lookup::show(&id, detail, packages, defaults);
         }
         if !args.json {
             let listing = pleat::catalogue(&path, secondary, profile)?;

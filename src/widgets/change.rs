@@ -16,6 +16,15 @@ pub struct Usage {
     pub missing: BTreeSet<String>,
 }
 
+impl Usage {
+    pub fn references_to(&self, id: &str) -> impl Iterator<Item = (&str, &Reference)> {
+        self.references
+            .iter()
+            .filter(move |(_, r)| r.definition == id)
+            .map(|(profile, r)| (profile.as_str(), r))
+    }
+}
+
 pub struct ChangeProblem {
     pub profile: String,
     pub definition: Option<String>,
@@ -197,10 +206,16 @@ fn profiles(
                 clock_source_changed,
             ));
         }
+        // A standalone package's shortcut to itself disappears with the
+        // package. Keep it for capability checks, but it has no external user.
         usage.references.extend(
             inspection
                 .references
                 .into_iter()
+                .filter(|r| {
+                    !matches!(&r.kind, ReferenceKind::Popup { from, .. }
+                    if from == &r.instance && from == &r.definition && unplaced.contains(from))
+                })
                 .map(|r| (profile.clone(), r)),
         );
         usage.checked.push(profile);
