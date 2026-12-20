@@ -52,21 +52,54 @@ class CustomLaunchTest(ReloadSession):
                                   capture_output=True, timeout=6, check=True)
 
         save(2)
-        self.host = self.start("./pleat", "--config", self.layout, "--profile", "desk")
+        # Let the first manual reload own the edit. Its accepted snapshot restores
+        # the regular file watches for rejection and automatic recovery below.
+        launch = json.loads(cli("check", "--json", "--runtime-report", "--config", self.layout,
+                                "--profile", "desk").stdout)
+        launch["watch"] = []
+        self.env.update(PLEAT_SNAPSHOT=json.dumps(launch), PLEAT_PROFILE="desk",
+                        PLEAT_EXECUTABLE=str(ROOT / "pleat"))
+        self.host = self.start("qs", "-n", "-p", ROOT / "ui")
         self.expect(1, [], False)
-        save(4)
+        desk.write_text("""islands:
+  - position: center
+    widgets: [bar.clock]
+    dynamic: {activities: {right: [reps]}}
+  - widgets: [timer]
+widgets: {reps: {settings: {increment: 4}}}
+""")
         output = cli("reload").stdout
-        self.assertIn("revision 2", output, output)
-        self.expect(2, [], False)
+        self.assertCountEqual([" ".join(line.split()) for line in output.splitlines()],
+                              ["Reloaded revision 2", "Updated reps", "reps.increment 2 → 4",
+                               "Removed sets", "Added timer"])
+        self.expect(2, ["timer"], False)
         save(11)
-        failed = cli("reload").stderr
-        for text in ("desk.yaml:1", "reps.increment received 11", "revision 2", "set to 4"):
-            self.assertIn(text, failed)
+        failed = cli("reload")
+        self.assertEqual(failed.stdout, "")
+        for text in ("~/desk.yaml:1", "reps.increment received 11", "must be at most 10",
+                     "integer from 1 to 10", "revision 2", "set to 4"):
+            self.assertIn(text, failed.stderr)
+        self.expect(2, ["timer"], False, "must be at most 10")
+
+        reader, writer = os.openpty()
+        with os.fdopen(reader, "rb") as terminal:
+            with os.fdopen(writer, "wb") as output:
+                subprocess.run([ROOT / "pleat", "status"], env=self.env, stdout=output,
+                               stderr=subprocess.PIPE, check=True, timeout=6)
+            status = " ".join(terminal.read1(4096).decode().split())
+        for text in ("Config ~/pleat.yaml", "Profile desk", "Display HEADLESS-1", "Revision 2",
+                     "Widgets 3", "Last error", "~/desk.yaml", "must be at most 10"):
+            self.assertIn(text, status)
+        raw = json.loads(cli("status", "--json").stdout)["config"]
+        self.assertIn(str(desk), raw["error"])
+        self.assertEqual(raw["revision"], 2)
+
         request = self.ipc("requestReload").stdout.strip()
         self.wait_for(lambda: json.loads(self.ipc("reloadResult", request).stdout)["state"] == "rejected")
         desk.write_text("reset: [widgets.reps.settings.increment]")
         self.expect(3, [], False)
         earlier = json.loads(self.ipc("reloadResult", request).stdout)
+        self.assertEqual(earlier["details"]["reason"], "must be at most 10")
         self.assertEqual(earlier["details"]["received"], 11)
         self.assertEqual(earlier["details"]["accepted"], 4)
         self.assertEqual(earlier["revision"], 2)
