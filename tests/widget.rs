@@ -36,7 +36,12 @@ fn starters_are_standalone_and_can_be_moved() {
     fs::write(root.join(".config/pleat/pleat.yaml"), "broken: [").unwrap();
     for template in ["command", "popup", "activity"] {
         let path = format!("my widgets/{template}-demo");
-        run(root, &["new", &path, "--template", template], true);
+        let created = run(root, &["new", &path, "--template", template], true);
+        let message = String::from_utf8(created.stdout).unwrap();
+        assert!(message.contains(&format!("pleat widget preview ~/'{path}'")));
+        assert!(message.contains("widget.yaml"));
+        assert_eq!(message.contains("Panel.qml"), template == "popup");
+        assert_eq!(message.contains("Tally.qml"), template == "activity");
         let dir = root.join(&path);
         let manifest = dir.join("widget.yaml");
         let snap = check(root, &path, true);
@@ -1750,4 +1755,83 @@ fn package_changes_cannot_invalidate_configuration_inputs() {
                 .is_empty()
         );
     }
+}
+
+#[test]
+fn standalone_checks_show_external_files_and_resolved_commands_without_running_them() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    fs::create_dir(root.join("sub")).unwrap();
+    fs::write(root.join("External.qml"), "this is invalid QML").unwrap();
+    fs::write(root.join("sub/demo.yaml"), format!(
+        "icon: N\npopup: {{qml: {}/External.qml}}\nsettings:\n  n: {{type: integer, default: 4, max: 9, description: Pages}}\naction: [/usr/bin/touch, marker, '{{settings.n}}']", root.display()
+    )).unwrap();
+    let output = run(root, &["check", "sub/demo.yaml"], true);
+    let text = String::from_utf8(output.stdout).unwrap();
+    for field in [
+        "~/External.qml",
+        "demo.yaml",
+        "Pages",
+        "at most 9",
+        "default 4",
+        r#"["/usr/bin/touch","marker","4"]"#,
+    ] {
+        assert!(text.contains(field), "{field}: {text}");
+    }
+    assert!(!root.join("marker").exists());
+    let data = check(root, "sub/demo.yaml", true);
+    assert_eq!(data.as_object().unwrap().len(), 3);
+    fs::write(
+        root.join("stats.yaml"),
+        "source: resources\nmonitor: [/usr/bin/touch, marker]",
+    )
+    .unwrap();
+    let output = run(root, &["check", "stats.yaml"], true);
+    assert!(
+        String::from_utf8(output.stdout)
+            .unwrap()
+            .contains(r#"["/usr/bin/touch","marker"]"#)
+    );
+    assert!(!root.join("marker").exists());
+}
+
+#[test]
+fn popup_guidance_matches_the_standalone_input() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let body = "source: timer\ninteractions: {left: 'popup:calendar'}";
+    fs::write(root.join("single.yaml"), body).unwrap();
+    let flat = run(root, &["check", "single.yaml"], false);
+    let message = String::from_utf8(flat.stderr).unwrap();
+    assert!(
+        message.contains("pleat check --config") && !message.contains("widget install"),
+        "{message}"
+    );
+    fs::create_dir_all(root.join("my widgets/note")).unwrap();
+    fs::write(root.join("my widgets/note/widget.yaml"), body).unwrap();
+    for path in ["my widgets/note", "my widgets/note/widget.yaml"] {
+        reject(
+            root,
+            &["check", path],
+            "pleat widget install ~/'my widgets/note' --dry-run --config",
+        );
+    }
+    fs::write(root.join("pleat.yaml"), "islands: []").unwrap();
+    run(
+        root,
+        &[
+            "install",
+            "my widgets/note",
+            "--as",
+            "reading",
+            "--config",
+            "pleat.yaml",
+        ],
+        true,
+    );
+    reject(
+        root,
+        &["check", "widgets/reading"],
+        "pleat widget update reading --dry-run",
+    );
 }

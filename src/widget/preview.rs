@@ -1,19 +1,31 @@
-use crate::terminal::value;
+use crate::terminal::{self, printable, value};
 use anyhow::Result;
-use pleat::{Snapshot, Standalone};
+use pleat::{Failure, Snapshot, Standalone, Widget};
 use std::{fs, io, path::Path};
 
-fn files(manifest: &Standalone, snapshot: &Snapshot) -> Vec<String> {
+fn palette() -> std::path::PathBuf {
+    pleat::xdg("XDG_STATE_HOME", ".local/state").join("omarchy/current/theme/colors.toml")
+}
+
+fn files(manifest: &Standalone, snapshot: &Snapshot, include_theme: bool) -> String {
+    let theme = palette();
     let root = manifest.definition.path.parent().unwrap();
     snapshot
         .watch
         .iter()
-        .filter(|p| p.is_file() && p.starts_with(root))
-        .map(|p| p.strip_prefix(root).unwrap().display().to_string())
-        .collect()
+        .filter(|p| (include_theme || **p != theme) && p.is_file())
+        .map(|p| {
+            let name = match p.strip_prefix(root) {
+                Ok(relative) => relative.display().to_string(),
+                Err(_) => terminal::path(p),
+            };
+            printable(&name)
+        })
+        .collect::<Vec<_>>()
+        .join(", ")
 }
 
-pub fn intro(manifest: &Standalone, snapshot: &Snapshot) {
+pub fn intro(manifest: &Standalone, widget: &Widget, snapshot: &Snapshot) {
     let name = manifest
         .definition
         .metadata
@@ -21,10 +33,7 @@ pub fn intro(manifest: &Standalone, snapshot: &Snapshot) {
         .and_then(|meta| meta.get("name"))
         .map(value)
         .unwrap_or_else(|| manifest.id.clone());
-    let theme = if pleat::xdg("XDG_STATE_HOME", ".local/state")
-        .join("omarchy/current/theme/colors.toml")
-        .is_file()
-    {
+    let theme = if palette().is_file() {
         "Omarchy"
     } else {
         "Pleat defaults"
@@ -32,46 +41,58 @@ pub fn intro(manifest: &Standalone, snapshot: &Snapshot) {
     println!(
         "Previewing {name}\n\n  Type       {}\n  Theme      {theme}\n  Watching   {}\n",
         manifest.definition.kind,
-        files(manifest, snapshot).join(", ")
+        files(manifest, snapshot, true)
     );
-    let hint = if manifest.definition.activity {
+    let hint = if widget.activity_qml().is_some() {
         "Click the activity beside the clock."
-    } else if manifest.definition.kind == "QML popup" {
+    } else if widget.interaction("left") == Some("popup") {
         "Click to open the popup."
+    } else if widget.interaction("right") == Some("popup") {
+        "Right-click to open the popup."
+    } else if widget.interaction("middle") == Some("popup") {
+        "Middle-click to open the popup."
+    } else if widget.interaction("left") == Some("action") {
+        "Click to run the action."
     } else {
-        "Try the widget's action."
+        "Preview the widget in the bar."
     };
     println!("{hint} Save to reload. Ctrl+C to stop.");
 }
 
-pub fn check(manifest: &Standalone, snapshot: &Snapshot) -> Result<()> {
+pub fn check(manifest: &Standalone, widget: &Widget, snapshot: &Snapshot) {
     super::lookup::describe(&manifest.id, &manifest.definition);
-    println!("Files        {}", files(manifest, snapshot).join(", "));
-    let data = serde_json::to_value(snapshot)?;
-    let config = &data["config"];
-    for key in ["widgets", "auxiliary"] {
-        for w in config[key]
-            .as_array()
-            .into_iter()
-            .flatten()
-            .filter(|w| w["id"] == manifest.id)
-        {
-            for (field, args) in [
-                ("status", &w["status"]),
-                ("action", &w["action"]),
-                ("power_command", &w["power_command"]),
-                ("profile_command", &w["profile_command"]),
-                ("slider.set", &w["slider"]["set"]),
-                ("selection.set", &w["selection"]["set"]),
-            ] {
-                if args.is_array() {
-                    println!("  {field:<14} {args}")
-                }
-            }
-        }
+    println!("Files        {}", files(manifest, snapshot, false));
+    for (field, args) in widget.commands() {
+        println!("  {field:<14} {args}")
     }
     println!("Definition valid. Commands and QML have not run and can still fail at runtime.");
-    Ok(())
+}
+
+pub fn rejection(snapshot: &Snapshot) {
+    let report = &snapshot.inspection;
+    let problem = &report.errors[0];
+    terminal::print_error(&terminal::diagnostic(problem));
+    let Some(input) = &report.standalone else {
+        return;
+    };
+    // A standalone library can only supply its own provider.
+    if !matches!(&problem.failure, Failure::Provider(id) if id != &input.id) {
+        return;
+    }
+    eprintln!("Standalone checks cannot resolve popups supplied by a layout.");
+    let dir = input.definition.path.parent().unwrap();
+    if !input.packaged {
+        eprintln!(
+            "Place this file in the layout's widgets directory and run pleat check --config path/to/pleat.yaml"
+        );
+    } else if dir.join(super::tree::RECEIPT).is_file() {
+        eprintln!("Try pleat widget update {} --dry-run", input.id);
+    } else {
+        eprintln!(
+            "Try pleat widget install {} --dry-run --config path/to/pleat.yaml",
+            terminal::quote(dir)
+        );
+    }
 }
 
 pub fn log(manifest: &Path, verbose: bool) -> Result<()> {

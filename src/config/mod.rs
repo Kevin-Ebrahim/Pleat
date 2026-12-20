@@ -42,6 +42,15 @@ pub struct Configuration {
     pub(crate) trackpad_speed: f64,
 }
 
+impl Configuration {
+    pub fn widget(&self, id: &str) -> Option<&Widget> {
+        self.widgets
+            .iter()
+            .chain(&self.auxiliary)
+            .find(|widget| widget.id == id)
+    }
+}
+
 #[derive(Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Outcome {

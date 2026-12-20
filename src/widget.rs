@@ -106,40 +106,23 @@ impl Operation {
                 matches!(result.outcome, Outcome::Error(_)) as u8
             ));
         }
-        if let Outcome::Error(message) = &result.outcome {
-            if message.contains("needs another widget") {
-                let package = if path.is_file() {
-                    path.parent().unwrap_or(&path)
-                } else {
-                    &path
-                };
-                let command = if package.join(tree::RECEIPT).exists() {
-                    format!(
-                        "update {}",
-                        package.file_name().unwrap_or_default().to_string_lossy()
-                    )
-                } else {
-                    format!(
-                        "install {} --config path/to/pleat.yaml",
-                        crate::terminal::quote(package)
-                    )
-                };
-                anyhow::bail!(
-                    "{message}\nStandalone checks cannot resolve popups supplied by a layout. Try pleat widget {command} --dry-run"
-                );
-            }
-            anyhow::bail!("{message}");
-        }
+        let Outcome::Config(config) = &result.outcome else {
+            preview::rejection(&result);
+            return Ok(ExitCode::FAILURE);
+        };
         let manifest = result
             .inspection
             .standalone
             .as_ref()
             .context("missing standalone definition")?;
+        let widget = config
+            .widget(&manifest.id)
+            .context("missing standalone provider")?;
         if let Self::Preview { verbose, .. } = self {
-            preview::intro(manifest, &result);
+            preview::intro(manifest, widget, &result);
             Installation::locate()?.preview(&result, &manifest.definition.path, verbose)?;
         } else {
-            preview::check(manifest, &result)?;
+            preview::check(manifest, widget, &result);
         }
         Ok(ExitCode::SUCCESS)
     }

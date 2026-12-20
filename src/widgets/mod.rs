@@ -68,6 +68,32 @@ impl CheckedDefinition {
 }
 
 impl Widget {
+    pub fn commands(&self) -> impl Iterator<Item = (String, &Value)> {
+        package::COMMANDS
+            .into_iter()
+            .chain([("power_command", false), ("profile_command", false)])
+            .filter_map(|(key, setter)| {
+                let value = self.settings.get(key)?;
+                let args = if setter { value.get("set")? } else { value };
+                args.is_array().then(|| {
+                    let name = if setter {
+                        format!("{key}.set")
+                    } else {
+                        key.to_owned()
+                    };
+                    (name, args)
+                })
+            })
+    }
+
+    pub fn interaction(&self, gesture: &str) -> Option<&str> {
+        self.settings.get("interactions")?.get(gesture)?.as_str()
+    }
+
+    pub fn activity_qml(&self) -> Option<&str> {
+        self.settings.get("activity")?.get("qml")?.as_str()
+    }
+
     fn require_popup(&self, sites: &[Site]) -> Result<()> {
         if let Some((first, rest)) = sites.split_first() {
             ensure!(

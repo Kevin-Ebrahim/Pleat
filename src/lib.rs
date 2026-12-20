@@ -13,7 +13,7 @@ pub use config::{
 };
 pub use widgets::{
     Assessment, ChangeProblem, Definition, DefinitionInfo, Entry, Failure, Inspection, Instance,
-    LayoutError, Listing, Lookup, Origin, Reference, ReferenceKind, Standalone, Usage,
+    LayoutError, Listing, Lookup, Origin, Reference, ReferenceKind, Standalone, Usage, Widget,
     WidgetChange, WidgetSuggestion, catalogue, entries, inspect, lookup, render_error, usage,
     valid_widget_id, validate_widget_change,
 };
