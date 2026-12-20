@@ -117,6 +117,9 @@ fn shipped_layout_works_without_omarchy() {
     let config = &result["config"];
     assert_eq!(config["theme"]["font"], "monospace");
     let widgets = config["widgets"].as_array().unwrap();
+    for widget in widgets {
+        assert!(widget["popup"].get("duration").is_none(), "{widget}");
+    }
     assert_eq!(
         widgets
             .iter()
@@ -600,6 +603,7 @@ fn nested_overrides_preserve_other_controls_and_catalogue_settings() {
     let config = f.load(
         r##"
 islands: [{widgets: [night-light, audio]}]
+defaults: {popup: {duration: 350}}
 widgets:
   night-light:
     popup: {width: 360, height: 245}
@@ -612,7 +616,7 @@ widgets:
     let night = &config["widgets"][0];
     assert_eq!(
         night["popup"],
-        json!({"width":360,"height":245,"duration":285})
+        json!({"width":360,"height":245,"duration":350})
     );
     assert_eq!(night["slider"]["field"], "temperature");
     assert_eq!(night["slider"]["step"], 250);
@@ -837,6 +841,21 @@ fn media_exposes_playback_and_popup_bindings_to_custom_widgets() {
         json!({"left":"popup","right":"none","middle":"action"})
     );
     f.write("widgets/music.yaml", "source: media\naction: [echo]");
+    f.invalid(layout, "only command widgets");
+}
+
+#[test]
+fn tray_opens_a_native_popup_without_a_command() {
+    let f = Fixture::new();
+    f.write("widgets/apps.yaml", "source: tray");
+    let layout = "islands: [{widgets: [tray, apps]}]";
+    let config = f.load(layout);
+    for widget in config["widgets"].as_array().unwrap() {
+        assert_eq!(widget["source"], "tray");
+        assert_eq!(widget["interactions"], json!({"left": "popup"}));
+        assert_eq!(widget["popup"], json!({}));
+    }
+    f.write("widgets/apps.yaml", "source: tray\nstatus: [echo]");
     f.invalid(layout, "only command widgets");
 }
 
@@ -1743,7 +1762,7 @@ fn imports_overlay_mappings_replace_lists_and_keep_style_precedence() {
     let shared = f.write(
         "parts/base.yaml",
         r#"
-styles: {quiet: {size: 14, popup: {radius: 17}}}
+styles: {quiet: {size: 14, popup: {radius: 17, duration: 210}}}
 defaults: {style: quiet}
 widgets:
   audio: {size: 19, popup: {width: 300}}
@@ -1772,7 +1791,7 @@ imports: [parts/local.yaml, next.yaml]
     assert_eq!(widgets[1]["size"], 19);
     assert_eq!(
         widgets[1]["popup"],
-        json!({"radius":17,"width":280,"height":360,"duration":285})
+        json!({"radius":17,"width":280,"height":360,"duration":210})
     );
     assert_eq!(widgets[2]["size"], 17);
     assert_eq!(f.run("widgets")[1]["settings"], widgets[1]);
