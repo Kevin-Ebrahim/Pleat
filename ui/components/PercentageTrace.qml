@@ -1,0 +1,67 @@
+import QtQuick
+
+Canvas {
+    required property var tones
+    required property color accent
+    required property real span
+    required property real now
+    required property real maxGap
+    required property var points
+    function xPos(point) {
+        return (1 - (now - point[0]) / span) * width
+    }
+    function yPos(point) {
+        return height - 3 - point[1] / 100 * (height - 6)
+    }
+    onPointsChanged: if (visible) requestPaint()
+    onAccentChanged: if (visible) requestPaint()
+    onVisibleChanged: if (visible) requestPaint()
+    onPaint: {
+        const ctx = getContext("2d")
+        ctx.clearRect(0, 0, width, height)
+        ctx.fillStyle = Qt.alpha(tones.ink, 0.1)
+        for (let y of [3, height / 2, height - 3])
+            for (let x = 0; x < width; x += 6) ctx.fillRect(x, y, 3, 1)
+
+        const fill = ctx.createLinearGradient(0, 0, 0, height)
+        fill.addColorStop(0, Qt.alpha(accent, 0.32))
+        fill.addColorStop(1, Qt.alpha(accent, 0.02))
+        ctx.strokeStyle = accent
+        ctx.lineWidth = 1.6
+        ctx.lineJoin = "round"
+        // Leave breaks in the trace when the machine was asleep.
+        for (let i = 0; i < points.length; ++i) {
+            const first = xPos(points[i])
+            const start = i
+            ctx.beginPath()
+            ctx.moveTo(first, yPos(points[i]))
+            while (i + 1 < points.length && points[i + 1][0] - points[i][0] <= maxGap) {
+                ++i
+                ctx.lineTo(xPos(points[i]), yPos(points[i]))
+            }
+            if (i === start) {
+                ctx.fillStyle = accent
+                ctx.fillRect(first - 1, yPos(points[i]) - 1, 2, 2)
+                continue
+            }
+            ctx.stroke()
+            ctx.fillStyle = fill
+            ctx.lineTo(xPos(points[i]), height)
+            ctx.lineTo(first, height)
+            ctx.fill()
+
+            // A third value of 1 at both ends highlights an interval.
+            for (let j = start; j < i; ++j) {
+                if (points[j][2] !== 1) continue
+                const left = xPos(points[j])
+                while (j < i && points[j + 1][2] === 1) ++j
+                const spanWidth = xPos(points[j]) - left
+                if (!spanWidth) continue
+                ctx.fillStyle = Qt.alpha(accent, 0.10)
+                ctx.fillRect(left, 0, spanWidth, height)
+                ctx.fillStyle = accent
+                ctx.fillRect(left, height - 2, spanWidth, 2)
+            }
+        }
+    }
+}

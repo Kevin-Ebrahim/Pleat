@@ -145,3 +145,13 @@ WorldClockState 1.0 widgets/time/WorldClockState.qml
 WorldClockPanel 1.0 widgets/time/WorldClockPanel.qml
 WorldCity 1.0 widgets/time/WorldCity.qml
 WorldGlobe 1.0 widgets/time/WorldGlobe.qml
+singleton ResourceFeed 1.0 widgets/resources/ResourceFeed.qml
+ResourceState 1.0 widgets/resources/ResourceState.qml
+ResourceLevel 1.0 widgets/resources/ResourceLevel.qml
+ResourceDial 1.0 widgets/resources/ResourceDial.qml
+ResourceFace 1.0 widgets/resources/ResourceFace.qml
+ResourcePanel 1.0 widgets/resources/ResourcePanel.qml
+ResourceDetails 1.0 widgets/resources/ResourceDetails.qml
+ResourceHistory 1.0 widgets/resources/ResourceHistory.qml
+ResourceApps 1.0 widgets/resources/ResourceApps.qml
+PercentageTrace 1.0 components/PercentageTrace.qml

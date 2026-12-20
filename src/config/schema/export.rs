@@ -66,6 +66,9 @@ impl Kind {
             Positive => json!({"type":"number","exclusiveMinimum":0}),
             Choices(names) => json!({"enum":names}),
             Source => json!({"enum":crate::widgets::sources()}),
+            Metrics => {
+                json!({"type":"array","minItems":1,"uniqueItems":true,"items":{"enum":METRICS}})
+            }
             Strings => json!({"type":"array","items":Text.schema(Form::Complete)}),
             Command => json!({"type":"array","minItems":1,"items":{"type":"string","minLength":1}}),
             TextMap => json!({"type":"object","additionalProperties":Text.schema(Form::Complete)}),

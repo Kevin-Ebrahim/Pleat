@@ -130,6 +130,7 @@ fn shipped_layout_works_without_omarchy() {
             .map(|w| w["id"].as_str().unwrap())
             .collect::<Vec<_>>(),
         [
+            "resources",
             "media",
             "notifications",
             "brightness",
@@ -140,7 +141,7 @@ fn shipped_layout_works_without_omarchy() {
             "battery"
         ]
     );
-    let night = &widgets[5];
+    let night = &widgets[6];
     assert_eq!(night["source"], "night-light");
     assert_eq!(night["missing_omarchy"], true);
     assert_eq!(
@@ -3120,6 +3121,28 @@ fn invalid_command_arguments_report_the_setting_and_the_command() {
             "{error}"
         );
     }
+}
+
+#[test]
+fn resources_can_be_combined_or_placed_independently() {
+    let f = Fixture::new();
+    let layout = "islands: [{widgets: [resources, gpu]}]\nwidgets: {resources: {metrics: [ram, cpu], monitor: [foot, btop]}}";
+    let config = f.load(layout);
+    let pair = &config["widgets"][0];
+    assert_eq!(pair["metrics"], json!(["ram", "cpu"]));
+    assert_eq!(pair["monitor"], json!(["foot", "btop"]));
+    assert_eq!(
+        pair["interactions"],
+        json!({"left":"popup","right":"action"})
+    );
+    assert_eq!(config["widgets"][1]["metrics"], json!(["gpu"]));
+    for bad in ["[]", "[cpu,cpu]", "[disk]"] {
+        f.invalid(&layout.replace("[ram, cpu]", bad), "metrics");
+    }
+    f.invalid(
+        "islands: [{widgets: [audio]}]\nwidgets: {audio: {metrics: [cpu]}}",
+        "needs a resources widget",
+    );
 }
 
 #[test]

@@ -5,6 +5,7 @@ mod launcher;
 mod layout;
 mod notifications;
 mod release;
+mod resources;
 mod sonora;
 mod state;
 mod terminal;
@@ -120,6 +121,13 @@ Use pleat widget <COMMAND> --help for options.")]
     #[command(hide = true)]
     WorldZones,
     #[command(hide = true)]
+    ResourceFeed {
+        #[arg(long, value_parser = ["cpu", "ram", "gpu"])]
+        apps: Option<String>,
+        #[arg(long)]
+        gpu: bool,
+    },
+    #[command(hide = true)]
     SonoraQueue,
     #[command(hide = true)]
     SaveTimer {
@@ -185,6 +193,10 @@ fn run(args: Args) -> Result<ExitCode> {
             Uninstall => local.uninstall()?,
             _ => unreachable!(),
         }
+        return Ok(ExitCode::SUCCESS);
+    }
+    if let ResourceFeed { apps, gpu } = command {
+        resources::stream(apps.as_deref(), gpu)?;
         return Ok(ExitCode::SUCCESS);
     }
     let installation = launcher::Installation::locate()?;
