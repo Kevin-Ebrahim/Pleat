@@ -300,22 +300,8 @@ fn run(args: Args) -> Result<ExitCode> {
         terminal::started(&installation.start(&path, fallback, profile, explicit)?);
         return Ok(ExitCode::SUCCESS);
     }
-    let result = snapshot(&path, defaults, profile);
-    if args.json {
-        if args.runtime_report {
-            println!(
-                "{}",
-                serde_json::to_string(&result.runtime_report(terminal::diagnostic))?
-            );
-        } else {
-            println!("{}", serde_json::to_string(&result)?);
-        }
-        return Ok(ExitCode::from(
-            matches!(result.outcome, Outcome::Error(_)) as u8
-        ));
-    }
-    if matches!(command, Check) {
-        let report = &result.inspection;
+    if matches!(command, Check) && !args.json {
+        let report = &pleat::check_layout(&path, defaults, profile);
         let origin = if flag {
             "--profile"
         } else if profile.is_some() {
@@ -331,6 +317,20 @@ fn run(args: Args) -> Result<ExitCode> {
         }
         terminal::check(&path, report, origin);
         return Ok(ExitCode::SUCCESS);
+    }
+    let result = snapshot(&path, defaults, profile);
+    if args.json {
+        if args.runtime_report {
+            println!(
+                "{}",
+                serde_json::to_string(&result.runtime_report(terminal::diagnostic))?
+            );
+        } else {
+            println!("{}", serde_json::to_string(&result)?);
+        }
+        return Ok(ExitCode::from(
+            matches!(result.outcome, Outcome::Error(_)) as u8
+        ));
     }
     if let Outcome::Error(error) = &result.outcome {
         bail!("{error}")

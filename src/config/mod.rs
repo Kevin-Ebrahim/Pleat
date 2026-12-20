@@ -13,7 +13,7 @@ mod theme;
 
 use crate::{
     Files, Object,
-    widgets::{Analysis, Catalog, Failure, Inspection, Widget},
+    widgets::{Analysis, Catalog, Failure, Inspection, View, Widget},
 };
 use serde::Serialize;
 use serde_json::Value;
@@ -62,34 +62,44 @@ pub struct Snapshot<'a> {
 }
 
 pub fn snapshot<'a>(path: &'a Path, defaults: &Path, profile: Option<&str>) -> Snapshot<'a> {
-    load(path, |files, selected| {
+    load(path, View::Active, |files, selected| {
         Catalog::open(path, defaults, files, profile, selected)
     })
 }
 
+pub fn check_layout(path: &Path, defaults: &Path, profile: Option<&str>) -> Inspection {
+    load(path, View::Check, |files, selected| {
+        Catalog::open(path, defaults, files, profile, selected)
+    })
+    .inspection
+}
+
 pub fn widget_snapshot(path: &Path) -> Snapshot<'_> {
-    load(path, |files, _| Catalog::standalone(path, "omarchy", files))
+    load(path, View::Active, |files, _| {
+        Catalog::standalone(path, "omarchy", files)
+    })
 }
 
 pub fn validate_starter(path: &Path) -> anyhow::Result<()> {
     let mut files = Files::new();
     Catalog::standalone(path, "custom", &mut files)?
-        .analyze(&mut files)
+        .analyze(&mut files, View::Active)
         .inspection
         .validate()
 }
 
-fn load(
-    path: &Path,
+fn load<'a>(
+    path: &'a Path,
+    view: View,
     open: impl FnOnce(&mut Files, &mut Option<String>) -> anyhow::Result<Catalog>,
-) -> Snapshot<'_> {
+) -> Snapshot<'a> {
     let mut files = Files::from([path.to_owned()]);
     let mut profile = None;
     let Analysis {
         inspection,
         outcome,
     } = match open(&mut files, &mut profile) {
-        Ok(catalog) => catalog.analyze(&mut files),
+        Ok(catalog) => catalog.analyze(&mut files, view),
         Err(error) => {
             let mut inspection = Inspection {
                 profile,

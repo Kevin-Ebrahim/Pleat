@@ -11,6 +11,7 @@ use std::{
 };
 
 pub struct Layout {
+    pub inputs: Files,
     pub profile: Option<String>,
     pub styles: Styles,
     pub islands: Vec<Value>,
@@ -171,10 +172,20 @@ impl Layout {
         requested: Option<&str>,
         selected: &mut Option<String>,
     ) -> Result<Self> {
-        let (document, profile, resets) = compose::load(path, files, requested, selected)?;
-        let styles = Styles::new(&document, files)?;
-        let mut layout = Self::resolve(document, styles, profile)?;
+        let mut inputs = Files::new();
+        let composed = compose::load(path, &mut inputs, requested, selected);
+        // Failed imports still need watches so the bar can recover.
+        for input in &inputs {
+            crate::assets::watch_asset(input, files);
+        }
+        let (document, profile, resets) = composed?;
+        let mut style_inputs = Files::new();
+        let styles = Styles::new(&document, &mut style_inputs);
+        files.extend(style_inputs.iter().cloned());
+        inputs.extend(style_inputs);
+        let mut layout = Self::resolve(document, styles?, profile)?;
         layout.resets = resets;
+        layout.inputs = inputs;
         Ok(layout)
     }
 
@@ -320,6 +331,7 @@ impl Layout {
         }
 
         Ok(Self {
+            inputs: Files::new(),
             profile,
             styles,
             islands: implicit,

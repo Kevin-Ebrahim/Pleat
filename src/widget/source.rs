@@ -60,8 +60,11 @@ impl Source {
             while !parent.try_exists()? {
                 parent = parent.parent().context("missing destination parent")?;
             }
+            let source = source
+                .canonicalize()
+                .with_context(|| format!("could not open package source {}", source.display()))?;
             ensure!(
-                !parent.canonicalize()?.starts_with(source.canonicalize()?),
+                !parent.canonicalize()?.starts_with(source),
                 "cannot install a widget inside its source folder"
             );
         }

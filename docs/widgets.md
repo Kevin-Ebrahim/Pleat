@@ -68,8 +68,8 @@ its ID to [the dynamic island](configuration.md#show-activities-around-the-clock
 
 Keep editing the original folder. Run `pleat widget update reading-note`
 to copy your changes to the bar. Keep personal settings in your layout.
-Pleat refuses to update or remove a package if you changed its installed
-files. Save those edits elsewhere and restore the installed files first.
+If you edited the installed copy, save your changes elsewhere and restore
+the original files and permissions before you update or remove it.
 
 ### Install from Git
 
@@ -97,19 +97,48 @@ catalogue, including bundled widgets and files you placed there yourself.
 
 ### Check a change or remove a widget
 
-Add `--dry-run` to install, update or remove to check the change without
-altering the installed files. Git installs and updates still fetch a copy.
-Pleat checks the base layout and each available profile. When you copy a
-layout to a new machine, you can install missing packages one at a time.
+Use `--dry-run` to see which files and permissions would change. Pleat
+flags executable helpers and shows version changes when the widget declares
+a version. A Git dry run fetches the requested ref and compares commits.
+Pleat stages the dry run in `widgets/` or its nearest existing parent.
+You need permission to write there. Pleat removes the temporary directory
+and leaves the installed copy, receipt and layout alone.
+
+```sh
+pleat widget update reading-note --dry-run
+pleat widget remove reading-note --dry-run
+```
+
+Pleat checks the base layout and each available profile. The report names
+any profiles it skipped because their files were missing. To check another
+setup, pass `--config path/to/pleat.yaml` to each command. Layouts in one
+directory share its `widgets/` folder. Pleat checks only the selected layout
+and its profiles.
+
+An unrelated broken widget can stay broken while you update the note.
+If the new version rejects a saved setting, the report shows the value,
+where you set it and how the allowed values changed. The installed copy
+stays in place.
+
+If the layout imports a file from the package, Pleat blocks updates that
+change or remove that file. The same rule applies to profile files, theme
+files and widget definitions linked into the package. To edit one of
+these files, copy it outside the package and point the layout or link
+at the copy.
+
+When restoring a copied layout, run `pleat check` first. Warnings about
+missing definitions in unplaced widgets and their shortcuts let you
+restore them before you add those widgets to the bar.
+
+Install the missing packages one at a time.
+Each install lists the definitions still missing across the checked profiles.
 Run `pleat check` after the last install.
 
-For another setup, pass `--config path/to/pleat.yaml` to each command.
-Layouts in one directory share its `widgets/` folder. Pleat checks only
-the selected layout and its profiles.
-
-To remove the note, delete its references from your layout and profiles,
-including any `use: reading-note` instances, popup targets and activities.
-Then run `pleat widget remove reading-note`. Your source folder stays intact.
+To remove the note, follow the file and line references in the dry run.
+Remove its placements, aliases and popup shortcuts, including shortcuts on
+widgets you haven't placed. If another widget uses a QML file or helper
+from the note's folder, point it to a replacement. Then run
+`pleat widget remove reading-note`. Your source folder stays intact.
 
 ## Inspect a widget
 

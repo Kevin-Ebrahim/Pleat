@@ -66,6 +66,32 @@ round them. If validation stops before the current declaration loads,
 the CLI can show the last accepted constraints and labels them as such.
 These details stay out of public `check --json` output.
 
+## Changing a widget package
+
+`src/widgets/change.rs` uses the layout resolver to inspect the proposed
+package in each available profile. For removal it inspects the installed
+copy. The resolver follows saved shortcuts once per instance in each
+profile, so cycles terminate and aliases keep their local meaning. It
+checks a definition on its own in every profile only if no profile
+reaches it. Inspecting an unplaced widget adds no watches to the bar.
+
+`src/widgets/asset.rs` records QML and helper paths from the effective
+widget settings even when the provider fails to load. `src/widgets/files.rs`
+tracks the package directories each path crosses, including directories
+it leaves through `..`. It reads the proposed package from staging and
+uses the original filesystem path for lookups outside the change.
+
+Pleat reads layouts, imports, profiles, theme files and linked definitions
+from disk. Pleat blocks changes to these inputs because the validation
+results would no longer describe the layout.
+
+`src/widget/tree.rs` reads the same files, directories and permission bits
+for the receipt and the file comparison. Only a ready plan in
+`src/widget/distribution.rs` can publish a change. It holds the directory
+lock and rechecks the installed files and receipt just before the atomic
+rename. The lock coordinates Pleat commands. External editors can still
+write during that final check or before the rename.
+
 ## UI components
 
 Each built-in widget keeps its provider and panel together under

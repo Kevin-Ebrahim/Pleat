@@ -3265,6 +3265,23 @@ fn lookup_explains_shadowed_definitions_and_popup_gestures() {
         "{list}"
     );
     assert!(!list.contains("widgets/clock.yaml"));
+
+    // A label override is a package dependency, not another placement.
+    f.write("widgets/journal.yaml", "source: timer");
+    f.write(
+        "pleat.yaml",
+        "islands: [{widgets: [clock]}]
+widgets:
+  clock: {use: timer, interactions: {right: 'popup:journal'}}
+  journal: {label: Clock}
+  dormant: {use: timer, interactions: {left: 'popup:journal'}}",
+    );
+    let popup = cli(&["widget", "show", "journal"]);
+    assert!(popup.contains("clock.right opens popup"), "{popup}");
+    assert!(
+        !popup.contains("unplaced") && !popup.contains("dormant.left"),
+        "{popup}"
+    );
 }
 
 #[test]
@@ -4764,4 +4781,39 @@ fn weather_location_and_alerts_are_opt_in() {
         &layout.replace("[media, timer, stopwatch]", "[weather]"),
         "activity",
     );
+}
+
+#[test]
+fn saved_direct_overrides_and_popup_targets_warn_only_on_human_checks() {
+    let f = Fixture::new();
+    f.write("pleat.yaml", "islands: []\nwidgets:\n  x: {label: Ghost}\n  y: {use: timer, interactions: {left: 'popup:z'}}");
+    for json in [false, true] {
+        let mut command = Command::new(env!("CARGO_BIN_EXE_pleat"));
+        command
+            .env_remove("PLEAT_PROFILE")
+            .args(["check", "--config"])
+            .arg(f.path("pleat.yaml"));
+        if json {
+            command.arg("--json");
+        }
+        let out = command.output().unwrap();
+        assert!(out.status.success(), "{out:?}");
+        if json {
+            assert!(out.stderr.is_empty());
+            let value: Value = serde_json::from_slice(&out.stdout).unwrap();
+            assert!(value["config"]["widgets"].as_array().unwrap().is_empty());
+            assert!(!value["watch"].to_string().contains("/widgets/z"));
+        } else {
+            let warning = String::from_utf8(out.stderr).unwrap();
+            for text in [
+                "pleat.yaml:3",
+                "missing definition 'x'",
+                "pleat.yaml:4",
+                "y.left",
+                "missing definition 'z'",
+            ] {
+                assert!(warning.contains(text), "{warning}");
+            }
+        }
+    }
 }

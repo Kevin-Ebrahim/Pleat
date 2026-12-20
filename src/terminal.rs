@@ -31,7 +31,7 @@ pub fn heading(message: &str) -> String {
 
 // Some older validators and YAML errors still start with a plain filename.
 // Only abbreviate the leading path. The rest can include literal user input.
-fn leading_path(mut message: String) -> String {
+pub(crate) fn leading_path(mut message: String) -> String {
     if let Some(home) = home()
         && let Some(rest) = message.strip_prefix(home.to_string_lossy().trim_end_matches('/'))
         && rest.starts_with('/')
@@ -119,6 +119,7 @@ pub fn reference(r: &pleat::Reference) -> String {
         } => format!("{side} of clock"),
         Feedback => "feedback".into(),
         Override => "saved overrides".into(),
+        Asset { path } => format!("uses {}/{}", r.definition, path.display()),
         DefinitionUse => format!("uses {}", r.definition),
         Popup { from, gesture } => printable(&format!("{from}.{gesture} opens popup")),
     }
@@ -161,12 +162,18 @@ pub fn diagnostics(layout: &Path, defaults: &Path, report: &pleat::Inspection, o
         let hint = hint
             .map(|name| format!(" Did you mean '{name}'?"))
             .unwrap_or_default();
+        let subject = match &alias.kind {
+            pleat::ReferenceKind::Popup { from, gesture } => {
+                format!("Saved shortcut {from}.{gesture}")
+            }
+            _ => format!("Unplaced widget '{}'", alias.instance),
+        };
         eprintln!(
-            "Warning: {}:{}  Unplaced widget '{}' uses missing definition '{}'.{hint} See `pleat widgets`.",
-            path(&alias.site.file),
+            "Warning: {}:{}  {} uses missing definition '{}'.{hint} See `pleat widgets`.",
+            printable(&path(&alias.site.file)),
             alias.site.line,
-            printable(&alias.instance),
-            alias.definition
+            printable(&subject),
+            printable(&alias.definition)
         );
     }
 
@@ -248,7 +255,7 @@ pub fn check(layout: &Path, report: &pleat::Inspection, origin: &str) {
         }
     }
 }
-fn quote(file: &Path) -> String {
+pub fn quote(file: &Path) -> String {
     // Keep the tilde outside quotes so the shell can expand it.
     match under_home(file) {
         Some(rest) => format!("~/{}", shell_word(rest)),
