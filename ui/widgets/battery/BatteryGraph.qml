@@ -76,7 +76,6 @@ Rectangle {
         tones: root.tones
         compact: true
         enabled: root.available
-        opacity: enabled ? 1 : 0.45
         labels: ["6h", "24h", "7d"]
         accessibleLabels: ["Last 6 hours", "Last 24 hours", "Last seven days"]
         selectedIndex: root.selectedIndex

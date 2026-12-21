@@ -308,10 +308,12 @@ fi
                 }
                 const energy = details.children.find(item => item.label === "Energy")
                 const graph = details.children.find(item => item instanceof BatteryGraph)
-                const ranges = graph.children.find(c => c instanceof SegmentedControl).children
+                const selector = graph.children.find(c => c instanceof SegmentedControl)
+                const ranges = selector.children
                     .filter(c => c.Accessible.role === Accessible.RadioButton)
                 console.log("RESULT", JSON.stringify([energy.y, graph.visible,
-                    ranges.filter(c => c.activeFocusOnTab).length]))
+                    ranges.filter(c => c.activeFocusOnTab).length,
+                    ranges.map(c => selector.opacity * c.opacity)]))
                 if (sampled) Qt.quit()
                 sampled = true
             }
@@ -321,7 +323,10 @@ fi
         pending, failed = readings
         self.assertGreater(pending[0], 0)
         self.assertEqual(failed, pending)
-        self.assertEqual(pending[1:], [True, 0])
+        self.assertEqual(pending[1:3], [True, 0])
+        self.assertEqual(len(pending[3]), 3)
+        for opacity in pending[3]:
+            self.assertAlmostEqual(opacity, 0.45)
 
     def test_empty_history_keeps_ranges_and_defaults_to_week_if_only_older_readings_exist(self):
         readings, _ = self.run_provider("""
