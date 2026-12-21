@@ -1,6 +1,6 @@
 ---
 name: pleat-widget
-description: Create, extend, debug, preview or package custom Pleat status bar widgets, including QML popups and dynamic island activities. Use for widget authoring rather than moving existing widgets in a layout.
+description: Create, prototype, refine, debug or package custom Pleat status bar widgets, including QML popups and dynamic island activities. Use for widget authoring rather than moving existing widgets in a layout.
 ---
 
 # Pleat widget
@@ -9,6 +9,9 @@ For an installed widget, run `pleat widget show ID` and find the
 [editable folder or Git checkout](references/testing.md#choose-the-source).
 Editing the installed copy can block updates. Use `pleat` on PATH, or the checkout's
 `./pleat` when developing against that build. No Pleat checkout is required.
+
+If the user wants alternatives, [prototype in a separate preview](references/prototyping.md)
+and wait for a choice before integrating. For a direct build, choose one design.
 
 ## Pick the smallest implementation
 
@@ -22,6 +25,9 @@ The directory supplies the ID. Preserve the format of existing widgets.
 | Custom content or actions in a popup | `popup`. Use [shared controls and theme values](references/panels.md). Feed the panel through a [status command](references/manifest.md#read-status). |
 | Show progress from a command | `command` with an [activity](references/activities.md). |
 | Keep logic alive while island views change | `activity`. Adapt the [QML activity](references/activities.md). |
+
+For custom UI, [design around the user's task](references/design.md).
+When adding [motion](references/motion.md), check what Pleat already handles.
 
 Expose user preferences as [settings](references/manifest.md#settings).
 For data that must survive a restart, use [WidgetStore](references/activities.md#save-a-session).

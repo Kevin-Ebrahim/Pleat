@@ -50,7 +50,7 @@ search text or a temporary selection in the view. For saved data, see
 
 ## Shared controls
 
-Use `import qs` and pass `tones: panel.widget.tones` to each control below.
+Use `import qs` and pass `tones: panel.widget.tones` to the controls in this table.
 These are the controls Pleat supports for custom panels. Other exports
 include internal providers and shell components.
 
@@ -67,6 +67,11 @@ include internal providers and shell components.
 | `Spinner` | Bind `active` to a pending operation. |
 | `FocusRing` | Place inside a custom focusable item. It follows the parent's active focus. |
 
+For measured progress use `ProgressTrack`. Set width and height, bind
+`value` to a fraction between 0 and 1, `color` to the track background
+and `fillColor` to the progress colour. It takes colours directly.
+Keep a readable value beside it.
+
 To open a link, add `import Quickshell` and use a PanelButton with
 `onActivated: Quickshell.execDetached(["xdg-open", row.url])`. Have the
 helper check the expected HTTPS host and path before returning the URL.
@@ -77,14 +82,11 @@ give the list a bounded height and set `clip: true`.
 
 ## Fit the bar
 
-Keep the icon stable. Put the answer the user needs first in the popup.
-Try long labels at 240 px before adding a second column. Use `tones.ink`
-for the answer, `tones.muted` for context and `tones.accent` for emphasis.
+Use the [design guide](design.md) for layout and visual hierarchy.
 For custom Text, set `font.family` to `tones.family` and `textFormat` to
 `Text.PlainText` for external data.
 
 Shared buttons handle pointer and keyboard input. For a custom target,
 support Tab, Enter and Space and show focus with FocusRing or a border
 bound to `tones.focusWidth`. Keep focus visible without moving the label.
-Skip custom animation when `tones.motionEnabled` is false. With
-`Style.reduced`, omit travel and scale.
+See [motion](motion.md) for custom feedback and reduced motion.

@@ -14,8 +14,11 @@ from .pleat_cli import ROOT
 from .sway import SwayTest
 
 
+SKILL = ROOT / "config/skills/pleat-widget"
+
+
 def examples(guide, language):
-    text = (ROOT / "config/skills/pleat-widget/references" / guide).read_text()
+    text = (SKILL / "references" / guide).read_text()
     return [block.split("```")[0] for block in text.split(f"```{language}\n")[1:]]
 
 
@@ -245,9 +248,11 @@ echo '{"enabled":true}'
         helper = replacement / "fetch-prs"
         helper.write_text("#!/bin/sh\ncat <<'JSON'\n" + response + "JSON\n")
         helper.chmod(0o755)
-        (replacement / "Panel.qml").write_text(panel.replace(
+        # Load the documented panel through the same picker an author copies.
+        (replacement / "Picker.qml").write_bytes((SKILL / "assets/Picker.qml").read_bytes())
+        (replacement / "Inbox.qml").write_text(panel.replace(
             "PanelNote {", 'PanelNote { onTextChanged: console.log("COUNT", text)'))
-        (replacement / "widget.yaml").write_text(status)
+        (replacement / "widget.yaml").write_text(status.replace("Panel.qml", "Picker.qml"))
         package.rename(self.home / "old")
         replacement.rename(package)
         self.wait_for(lambda: self.status(preview)["config"]["revision"] == 2)

@@ -122,6 +122,10 @@ your widgets and try this prompt.
 
 > $pleat-widget Make me a GitHub widget that shows my open pull requests and lets me open them from a popup.
 
+To compare designs before choosing one, ask for alternatives.
+
+> $pleat-widget Prototype three layouts for a bus departures popup. Let me switch between them in the preview.
+
 The [skill](config/skills/pleat-widget/SKILL.md) uses Pleat's templates,
 checks and live preview. Review scripts and QML before running them.
 You can [remove the skill](docs/installation.md#widget-authoring-skill)
