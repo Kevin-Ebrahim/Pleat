@@ -16,6 +16,8 @@ Column {
     spacing: 9
     function select(index, pointer) {
         if (index === position) return
+        scroll.stop()
+        if (strip.flicking) strip.cancelFlick()
         preview.prepareChange(pointer)
         seek(index)
     }
@@ -79,48 +81,49 @@ Column {
         large: true
         playable: !root.wallpapers && !!entry?.video
     }
-    Row {
+    ListView {
         id: strip
         visible: !preview.playable && root.entries.length > 1
-        width: parent.width
+        readonly property int slots: Math.max(1, Math.min(count, root.access.stripSize))
+        readonly property int stride: Math.floor((parent.width + spacing) / slots)
+        width: stride * slots - spacing
+        x: Math.round((parent.width - width) / 2)
+        height: 38
+        orientation: ListView.Horizontal
+        clip: true
         spacing: 6
-        readonly property int count: Math.min(root.entries.length, root.access.stripSize)
-        // Selecting a thumbnail never moves the other targets under the pointer.
-        property int first: 0
-        function reveal(index) {
-            first = root.access.stripStart(index, root.entries.length, first)
-        }
-        Component.onCompleted: reveal(root.position)
-        Connections {
-            target: root
-            function onPositionChanged() { strip.reveal(root.position) }
-            function onEntriesChanged() { strip.reveal(root.position) }
-        }
-        Repeater {
-            model: strip.visible ? strip.count : 0
-            PanelButton {
-                id: thumb
-                required property int index
-                readonly property int target: strip.first + index
-                width: (strip.width + strip.spacing) / strip.count - strip.spacing; height: 38
+        boundsBehavior: Flickable.StopAtBounds
+        keyNavigationEnabled: false
+        highlightMoveDuration: 0
+        cacheBuffer: 0
+        model: visible ? root.entries : []
+        currentIndex: root.position
+        PanelScroll on contentX { id: scroll; widget: root.access }
+        ListHover { id: stripHover; scrollBehavior: scroll }
+        delegate: PanelButton {
+            id: thumb
+            required property int index
+            required property var modelData
+            width: strip.stride - strip.spacing
+            height: strip.height
+            hoverEnabled: stripHover.hoverEnabled
+            tones: root.tones
+            label: modelData.label
+            labelOpacity: 0
+            onActivated: root.select(index, pointerActivation)
+            QuickPreview {
+                anchors.fill: parent
+                anchors.margins: 2
+                entry: thumb.modelData
+                fullSize: true
                 tones: root.tones
-                label: root.entries[target]?.label ?? ""
-                labelOpacity: 0
-                onActivated: root.select(target, pointerActivation)
-                QuickPreview {
-                    anchors.fill: parent
-                    anchors.margins: 2
-                    entry: root.entries[thumb.target]
-                    fullSize: true
-                    tones: root.tones
-                }
-                Rectangle {
-                    anchors.fill: parent
-                    radius: 8
-                    color: "transparent"
-                    border.width: root.tones.focusWidth
-                    border.color: thumb.target === root.position ? root.tones.accent : Qt.alpha(root.tones.ink, thumb.hoverProgress)
-                }
+            }
+            Rectangle {
+                anchors.fill: parent
+                radius: 8
+                color: "transparent"
+                border.width: root.tones.focusWidth
+                border.color: thumb.index === root.position ? root.tones.accent : Qt.alpha(root.tones.ink, thumb.hoverProgress)
             }
         }
     }

@@ -87,6 +87,15 @@ islands: [{widgets: [quick-access]}]
                 if (name === "state") return JSON.stringify([provider.active, !!provider.inhibitor.window,
                     provider.catalog?.screenshots.length, provider.catalog?.theme, provider.catalog?.wallpaper])
                 const sheet = panel.popup.currentPage?.panel
+                if (name.startsWith("strip-")) {
+                    const strip = sheet?.page?.item?.children.find(item => item instanceof ListView)
+                    if (!strip?.visible || sheet.progress !== 1) return "waiting"
+                    if (name === "strip-state") return JSON.stringify([strip.contentX, strip.contentWidth - strip.width,
+                        sheet.page.item.entry.label])
+                    keys.mouseWheel(strip, strip.width / 2, strip.height / 2,
+                                    name === "strip-start" ? 360 : 0, name === "strip-end" ? -360 : 0, Qt.NoButton)
+                    return "ok"
+                }
                 const right = name === "right" || name.startsWith("right:")
                 if (name.startsWith("right:")) name = name.slice(6)
                 if (name === "copied") return provider.copied
@@ -206,6 +215,15 @@ islands: [{widgets: [quick-access]}]
         self.assertEqual(len(scans.read_text().splitlines()), 3)
         click("Back")
         click("Wallpaper")
+        click("strip-end")
+        self.wait_for(lambda: (state := drive("strip-state")) != "waiting"
+                      and (pos := json.loads(state))[0] == pos[1] > 0)
+        self.assertEqual(json.loads(drive("strip-state"))[2], "a")
+        click("wall-4")
+        self.assertEqual(json.loads(drive("strip-state"))[2], "wall-4")
+        click("strip-start")
+        self.wait_for(lambda: json.loads(drive("strip-state"))[0] == 0)
+        self.assertEqual(json.loads(drive("strip-state"))[2], "wall-4")
         before = self.wait_for(lambda: (x := drive("wall-2")) != "waiting" and x)
         selected = self.wait_for(lambda: (state := drive("select-loaded")) != "waiting" and state)
         self.assertEqual(selected, "ready")
