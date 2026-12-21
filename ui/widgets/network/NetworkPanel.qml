@@ -8,6 +8,7 @@ import "../../components/DeviceList.js" as DeviceList
 
 NavigablePanel {
     id: root
+    property bool presented: false
     required property var stateSource
     tones: stateSource.tones
     readonly property var wifi: stateSource.wifi
@@ -32,14 +33,14 @@ NavigablePanel {
     property bool wholePage: false
     contentHeight: details ? detailView.implicitHeight : content.implicitHeight
 
-    readonly property var scanDevice: enabled && stateSource.canBrowse ? wifi : null
+    readonly property var scanDevice: presented && stateSource.canBrowse ? wifi : null
     property var releaseScan: null
     Component.onDestruction: if (releaseScan) releaseScan()
 
     Binding {
         target: root.stateSource
         property: "browsing"
-        value: root.enabled
+        value: root.presented
         Component.onDestruction: when = false
     }
     Timer { id: joined; interval: 1200 }
@@ -72,7 +73,7 @@ NavigablePanel {
     onScanDeviceChanged: {
         if (releaseScan) releaseScan()
         releaseScan = scanDevice ? WifiScanner.acquire(scanDevice) : null
-        if (enabled && !scanDevice && details) closeDetails()
+        if (presented && !scanDevice && details) closeDetails()
     }
     function handleEscape() {
         if (details) backFromDetails()
@@ -114,7 +115,7 @@ NavigablePanel {
             clearSelection()
         }
     }
-    onEnabledChanged: if (!enabled) password.input.clear()
+    onPresentedChanged: if (!presented) password.input.clear()
     Connections {
         target: root.stateSource
         function onWifiJoined() {

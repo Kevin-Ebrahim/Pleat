@@ -5,6 +5,7 @@ import Quickshell.Io
 
 Column {
     id: root
+    property bool presented: false
     required property var stateSource
     readonly property var tones: stateSource.tones
     property bool loaded: false
@@ -12,43 +13,50 @@ Column {
     property bool storedLive: false
     readonly property bool hasLive: stateSource.feed.popupCount < 0 ? storedLive : stateSource.feed.popupCount > 0
     property var latest: []
-    readonly property var newKeys: new Set()
     property string expandedKey: ""
     property double now: Date.now()
     spacing: 10
 
-    Component.onCompleted: stateSource.feed.reader = feed
+    Binding {
+        target: root.stateSource.feed
+        property: "reader"
+        value: session.item
+    }
     Component.onDestruction: if (stateSource) {
         if (loaded && !readFailed && !expandedKey && !batchMotion.running)
             stateSource.historyHeight = list.height
-        if (stateSource.feed.reader === feed) stateSource.feed.reader = null
     }
 
-    // Keep message text in the popup, outside the provider and status IPC.
-    Process {
-        id: feed
-        command: root.stateSource.feed.command
-        stdout: StdioCollector { id: output }
-        onExited: code => {
-            if (root.stateSource.feed.reader !== feed) return
-            let data = null
-            if (code === 0) {
-                try { data = JSON.parse(output.text) } catch (e) {}
-            }
-            root.stateSource.feed.finished(data?.expiresAt)
-            root.readFailed = !Array.isArray(data?.items)
-            root.loaded = true
-            root.storedLive = !root.readFailed && data.hasLive
-            root.latest = root.readFailed ? [] : data.items
-            if (!root.readFailed) {
-                for (const item of root.latest) {
-                    if (root.stateSource.readState.isNew(item)) root.newKeys.add(item.key)
-                    item.unread = root.newKeys.has(item.key)
+    // A reversed fold reuses the rows, but each opening gets its own reader.
+    Loader {
+        id: session
+        active: root.presented
+        sourceComponent: Process {
+            id: feed
+            readonly property var newKeys: new Set()
+            command: root.stateSource.feed.command
+            stdout: StdioCollector { id: output }
+            onExited: code => {
+                if (!root.presented || session.item !== feed) return
+                let data = null
+                if (code === 0) {
+                    try { data = JSON.parse(output.text) } catch (e) {}
                 }
-                root.stateSource.readState.seen(root.latest)
-                root.stateSource.pendingUnread = false
+                root.stateSource.feed.finished(data?.expiresAt)
+                root.readFailed = !Array.isArray(data?.items)
+                root.loaded = true
+                root.storedLive = !root.readFailed && data.hasLive
+                root.latest = root.readFailed ? [] : data.items
+                if (!root.readFailed) {
+                    for (const item of root.latest) {
+                        if (root.stateSource.readState.isNew(item)) feed.newKeys.add(item.key)
+                        item.unread = feed.newKeys.has(item.key)
+                    }
+                    root.stateSource.readState.seen(root.latest)
+                    root.stateSource.pendingUnread = false
+                }
+                if (!batchMotion.running) rows.refresh()
             }
-            if (!batchMotion.running) rows.refresh()
         }
     }
     Timer {

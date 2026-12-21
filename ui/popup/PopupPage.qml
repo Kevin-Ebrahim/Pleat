@@ -30,6 +30,8 @@ Loader {
     readonly property var tones: widget?.tones ?? Style
     readonly property var options: widget?.spec.popup ?? ({})
 
+    // Ownership can outlive dismissal so a fold can reverse without rebuilding.
+    readonly property bool presented: selected && host.opened
     active: !host.changingSurface && (selected || blend > 0)
     visible: blend > 0
     enabled: selected
@@ -43,7 +45,11 @@ Loader {
     scale: Style.popupScale(blend)
 
     property var panel: null
-    onPanelChanged: if (panel && "islandPage" in panel) panel.islandPage = page
+    onPanelChanged: {
+        if (!panel) return
+        if ("islandPage" in panel) panel.islandPage = page
+        if ("presented" in panel) panel.presented = Qt.binding(() => page.presented)
+    }
     readonly property var surfaceSkin: panel?.panelBackground
         ? Object.assign({}, options, {background: panel.panelBackground}) : options
     readonly property bool headerless: widget instanceof TrayState && !options.qml

@@ -5,13 +5,17 @@ import "../../components/Scroll.js" as Scroll
 
 Column {
     id: root
+    property bool presented: false
     required property var stateSource
     readonly property var tones: stateSource.tones
     readonly property var display: stateSource.display
     property bool settings: false
     spacing: 12
-    Component.onCompleted: stateSource.expanded = true
-    Component.onDestruction: if (stateSource) stateSource.expanded = false
+    Binding {
+        target: root.stateSource
+        property: "expanded"
+        value: root.presented
+    }
     Connections {
         target: root.display
         function onAvailableChanged() { root.settings = false }

@@ -33,7 +33,7 @@ ShellRoot {
         visible: true
         width: 360; height: 600
         Loader { id: header; width: 282; height: 32; sourceComponent: page.item?.panelHeader ?? null }
-        Loader { id: page; y: 50; width: 318; sourceComponent: provider.panel }
+        Loader { id: page; y: 50; width: 318; sourceComponent: provider.panel; onLoaded: item.presented = true }
     }
     Timer { interval: 2500; running: true; onTriggered: Qt.quit() }
     function report(...values) { console.log("RESULT", JSON.stringify(values)) }
@@ -576,13 +576,13 @@ exit {int(reject)}
         results = self.run_panel("""
             mock.radio.discovering = true
             page.item.startScan()
-            page.enabled = false
+            page.item.presented = false
             report(page.item.scanning, mock.radio.discovering)
             mock.radio.discovering = false
-            page.enabled = true
+            page.item.presented = true
             button("Pair new device").activated()
             report(page.item.scanning, mock.radio.discovering)
-            page.enabled = false
+            page.item.presented = false
             report(page.item.scanning, mock.radio.discovering)
         """)
         self.assertEqual(results, [[False, True], [True, True], [False, False]])

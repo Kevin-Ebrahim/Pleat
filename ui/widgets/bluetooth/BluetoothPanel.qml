@@ -6,6 +6,7 @@ import "../../components/DeviceList.js" as DeviceList
 
 NavigablePanel {
     id: root
+    property bool presented: false
     required property var stateSource
     tones: stateSource.tones
     readonly property var adapter: stateSource.adapter
@@ -123,7 +124,7 @@ NavigablePanel {
         BluetoothService.start(root)
     }
     function stopScan() { BluetoothService.stop(root) }
-    onEnabledChanged: if (!enabled) {
+    onPresentedChanged: if (!presented) {
         stopScan()
         editing = false
     }
