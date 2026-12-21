@@ -307,13 +307,7 @@ NavigablePanel {
                         QuickPreview {
                             tones: root.tones
                             entry: tile.modelData
-                            PanelHint {
-                                tones: root.tones
-                                label: tile.label
-                                requested: tile.hovered && root.progress === 1 && !scroll.scrolling && !badge.visible
-                            }
                             Rectangle {
-                                id: badge
                                 anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
                                 opacity: root.access.copied === tile.modelData.value ? 1 : 0
                                 visible: opacity > 0
