@@ -5,6 +5,8 @@ import "../.."
 NavigablePanel {
     id: root
     required property var access
+    property PopupPage islandPage
+    readonly property real availableHeight: islandPage?.bodyLimit ?? Infinity
     readonly property var catalog: access.catalog
     readonly property var sections: ["Screenshots", "Videos", "Themes", "Wallpapers"]
     property int category: 0
@@ -226,7 +228,8 @@ NavigablePanel {
                     text: row.index === 0 && root.catalog ? String(root.catalog.screenshots.length)
                         : row.index === 2 ? root.theme?.label ?? "" : ""
                     width: Math.min(implicitWidth, Math.max(0, action.width - caption.x - caption.width - 54 - preview.width - swatches.width))
-                    elide: Text.ElideRight
+                    elide: Text.ElideMiddle
+                    maximumLineCount: 1
                 }
                 Swatches {
                     id: swatches
@@ -262,7 +265,8 @@ NavigablePanel {
         GridView {
             id: grid
             readonly property bool themes: root.category === 2
-            implicitHeight: Math.min(Math.ceil(count / (themes ? 1 : 2)) * cellHeight, themes ? 336 : 300)
+            implicitHeight: Math.min(Math.ceil(count / (themes ? 1 : 2)) * cellHeight,
+                themes ? 336 : 300, Math.max(cellHeight, root.availableHeight))
             cellWidth: width / (themes ? 1 : 2)
             cellHeight: themes ? 42 : 100
             clip: true
@@ -332,12 +336,15 @@ NavigablePanel {
                                 colors: tile.modelData.colors
                             }
                             Caption {
+                                id: themeName
                                 x: 63
                                 width: parent.width - x - 26
                                 anchors.verticalCenter: parent.verticalCenter
                                 text: tile.label
-                                elide: Text.ElideRight
+                                maximumLineCount: 1
+                                elide: Text.ElideMiddle
                                 color: root.tones.ink
+                                PanelHint { tones: root.tones; label: themeName.text; requested: tile.hovered && themeName.truncated }
                             }
                             Glyph {
                                 anchors.right: parent.right
@@ -364,6 +371,7 @@ NavigablePanel {
         id: viewer
         QuickViewer {
             access: root.access
+            availableHeight: root.availableHeight
             entries: root.entries
             wallpapers: root.category === 3
             position: Math.min(root.entries.length - 1, root.position >= 0 ? root.position : root.catalog?.wallpaper ?? 0)

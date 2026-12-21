@@ -20,7 +20,7 @@ WidgetState {
     property var catalog: null
     readonly property int stripSize: 5
     function stripStart(index, length, first = 0) {
-        if (index >= first && index < first + stripSize) return first
+        if (index >= first && index < first + stripSize && first + stripSize <= length) return first
         return Math.max(0, Math.min(index - Math.floor(stripSize / 2), length - stripSize))
     }
 

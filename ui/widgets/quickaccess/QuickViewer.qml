@@ -8,6 +8,7 @@ Column {
     required property var entries
     required property bool wallpapers
     required property int position
+    property real availableHeight: Infinity
     signal seek(int index)
     readonly property var tones: access.tones
     readonly property var entry: entries[position]
@@ -24,6 +25,7 @@ Column {
     Keys.onLeftPressed: stepBy(-1)
     Keys.onRightPressed: stepBy(1)
     Item {
+        id: heading
         width: parent.width; height: 36
         PanelIconButton {
             tones: root.tones
@@ -39,7 +41,8 @@ Column {
                 width: parent.width
                 horizontalAlignment: Text.AlignHCenter
                 elide: Text.ElideMiddle
-                text: root.entry?.label ?? ""
+                text: root.entry?.label.replace(/\s+/g, " ").trim() || "Untitled"
+                maximumLineCount: 1
                 textFormat: Text.PlainText
                 font.family: root.tones.family
                 font.pixelSize: 13
@@ -65,12 +68,14 @@ Column {
     }
     QuickPreview {
         id: preview
-        width: parent.width; height: width * 0.65
+        readonly property real controls: heading.height + actions.height + 2 * root.spacing
+            + (playable ? playback.height + root.spacing : root.entries.length > 1 ? strip.height + root.spacing : 0)
+        width: parent.width
+        height: Math.min(width * 0.65, Math.max(72, root.availableHeight - controls))
         tones: root.tones
         entry: root.entry
         large: true
         playable: !root.wallpapers && !!entry?.video
-        visible: !playable || !failed
     }
     Row {
         id: strip
@@ -87,6 +92,7 @@ Column {
         Connections {
             target: root
             function onPositionChanged() { strip.reveal(root.position) }
+            function onEntriesChanged() { strip.reveal(root.position) }
         }
         Repeater {
             model: strip.visible ? strip.count : 0
@@ -121,16 +127,17 @@ Column {
         readonly property bool playing: !!preview.player?.playing
         readonly property int elapsed: preview.player?.position ?? 0
         readonly property int duration: preview.player?.duration ?? 0
-        visible: preview.playable && !preview.failed
-        enabled: !preview.starting
+        visible: preview.playable
+        enabled: !preview.failed && !preview.starting
         width: parent.width
         tones: root.tones
         secondary: true
-        label: preview.starting ? "Starting…" : playing ? "Pause" : "Play"
-        labelOpacity: 0
+        label: preview.failed ? "Playback unavailable" : preview.starting ? "Starting…" : playing ? "Pause" : "Play"
+        labelOpacity: preview.failed ? 1 : 0
         onActivated: preview.toggle()
         Glyph {
             id: playIcon
+            visible: !preview.failed
             x: Style.rowInset
             anchors.verticalCenter: parent.verticalCenter
             family: root.tones.family
@@ -142,6 +149,7 @@ Column {
         }
         Text {
             id: action
+            visible: !preview.failed
             anchors { left: playIcon.right; leftMargin: 6; verticalCenter: parent.verticalCenter }
             width: Math.max(implicitWidth, pauseLabel.width)
             TextMetrics { id: pauseLabel; font: action.font; text: "Pause" }
@@ -151,6 +159,7 @@ Column {
             text: playback.label
         }
         ProgressTrack {
+            visible: !preview.failed
             anchors { left: action.right; right: time.left; margins: 9; verticalCenter: parent.verticalCenter }
             height: 3
             color: root.tones.line
@@ -159,6 +168,7 @@ Column {
         }
         Text {
             id: time
+            visible: !preview.failed
             anchors { right: parent.right; rightMargin: Style.rowInset; verticalCenter: parent.verticalCenter }
             font.family: root.tones.family
             font.pixelSize: 11
@@ -168,6 +178,7 @@ Column {
         }
     }
     Row {
+        id: actions
         width: parent.width
         spacing: 8
         PanelButton {
@@ -205,13 +216,14 @@ Column {
         PanelButton {
             width: root.wallpapers ? parent.width : copy.width
             tones: root.tones
-            enabled: !!root.entry && (!root.wallpapers || (!preview.loading && !root.access.pending && !root.access.loading && !root.current))
+            enabled: !!root.entry && (!root.wallpapers || (!preview.loading && (!preview.failed || root.entry.video)
+                && !root.access.pending && !root.access.loading && !root.current))
             primary: root.wallpapers && enabled
             secondary: !primary
             label: !root.wallpapers ? "Open ↗" : root.access.pending ? "Applying…" : root.current ? "Current wallpaper" : "Set wallpaper"
             onActivated: {
                 if (root.wallpapers) root.access.apply(false, root.entry.value)
-                else Qt.openUrlExternally(preview.file)
+                else if (!Qt.openUrlExternally(preview.file)) root.access.error = "Could not open capture"
             }
         }
     }

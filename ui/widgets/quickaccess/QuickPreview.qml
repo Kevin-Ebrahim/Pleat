@@ -103,11 +103,11 @@ Rectangle {
         }
         Text {
             anchors.centerIn: parent
-            text: root.entry?.video ? "▶" : root.large ? "No preview" : "?"
+            text: root.large && root.failed ? "No preview" : root.entry?.video ? "▶" : "?"
             color: root.tones.ink
             font.family: root.tones.family
             font.pixelSize: 12
-            visible: root.failed || (!!root.entry?.video && !root.poster?.image && !root.player)
+            visible: root.failed ? !root.poster?.image : !!root.entry?.video && !root.poster?.image && !root.player
         }
         Rectangle {
             anchors { right: parent.right; bottom: parent.bottom; margins: 3 }
