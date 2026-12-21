@@ -1,0 +1,6 @@
+label: Quick Access
+source: quick-access
+icon: "󰘮"
+active_icon: "󰅶"
+fallback: "☰"
+popup: {}

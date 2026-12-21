@@ -13,6 +13,7 @@ import "network"
 import "nightlight"
 import "notifications"
 import "time"
+import "quickaccess"
 import "resources"
 import "tray"
 import "weather"
@@ -73,6 +74,7 @@ PopupTarget {
             case "notifications": return notifications
             case "battery": return battery
             case "weather": return weather
+            case "quick-access": return quickAccess
             case "resources": return resourceState
             case "tray": return systemTray
             default: return root.spec.activity ? customActivity : command
@@ -95,6 +97,10 @@ PopupTarget {
     Component { id: media; MediaState { spec: root.spec } }
     Component { id: network; NetworkState { spec: root.spec } }
     Component { id: notifications; NotificationsState { spec: root.spec } }
+    Component {
+        id: quickAccess
+        QuickAccessState { spec: root.spec; barWindow: root.QsWindow.window }
+    }
     Component { id: resourceState; ResourceState { spec: root.spec } }
     Component {
         id: systemTray

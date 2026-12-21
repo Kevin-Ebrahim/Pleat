@@ -4,6 +4,7 @@ mod integration;
 mod launcher;
 mod layout;
 mod notifications;
+mod quick_access;
 mod release;
 mod resources;
 mod sonora;
@@ -127,6 +128,8 @@ Use pleat widget <COMMAND> --help for options.")]
         metadata: bool,
     },
     #[command(hide = true)]
+    QuickAccess,
+    #[command(hide = true)]
     WorldZones,
     #[command(hide = true)]
     WeatherCities { name: String },
@@ -230,6 +233,7 @@ fn run(args: Args) -> Result<ExitCode> {
             latitude,
             longitude,
         } => return weather::print_forecast(latitude, longitude),
+        QuickAccess => return quick_access::print_catalog(),
         WorldZones => return world_zones::print_catalog(),
         SonoraQueue => return sonora::print_queue(),
         NotificationFeed { metadata } => return notifications::print_feed(metadata),

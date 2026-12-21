@@ -19,6 +19,28 @@ focus it. Scroll inside the preview to see more than five windows.
 [Configure the strip](configuration.md#workspaces) to change the markers,
 show fewer workspaces or turn off previews.
 
+## Quick Access
+
+Add `quick-access` to an island, for example `widgets: [quick-access, audio, battery]`.
+Right-click the sliders or use **Keep awake** in the panel. The coffee cup
+means Pleat is asking Wayland to prevent idle while the bar is running.
+
+Open **Screenshots** or **Videos** to browse the newest files first. Select
+a capture to preview it or open it in your usual app. Escape goes back
+one page. Video previews need Qt Multimedia with a video backend
+(`qt6-multimedia-ffmpeg` on Arch) and a hardware-capable Qt scene graph.
+
+Pleat checks `OMASNAP_SCREENSHOT_DIR` first, then `OMARCHY_SCREENSHOT_DIR`.
+If neither is set, it looks for files starting with `screenshot` in Pictures
+and images in its `Screenshots` and `screenshots` folders. Videos come from
+`OMARCHY_SCREENRECORD_DIR` or Videos. Pleat respects `XDG_PICTURES_DIR` and
+`XDG_VIDEOS_DIR` when set. Reopen the panel to refresh the galleries.
+
+On Omarchy, choosing a theme applies it immediately. **Wallpaper** shows
+the current theme’s backgrounds and your additions in
+`~/.config/omarchy/backgrounds/<theme>/`. Browse with the arrows or
+thumbnails, then click **Set wallpaper**.
+
 ## System tray
 
 Add `tray` to an island's widget list, for example `widgets: [tray, audio, battery]`.

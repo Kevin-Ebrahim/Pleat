@@ -26,6 +26,7 @@ pub(super) enum Source {
     Network,
     NightLight,
     Notifications,
+    QuickAccess,
     Resources,
     Tray,
 }
@@ -46,6 +47,7 @@ const SOURCES: &[(&str, Source)] = &[
     ("network", Source::Network),
     ("night-light", Source::NightLight),
     ("notifications", Source::Notifications),
+    ("quick-access", Source::QuickAccess),
     ("resources", Source::Resources),
     ("tray", Source::Tray),
 ];
@@ -296,7 +298,12 @@ pub(super) fn resolve(name: &Field, w: &mut Object) -> Result<Source> {
     }
     let builtin_action = matches!(
         source,
-        Source::Audio | Source::Clock | Source::Media | Source::Notifications | Source::Resources
+        Source::Audio
+            | Source::Clock
+            | Source::Media
+            | Source::Notifications
+            | Source::QuickAccess
+            | Source::Resources
     );
     match source {
         Source::Command | Source::NightLight => {
@@ -332,6 +339,7 @@ pub(super) fn resolve(name: &Field, w: &mut Object) -> Result<Source> {
         | Source::Audio
         | Source::Media
         | Source::Notifications
+        | Source::QuickAccess
         | Source::Resources
         | Source::Tray
         | Source::Network
