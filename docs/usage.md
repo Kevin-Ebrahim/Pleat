@@ -27,7 +27,8 @@ means Pleat is asking Wayland to prevent idle while the bar is running.
 
 Open **Screenshots** or **Videos** to browse the newest files first. Select
 a capture to preview it or open it in your usual app. Escape goes back
-one page. Video previews need Qt Multimedia with a video backend
+one page. Pleat uses `ffmpeg` for video thumbnails. Press **Play** to
+start inline playback, which needs Qt Multimedia with a video backend
 (`qt6-multimedia-ffmpeg` on Arch) and a hardware-capable Qt scene graph.
 
 Pleat checks `OMASNAP_SCREENSHOT_DIR` first, then `OMARCHY_SCREENSHOT_DIR`.

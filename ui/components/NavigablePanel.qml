@@ -14,12 +14,13 @@ Item {
     function navigate(byPointer, forward = true) {
         if (!byPointer || !navigation.duration) {
             finishNavigation()
-            return
+            return 0
         }
         if (navigation.running) navigation.stop()
         else progress = 0
         navigation.forward = forward
         navigation.start()
+        return navigation.duration
     }
 
     function finishNavigation() {

@@ -13,8 +13,13 @@ Column {
     readonly property var entry: entries[position]
     readonly property bool current: wallpapers && position === access.catalog.wallpaper
     spacing: 9
-    function stepBy(step) {
-        if (entries.length) seek((position + step + entries.length) % entries.length)
+    function select(index, pointer) {
+        if (index === position) return
+        preview.prepareChange(pointer)
+        seek(index)
+    }
+    function stepBy(step, pointer = false) {
+        if (entries.length) select((position + step + entries.length) % entries.length, pointer)
     }
     Keys.onLeftPressed: stepBy(-1)
     Keys.onRightPressed: stepBy(1)
@@ -24,7 +29,7 @@ Column {
             tones: root.tones
             label: "Previous"; icon: "󰅁"; fallback: "‹"
             enabled: root.entries.length > 1
-            onActivated: root.stepBy(-1)
+            onActivated: root.stepBy(-1, pointerActivation)
         }
         Column {
             anchors.centerIn: parent
@@ -55,7 +60,7 @@ Column {
             tones: root.tones
             label: "Next"; icon: "󰅂"; fallback: "›"
             enabled: root.entries.length > 1
-            onActivated: root.stepBy(1)
+            onActivated: root.stepBy(1, pointerActivation)
         }
     }
     QuickPreview {
@@ -73,7 +78,17 @@ Column {
         width: parent.width
         spacing: 6
         readonly property int count: Math.min(root.entries.length, 5)
-        readonly property int first: Math.max(0, Math.min(root.position - 2, root.entries.length - count))
+        // Selecting a thumbnail never moves the other targets under the pointer.
+        property int first: 0
+        function reveal(index) {
+            if (index < first || index >= first + count)
+                first = Math.max(0, Math.min(index - Math.floor(count / 2), root.entries.length - count))
+        }
+        Component.onCompleted: reveal(root.position)
+        Connections {
+            target: root
+            function onPositionChanged() { strip.reveal(root.position) }
+        }
         Repeater {
             model: strip.visible ? strip.count : 0
             PanelButton {
@@ -84,11 +99,12 @@ Column {
                 tones: root.tones
                 label: root.entries[target]?.label ?? ""
                 labelOpacity: 0
-                onActivated: root.seek(target)
+                onActivated: root.select(target, pointerActivation)
                 QuickPreview {
                     anchors.fill: parent
                     anchors.margins: 2
                     entry: root.entries[thumb.target]
+                    fullSize: true
                     tones: root.tones
                 }
                 Rectangle {
@@ -106,17 +122,17 @@ Column {
         spacing: 8
         PanelButton {
             visible: preview.playable && !preview.failed
-            enabled: !!preview.player
+            enabled: !preview.starting
             width: parent.width / 2 - 4
             tones: root.tones
             secondary: true
-            label: (preview.player?.playing ? "Pause " : "Play ") + preview.timestamp(preview.player?.position ?? 0)
-            onActivated: preview.player.toggle()
+            label: preview.starting ? "Starting…" : (preview.player?.playing ? "Pause " : "Play ") + preview.timestamp(preview.player?.position ?? 0)
+            onActivated: preview.toggle()
         }
         PanelButton {
             width: preview.playable && !preview.failed ? parent.width / 2 - 4 : parent.width
             tones: root.tones
-            enabled: !!root.entry && (!root.wallpapers || (!root.access.pending && !root.access.loading && !root.current))
+            enabled: !!root.entry && (!root.wallpapers || (!preview.loading && !root.access.pending && !root.access.loading && !root.current))
             primary: root.wallpapers && enabled
             secondary: !primary
             label: !root.wallpapers ? "Open ↗" : root.access.pending ? "Applying…" : root.current ? "Current wallpaper" : "Set wallpaper"

@@ -165,3 +165,4 @@ QuickAccessState 1.0 widgets/quickaccess/QuickAccessState.qml
 QuickAccessPanel 1.0 widgets/quickaccess/QuickAccessPanel.qml
 QuickPreview 1.0 widgets/quickaccess/QuickPreview.qml
 QuickViewer 1.0 widgets/quickaccess/QuickViewer.qml
+singleton QuickPosters 1.0 widgets/quickaccess/QuickPosters.qml

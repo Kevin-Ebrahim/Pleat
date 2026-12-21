@@ -15,7 +15,6 @@ class QuickAccessTest(SwayTest):
         layout = self.home / "pleat.yaml"
         layout.write_text("""
 islands: [{widgets: [quick-access]}]
-defaults: {popup: {duration: 0}}
 """)
         self.env.update(PATH=f"{self.home}:{self.env['PATH']}", PLEAT_EXECUTABLE=str(ROOT / "pleat"),
                         OMARCHY_PATH=str(self.home))
@@ -43,6 +42,8 @@ defaults: {popup: {duration: 0}}
         for path in (pictures / "Screenshot #1.webp", pictures / "other.webp",
                      walls / "a.webp", walls / "b #2.webp"):
             shutil.copyfile(demo, path)
+        for index in range(5):
+            (walls / f"wall-{index}.webp").symlink_to(demo)
         (current / "background").symlink_to(walls / "a.webp")
         (videos / "Recording.mp4").symlink_to(ROOT / "docs/images/pleat-demo.mp4")
 
@@ -58,9 +59,12 @@ defaults: {popup: {duration: 0}}
                 const provider = slot.provider
                 if (name === "state") return JSON.stringify([provider.active, !!provider.inhibitor.window,
                     provider.catalog?.screenshots.length, provider.catalog?.theme, provider.catalog?.wallpaper])
+                const sheet = panel.popup.currentPage?.panel
+                if (name === "focus") return bar.Window.activeFocusItem?.label ?? ""
                 if (name === "escape") { keys.keyClick(Qt.Key_Escape); return "ok" }
                 function find(item) {
                     if (!item?.visible || !item.enabled) return null
+                    if (name === "poster" && item instanceof QuickPreview && item.entry?.video) return item
                     if (item instanceof PanelButton && item.label.startsWith(name)) return item
                     if (item instanceof SwitchMark && name === "awake") return item
                     for (const child of item.children) {
@@ -69,7 +73,9 @@ defaults: {popup: {duration: 0}}
                     }
                 }
                 const target = name === "bar" || name === "right" ? slot : find(panel.popup.currentPage?.item)
-                if (!target) return "waiting"
+                if (!target || (target !== slot && (sheet?.progress !== 1 || panel.popup.fold !== 1))) return "waiting"
+                if (name === "poster") return target.player ? "player" : target.poster?.duration ?? ""
+                if (name === "wall-2") return String(target.mapToItem(sheet, 0, 0).x)
                 keys.mouseClick(target, target.width / 2, target.height / 2,
                                 name === "right" ? Qt.RightButton : Qt.LeftButton)
                 return "ok"
@@ -92,9 +98,12 @@ defaults: {popup: {duration: 0}}
         click("Screenshots")
         click("Screenshot #1")
         click("escape")
+        self.assertEqual(drive("focus"), "Screenshot #1")
         click("Back")
         click("Videos")
+        self.wait_for(lambda: drive("poster") == "0:15")
         click("Recording")
+        self.wait_for(lambda: drive("poster") == "0:15")
         click("Play ")
         click("Pause ")
         click("Back")
@@ -104,7 +113,10 @@ defaults: {popup: {duration: 0}}
         self.wait_for(lambda: json.loads(drive("state"))[3] == "night-sky")
         click("Back")
         click("Wallpaper")
-        click("Next")
+        before = self.wait_for(lambda: (x := drive("wall-2")) != "waiting" and x)
+        click("wall-1")
+        self.assertEqual(drive("wall-2"), before)
+        click("b #2")
         click("Set wallpaper")
         self.wait_for(lambda: json.loads(drive("state"))[4] == 1)
         self.assertNotRegex((self.home / "test.log").read_text(),

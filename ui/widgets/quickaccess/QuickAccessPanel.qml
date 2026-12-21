@@ -7,74 +7,108 @@ NavigablePanel {
     required property var access
     readonly property var catalog: access.catalog
     readonly property var sections: ["Screenshots", "Videos", "Themes", "Wallpapers"]
-    property int section: -1
+    property int category: 0
     property int position: -1
-    readonly property bool viewing: section === 3 || position >= 0
-    readonly property var entries: section < 0 ? [] : catalog?.[sections[section].toLowerCase()] ?? []
+    property Page page: menu
+    readonly property int section: page === menu ? -1 : category
+    readonly property var entries: catalog?.[sections[category].toLowerCase()] ?? []
     readonly property var theme: catalog?.themes.find(item => item.value === catalog.theme)
+    property int fadeMs: 0
     tones: access.tones
-    contentHeight: body.implicitHeight
+    backDuration: Style.dismissMs
+    contentHeight: page.implicitHeight + (warning.visible ? warning.implicitHeight + 8 : 0)
 
-    function visit(target, index, pointer) {
-        navigate(pointer, target > section || index >= 0)
-        section = target
-        position = index
-        if (!pointer) (view.item as Item)?.forceActiveFocus()
+    function visit(target, pointer, forward) {
+        fadeMs = navigate(pointer, forward)
+        page = target
+        if (!pointer) (target.item as Item)?.forceActiveFocus()
     }
+
     function back(pointer) {
-        const previous = position
-        const parentSection = section
-        if (viewing && section !== 3) {
-            visit(section, -1, pointer)
-            const grid = view.item as GridView
-            if (!grid) return
-            grid.currentIndex = previous
-            grid.positionViewAtIndex(previous, GridView.Contain)
+        if (page === detail && category !== 3) {
+            visit(collection, pointer, false)
+            const grid = collection.item as GridView
+            if (grid) {
+                grid.currentIndex = position
+                if (!pointer) grid.positionViewAtIndex(position, GridView.Contain)
+            }
         } else {
-            visit(-1, -1, pointer)
-            const menu = view.item as Menu
-            if (!pointer) menu.focusRow(parentSection)
+            visit(menu, pointer, false)
+            if (!pointer) (menu.item as Menu).focusRow(category)
         }
     }
     function handleEscape() {
-        if (section < 0) return false
+        if (page === menu) return false
         back(false)
         return true
     }
+
+    // Keep both sides of the handoff painted. Only the destination accepts
+    // input. The gallery remains mounted behind a viewer for exact scroll return.
+    component Page: Loader {
+        property bool keep: false
+        readonly property bool selected: root.page === this
+        width: root.width
+        enabled: selected
+        active: keep || selected || opacity > 0
+        visible: opacity > 0
+        opacity: selected ? 1 : 0
+        Behavior on opacity {
+            enabled: root.fadeMs > 0
+            NumberAnimation {
+                duration: root.fadeMs
+                easing.type: Easing.BezierSpline
+                easing.bezierCurve: Style.feedbackEase
+            }
+        }
+    }
+
     readonly property Component panelHeader: Component {
         Item {
+            PanelTitle {
+                tones: root.tones
+                width: parent.width
+                text: root.access.title
+                opacity: menu.opacity
+            }
             PanelBackButton {
                 id: arrow
-                visible: root.section >= 0
+                enabled: root.section >= 0
+                opacity: 1 - menu.opacity
+                visible: opacity > 0
                 tones: root.tones
                 onActivated: root.back(pointerActivation)
             }
             PanelTitle {
                 tones: root.tones
-                x: arrow.visible ? arrow.titleX : 0
+                x: arrow.titleX
+                opacity: 1 - menu.opacity
                 width: parent.width - x
-                text: root.sections[root.section] ?? root.access.title
+                text: root.sections[root.category]
             }
         }
     }
-    Column {
-        id: body
+    Page {
+        id: menu
+        keep: true
+        sourceComponent: home
+    }
+    Page {
+        id: collection
+        keep: root.page === detail && root.category !== 3
+        sourceComponent: root.entries.length ? gallery : empty
+    }
+    Page {
+        id: detail
+        sourceComponent: root.entries.length ? viewer : empty
+    }
+    Caption {
+        id: warning
+        y: root.page.implicitHeight + 8
+        visible: !!root.access.error
+        text: root.access.error
         width: parent.width
-        opacity: root.progress
-        x: root.slide
-        spacing: 8
-        Loader {
-            id: view
-            width: parent.width
-            sourceComponent: root.section < 0 ? home : !root.entries.length ? empty
-                : root.viewing ? viewer : gallery
-        }
-        Caption {
-            visible: !!root.access.error
-            text: root.access.error
-            width: parent.width
-            wrapMode: Text.Wrap
-        }
+        wrapMode: Text.Wrap
     }
     component Caption: Text {
         font.family: root.tones.family
@@ -134,7 +168,11 @@ NavigablePanel {
             tones: root.tones
             label: ["Screenshots", "Videos", "Theme", "Wallpaper"][row.index]
             labelOpacity: 0
-            onActivated: root.visit(row.index, -1, pointerActivation)
+            onActivated: {
+                root.category = row.index
+                root.position = -1
+                root.visit(row.index === 3 ? detail : collection, pointerActivation, true)
+            }
             Glyph {
                 x: Style.rowInset
                 anchors.verticalCenter: parent.verticalCenter
@@ -176,6 +214,7 @@ NavigablePanel {
                     anchors.verticalCenter: parent.verticalCenter
                     width: row.sample && action.width >= 230 ? 50 : 0; height: 29
                     entry: visible ? row.sample : null
+                    fullSize: row.index === 3
                     tones: root.tones
                 }
                 Glyph {
@@ -190,14 +229,14 @@ NavigablePanel {
     Component {
         id: empty
         Caption {
-            text: root.access.loading ? "Loading…" : ["No screenshots", "No videos", "No Omarchy themes", "No wallpapers"][root.section]
+            text: root.access.loading ? "Loading…" : ["No screenshots", "No videos", "No Omarchy themes", "No wallpapers"][root.category]
         }
     }
     Component {
         id: gallery
         GridView {
             id: grid
-            readonly property bool themes: root.section === 2
+            readonly property bool themes: root.category === 2
             implicitHeight: Math.min(Math.ceil(count / (themes ? 1 : 2)) * cellHeight, themes ? 336 : 300)
             cellWidth: width / (themes ? 1 : 2)
             cellHeight: themes ? 42 : 100
@@ -223,18 +262,22 @@ NavigablePanel {
                 activeFocusOnTab: false
                 onActivated: {
                     if (grid.themes) root.access.apply(true, modelData.value)
-                    else root.visit(root.section, index, pointerActivation)
+                    else {
+                        grid.currentIndex = index
+                        root.position = index
+                        root.visit(detail, pointerActivation, true)
+                    }
                 }
                 Loader {
                     anchors.fill: parent
                     anchors.margins: 4
-                    sourceComponent: grid.themes ? themeRow : imageTile
+                    sourceComponent: tile.modelData.colors ? themeRow : imageTile
                     Component {
                         id: imageTile
                         QuickPreview {
                             tones: root.tones
                             entry: tile.modelData
-                            PanelHint { tones: root.tones; label: tile.label; requested: tile.hovered }
+                            PanelHint { tones: root.tones; label: tile.label; requested: tile.hovered && root.progress === 1 && !scroll.scrolling }
                         }
                     }
                     Component {
@@ -279,7 +322,7 @@ NavigablePanel {
         QuickViewer {
             access: root.access
             entries: root.entries
-            wallpapers: root.section === 3
+            wallpapers: root.category === 3
             position: Math.min(root.entries.length - 1, root.position >= 0 ? root.position : root.catalog?.wallpaper ?? 0)
             onSeek: index => root.position = index
         }

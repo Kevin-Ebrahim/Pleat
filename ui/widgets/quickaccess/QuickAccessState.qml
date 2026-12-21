@@ -28,12 +28,18 @@ WidgetState {
     readonly property Process lookup: Process {
         command: ["timeout", "10", Quickshell.env("PLEAT_EXECUTABLE") || Quickshell.shellDir + "/../pleat", "quick-access"]
         stdout: StdioCollector { id: output }
+        property string previous: ""
         onExited: code => {
+            if (!code && output.text === previous && root.catalog) return
             let result
             try { if (!code) result = JSON.parse(output.text) }
             catch (e) { result = null }
-            if (result) root.catalog = result
-            else root.error = "Could not load Quick Access"
+            if (result) {
+                previous = output.text
+                root.catalog = result
+                // Warm just the first three rows while the index is open.
+                for (const entry of result.videos.slice(0, 6)) QuickPosters.request(entry)
+            } else root.error = "Could not load Quick Access"
         }
     }
 

@@ -143,7 +143,7 @@ PopupTarget {
     function click(gesture, byPointer = false) {
         if (gesture === "right" && resourceProvider && spec.interactions.right === "action" && !resourceProvider.shortcut) return
         const binding = spec.interactions[gesture]
-        if (binding === "popup") popupRequested(spec.id, !!tray && !byPointer)
+        if (binding === "popup") popupRequested(spec.id, !byPointer && (!!tray || spec.source === "quick-access"))
         else if (binding?.startsWith("popup:")) popupRequested(binding.slice(6), false)
         else if (binding === "action") {
             provider.pointerActivation = byPointer

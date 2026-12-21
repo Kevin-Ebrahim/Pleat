@@ -18,6 +18,8 @@ struct Media {
     value: PathBuf,
     label: String,
     video: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    revision: Option<u128>,
     #[serde(skip)]
     modified: Option<std::time::SystemTime>,
 }
@@ -61,11 +63,19 @@ fn files(directory: &Path, gallery: Gallery, dedicated: bool) -> Vec<Media> {
         if !metadata.is_file() {
             continue;
         }
+        let modified = metadata.modified().ok();
         items.push(Media {
+            revision: if video {
+                modified
+                    .and_then(|time| time.duration_since(std::time::UNIX_EPOCH).ok())
+                    .map(|age| age.as_micros())
+            } else {
+                None
+            },
             label: name.to_owned(),
             value: path,
             video,
-            modified: metadata.modified().ok(),
+            modified,
         });
     }
     items
