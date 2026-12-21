@@ -81,7 +81,7 @@ awk -F, -v OFS=, -v name="$4" -v kind="$2" -v level="$6" '
                         track.move({x: x * (track.width - track.thumbSize), modifiers: Qt.ShiftModifier})
                     break
                 }
-                case "editable": control("Edit Display brightness").activated(); break
+                case "editable": control("Edit Display brightness").activated(false); break
                 case "escape":
                     keys.keyClick(Qt.Key_Escape)
                     return widget.page.Window.activeFocusItem?.label ?? ""
@@ -120,7 +120,7 @@ awk -F, -v OFS=, -v name="$4" -v kind="$2" -v level="$6" '
                 case "minimum": light.display.setLevel(0); break
                 case "off": light.keyboard.setLevel(0); break
                 case "high": light.keyboard.setLevel(2); break
-                default: control(action).activated()
+                default: control(action).activated(false)
                 }
                 return ""
             }

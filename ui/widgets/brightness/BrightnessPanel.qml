@@ -37,7 +37,7 @@ Column {
                 id: backButton
                 visible: root.settings
                 tones: root.tones
-                onActivated: root.closeSettings(pointerActivation)
+                onActivated: byPointer => root.closeSettings(byPointer)
             }
             PanelTitle {
                 tones: root.tones
@@ -52,9 +52,9 @@ Column {
                 tones: root.tones
                 label: "Brightness automation"
                 icon: "󰒓"; fallback: "⚙"
-                onActivated: {
+                onActivated: byPointer => {
                     root.settings = true
-                    navigation.enter(gear, pointerActivation ? null : backButton)
+                    navigation.enter(gear, byPointer ? null : backButton)
                 }
             }
         }
@@ -158,8 +158,8 @@ Column {
                         width: 2; height: 4; radius: 1
                         color: preset.Accessible.selected ? root.tones.accent : Qt.alpha(root.tones.ink, 0.23)
                     }
-                    onActivated: {
-                        scaleBar.animate = pointerActivation
+                    onActivated: byPointer => {
+                        scaleBar.animate = byPointer
                         row.light.setLevel(level)
                         scaleBar.animate = false
                     }

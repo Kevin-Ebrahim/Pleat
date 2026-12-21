@@ -46,9 +46,7 @@ PopupTarget {
         else if (binding?.startsWith("popup:")) popupRequested(binding.slice(6), !byPointer)
         else if (binding === "action") {
             if (gesture === "right" && !provider.rightActionEnabled) return
-            provider.pointerActivation = byPointer
-            try { provider.trigger() }
-            finally { provider.pointerActivation = false }
+            provider.trigger(byPointer)
         }
     }
 

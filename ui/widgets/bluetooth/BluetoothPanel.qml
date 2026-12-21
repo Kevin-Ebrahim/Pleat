@@ -152,7 +152,7 @@ NavigablePanel {
                 visible: !root.home
                 tones: root.tones
                 label: root.editing ? "Cancel rename" : "Back"
-                onActivated: root.goBack(pointerActivation)
+                onActivated: byPointer => root.goBack(byPointer)
             }
             PanelTitle {
                 tones: root.tones
@@ -354,17 +354,17 @@ NavigablePanel {
                 font.pixelSize: 14
             }
             Chevron {}
-            onActivated: {
+            onActivated: byPointer => {
                 if (pairing) {
-                    root.select(root.stateSource.target, pointerActivation)
+                    root.select(root.stateSource.target, byPointer)
                     return
                 }
                 picker.reset()
                 root.searching = false
-                root.navigate(pointerActivation)
+                root.navigate(byPointer)
                 root.finding = true
                 root.startScan()
-                root.navigationFocus.enter(pairButton, pointerActivation ? null : picker.searchField.input)
+                root.navigationFocus.enter(pairButton, byPointer ? null : picker.searchField.input)
             }
         }
         PanelField {

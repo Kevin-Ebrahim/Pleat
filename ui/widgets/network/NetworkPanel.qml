@@ -147,7 +147,7 @@ NavigablePanel {
                 visible: root.details
                 tones: root.tones
                 label: "Back to networks"
-                onActivated: root.backFromDetails(pointerActivation)
+                onActivated: byPointer => root.backFromDetails(byPointer)
             }
             PanelTitle {
                 tones: root.tones
@@ -241,7 +241,7 @@ NavigablePanel {
             label: "Connection details for " + name.text
             labelOpacity: 0
             backgroundColor: Qt.alpha(root.tones.accent, 0.12)
-            onActivated: root.showDetails(null, pointerActivation)
+            onActivated: byPointer => root.showDetails(null, byPointer)
             Note {
                 id: name
                 x: 13; y: 10
@@ -362,7 +362,7 @@ NavigablePanel {
                 visible: root.needsPassword
                 enabled: !root.stateSource.busy
                 tones: root.tones
-                onAccepted: if (join.enabled) join.activated()
+                onAccepted: if (join.enabled) join.activated(false)
             }
             Item {
                 width: parent.width; height: 32
@@ -370,7 +370,7 @@ NavigablePanel {
                     id: back
                     label: "Back"
                     tones: root.tones
-                    onActivated: root.goBack(back.pointerActivation)
+                    onActivated: byPointer => root.goBack(byPointer)
                 }
                 PanelButton {
                     id: join

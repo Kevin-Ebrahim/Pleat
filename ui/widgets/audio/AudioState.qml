@@ -10,9 +10,9 @@ WidgetState {
 
     symbol: playback.icon
     active: playback.muted
-    onTrigger: {
+    onActionRequested: byPointer => {
         if (!playback.audio) return
-        playback.toggleMute(pointerActivation)
+        playback.toggleMute(byPointer)
         feedback(playback.level, playback.muted)
     }
     onAdjust: steps => {

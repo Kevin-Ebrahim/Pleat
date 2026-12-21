@@ -48,14 +48,14 @@ Rectangle {
                 const next = buttons.itemAt((index + step + buttons.count) % buttons.count) as PanelButton
                 if (next) {
                     next.forceActiveFocus()
-                    next.activated()
+                    next.activated(false)
                 }
             }
             Keys.onLeftPressed: move(-1)
             Keys.onRightPressed: move(1)
-            onActivated: {
+            onActivated: byPointer => {
                 if (Accessible.selected) return
-                root.byPointer = pointerActivation
+                root.byPointer = byPointer
                 root.chosen(index)
                 root.byPointer = false
             }

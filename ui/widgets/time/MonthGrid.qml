@@ -70,7 +70,7 @@ Column {
             label: "Today"
             tones: root.tones
             labelColor: tones.accent
-            onActivated: root.reset(pointerActivation)
+            onActivated: byPointer => root.reset(byPointer)
         }
         PanelIconButton {
             id: previous
@@ -78,7 +78,7 @@ Column {
             tones: root.tones
             label: "Previous month"
             icon: "󰅁"; fallback: "‹"
-            onActivated: root.browse(-1, pointerActivation)
+            onActivated: byPointer => root.browse(-1, byPointer)
         }
         PanelIconButton {
             id: next
@@ -86,7 +86,7 @@ Column {
             tones: root.tones
             label: "Next month"
             icon: "󰅂"; fallback: "›"
-            onActivated: root.browse(1, pointerActivation)
+            onActivated: byPointer => root.browse(1, byPointer)
         }
     }
     Item {

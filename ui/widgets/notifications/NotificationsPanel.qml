@@ -243,14 +243,14 @@ Column {
             label: root.stateSource.canUndo ? "Undo" : "Clear all"
             width: 88
             backgroundColor: Qt.alpha(tones.ink, 0.07)
-            onActivated: {
+            onActivated: byPointer => {
                 if (root.stateSource.canUndo) {
                     root.stateSource.undoClear()
-                    batchMotion.run(true, pointerActivation)
+                    batchMotion.run(true, byPointer)
                     return
                 }
                 list.hideKeys(rows.keys(), true)
-                batchMotion.run(false, pointerActivation)
+                batchMotion.run(false, byPointer)
             }
         }
     }

@@ -88,7 +88,7 @@ Item {
                 id: back
                 visible: root.searching
                 tones: root.tones
-                onActivated: root.closeSearch(pointerActivation)
+                onActivated: byPointer => root.closeSearch(byPointer)
             }
             PanelTitle {
                 visible: root.searching
@@ -281,13 +281,13 @@ Item {
                     hover.keyboardNavigation = true
                     rows.itemAt((index + step + rows.count) % rows.count).forceActiveFocus()
                 }
-                onActivated: {
+                onActivated: byPointer => {
                     const hour = root.reading.hour
                     const next = forecast.hours.find(h => h.hour >= hour) ?? forecast.hours[0]
                     root.followToday = index === 0
                     if (!chosen) root.selectedTime = next.time
                     root.weekly = false
-                    if (!pointerActivation) chart.focusChart()
+                    if (!byPointer) chart.focusChart()
                 }
                 Label {
                     x: Style.rowInset
@@ -346,11 +346,11 @@ Item {
             label: root.weather.stale ? (enabled ? "Stale · Retry" : "Updating…")
                 : root.narrow ? "Rain ≤30 min" : "Rain within 30 min"
             backgroundColor: Qt.alpha(tones.accent, 0.12)
-            onActivated: {
+            onActivated: byPointer => {
                 if (root.weather.stale) root.weather.updateForecast()
                 else {
                     root.inspectRain()
-                    if (!pointerActivation) chart.focusChart()
+                    if (!byPointer) chart.focusChart()
                 }
             }
         }

@@ -500,7 +500,7 @@ class MediaTest(SwayTest):
                 else if (action === "seekPreview") keys.mouseMove(item, item.width / 2, 18)
                 else if (action === "seekFine") keys.mouseDrag(item, 30, 18, 92, 0, Qt.LeftButton, Qt.ShiftModifier)
                 else if (action === "seekKey") keys.keyClick(Qt.Key_Left)
-                else item.activated()
+                else item.activated(false)
                 return ""
             }
         """))

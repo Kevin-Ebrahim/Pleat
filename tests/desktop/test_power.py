@@ -221,7 +221,7 @@ fi
         Qt.callLater(() => {
             console.log("RESULT", JSON.stringify(labels(panel)))
             const disclosure = panel.item.children.find(c => c.Accessible.name === "Battery details")
-            disclosure.activated()
+            disclosure.activated(false)
             Qt.callLater(() => {
                 console.log("RESULT", JSON.stringify(labels(panel)))
                 console.log("RESULT", JSON.stringify([panel.item.handleEscape(), panel.item.handleEscape()]))

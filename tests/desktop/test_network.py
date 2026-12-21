@@ -64,7 +64,7 @@ ShellRoot {
     }
     function press(label) {
         const button = find(item => item.enabled && item.label === label)
-        button.activated()
+        button.activated(false)
     }
     function labelY(item, label) {
         if (item.visible && item.text === label) return item.mapToItem(page, 0, 0).y

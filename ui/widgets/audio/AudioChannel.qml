@@ -21,7 +21,7 @@ Item {
         label: (root.channel.muted ? "Unmute " : "Mute ") + root.title.toLowerCase()
         labelOpacity: 0
         backgroundColor: root.channel.muted ? Qt.alpha(root.warning, 0.13) : tones.line
-        onActivated: root.channel.toggleMute(pointerActivation)
+        onActivated: byPointer => root.channel.toggleMute(byPointer)
         SwapGlyph {
             anchors.centerIn: parent
             family: root.tones.family

@@ -31,7 +31,7 @@ WidgetState {
         }
     }
 
-    onTrigger: toggle()
+    onActionRequested: toggle()
 
     function toggle() {
         if (spec.action && !writing && !requested && requestedEnabled === null) {

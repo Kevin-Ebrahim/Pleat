@@ -76,6 +76,6 @@ WidgetState {
     function launch() {
         if (canLaunch) Quickshell.execDetached(spec.monitor)
     }
-    onTrigger: launch()
+    onActionRequested: launch()
     panel: Component { ResourcePanel { source: root } }
 }

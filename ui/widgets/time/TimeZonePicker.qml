@@ -21,7 +21,7 @@ SearchList {
             PanelBackButton {
                 id: backButton
                 tones: root.tones
-                onActivated: root.back(pointerActivation)
+                onActivated: byPointer => root.back(byPointer)
             }
             PanelTitle {
                 tones: root.tones
