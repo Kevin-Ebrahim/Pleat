@@ -43,6 +43,25 @@ class CreationTest(unittest.TestCase):
         self.assertEqual(result.returncode, code, output)
         return output
 
+    def test_skill_manifests_pass_standalone_validation(self):
+        package = self.home / "sample"
+        package.mkdir()
+        for name in ("backup-status", "fetch-prs", "profile", "light"):
+            helper = package / name
+            helper.touch(mode=0o755)
+        (package / "Panel.qml").touch()
+        references = ROOT / "config/skills/pleat-widget/references"
+        for guide in ("manifest.md", "activities.md"):
+            examples = (references / guide).read_text().split("```yaml\n")[1:]
+            self.assertTrue(examples, guide)
+            for example in examples:
+                manifest = example.split("```")[0]
+                with self.subTest(guide=guide, manifest=manifest):
+                    (package / "widget.yaml").write_text(manifest)
+                    result = subprocess.run([ROOT / "pleat", "widget", "check", package],
+                                            env=self.env, capture_output=True, text=True, timeout=5)
+                    self.assertEqual(result.returncode, 0, result.stderr)
+
     def test_retries_invalid_answers_and_leaves_existing_widgets_alone(self):
         output = self.new(b"BadName\nreading-note\n0\nPoPuP\nmaybe\nNo\n")
         for description in ("reminder", "copy button", "dynamic island"):
@@ -283,7 +302,12 @@ Item {
         qml.write_text(qml.read_text().replace("id: tally", '''id: tally
     readonly property var received: widget.spec.settings.increment
     onReceivedChanged: console.log("TYPE", typeof received, received)
-    Component.onCompleted: console.log("VALUES", increment, unit)'''))
+    readonly property WidgetStore store: WidgetStore { spec: tally.widget.spec }
+    Component.onCompleted: {
+        count = store.load({count: 0}).count
+        console.log("VALUES", increment, unit, count)
+        if (!count) store.save({count: increment})
+    }'''))
         log = self.home / "test.log"
         preview = self.start("env", "-C", package, ROOT / "pleat", "widget", "preview", "--verbose",
                              "--set", "increment=7", "--set", "increment=5", "--set", "unit=rep")
@@ -324,7 +348,7 @@ Item {
         preview.terminate()
         preview.wait(5)
         second = self.start("./pleat", "widget", "preview", package, "--verbose")
-        self.wait_for(lambda: "VALUES 1 mark" in log.read_text())
+        self.wait_for(lambda: "VALUES 1 mark 5" in log.read_text())
         self.assertIsNone(second.poll())
         self.assertEqual(manifest.read_text(), saved)
         self.assertFalse((self.home / ("pleat-osd-" + self.env["WAYLAND_DISPLAY"])).exists())
