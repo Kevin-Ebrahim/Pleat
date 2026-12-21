@@ -39,15 +39,12 @@ PopupTarget {
     readonly property int pillInset: Style.pillInset
     // Keep the hit target stable when hover or pressed styles change the radius.
     readonly property real hitRadius: Math.min(pill.width / 2, pill.height / 2, spec.radius ?? pill.baseRadius)
-    readonly property TrayPanel trayPanel: page?.trayPanel ?? null
-    readonly property var activePin: popupOpen && tray?.isPinned(trayPanel?.selected) ? trayPanel.selected : null
-    readonly property var paint: Style.paint(provider, !dynamicClock && pointer.containsMouse, popupOpen && !activePin, pointer.pressed && pointer.containsMouse)
+    readonly property TrayFace trayFace: pins.item as TrayFace
+    readonly property var paint: Style.paint(provider, !dynamicClock && pointer.containsMouse, popupOpen && !trayFace?.activePin, pointer.pressed && pointer.containsMouse)
     readonly property int cellWidth: spec.padding === undefined ? Style.diameter
         : Math.max(30, glyph.size + 6 + spec.padding * 2)
     readonly property real iconCenter: clock || counter ? width / 2 : face.x + glyph.x + glyph.width / 2
-    // Keep the anchor in bar coordinates while pin changes reflow the widget.
-    onPopupOpenChanged: if (popupOpen && trayPanel) trayPanel.gridCenter = x + iconCenter
-    readonly property real popupCenter: trayPanel && trayPanel.center >= 0 ? trayPanel.center - x : iconCenter
+    readonly property real popupCenter: trayFace?.popupCenter ?? iconCenter
     readonly property bool interactive: Object.values(spec.interactions).some(value => value !== "none")
     visible: provider?.available ?? false
     height: Style.diameter
@@ -96,35 +93,11 @@ PopupTarget {
     Component { id: network; NetworkState { spec: root.spec } }
     Component { id: notifications; NotificationsState { spec: root.spec } }
     Component { id: resourceState; ResourceState { spec: root.spec } }
-    Component {
-        id: systemTray
-        TrayState {
-            spec: root.spec
-            onDismissRequested: pointer => root.page.host.dismiss(!pointer)
-            onMenuRequested: (item, pointer, pinCenter) => {
-                const opening = root.page.host.openNative(root, pointer)
-                showMenu(item, pointer, root.x + (pinCenter < 0 ? root.iconCenter : pinCenter), opening)
-            }
-        }
-    }
+    Component { id: systemTray; TrayState { spec: root.spec } }
     Loader {
         id: pins
-        active: !!root.tray?.pinned.length
-        sourceComponent: Row {
-            Repeater {
-                model: ScriptModel { values: root.tray?.pinned ?? [] }
-                delegate: TrayButton {
-                    required property var modelData
-                    tray: root.tray
-                    entry: modelData
-                    inBar: true
-                    menuOpen: root.activePin === entry
-                    hintsEnabled: !root.popupOpen
-                    width: root.cellWidth
-                    height: root.height
-                }
-            }
-        }
+        active: !!root.tray
+        sourceComponent: TrayFace { slot: root; tray: root.tray }
     }
     Component { id: battery; BatteryState { spec: root.spec } }
     Component { id: weather; WeatherState { spec: root.spec } }

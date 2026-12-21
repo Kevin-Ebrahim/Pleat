@@ -12,11 +12,11 @@ Loader {
     property bool nativeOverride: false
     readonly property bool customPanel: !!options.qml && !nativeOverride
     property real previousWidth: 0
-    readonly property TrayPanel trayPanel: panel as TrayPanel
+    readonly property var presentation: panel?.presentation ?? null
     // A page can lay out its next view before the surface finishes resizing.
-    readonly property real requestedWidth: trayPanel?.destinationWidth ?? options.width ?? Style.popupWidth
-    readonly property real surfaceWidth: trayPanel?.surfaceWidth ?? host.targetWidth
-    readonly property real inset: trayPanel?.padding ?? Style.popupInset
+    readonly property real requestedWidth: presentation?.preferredWidth ?? options.width ?? Style.popupWidth
+    readonly property real surfaceWidth: presentation?.surfaceWidth ?? host.targetWidth
+    readonly property real inset: presentation?.inset ?? Style.popupInset
     width: selected ? Math.max(0, host.targetWidth - 2 * inset) : previousWidth
     height: Math.min(options.height ?? implicitHeight, host.maxHeight)
     // Keep the outgoing layout until the loader releases it. Switching back
@@ -54,7 +54,7 @@ Loader {
     }
     readonly property var surfaceSkin: panel?.panelBackground
         ? Object.assign({}, options, {background: panel.panelBackground}) : options
-    readonly property bool headerless: widget instanceof TrayState && !customPanel
+    readonly property bool headerless: presentation?.headerless ?? false
     property real bodyLimit: Infinity
     sourceComponent: Item {
         id: layout
@@ -117,8 +117,7 @@ Loader {
             contentWidth: width
             contentHeight: body.implicitHeight + (page.headerless && !page.joined ? 0 : 8)
             boundsBehavior: Flickable.StopAtBounds
-            // The host clips the outgoing tray menu while the grid already has its narrower layout.
-            clip: !page.trayPanel?.outgoing || Style.reduced
+            clip: page.presentation?.clipContent ?? true
             readonly property Item focusedControl: body.activeFocus ? Window.activeFocusItem : null
             onFocusedControlChanged: revealFocus()
             onHeightChanged: revealFocus()

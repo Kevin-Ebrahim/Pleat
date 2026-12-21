@@ -32,9 +32,9 @@ class TraySession(SwayTest):
             property var widths: []
             property var frames: []
             FrameAnimation {
-                running: side.visible && (side.fold !== 1 || side.currentPage?.trayPanel?.progress !== 1)
+                running: side.visible && (side.fold !== 1 || side.currentPage?.panel?.progress !== 1)
                 onTriggered: {
-                    const view = side.currentPage?.trayPanel
+                    const view = side.currentPage?.panel
                     if (!view) return
                     const ink = view.children.filter(child => child.visible && (child instanceof GridView || child instanceof TrayMenu))
                     const content = side.viewport

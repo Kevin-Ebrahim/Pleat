@@ -13,6 +13,14 @@ NavigablePanel {
     tones: tray.tones
     backDuration: Style.dismissMs
     property PopupPage islandPage: null
+    readonly property QtObject presentation: QtObject {
+        readonly property real preferredWidth: root.destinationWidth
+        readonly property real surfaceWidth: root.surfaceWidth
+        readonly property int inset: root.padding
+        readonly property bool headerless: true
+        // The host clips the outgoing menu while the grid has its narrower layout.
+        readonly property bool clipContent: !root.outgoing || Style.reduced
+    }
     readonly property real limit: islandPage && isFinite(islandPage.bodyLimit) ? islandPage.bodyLimit : 480
     readonly property int padding: 12
     readonly property int tileWidth: 76
