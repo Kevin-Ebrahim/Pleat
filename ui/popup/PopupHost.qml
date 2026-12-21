@@ -137,11 +137,26 @@ Surface {
     }
 
     function toggle(target, source = target, island = null, pin = false, immediate = false) {
-        if (!source?.visible || !target?.provider?.available || !target.spec.popup) return
-        if (owner === target && anchor === source && trigger === island && opened) {
+        if (opened && owner === target && anchor === source && trigger === island && !currentPage?.nativeOverride) {
             dismiss(immediate)
             return
         }
+        open(target, source, island, pin, immediate)
+    }
+
+    // Dedicated actions need the built-in panel even when the ordinary click
+    // opens a custom popup. Reopening the same destination preserves focus.
+    function openNative(target, byPointer) {
+        return open(target, target, null, false, !byPointer, true)
+    }
+
+    function open(target, source, island, pin, immediate, native = false) {
+        if (!source?.visible || !target?.provider?.available || !target.spec.popup) return false
+        const page = islandSurface ? target.islandPage : target.page
+        const override = native && !!target.spec.popup.qml
+        if (opened && owner === target && anchor === source && trigger === island && page.nativeOverride === override)
+            return false
+        page.nativeOverride = override
         const switching = !!peer?.opened || (moving && !opened)
         instant = immediate || target.spec.popup.duration === 0
         if (owner !== target || trigger !== island) select(target, island)
@@ -153,6 +168,7 @@ Surface {
         if (moving && instant) motion.finish()
         forceActiveFocus()
         widget.refresh()
+        return true
     }
 
     function dismiss(immediate = false, switching = false) {

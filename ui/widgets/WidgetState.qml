@@ -38,6 +38,9 @@ QtObject {
     signal feedback(int level, bool muted)
     signal statusFeedback(string label, string value)
     signal activityCompleted(string message)
+    property bool alertActive: false
+    signal alertRequested(string message)
+    signal alertActivated()
 
     // Accumulate high-resolution touchpad events until a whole step is available.
     property bool fineScroll: false

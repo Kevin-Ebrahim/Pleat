@@ -59,6 +59,7 @@ class TraySession(SwayTest):
             function drive(name: string, button: string): string {
                 function find(parent, name) {
                     if (!parent.visible) return null
+                    if (name === "custom" && parent.objectName === name) return parent
                     if (name === "divider" && parent.separator === true) return parent
                     if (parent instanceof PanelTitle && name === "heading " + parent.text) return parent
                     if (parent instanceof PanelHint && name === "tip" && parent.active) return parent
@@ -339,6 +340,29 @@ class TrayTest(TraySession):
         self.assertEqual(self.ipc("focus"), "Event 103")
         self.click("key", "Return")
         self.action("Calendar Event 103 clicked")
+
+    def test_pin_menu_and_custom_grid_popup_have_separate_destinations(self):
+        self.app("Signal")
+        self.wait_for(lambda: self.status()[0])
+        self.click("tray")
+        self.click("Signal", "right")
+        self.click("Pin to bar")
+        self.wait_for(lambda: self.status()[2]["pinned"] == 1)
+        self.host.terminate()
+        self.host.wait(5)
+        (self.home / "Custom.qml").write_text(
+            'import QtQuick\nItem { required property var widget; implicitHeight: 80; objectName: "custom" }')
+        layout = self.home / "pleat.yaml"
+        layout.write_text(layout.read_text().replace("duration: 0", "duration: 0, qml: Custom.qml"))
+        self.env["PLEAT_SNAPSHOT"] = json.dumps(snapshot(layout))
+        self.launch()
+        self.click("pin Signal", "right")
+        self.click("Unpin from bar", "probe")
+        self.click("tray")
+        self.click("custom", "probe")
+        self.click("pin Signal", "right")
+        self.click("Unpin from bar")
+        self.wait_for(lambda: self.status()[2]["pinned"] == 0)
 
     def test_pin_across_restart_and_use_app_menus(self):
         self.assertFalse(self.status()[0])

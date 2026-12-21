@@ -114,6 +114,7 @@ Item {
 
     Connections {
         target: root.weather
+        function onAlertActivated() { root.inspectRain() }
         function onLocationKeyChanged() {
             root.weekly = false
             root.selectedTime = 0

@@ -65,6 +65,7 @@ WidgetState {
     panel: Component { TrayPanel { tray: root } }
 
     signal menuRequested(var item, bool pointer, real pinCenter)
+    signal showMenu(var item, bool pointer, real anchor, bool opening)
     signal dismissRequested(bool pointer)
     function activate(item, button, pointer, pinCenter) {
         if (!item) return

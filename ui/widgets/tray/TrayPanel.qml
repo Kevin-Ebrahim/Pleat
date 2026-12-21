@@ -147,6 +147,9 @@ NavigablePanel {
     }
     Connections {
         target: root.tray
+        function onShowMenu(item, pointer, anchor, opening) {
+            if (root.islandPage?.presented) root.showMenu(item, pointer, anchor, opening)
+        }
         function onItemsChanged() {
             slots.sync(root.tray.items)
             if (root.selected && !root.tray.items.includes(root.selected)) root.menu = null

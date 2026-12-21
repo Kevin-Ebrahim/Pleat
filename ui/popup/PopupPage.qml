@@ -9,6 +9,8 @@ Loader {
     required property WidgetState widget
     required property bool selected
     required property PopupHost host
+    property bool nativeOverride: false
+    readonly property bool customPanel: !!options.qml && !nativeOverride
     property real previousWidth: 0
     readonly property TrayPanel trayPanel: panel as TrayPanel
     // A page can lay out its next view before the surface finishes resizing.
@@ -52,7 +54,7 @@ Loader {
     }
     readonly property var surfaceSkin: panel?.panelBackground
         ? Object.assign({}, options, {background: panel.panelBackground}) : options
-    readonly property bool headerless: widget instanceof TrayState && !options.qml
+    readonly property bool headerless: widget instanceof TrayState && !customPanel
     property real bodyLimit: Infinity
     sourceComponent: Item {
         id: layout
@@ -149,7 +151,7 @@ Loader {
                 sourceComponent: {
                     if (!page.widget) return null
                     if (page.joined && page.widget.compactPanel) return page.widget.compactPanel
-                    return page.options.qml ? custom : page.widget.panel ?? standard
+                    return page.customPanel ? custom : page.widget.panel ?? standard
                 }
             }
         }
