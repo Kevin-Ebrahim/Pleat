@@ -143,10 +143,12 @@ faint to click. Pass the `byPointer` argument from `PanelButton.activated`
 to actions that animate on click. Keyboard and accessibility actions
 pass false. Providers receive the same argument in `onActionRequested`.
 
-An ordinary click toggles the configured popup. A pinned app or rain
-alert calls `PopupHost.openNative` before the provider signals its panel.
-The panel handles the request even if it was already open. For example,
-the tray can switch apps without closing the menu first.
+An ordinary click toggles the configured popup. `PopupHost.open` takes
+a destination widget and an optional anchor. Pinned apps and rain alerts
+request the built-in panel with `native: true`. Once the tray grid is open,
+its panel handles menu navigation locally. If a timer opened the tray,
+the menu and grid both stay anchored to the timer. Clicking a pin in
+the bar gives the popup a new anchor.
 
 A panel's `handleEscape()` returns true when it handles the key. Media
 cancels a queue drag before leaving the queue. On return,

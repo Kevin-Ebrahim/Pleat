@@ -141,26 +141,24 @@ Surface {
             dismiss(immediate)
             return
         }
-        open(target, source, island, pin, immediate)
+        open(target, {anchor: source, island, pin, immediate})
     }
 
-    // Dedicated actions need the built-in panel even when the ordinary click
-    // opens a custom popup. Reopening the same destination preserves focus.
-    function openNative(target, byPointer) {
-        return open(target, target, null, false, !byPointer, true)
-    }
-
-    function open(target, source, island, pin, immediate, native = false) {
+    // Reopening the same destination preserves focus. A dedicated action
+    // can request native content independently of its originating control.
+    function open(target, request = {}) {
+        const source = request.anchor ?? target
         if (!source?.visible || !target?.provider?.available || !target.spec.popup) return false
+        const island = request.island ?? null
         const page = islandSurface ? target.islandPage : target.page
-        const override = native && !!target.spec.popup.qml
+        const override = !!request.native && !!target.spec.popup.qml
         if (opened && owner === target && anchor === source && trigger === island && page.nativeOverride === override)
             return false
         page.nativeOverride = override
         const switching = !!peer?.opened || (moving && !opened)
-        instant = immediate || target.spec.popup.duration === 0
+        instant = !!request.immediate || target.spec.popup.duration === 0
         if (owner !== target || trigger !== island) select(target, island)
-        pinned = pin
+        pinned = !!request.pin
         anchor = source
         if (!opened) travel = 1 - fold
         if (switching && !instant && !Style.reduced) motion.begin(peer, root)

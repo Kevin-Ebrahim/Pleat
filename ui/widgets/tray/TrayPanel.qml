@@ -31,7 +31,10 @@ NavigablePanel {
     readonly property real destinationWidth: selected ? menuWidth : gridWidth
     property real previousWidth: 0
     property real startProgress: 0
+    // Capture once per presentation or anchor change. Pinning can reflow the bar.
+    readonly property StatusWidget gridAnchor: islandPage?.presented ? islandPage.host.anchor : null
     property real gridCenter: -1
+    onGridAnchorChanged: if (gridAnchor) gridCenter = gridAnchor.x + gridAnchor.iconCenter
     property real previousCenter: -1
     property real pinCenter: -1
     readonly property real destinationCenter: selected ? pinCenter : gridCenter
@@ -210,6 +213,7 @@ NavigablePanel {
             width: grid.cellWidth
             height: grid.cellHeight
             showHover: hover.hoverEnabled
+            onMenuRequested: byPointer => root.showMenu(entry, byPointer, root.gridCenter, false)
         }
     }
     // Alternate menu instances so a pin switch never replaces live rows mid-fade.

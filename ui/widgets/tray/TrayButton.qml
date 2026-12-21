@@ -25,7 +25,7 @@ MouseArea {
     }
     readonly property int iconSize: inBar ? Math.min(height - 6, tray.spec.size ?? 20) : 28
     acceptedButtons: Qt.LeftButton | Qt.MiddleButton | Qt.RightButton
-    readonly property real pinCenter: inBar ? x + width / 2 : -1
+    signal menuRequested(bool byPointer)
     readonly property bool highlighted: showHover && hover.hovered
     HoverHandler {
         id: hover
@@ -36,7 +36,10 @@ MouseArea {
     Accessible.name: name
     Accessible.description: details
     function activate(button = Qt.LeftButton, pointer = false) {
-        tray.activate(entry, button, pointer, pinCenter)
+        if (!entry) return
+        if (button === Qt.RightButton || (button === Qt.LeftButton && entry.onlyMenu))
+            menuRequested(pointer)
+        else tray.activate(entry, button, pointer)
     }
     Accessible.onPressAction: activate()
     onClicked: mouse => activate(mouse.button, true)

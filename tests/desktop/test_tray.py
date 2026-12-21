@@ -11,6 +11,7 @@ from .sway import SwayTest
 
 
 class TraySession(SwayTest):
+    islands = "[{widgets: [tray]}]"
     options = ""
 
     def setUp(self):
@@ -20,7 +21,7 @@ class TraySession(SwayTest):
         self.start("dbus-daemon", "--session", "--nofork", "--address=" + address)
         self.wait_for((self.home / "bus").is_socket)
         layout = self.home / "pleat.yaml"
-        layout.write_text("islands: [{widgets: [tray]}]\n" + self.options)
+        layout.write_text(f"islands: {self.islands}\n" + self.options)
         self.env.update(PLEAT_SNAPSHOT=json.dumps(snapshot(layout)), PLEAT_EXECUTABLE=str(ROOT / "pleat"))
         self.shell = shutil.copytree(ROOT / "ui", self.home / "ui")
         source = self.shell / "shell.qml"
@@ -30,6 +31,7 @@ class TraySession(SwayTest):
             property Item savedPin: null
             property var heights: []
             property var widths: []
+            property var origins: []
             property var frames: []
             FrameAnimation {
                 running: side.visible && (side.fold !== 1 || side.currentPage?.panel?.progress !== 1)
@@ -47,6 +49,7 @@ class TraySession(SwayTest):
             }
             Connections {
                 target: side
+                function onOriginChanged() { if (side.opened) panel.origins.push(side.origin) }
                 function onWidthChanged() {
                     if (side.opened && side.fold === 1)
                         panel.widths.push([side.width, side.viewport.width])
@@ -85,6 +88,11 @@ class TraySession(SwayTest):
                         settled: page && page.progress === 1 && page.implicitHeight === page.contentHeight,
                         hint: !!find(panel.contentItem, "tip")})
                 }
+                if (name === "origins") {
+                    const history = panel.origins
+                    panel.origins = []
+                    return JSON.stringify(history)
+                }
                 if (name === "frames") {
                     const history = panel.frames
                     panel.frames = []
@@ -106,7 +114,7 @@ class TraySession(SwayTest):
                     return "ok"
                 }
                 if (name === "focus") return bar.Window.activeFocusItem?.name ?? bar.Window.activeFocusItem?.label ?? ""
-                const target = name === "tray" ? tray : find(panel.contentItem, name)
+                const target = name === "tray" || name === "timer" ? bar.findWidget(name) : find(panel.contentItem, name)
                 if (button === "enabled") return String(target?.enabled)
                 if (button === "description") return target?.Accessible.description ?? ""
                 if (button === "hint") return target?.hint ?? ""
@@ -150,6 +158,9 @@ class TraySession(SwayTest):
 
     def click(self, name, button="left"):
         self.wait_for(lambda: self.ipc(name, button) == "ok")
+
+    def frame(self):
+        return json.loads(self.ipc("frame"))
 
     def status(self):
         return json.loads(self.ipc("status"))
@@ -353,13 +364,25 @@ class TrayTest(TraySession):
         (self.home / "Custom.qml").write_text(
             'import QtQuick\nItem { required property var widget; implicitHeight: 80; objectName: "custom" }')
         layout = self.home / "pleat.yaml"
-        layout.write_text(layout.read_text().replace("duration: 0", "duration: 0, qml: Custom.qml"))
+        layout.write_text(layout.read_text().replace("duration: 0", "qml: Custom.qml"))
         self.env["PLEAT_SNAPSHOT"] = json.dumps(snapshot(layout))
         self.launch()
         self.click("pin Signal", "right")
         self.click("Unpin from bar", "probe")
         self.click("tray")
         self.click("custom", "probe")
+        self.wait_for(lambda: self.frame()["fold"] == 1)
+        grid = self.frame()["origin"]
+        self.click("pin Signal", "right")
+        self.wait_for(lambda: self.frame()["settled"])
+        pin = self.frame()["origin"]
+        self.ipc("origins")
+        self.click("Back")
+        self.wait_for(lambda: self.frame()["settled"])
+        origins = json.loads(self.ipc("origins"))
+        self.assertTrue(any(pin < x < grid for x in origins), origins)
+        self.assertGreaterEqual(min(origins), pin - 1, origins)
+        self.assertAlmostEqual(self.frame()["origin"], grid)
         self.click("pin Signal", "right")
         self.click("Unpin from bar")
         self.wait_for(lambda: self.status()[2]["pinned"] == 0)
@@ -411,10 +434,30 @@ class TrayTest(TraySession):
                             r"TypeError|ReferenceError|Binding loop|Cannot assign|Unable to assign|WARN.*\b(?:qml|js)\b")
 
 
-class TrayMotionTest(TraySession):
-    def frame(self):
-        return json.loads(self.ipc("frame"))
+class TrayRedirectTest(TraySession):
+    islands = "[{position: left, widgets: [timer]}, {position: right, widgets: [tray]}]"
+    options = 'widgets: {timer: {interactions: {left: "popup:tray"}}}'
 
+    def test_grid_navigation_keeps_the_trigger_until_a_pin_opens_its_own_menu(self):
+        self.app("Mail")
+        self.wait_for(lambda: self.status()[0])
+        self.click("timer")
+        self.wait_for(lambda: self.frame()["fold"] == 1)
+        origin = self.frame()["origin"]
+        self.assertLess(origin, float(self.ipc("tray", "center")))
+        self.click("Mail", "right")
+        self.click("Pin to bar")
+        self.click("pin Mail", "probe")
+        self.assertAlmostEqual(self.frame()["origin"], origin)
+        self.click("Back")
+        self.wait_for(lambda: self.frame()["settled"])
+        self.assertAlmostEqual(self.frame()["origin"], origin)
+        self.click("pin Mail", "right")
+        self.click("Unpin from bar", "probe")
+        self.assertAlmostEqual(self.frame()["origin"], float(self.ipc("pin Mail", "center")))
+
+
+class TrayMotionTest(TraySession):
     def assert_fold(self):
         frames = json.loads(self.ipc("frames"))
         insets = [inset for fold, opacity, _, _, inset in frames if 0 < fold < 1 and opacity > 0]

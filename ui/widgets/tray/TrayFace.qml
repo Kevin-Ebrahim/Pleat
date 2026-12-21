@@ -11,21 +11,9 @@ Row {
     readonly property var activePin: slot.popupOpen && tray.isPinned(panel?.selected) ? panel.selected : null
     readonly property bool highlighted: !!activePin
     readonly property real popupCenter: panel && panel.center >= 0 ? panel.center - slot.x : slot.iconCenter
-    // Keep the anchor in bar coordinates while pin changes reflow the widget.
-    Connections {
-        target: root.slot
-        function onPopupOpenChanged() {
-            if (root.slot.popupOpen && root.panel) root.panel.gridCenter = root.slot.x + root.slot.iconCenter
-        }
-    }
     Connections {
         target: root.tray
         function onDismissRequested(pointer) { root.slot.page.host.dismiss(!pointer) }
-        function onMenuRequested(item, pointer, pinCenter) {
-            const opening = root.slot.page.host.openNative(root.slot, pointer)
-            const center = pinCenter < 0 ? root.slot.iconCenter : pinCenter
-            root.tray.showMenu(item, pointer, root.slot.x + center, opening)
-        }
     }
     Repeater {
         model: ScriptModel { values: root.tray.pinned }
@@ -34,6 +22,11 @@ Row {
             tray: root.tray
             entry: modelData
             inBar: true
+            onMenuRequested: byPointer => {
+                const slot = root.slot
+                const opening = slot.page.host.open(slot, {native: true, immediate: !byPointer})
+                root.tray.showMenu(entry, byPointer, slot.x + x + width / 2, opening)
+            }
             menuOpen: root.activePin === entry
             hintsEnabled: !root.slot.popupOpen
             width: root.slot.cellWidth

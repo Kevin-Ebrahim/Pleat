@@ -29,7 +29,7 @@ Item {
     Connections {
         target: root.islandFeedback.completion
         function onActivated(slot: StatusWidget) {
-            slot.page.host.openNative(slot, true)
+            slot.page.host.open(slot, {native: true})
             if (slot.page.presented) slot.provider.alertActivated()
         }
     }
