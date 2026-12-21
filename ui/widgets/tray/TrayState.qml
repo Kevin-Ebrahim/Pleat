@@ -6,6 +6,7 @@ import "TrayText.js" as TrayText
 
 WidgetState {
     id: root
+    attentionText: "needs attention"
     readonly property var items: SystemTray.items.values
     readonly property WidgetStore store: WidgetStore { spec: root.spec }
     property var pins: []
@@ -58,7 +59,7 @@ WidgetState {
         }
         store.save(pins)
     }
-    readonly property bool attention: items.some(item => !isPinned(item) && item.status === Status.NeedsAttention)
+    attention: items.some(item => !isPinned(item) && item.status === Status.NeedsAttention)
     available: items.length > 0
     active: attention
     data: ({count: items.length, pinned: pinned.length, attention})

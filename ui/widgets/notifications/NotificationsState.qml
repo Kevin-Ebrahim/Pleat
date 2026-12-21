@@ -5,6 +5,9 @@ import Quickshell.Io
 
 WidgetState {
     id: root
+    attention: unread
+    attentionText: "unread notifications"
+    animateIcon: true
     property bool connected: false
     property bool dnd: false
     property bool unavailable: false

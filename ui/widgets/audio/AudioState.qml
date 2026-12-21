@@ -4,6 +4,7 @@ import "../.."
 
 WidgetState {
     id: root
+    animateIcon: playback.animateMute
     readonly property AudioDevice playback: AudioDevice { output: true }
     readonly property AudioDevice capture: AudioDevice { output: false }
 

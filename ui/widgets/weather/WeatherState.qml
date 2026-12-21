@@ -6,6 +6,7 @@ import "../.."
 
 WidgetState {
     id: root
+    labelSample: "-88°"
     readonly property string executable: Quickshell.env("PLEAT_EXECUTABLE") || Quickshell.shellDir + "/../pleat"
     readonly property WidgetStore store: WidgetStore { spec: root.spec }
     readonly property string defaults: JSON.stringify(spec.location ?? null)

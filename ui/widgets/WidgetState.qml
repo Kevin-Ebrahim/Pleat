@@ -13,6 +13,11 @@ QtObject {
     property string activityText: ""
     property bool failed: false
     property string symbol: ""
+    property bool attention: false
+    property string attentionText: ""
+    property string labelSample: ""
+    property bool animateIcon: false
+    property bool rightActionEnabled: true
     property string suffix: ""
     property var data: ({})
     property Component panel

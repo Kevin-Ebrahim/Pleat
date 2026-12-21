@@ -6,6 +6,8 @@ import "../.."
 
 WidgetState {
     id: root
+    labelSample: "100%"
+    rightActionEnabled: shortcut
     readonly property var metrics: spec.metrics
     property string selected: ""
     property var modes: ({})

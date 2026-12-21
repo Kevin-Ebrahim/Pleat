@@ -9,6 +9,7 @@ Row {
     required property TrayState tray
     readonly property TrayPanel panel: slot.page?.panel as TrayPanel
     readonly property var activePin: slot.popupOpen && tray.isPinned(panel?.selected) ? panel.selected : null
+    readonly property bool highlighted: !!activePin
     readonly property real popupCenter: panel && panel.center >= 0 ? panel.center - slot.x : slot.iconCenter
     // Keep the anchor in bar coordinates while pin changes reflow the widget.
     Connections {
