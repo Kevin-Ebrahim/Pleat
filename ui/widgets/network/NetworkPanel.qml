@@ -52,7 +52,7 @@ NavigablePanel {
         stateSource.error = ""
         profile = saved
         details = true
-        detailView.forceActiveFocus()
+        navigationFocus.enter(saved ? null : card, detailView)
         if (forget) detailView.requestForget(byPointer)
     }
     function closeDetails(byPointer = false) {
@@ -61,8 +61,7 @@ NavigablePanel {
         details = false
         profile = null
         if (fromSaved && !byPointer) picker.focusResults()
-        else if (connection && !byPointer) card.forceActiveFocus()
-        else root.forceActiveFocus()
+        else navigationFocus.restore(byPointer || !connection)
     }
     function backFromDetails(byPointer = false) {
         if (!detailView.cancelForget(byPointer)) closeDetails(byPointer)

@@ -224,14 +224,15 @@ fi
             disclosure.activated()
             Qt.callLater(() => {
                 console.log("RESULT", JSON.stringify(labels(panel)))
-                disclosure.activated()
+                console.log("RESULT", JSON.stringify([panel.item.handleEscape(), panel.item.handleEscape()]))
                 console.log("RESULT", JSON.stringify(labels(panel)))
                 Qt.quit()
             })
         })
     }
 """)
-        compact, expanded, closed = readings
+        compact, expanded, handled, closed = readings
+        self.assertEqual(handled, [True, False])
         for labels in [compact, closed]:
             self.assertIn("Show details", labels)
             self.assertIn("10.0 W out", labels)

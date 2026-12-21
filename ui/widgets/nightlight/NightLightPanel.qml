@@ -21,13 +21,7 @@ Item {
     }
     implicitHeight: disclosure.y + disclosure.height + (editor.height + 9) * disclosure.heightFraction
 
-    function handleEscape() {
-        if (disclosure.expanded) {
-            disclosure.toggle()
-            disclosure.forceActiveFocus()
-        } else return false
-        return true
-    }
+    function handleEscape() { return disclosure.collapseAndFocus() }
 
     RadioToggle {
         id: power

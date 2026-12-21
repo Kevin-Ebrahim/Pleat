@@ -99,6 +99,7 @@ NavigablePanel {
             if (finding) navigate(byPointer, false)
             finding = searching = false
             picker.reset()
+            navigationFocus.restore(byPointer)
         }
     }
     function handleEscape() {
@@ -363,8 +364,7 @@ NavigablePanel {
                 root.navigate(pointerActivation)
                 root.finding = true
                 root.startScan()
-                if (pointerActivation) root.forceActiveFocus()
-                else picker.searchField.input.forceActiveFocus()
+                root.navigationFocus.enter(pairButton, pointerActivation ? null : picker.searchField.input)
             }
         }
         PanelField {

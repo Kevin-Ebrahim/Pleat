@@ -5,6 +5,7 @@ Item {
     id: root
     required property var tones
     required property real contentHeight
+    readonly property PanelFocus navigationFocus: PanelFocus { panel: root }
     property real progress: 1
     property int backDuration: Style.navigationMs
     property bool animateLateResize: false

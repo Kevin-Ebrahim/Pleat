@@ -18,6 +18,8 @@ Item {
     readonly property string status: warning || (info.discharging ? "On battery" : info.status)
     implicitHeight: disclosure.y + disclosure.height + details.height * disclosure.heightFraction
 
+    function handleEscape() { return disclosure.collapseAndFocus() }
+
     component Label: Text {
         font.family: root.tones.family
         font.pixelSize: root.narrow ? 11 : 12

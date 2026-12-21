@@ -32,11 +32,10 @@ NavigablePanel {
         pointerNavigation = byPointer
         navigate(byPointer, show)
         showingQueue = show
-        forceActiveFocus()
-        if (!byPointer) {
-            if (show) queueView?.focusList()
-            else queueButton?.forceActiveFocus()
-        }
+        if (show) {
+            navigationFocus.enter(queueButton, null)
+            if (!byPointer) queueView?.focusList()
+        } else navigationFocus.restore(byPointer)
     }
     function handleEscape() {
         if (!showingQueue) return false

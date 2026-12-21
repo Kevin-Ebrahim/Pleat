@@ -21,13 +21,14 @@ Column {
         function onAvailableChanged() { root.settings = false }
     }
 
-    function showSettings(value) {
-        settings = value
-        forceActiveFocus()
+    PanelFocus { id: navigation; panel: root }
+    function closeSettings(byPointer = false) {
+        settings = false
+        navigation.restore(byPointer)
     }
     function handleEscape() {
-        if (settings) showSettings(false)
-        else return false
+        if (!settings) return false
+        closeSettings()
         return true
     }
     readonly property Component panelHeader: Component {
@@ -36,7 +37,7 @@ Column {
                 id: backButton
                 visible: root.settings
                 tones: root.tones
-                onActivated: root.showSettings(false)
+                onActivated: root.closeSettings(pointerActivation)
             }
             PanelTitle {
                 tones: root.tones
@@ -51,7 +52,10 @@ Column {
                 tones: root.tones
                 label: "Brightness automation"
                 icon: "󰒓"; fallback: "⚙"
-                onActivated: root.showSettings(true)
+                onActivated: {
+                    root.settings = true
+                    navigation.enter(gear, pointerActivation ? null : backButton)
+                }
             }
         }
     }

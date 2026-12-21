@@ -41,6 +41,7 @@ SwipeDismiss 1.0 components/SwipeDismiss.qml
 SwapGlyph 1.0 components/SwapGlyph.qml
 PanelBackButton 1.0 components/PanelBackButton.qml
 PanelButton 1.0 components/PanelButton.qml
+PanelFocus 1.0 components/PanelFocus.qml
 PanelField 1.0 components/PanelField.qml
 PanelHint 1.0 components/PanelHint.qml
 PanelIconButton 1.0 components/PanelIconButton.qml

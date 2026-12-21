@@ -35,15 +35,16 @@ Item {
 
     property bool searching: false
     readonly property WeatherCityPicker cityPicker: picker.item as WeatherCityPicker
-    function openSearch() {
+    PanelFocus { id: navigation; panel: root }
+    function openSearch(control) {
         searching = true
         picker.active = true
-        cityPicker.searchField.input.forceActiveFocus()
+        navigation.enter(control, cityPicker.searchField.input)
     }
-    function closeSearch() {
+    function closeSearch(byPointer = false) {
         searching = false
         cityPicker.reset()
-        forceActiveFocus()
+        navigation.restore(byPointer)
     }
     function handleEscape() {
         if (!searching) return false
@@ -61,7 +62,7 @@ Item {
                 tones: root.tones
                 label: ""
                 Accessible.name: "Choose city, " + name.text
-                onActivated: root.openSearch()
+                onActivated: root.openSearch(trigger)
                 PanelTitle {
                     id: name
                     x: Style.rowInset
@@ -87,7 +88,7 @@ Item {
                 id: back
                 visible: root.searching
                 tones: root.tones
-                onActivated: root.closeSearch()
+                onActivated: root.closeSearch(pointerActivation)
             }
             PanelTitle {
                 visible: root.searching
@@ -105,9 +106,9 @@ Item {
         visible: root.searching
         sourceComponent: WeatherCityPicker {
             weather: root.weather
-            onChosen: city => {
+            onChosen: (city, byPointer) => {
                 root.weather.selectCity(city)
-                root.closeSearch()
+                root.closeSearch(byPointer)
             }
         }
     }
@@ -123,7 +124,7 @@ Item {
     }
 
     function inspectRain() {
-        if (searching) closeSearch()
+        if (searching) closeSearch(true)
         const end = weather.forecast?.rain_at
         if (!end) return
         for (let i = 0; i < days.length; ++i) {
