@@ -19,6 +19,7 @@ class BluetoothTest(SwayTest):
             print("MockService 1.0 MockService.qml", file=f)
         (shell / "shell.qml").write_text("""
 import QtQuick
+import QtTest
 import Quickshell
 import Quickshell.Bluetooth
 
@@ -32,6 +33,7 @@ ShellRoot {
     Window {
         visible: true
         width: 360; height: 600
+        TestCase { id: keys; when: false }
         Loader { id: header; width: 282; height: 32; sourceComponent: page.item?.panelHeader ?? null }
         Loader { id: page; y: 50; width: 318; sourceComponent: provider.panel; onLoaded: item.presented = true }
     }
@@ -180,7 +182,17 @@ exit {int(reject)}
             report(!!button("Search devices", header.item))
             mock.pad.paired = true
             mock.speaker.bonded = true
-            button("Search devices", header.item).activated(false)
+            button("Pair new device").forceActiveFocus()
+            keys.keyClick(Qt.Key_Return)
+            report(page.item.finding)
+            mock.radio.enabled = false
+            mock.radio.enabled = true
+            const search = button("Search devices", header.item)
+            search.activated(false)
+            page.item.handleEscape()
+            report(search.activeFocus, page.item.scanning)
+            keys.keyClick(Qt.Key_Return)
+            report(page.item.searching, page.item.scanning)
             const field = find(page.item, child => child instanceof PanelField && child.hint === "Search devices")
             field.input.text = "KEY"
             field.accepted()
@@ -189,8 +201,15 @@ exit {int(reject)}
             report(page.item.searching, field.input.text)
             page.item.goBack()
             report(page.item.searching, field.input.text)
+            report(search.activeFocus)
+            search.activated(false)
+            mock.pad.paired = false
+            page.item.handleEscape()
+            report(search.visible, page.item.activeFocus)
         """)
-        self.assertEqual(results, [[False], ["Mechanical Keyboard", 1], [True, "KEY"], [False, ""]])
+        self.assertEqual(results, [[False], [True], [True, False], [True, False],
+                                   ["Mechanical Keyboard", 1], [True, "KEY"], [False, ""],
+                                   [True], [False, True]])
 
     def test_battery_warning_and_missing_level(self):
         results = self.run_panel("""
@@ -211,7 +230,11 @@ exit {int(reject)}
     def test_rename_waits_for_bluez(self):
         results = self.run_panel("""
             page.item.select(mock.keyboard)
-            button("Rename", header.item).activated(false)
+            const rename = button("Rename", header.item)
+            rename.activated(false)
+            page.item.handleEscape()
+            report(rename.activeFocus)
+            rename.activated(false)
             const field = find(page.item, child => child.hint === "Device name")
             report(field.input.text)
             field.input.text = '  My "keys"  '
@@ -222,7 +245,7 @@ exit {int(reject)}
             report(provider.busy, page.item.editing, provider.error)
         """)
         self.assert_property("/org/bluez/hci3/dev_00_00_00_00_00_02", "Device1 Alias", json.dumps('My "keys"'))
-        self.assertEqual(results, [["Mechanical Keyboard"], [True, True, "Mechanical Keyboard"],
+        self.assertEqual(results, [[True], ["Mechanical Keyboard"], [True, True, "Mechanical Keyboard"],
                                    [False, False, ""]])
 
     def test_rename_rejection_keeps_editor_open(self):

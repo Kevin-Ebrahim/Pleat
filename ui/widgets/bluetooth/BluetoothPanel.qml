@@ -27,7 +27,8 @@ NavigablePanel {
     readonly property var nearby: devices.filter(d => !d.connected && !stateSource.saved(d))
     property bool finding: false
     property bool searching: false
-    property bool editing: false
+    property Item renameButton
+    readonly property bool editing: !!renameButton
     readonly property bool home: !finding && !selected
     readonly property bool canRename: detail.saved && !detail.confirming
     contentHeight: content.implicitHeight
@@ -69,8 +70,8 @@ NavigablePanel {
             picker.reset()
         }
     }
-    onSelectedChanged: editing = false
-    onCanRenameChanged: if (!canRename) editing = false
+    onSelectedChanged: renameButton = null
+    onCanRenameChanged: if (!canRename) renameButton = null
     Component.onCompleted: if (stateSource.target) selected = stateSource.target
     function select(device, byPointer = false) {
         if ((stateSource.busy && device !== stateSource.target) || !devices.includes(device)) return
@@ -85,11 +86,14 @@ NavigablePanel {
         stateSource.error = ""
         forceActiveFocus()
         if (editing) {
-            editing = false
+            const button = renameButton
+            renameButton = null
+            if (!byPointer) navigationFocus.focus(button)
         } else if (selected) {
             navigate(byPointer, false)
             if (finding && (detail.saved || selected.connected)) {
                 finding = false
+                navigationFocus.origin = null
                 picker.reset()
             }
             selected = null
@@ -113,7 +117,7 @@ NavigablePanel {
     Connections {
         target: root.stateSource
         function onRenamed() {
-            root.editing = false
+            root.renameButton = null
             root.forceActiveFocus()
         }
     }
@@ -127,12 +131,13 @@ NavigablePanel {
     function stopScan() { BluetoothService.stop(root) }
     onPresentedChanged: if (!presented) {
         stopScan()
-        editing = false
+        renameButton = null
     }
     onAdapterChanged: if (scanning) stopScan()
     onReadyChanged: if (!ready) {
         if (scanning) stopScan()
         finding = searching = false
+        navigationFocus.origin = null
         picker.reset()
     }
     Component.onDestruction: if (scanning) stopScan()
@@ -167,14 +172,14 @@ NavigablePanel {
                 onActivated: {
                     if (root.editing) root.saveName()
                     else if (root.selected) {
-                        root.editing = true
+                        root.renameButton = action
                         aliasField.input.text = root.deviceName(root.selected)
                         aliasField.input.forceActiveFocus()
                         aliasField.input.selectAll()
                     } else if (root.searching) root.goBack()
                     else {
                         root.searching = true
-                        picker.searchField.input.forceActiveFocus()
+                        root.navigationFocus.enter(action, picker.searchField.input)
                     }
                 }
             }
