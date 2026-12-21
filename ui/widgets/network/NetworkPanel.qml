@@ -131,14 +131,7 @@ NavigablePanel {
         }
     }
 
-    component Note: Text {
-        width: parent.width
-        textFormat: Text.PlainText
-        wrapMode: Text.Wrap
-        font.family: root.tones.family
-        font.pixelSize: 13
-        color: root.tones.muted
-    }
+    component Note: PanelNote { tones: root.tones }
 
     readonly property Component panelHeader: Component {
         Item {

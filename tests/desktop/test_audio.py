@@ -58,6 +58,20 @@ ShellRoot {
         readings = [json.loads(line.split("RESULT ")[1]) for line in output.splitlines() if "RESULT " in line]
         return readings, output
 
+    def test_ignored_route_restores_the_confirmed_device_and_explains_the_failure(self):
+        readings, output = self.run_channel("""
+                const channel = row.channel
+                const label = row.children.find(item => item instanceof SelectionLabel)
+                const selector = row.children.find(item => item instanceof AudioSelector)
+                channel.requestedDevice = {description: "Headset"}
+                console.log("RESULT", JSON.stringify([selector.pending, selector.displayText]))
+                channel.routeTimeout.triggered()
+                console.log("RESULT", JSON.stringify([selector.pending,
+                    selector.displayText === channel.title(channel.node), label.text, row.canAdjust]))
+                Qt.quit()
+""")
+        self.assertEqual(readings, [[True, "Headset"], [False, True, "Output · Change failed", True]], output)
+
     def test_bar_highlight_stays_between_hover_and_open(self):
         readings, output = self.run_channel("""
                 bar.spec = Object.assign({}, bar.spec, {states: {
