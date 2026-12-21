@@ -137,7 +137,7 @@ Column {
         onActivated: preview.toggle()
         Glyph {
             id: playIcon
-            visible: !preview.failed && !preview.starting
+            opacity: preview.failed ? 0 : 1 - starting.opacity
             x: Style.rowInset
             anchors.verticalCenter: parent.verticalCenter
             family: root.tones.family
@@ -148,6 +148,7 @@ Column {
             tint: root.tones.ink
         }
         Spinner {
+            id: starting
             anchors.centerIn: playIcon
             tones: root.tones
             active: preview.starting
@@ -203,7 +204,7 @@ Column {
             label: copied ? "Copied" : "Copy"
             labelOpacity: 0
             labelColor: copied ? tones.accent : tones.ink
-            onActivated: root.access.copy(root.entry)
+            onActivated: root.access.copy(root.entry, pointerActivation)
             Row {
                 anchors.centerIn: parent
                 spacing: 6

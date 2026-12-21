@@ -28,15 +28,21 @@ Rectangle {
     readonly property bool starting: started && !failed && (!player || !player.ready)
     readonly property bool loading: still.status === Image.Loading || (!!posterKey && !poster)
     onFileChanged: started = false
-    onEnabledChanged: if (!enabled) started = false
+    // Stop audio on Back, but keep the paused frame until the page fades out.
+    onEnabledChanged: if (!enabled && started) {
+        if (!player?.ready) started = false
+        else if (player.playing) player.toggle()
+    }
+    onVisibleChanged: if (!visible) started = false
     function toggle() {
         if (player) player.toggle()
         else started = true
     }
     function prepareChange(pointer) {
+        const interrupted = fade.running || loading
         fade.stop()
         previous.source = ""
-        if (!pointer || !tones.motionEnabled || started || still.status !== Image.Ready) return
+        if (!pointer || interrupted || !tones.motionEnabled || started || still.status !== Image.Ready) return
         previous.source = still.source
         previous.opacity = 1
         Qt.callLater(reveal)

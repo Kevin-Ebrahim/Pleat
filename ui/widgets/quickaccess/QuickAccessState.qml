@@ -91,8 +91,10 @@ WidgetState {
 
     readonly property string copied: feedback.running ? clipboard.path : ""
     readonly property Timer feedback: Timer { interval: Style.copiedMs }
-    function copy(entry) {
+    property bool animateCopy: false
+    function copy(entry, pointer = false) {
         if (!entry) return
+        animateCopy = pointer
         if (clipboard.running) {
             clipboard.next = entry
             return
@@ -119,7 +121,7 @@ WidgetState {
             if (next) {
                 const entry = next
                 next = null
-                root.copy(entry)
+                root.copy(entry, root.animateCopy)
             } else if (!code) root.feedback.restart()
             else root.error = code === 127 ? "Install wl-clipboard to copy captures" : "Could not copy capture"
         }

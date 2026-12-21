@@ -24,6 +24,9 @@ NavigablePanel {
     contentHeight: page.implicitHeight + (warning.visible ? warning.implicitHeight + 8 : 0)
 
     function visit(target, pointer, forward) {
+        // A reversal follows the same path back from the currently painted frame.
+        if (page.opacity === 1) page.fromRight = !forward
+        if (!target.opacity) target.fromRight = forward
         fadeMs = navigate(pointer, forward)
         page = target
         if (!pointer || target === detail) (target.item as Item)?.forceActiveFocus()
@@ -58,6 +61,8 @@ NavigablePanel {
     // Keep both sides of the handoff painted. Only the destination accepts
     // input. The gallery remains mounted behind a viewer for exact scroll return.
     component Page: Loader {
+        id: view
+        property bool fromRight: true
         property bool keep: false
         readonly property bool selected: root.page === this
         width: root.width
@@ -65,6 +70,7 @@ NavigablePanel {
         active: keep || selected || opacity > 0
         visible: opacity > 0
         opacity: selected ? 1 : 0
+        transform: Translate { x: root.slideOffset(view.opacity, view.fromRight) }
         Behavior on opacity {
             enabled: root.fadeMs > 0
             NumberAnimation {
@@ -81,7 +87,7 @@ NavigablePanel {
                 tones: root.tones
                 width: parent.width
                 text: root.access.title
-                opacity: menu.opacity
+                opacity: Math.max(0, 2 * menu.opacity - 1)
             }
             PanelBackButton {
                 id: arrow
@@ -94,7 +100,7 @@ NavigablePanel {
             PanelTitle {
                 tones: root.tones
                 x: arrow.titleX
-                opacity: 1 - menu.opacity
+                opacity: Math.max(0, 1 - 2 * menu.opacity)
                 width: (folder.visible ? folder.x : parent.width) - x
                 fontSizeMode: Text.HorizontalFit
                 minimumPixelSize: 13
@@ -104,7 +110,9 @@ NavigablePanel {
                 id: folder
                 anchors.right: parent.right
                 anchors.rightMargin: -10
-                visible: !!root.capture
+                enabled: !!root.capture
+                opacity: root.category < 2 ? detail.opacity : 0
+                visible: opacity > 0 && (enabled || !detail.selected)
                 tones: root.tones
                 label: "Go to folder"
                 icon: "󰉖"; fallback: "📂"
@@ -297,7 +305,7 @@ NavigablePanel {
                 TapHandler {
                     enabled: !grid.themes
                     acceptedButtons: Qt.RightButton
-                    onTapped: root.access.copy(tile.modelData)
+                    onTapped: root.access.copy(tile.modelData, true)
                 }
                 onActivated: {
                     if (grid.themes) root.access.apply(true, modelData.value)
@@ -320,7 +328,10 @@ NavigablePanel {
                                 anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
                                 opacity: root.access.copied === tile.modelData.value ? 1 : 0
                                 visible: opacity > 0
-                                HoverFade on opacity { enabled: root.tones.motionEnabled; duration: Style.confirmationMs }
+                                HoverFade on opacity {
+                                    enabled: root.tones.motionEnabled && root.access.animateCopy
+                                    duration: Style.confirmationMs
+                                }
                                 height: 26
                                 radius: 6
                                 color: Qt.alpha(root.tones.paper, 0.94)
@@ -357,7 +368,7 @@ NavigablePanel {
                                 family: root.tones.family
                                 icon: "󰄬"; fallback: "✓"
                                 tint: root.tones.accent
-                                visible: root.catalog.theme === tile.modelData.value
+                                opacity: root.catalog.theme === tile.modelData.value ? 1 - wait.opacity : 0
                             }
                             Spinner {
                                 id: wait
