@@ -136,16 +136,34 @@ Surface {
         if (transfer < 1) exchange.start()
     }
 
+    function showing(target, source, island, native = false) {
+        return opened && owner === target && anchor === source && trigger === island
+            && currentPage.customPanel === currentPage.usesCustomPanel(native)
+    }
+
     function toggle(target, source = target, island = null, pin = false, immediate = false) {
-        if (!source?.visible || !target?.provider?.available || !target.spec.popup) return
-        if (owner === target && anchor === source && trigger === island && opened) {
+        if (showing(target, source, island)) {
             dismiss(immediate)
             return
         }
+        open(target, {anchor: source, island, pin, immediate})
+    }
+
+    // Return null for an unavailable destination, false when reusing the
+    // current presentation and true when opening or switching.
+    function open(target, request = {}) {
+        const source = request.anchor ?? target
+        if (!source?.visible || !target?.provider?.available || !target.spec.popup) return null
+        const island = request.island ?? null
+        const page = islandSurface ? target.islandPage : target.page
+        const unchanged = showing(target, source, island, request.native)
+        // The request survives reloads even when both modes currently use the same panel.
+        page.nativeRequested = !!request.native
+        if (unchanged) return false
         const switching = !!peer?.opened || (moving && !opened)
-        instant = immediate || target.spec.popup.duration === 0
+        instant = !!request.immediate || target.spec.popup.duration === 0
         if (owner !== target || trigger !== island) select(target, island)
-        pinned = pin
+        pinned = !!request.pin
         anchor = source
         if (!opened) travel = 1 - fold
         if (switching && !instant && !Style.reduced) motion.begin(peer, root)
@@ -153,6 +171,7 @@ Surface {
         if (moving && instant) motion.finish()
         forceActiveFocus()
         widget.refresh()
+        return true
     }
 
     function dismiss(immediate = false, switching = false) {

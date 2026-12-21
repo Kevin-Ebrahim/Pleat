@@ -21,7 +21,7 @@ Item {
         label: (root.channel.muted ? "Unmute " : "Mute ") + root.title.toLowerCase()
         labelOpacity: 0
         backgroundColor: root.channel.muted ? Qt.alpha(root.warning, 0.13) : tones.line
-        onActivated: root.channel.toggleMute(pointerActivation)
+        onActivated: byPointer => root.channel.toggleMute(byPointer)
         SwapGlyph {
             anchors.centerIn: parent
             family: root.tones.family
@@ -33,13 +33,22 @@ Item {
         }
     }
 
-    Text {
+    SelectionLabel {
+        id: heading
         x: 45; height: 14
+        width: parent.width - x - (muted.visible ? muted.width + 4 : 0)
         verticalAlignment: Text.AlignVCenter
-        text: root.title
-        font.family: root.tones.family
+        tones: root.tones
+        title: root.title
+        rejected: root.channel.routeRejected
+        TextMetrics {
+            id: fullFailure
+            text: root.title + " · Change failed"
+            font.family: heading.font.family
+            font.pixelSize: heading.minimumPixelSize
+        }
+        failure: width < fullFailure.advanceWidth ? title + " · Failed" : fullFailure.text
         font.pixelSize: 11
-        color: root.tones.muted
     }
     AudioSelector {
         widget: root.widget
@@ -48,9 +57,11 @@ Item {
         tones: root.tones
         channel: root.channel
         Accessible.name: root.title + " device, " + displayText
+        Accessible.description: heading.rejected ? fullFailure.text : ""
     }
     Text {
         anchors.right: parent.right
+        id: muted
         visible: root.channel.muted
         height: 16
         verticalAlignment: Text.AlignVCenter

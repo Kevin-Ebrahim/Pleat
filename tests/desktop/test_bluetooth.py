@@ -19,6 +19,7 @@ class BluetoothTest(SwayTest):
             print("MockService 1.0 MockService.qml", file=f)
         (shell / "shell.qml").write_text("""
 import QtQuick
+import QtTest
 import Quickshell
 import Quickshell.Bluetooth
 
@@ -32,8 +33,9 @@ ShellRoot {
     Window {
         visible: true
         width: 360; height: 600
+        TestCase { id: keys; when: false }
         Loader { id: header; width: 282; height: 32; sourceComponent: page.item?.panelHeader ?? null }
-        Loader { id: page; y: 50; width: 318; sourceComponent: provider.panel }
+        Loader { id: page; y: 50; width: 318; sourceComponent: provider.panel; onLoaded: item.presented = true }
     }
     Timer { interval: 2500; running: true; onTriggered: Qt.quit() }
     function report(...values) { console.log("RESULT", JSON.stringify(values)) }
@@ -157,18 +159,18 @@ exit {int(reject)}
     def test_inline_connect_and_discovery(self):
         results = self.run_panel("""
             report(shows("Mechanical Keyboard"), shows("Gamepad"), shows("Search devices"))
-            button("Connect").activated()
+            button("Connect").activated(false)
             report(page.item.home, mock.keyboard.lastAction)
             mock.keyboard.connected = true
-            button("Pair new device").activated()
+            button("Pair new device").activated(false)
             report(page.item.scanning, page.item.nearby.map(d => d.name))
         """, """
             report(shows("Gamepad"), shows("Mechanical Keyboard"), shows("Search devices"))
             page.item.select(mock.pad)
             report(page.item.scanning, !!button("Pair"))
             page.item.goBack()
-            button("Scan again").activated()
-            button("Back", header.item).activated()
+            button("Scan again").activated(false)
+            button("Back", header.item).activated(false)
             report(page.item.home, page.item.scanning, mock.radio.scansStarted)
         """)
         self.assertEqual(results, [[True, False, False], [True, "connect"],
@@ -180,7 +182,17 @@ exit {int(reject)}
             report(!!button("Search devices", header.item))
             mock.pad.paired = true
             mock.speaker.bonded = true
-            button("Search devices", header.item).activated()
+            button("Pair new device").forceActiveFocus()
+            keys.keyClick(Qt.Key_Return)
+            report(page.item.finding)
+            mock.radio.enabled = false
+            mock.radio.enabled = true
+            const search = button("Search devices", header.item)
+            search.activated(false)
+            page.item.handleEscape()
+            report(search.activeFocus, page.item.scanning)
+            keys.keyClick(Qt.Key_Return)
+            report(page.item.searching, page.item.scanning)
             const field = find(page.item, child => child instanceof PanelField && child.hint === "Search devices")
             field.input.text = "KEY"
             field.accepted()
@@ -189,8 +201,15 @@ exit {int(reject)}
             report(page.item.searching, field.input.text)
             page.item.goBack()
             report(page.item.searching, field.input.text)
+            report(search.activeFocus)
+            search.activated(false)
+            mock.pad.paired = false
+            page.item.handleEscape()
+            report(search.visible, page.item.activeFocus)
         """)
-        self.assertEqual(results, [[False], ["Mechanical Keyboard", 1], [True, "KEY"], [False, ""]])
+        self.assertEqual(results, [[False], [True], [True, False], [True, False],
+                                   ["Mechanical Keyboard", 1], [True, "KEY"], [False, ""],
+                                   [True], [False, True]])
 
     def test_battery_warning_and_missing_level(self):
         results = self.run_panel("""
@@ -211,24 +230,28 @@ exit {int(reject)}
     def test_rename_waits_for_bluez(self):
         results = self.run_panel("""
             page.item.select(mock.keyboard)
-            button("Rename", header.item).activated()
+            const rename = button("Rename", header.item)
+            rename.activated(false)
+            page.item.handleEscape()
+            report(rename.activeFocus)
+            rename.activated(false)
             const field = find(page.item, child => child.hint === "Device name")
             report(field.input.text)
             field.input.text = '  My "keys"  '
-            button("Save name", header.item).activated()
+            button("Save name", header.item).activated(false)
         """, """
             report(provider.busy, page.item.editing, mock.keyboard.name)
             mock.keyboard.name = 'My "keys"'
             report(provider.busy, page.item.editing, provider.error)
         """)
         self.assert_property("/org/bluez/hci3/dev_00_00_00_00_00_02", "Device1 Alias", json.dumps('My "keys"'))
-        self.assertEqual(results, [["Mechanical Keyboard"], [True, True, "Mechanical Keyboard"],
+        self.assertEqual(results, [[True], ["Mechanical Keyboard"], [True, True, "Mechanical Keyboard"],
                                    [False, False, ""]])
 
     def test_rename_rejection_keeps_editor_open(self):
         results = self.run_panel("""
             page.item.select(mock.keyboard)
-            button("Rename", header.item).activated()
+            button("Rename", header.item).activated(false)
             const field = find(page.item, child => child.hint === "Device name")
             field.input.text = "Keys"
             field.accepted()
@@ -292,12 +315,12 @@ exit {int(reject)}
     def test_connection_rejection_retry_and_adapter_loss(self):
         results = self.run_panel("""
             page.item.select(mock.keyboard)
-            button("Connect").activated()
+            button("Connect").activated(false)
             provider.request(mock.headphones, "disconnect")
             report(mock.keyboard.lastAction, mock.headphones.lastAction, provider.busy)
             mock.keyboard.state = BluetoothDeviceState.Disconnected
             report(provider.error, provider.busy)
-            button("Connect").activated()
+            button("Connect").activated(false)
             mock.keyboard.connected = true
             report(provider.data.connectedCount, provider.error, provider.busy)
             provider.request(mock.headphones, "disconnect")
@@ -312,7 +335,7 @@ exit {int(reject)}
 
     def test_keyboard_back_interrupts_the_return_to_discovery(self):
         results = self.run_panel("""
-            button("Pair new device").activated()
+            button("Pair new device").activated(false)
             page.item.select(mock.pad, true)
             report(page.item.slide > 0, !!button("Pair"))
             page.item.goBack(true)
@@ -325,11 +348,11 @@ exit {int(reject)}
     def test_copy_and_forget_feedback_follow_the_selected_device(self):
         results = self.run_panel("""
             page.item.select(mock.keyboard)
-            button("Copy address").activated()
+            button("Copy address").activated(false)
             report(Quickshell.clipboardText === mock.keyboard.address, !!button("Copied"))
             page.item.select(mock.headphones)
             report(!!button("Copy address"))
-            button("Forget…").activated()
+            button("Forget…").activated(false)
             report(shows("Forget and disconnect?"), button("Keep").activeFocus)
             mock.headphones.connected = false
             report(!!button("Forget…"), mock.headphones.lastAction)
@@ -341,15 +364,13 @@ exit {int(reject)}
             page.item.select(mock.keyboard, true)
             report(page.item.slide > 0)
             const forget = button("Forget…")
-            forget.pointerActivation = true
-            forget.activated()
-            forget.pointerActivation = false
+            forget.activated(true)
             report(page.item.progress, button("Keep").labelOpacity, button("Forget").labelOpacity)
-            button("Keep").activated()
+            button("Keep").activated(false)
             report(mock.keyboard.lastAction, button("Forget…").labelOpacity)
-            forget.activated()
+            forget.activated(false)
             report(button("Keep").labelOpacity)
-            button("Forget").activated()
+            button("Forget").activated(false)
             report(mock.keyboard.lastAction)
         """)
         self.assertEqual(results, [[True], [1, 0, 0], ["", 1], [1], ["forget"]])
@@ -357,19 +378,19 @@ exit {int(reject)}
     def test_pair_cancel_and_confirm_forget(self):
         results = self.run_panel("""
             page.item.select(mock.pad)
-            button("Pair").activated()
+            button("Pair").activated(false)
             page.item.goBack()
-            button("Pairing…").activated()
-            button("Cancel").activated()
+            button("Pairing…").activated(false)
+            button("Cancel").activated(false)
             report(mock.pad.lastAction, provider.busy, provider.error)
-            button("Pair").activated()
+            button("Pair").activated(false)
             mock.pad.paired = true
             mock.pad.pairing = false
-            button("Forget…").activated()
-            button("Keep").activated()
+            button("Forget…").activated(false)
+            button("Keep").activated(false)
             report(mock.pad.lastAction, mock.pad.trusted, provider.busy)
-            button("Forget…").activated()
-            button("Forget").activated()
+            button("Forget…").activated(false)
+            button("Forget").activated(false)
             mock.radio.devices = {values: [mock.keyboard]}
             report(mock.pad.lastAction, provider.busy, provider.error, page.item.selected)
         """)
@@ -457,7 +478,7 @@ exit {int(reject)}
     def test_lost_device_releases_controls_for_power_change(self):
         results = self.run_panel("""
             page.item.select(mock.keyboard)
-            button("Connect").activated()
+            button("Connect").activated(false)
             mock.radio.devices = {values: [mock.headphones]}
             report(provider.busy, provider.error, page.item.selected)
             provider.togglePower()
@@ -576,13 +597,13 @@ exit {int(reject)}
         results = self.run_panel("""
             mock.radio.discovering = true
             page.item.startScan()
-            page.enabled = false
+            page.item.presented = false
             report(page.item.scanning, mock.radio.discovering)
             mock.radio.discovering = false
-            page.enabled = true
-            button("Pair new device").activated()
+            page.item.presented = true
+            button("Pair new device").activated(false)
             report(page.item.scanning, mock.radio.discovering)
-            page.enabled = false
+            page.item.presented = false
             report(page.item.scanning, mock.radio.discovering)
         """)
         self.assertEqual(results, [[False, True], [True, True], [False, False]])

@@ -64,7 +64,7 @@ Column {
             hoverEnabled: root.hintsEnabled
             anchors.verticalCenter: parent.verticalCenter
             tones: root.tones
-            onActivated: root.back(pointerActivation)
+            onActivated: byPointer => root.back(byPointer)
         }
         PanelTitle {
             id: title
@@ -189,7 +189,7 @@ Column {
                             : indicators.checkable ? Accessible.CheckBox : Accessible.Button
                         Keys.onRightPressed: event => {
                             event.accepted = !!row.modelData?.hasChildren
-                            if (event.accepted) option.activated()
+                            if (event.accepted) option.activated(false)
                         }
                         hoverEnabled: hover.hoverEnabled
                         onActiveFocusChanged: if (activeFocus) {
@@ -199,10 +199,10 @@ Column {
                         }
                         labelOpacity: 0
                         tones: root.tones
-                        onActivated: {
+                        onActivated: byPointer => {
                             if (row.modelData.hasChildren) {
                                 root.forceActiveFocus()
-                                root.forward(pointerActivation)
+                                root.forward(byPointer)
                                 root.path = [...root.path, row.modelData]
                             } else {
                                 root.invoked()

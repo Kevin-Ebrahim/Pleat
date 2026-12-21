@@ -13,6 +13,14 @@ NavigablePanel {
     tones: tray.tones
     backDuration: Style.dismissMs
     property PopupPage islandPage: null
+    readonly property QtObject presentation: QtObject {
+        readonly property real preferredWidth: root.destinationWidth
+        readonly property real surfaceWidth: root.surfaceWidth
+        readonly property int inset: root.padding
+        readonly property bool headerless: true
+        // The host clips the outgoing menu while the grid has its narrower layout.
+        readonly property bool clipContent: !root.outgoing || Style.reduced
+    }
     readonly property real limit: islandPage && isFinite(islandPage.bodyLimit) ? islandPage.bodyLimit : 480
     readonly property int padding: 12
     readonly property int tileWidth: 76
@@ -23,10 +31,13 @@ NavigablePanel {
     readonly property real destinationWidth: selected ? menuWidth : gridWidth
     property real previousWidth: 0
     property real startProgress: 0
+    // Capture once per presentation or anchor change. Pinning can reflow the bar.
+    readonly property StatusWidget gridAnchor: islandPage?.presented ? islandPage.host.anchor : null
     property real gridCenter: -1
+    onGridAnchorChanged: if (gridAnchor) gridCenter = gridAnchor.x + gridAnchor.iconCenter
     property real previousCenter: -1
     property real pinCenter: -1
-    readonly property real destinationCenter: selected ? pinCenter : gridCenter
+    readonly property real destinationCenter: selected && pinCenter >= 0 ? pinCenter : gridCenter
     readonly property real fraction: (progress - startProgress) / (1 - startProgress)
     readonly property real travel: Style.reduced ? 1 : fraction
     readonly property bool shrinking: previousWidth > destinationWidth
@@ -84,8 +95,9 @@ NavigablePanel {
         startProgress = progress < 1 ? progress : 0
     }
 
-    function showMenu(item, pointer, anchor, opening) {
+    function showMenu(item, pointer, anchor = -1, opening = false) {
         if (!opening && selected === item) {
+            pinCenter = anchor
             if (menu.path.length) {
                 switchView(pointer, false)
                 menu.reset()
@@ -147,6 +159,9 @@ NavigablePanel {
     }
     Connections {
         target: root.tray
+        function onShowMenu(item, pointer, anchor, opening) {
+            if (root.islandPage?.presented) root.showMenu(item, pointer, anchor, opening)
+        }
         function onItemsChanged() {
             slots.sync(root.tray.items)
             if (root.selected && !root.tray.items.includes(root.selected)) root.menu = null
@@ -199,6 +214,7 @@ NavigablePanel {
             width: grid.cellWidth
             height: grid.cellHeight
             showHover: hover.hoverEnabled
+            onMenuRequested: byPointer => root.showMenu(entry, byPointer)
         }
     }
     // Alternate menu instances so a pin switch never replaces live rows mid-fade.

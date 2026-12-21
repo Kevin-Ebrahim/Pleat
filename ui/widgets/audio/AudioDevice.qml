@@ -37,16 +37,23 @@ QtObject {
 
     // PipeWire treats the preferred device as a hint and may keep the old route.
     property var requestedDevice: null
+    property bool routeRejected: false
+    function finishRoute() {
+        routeRejected = !!requestedDevice && node !== requestedDevice
+        requestedDevice = null
+    }
     readonly property Timer routeTimeout: Timer {
         interval: 3000
         running: !!root.requestedDevice
-        onTriggered: root.requestedDevice = null
+        onTriggered: root.finishRoute()
     }
-    onNodeChanged: requestedDevice = null
-    onDevicesChanged: if (requestedDevice && !devices.includes(requestedDevice)) requestedDevice = null
+    // PipeWire can select a temporary fallback before confirming the request.
+    onNodeChanged: if (!requestedDevice || node === requestedDevice) finishRoute()
+    onDevicesChanged: if (requestedDevice && !devices.includes(requestedDevice)) finishRoute()
 
     function select(device) {
         if (requestedDevice || !device || device === node || !devices.includes(device)) return
+        routeRejected = false
         requestedDevice = device
         if (output) Pipewire.preferredDefaultAudioSink = device
         else Pipewire.preferredDefaultAudioSource = device

@@ -90,7 +90,7 @@ Column {
             id: row
             searchList: picker
             actionWidth: forget.visible ? forget.width + 3 : 0
-            Keys.onDeletePressed: if (forget.visible && forget.enabled) forget.activated()
+            Keys.onDeletePressed: if (forget.visible && forget.enabled) forget.activated(false)
             PanelIconButton {
                 id: forget
                 anchors.right: parent.right
@@ -105,7 +105,7 @@ Column {
                 icon: "󰆴"
                 fallback: "×"
                 size: 15
-                onActivated: root.forgetRequested(row.entry, pointerActivation)
+                onActivated: byPointer => root.forgetRequested(row.entry, byPointer)
             }
             tones: root.tones
             label: entry.name

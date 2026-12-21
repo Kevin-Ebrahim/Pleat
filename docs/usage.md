@@ -65,7 +65,8 @@ menu action, the tray closes when a window takes focus or the app quits.
 Right-click an app and click the pin in the top right of its menu to
 keep its icon beside the grid while it runs. The pin fills in and the
 menu stays open. Click the pin again to unpin the app. Pleat remembers
-pins across restarts.
+pins across restarts. If you configure a custom tray popup, click the grid
+to open it. Right-click a pinned icon to open the app's own menu.
 
 A dot on the grid means an unpinned app needs attention. Pinned apps
 show the dot on their own icons. With the grid focused, use the arrow
@@ -158,7 +159,8 @@ the forecast from the weather button while music or a timer is running.
 Scroll over the speaker to change the volume or right-click to mute.
 Open Audio to adjust the output or microphone. Drag a meter to change
 the level, click a channel icon to mute it or click a device name to
-switch devices.
+switch devices. If PipeWire keeps the previous device, Pleat shows
+**Change failed** beside the channel and restores the device name.
 
 ## Bluetooth
 

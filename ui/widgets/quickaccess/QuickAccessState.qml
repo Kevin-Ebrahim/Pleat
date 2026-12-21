@@ -14,7 +14,7 @@ WidgetState {
     }
     active: inhibitor.enabled
     data: ({enabled: active})
-    onTrigger: inhibitor.enabled = !inhibitor.enabled
+    onActionRequested: inhibitor.enabled = !inhibitor.enabled
     panel: Component { QuickAccessPanel { access: root } }
 
     property var catalog: null

@@ -9,7 +9,10 @@ from .pleat_cli import ROOT
 from .sway import SwayTest
 
 
-class NotificationsTest(SwayTest):
+class NotificationSession(SwayTest):
+    widgets = "notifications"
+    options = "widgets: {notifications: {popup: {duration: 1}}}"
+
     def setUp(self):
         super().setUp()
         self.store = self.home / ".local/state/omarchy/notifications"
@@ -38,8 +41,8 @@ esac
         helper.chmod(0o755)
         (self.home / "dnd").write_text("off")
         layout = self.home / "pleat.yaml"
-        layout.write_text("islands: [{widgets: [notifications], position: right}]\n"
-                          "widgets: {notifications: {popup: {duration: 1}}}")
+        layout.write_text(f"islands: [{{widgets: [{self.widgets}], position: right}}]\n"
+                          + self.options)
         self.env["PATH"] = f"{self.home}:{self.env['PATH']}"
         self.env["PLEAT_EXECUTABLE"] = str(ROOT / "pleat")
         self.env["PLEAT_SNAPSHOT"] = subprocess.check_output(
@@ -55,10 +58,26 @@ esac
             target: "pleat"
             function drive(action: string): string {
                 const button = bar.findWidget("notifications")
+                if (action === "settled")
+                    return button.page.host.fold === 1 && button.page.blend === 1 && button.popupOpen ? "ok" : ""
+                if (action === "released") return !button.page.item ? "ok" : ""
+                if (action === "reopen" || action === "switch" || action === "close") {
+                    const panel = button.page.panel
+                    const reader = button.provider.feed.reader
+                    const target = action === "switch" ? bar.findWidget("timer") : button
+                    target.click("left", true)
+                    if (button.provider.expanded) return "still reading"
+                    if (button.page.panel !== panel) return "lost outgoing panel"
+                    if (action === "close") return "ok"
+                    button.click("left", true)
+                    if (button.page.panel !== panel || !button.provider.expanded ||
+                        button.provider.feed.reader === reader) return "wrong session"
+                    return "ok"
+                }
                 if (action === "unread") return button.unread ? "ok" : ""
                 if (action === "seen") return !button.unread && !button.provider.expanded ? "ok" : ""
                 if (action === "refresh") { button.provider.refresh(); return "ok" }
-                if (action === "left" || action === "right") { button.click(action); return "ok" }
+                if (action === "left" || action === "right") { button.click(action, true); return "ok" }
                 function shown(text) {
                     return find(button.page.item, text) === "ok"
                 }
@@ -173,6 +192,28 @@ esac
         pending.write_text(json.dumps(data))
         pending.replace(self.store / name)
 
+
+class NotificationLifecycleTest(NotificationSession):
+    widgets = "notifications, timer"
+    options = ""
+
+    def test_closing_and_switching_end_the_read_session_before_releasing_the_panel(self):
+        self.drive("left")
+        self.drive("No recent notifications")
+        self.drive("settled")
+        self.assertEqual(self.ipc("drive", "close").stdout.strip(), "ok")
+        self.write("live.json", [dict(key="late", ts=time.time(), summary="After close")])
+        self.drive("released")
+        self.drive("unread")
+        self.drive("left")
+        self.drive("new After close")
+        for action in ("reopen", "switch"):
+            self.drive("settled")
+            self.assertEqual(self.ipc("drive", action).stdout.strip(), "ok")
+            self.drive("old After close")
+
+
+class NotificationsTest(NotificationSession):
     def test_switch_moves_before_write_and_reverts_if_verification_fails(self):
         self.drive("left")
         self.drive("No recent notifications")

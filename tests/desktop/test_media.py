@@ -66,7 +66,7 @@ class MediaTest(SwayTest):
                     if (mode === "early" || mode === "earlySide") {
                         const from = mode === "early" ? island : side
                         if (from === island) clock()
-                        else button.click("left")
+                        else button.click("left", true)
                         for (let i = 0; i < 80 && from.fold < 0.68; ++i) keys.wait(5)
                         function content() {
                             const view = from.viewport
@@ -79,22 +79,22 @@ class MediaTest(SwayTest):
                             before[1] -= from.triggerSize
                             before[3] += from.triggerSize
                         }
-                        if (from === island) button.click("left")
+                        if (from === island) button.click("left", true)
                         else clock()
                         return JSON.stringify([before, frame(side), shared(), initial, content()])
                     }
-                    button.click("left")
+                    button.click("left", true)
                     for (let i = 0; i < 40 && side.viewport.opacity < 0.45; ++i) keys.wait(5)
                     if (!shared()) return "no shared frame"
                     const before = JSON.stringify(frame(side))
                     const ink = island.viewport.opacity * island.opacity
                     if (mode === "escape") keys.keyClick(Qt.Key_Escape)
-                    else button.click("left")
+                    else button.click("left", true)
                     if (mode === "reopen" || mode === "reopenIsland") {
                         for (let i = 0; i < 20 && side.opacity > 0.75; ++i) keys.wait(5)
                         const start = side.opacity
                         if (start <= 0 || start >= 1) return "missed fade"
-                        if (mode === "reopen") button.click("left")
+                        if (mode === "reopen") button.click("left", true)
                         else clock()
                         if (JSON.stringify(frame(side)) !== before || side.opacity !== start) return "snap"
                         let last = start
@@ -116,7 +116,7 @@ class MediaTest(SwayTest):
                     return side.visible || island.visible ? "stuck" : "closed"
                 }
                 if (action === "reverseTravel") {
-                    button.click("left")
+                    button.click("left", true)
                     for (let i = 0; i < 30 && side.viewport.opacity < 0.05; ++i) keys.wait(5)
                     function frame() {
                         return [side.x, side.y, side.width, side.height]
@@ -146,7 +146,7 @@ class MediaTest(SwayTest):
                 if (action === "switched") return String(popup.transfer === 1)
                 if (action === "settled") return String(!popup.owner)
                 if (action === "right") { button.click("right"); return "" }
-                if (action === "open") { button.click("left"); return "" }
+                if (action === "open") { button.click("left", true); return "" }
                 if (action.startsWith("level ")) {
                     const feedback = bar.islandFeedback
                     const levels = action.slice(6).split(" ").map(Number)
@@ -500,7 +500,7 @@ class MediaTest(SwayTest):
                 else if (action === "seekPreview") keys.mouseMove(item, item.width / 2, 18)
                 else if (action === "seekFine") keys.mouseDrag(item, 30, 18, 92, 0, Qt.LeftButton, Qt.ShiftModifier)
                 else if (action === "seekKey") keys.keyClick(Qt.Key_Left)
-                else item.activated()
+                else item.activated(false)
                 return ""
             }
         """))

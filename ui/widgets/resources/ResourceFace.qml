@@ -6,7 +6,7 @@ Row {
     id: root
     required property ResourceState source
     required property bool popupOpen
-    signal clicked(string gesture)
+    signal clicked(string gesture, bool byPointer)
     readonly property var spec: source.spec
     Repeater {
         model: root.source.groups
@@ -28,8 +28,8 @@ Row {
             Accessible.role: Accessible.Button
             Accessible.name: summary
             Accessible.onPressAction: activate("left")
-            onClicked: mouse => activate(mouse.button === Qt.LeftButton ? "left" : mouse.button === Qt.RightButton ? "right" : "middle")
-            function activate(gesture) {
+            onClicked: mouse => activate(mouse.button === Qt.LeftButton ? "left" : mouse.button === Qt.RightButton ? "right" : "middle", true)
+            function activate(gesture, byPointer = false) {
                 const action = root.spec.interactions[gesture]
                 if (action === "popup") {
                     const switching = root.popupOpen && (!selected || root.source.settingsOpen)
@@ -37,7 +37,7 @@ Row {
                     root.source.settingsOpen = false
                     if (switching) return
                 }
-                root.clicked(gesture)
+                root.clicked(gesture, byPointer)
             }
             PressFace {
                 anchors.fill: parent

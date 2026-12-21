@@ -8,6 +8,7 @@ import "../../components/DeviceList.js" as DeviceList
 
 NavigablePanel {
     id: root
+    property bool presented: false
     required property var stateSource
     tones: stateSource.tones
     readonly property var wifi: stateSource.wifi
@@ -32,14 +33,14 @@ NavigablePanel {
     property bool wholePage: false
     contentHeight: details ? detailView.implicitHeight : content.implicitHeight
 
-    readonly property var scanDevice: enabled && stateSource.canBrowse ? wifi : null
+    readonly property var scanDevice: presented && stateSource.canBrowse ? wifi : null
     property var releaseScan: null
     Component.onDestruction: if (releaseScan) releaseScan()
 
     Binding {
         target: root.stateSource
         property: "browsing"
-        value: root.enabled
+        value: root.presented
         Component.onDestruction: when = false
     }
     Timer { id: joined; interval: 1200 }
@@ -51,7 +52,7 @@ NavigablePanel {
         stateSource.error = ""
         profile = saved
         details = true
-        detailView.forceActiveFocus()
+        navigationFocus.enter(saved ? null : card, detailView)
         if (forget) detailView.requestForget(byPointer)
     }
     function closeDetails(byPointer = false) {
@@ -60,8 +61,7 @@ NavigablePanel {
         details = false
         profile = null
         if (fromSaved && !byPointer) picker.focusResults()
-        else if (connection && !byPointer) card.forceActiveFocus()
-        else root.forceActiveFocus()
+        else navigationFocus.restore(byPointer || !connection)
     }
     function backFromDetails(byPointer = false) {
         if (!detailView.cancelForget(byPointer)) closeDetails(byPointer)
@@ -72,7 +72,7 @@ NavigablePanel {
     onScanDeviceChanged: {
         if (releaseScan) releaseScan()
         releaseScan = scanDevice ? WifiScanner.acquire(scanDevice) : null
-        if (enabled && !scanDevice && details) closeDetails()
+        if (presented && !scanDevice && details) closeDetails()
     }
     function handleEscape() {
         if (details) backFromDetails()
@@ -114,7 +114,7 @@ NavigablePanel {
             clearSelection()
         }
     }
-    onEnabledChanged: if (!enabled) password.input.clear()
+    onPresentedChanged: if (!presented) password.input.clear()
     Connections {
         target: root.stateSource
         function onWifiJoined() {
@@ -131,14 +131,7 @@ NavigablePanel {
         }
     }
 
-    component Note: Text {
-        width: parent.width
-        textFormat: Text.PlainText
-        wrapMode: Text.Wrap
-        font.family: root.tones.family
-        font.pixelSize: 13
-        color: root.tones.muted
-    }
+    component Note: PanelNote { tones: root.tones }
 
     readonly property Component panelHeader: Component {
         Item {
@@ -147,7 +140,7 @@ NavigablePanel {
                 visible: root.details
                 tones: root.tones
                 label: "Back to networks"
-                onActivated: root.backFromDetails(pointerActivation)
+                onActivated: byPointer => root.backFromDetails(byPointer)
             }
             PanelTitle {
                 tones: root.tones
@@ -241,7 +234,7 @@ NavigablePanel {
             label: "Connection details for " + name.text
             labelOpacity: 0
             backgroundColor: Qt.alpha(root.tones.accent, 0.12)
-            onActivated: root.showDetails(null, pointerActivation)
+            onActivated: byPointer => root.showDetails(null, byPointer)
             Note {
                 id: name
                 x: 13; y: 10
@@ -362,7 +355,7 @@ NavigablePanel {
                 visible: root.needsPassword
                 enabled: !root.stateSource.busy
                 tones: root.tones
-                onAccepted: if (join.enabled) join.activated()
+                onAccepted: if (join.enabled) join.activated(false)
             }
             Item {
                 width: parent.width; height: 32
@@ -370,7 +363,7 @@ NavigablePanel {
                     id: back
                     label: "Back"
                     tones: root.tones
-                    onActivated: root.goBack(back.pointerActivation)
+                    onActivated: byPointer => root.goBack(byPointer)
                 }
                 PanelButton {
                     id: join

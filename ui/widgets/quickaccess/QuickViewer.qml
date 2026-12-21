@@ -34,7 +34,7 @@ Column {
             label: "Previous"; icon: "󰅁"; fallback: "‹"
             enabled: root.entries.length > 1
             visible: enabled
-            onActivated: root.stepBy(-1, pointerActivation)
+            onActivated: byPointer => root.stepBy(-1, byPointer)
         }
         Column {
             anchors.centerIn: parent
@@ -67,7 +67,7 @@ Column {
             label: "Next"; icon: "󰅂"; fallback: "›"
             enabled: root.entries.length > 1
             visible: enabled
-            onActivated: root.stepBy(1, pointerActivation)
+            onActivated: byPointer => root.stepBy(1, byPointer)
         }
     }
     QuickPreview {
@@ -110,7 +110,7 @@ Column {
             tones: root.tones
             label: modelData.label
             labelOpacity: 0
-            onActivated: root.select(index, pointerActivation)
+            onActivated: byPointer => root.select(index, byPointer)
             QuickPreview {
                 anchors.fill: parent
                 anchors.margins: 2
@@ -211,7 +211,7 @@ Column {
             label: copied ? "Copied" : "Copy"
             labelOpacity: 0
             labelColor: copied ? tones.accent : tones.ink
-            onActivated: root.access.copy(root.entry, pointerActivation)
+            onActivated: byPointer => root.access.copy(root.entry, byPointer)
             Row {
                 anchors.centerIn: parent
                 spacing: 6

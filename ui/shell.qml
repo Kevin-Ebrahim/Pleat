@@ -168,10 +168,10 @@ ShellRoot {
                                   icon: widget.displayedIcon, failed: widget.failed,
                                   brightness: brightness?.data, battery: battery?.data,
                                   bluetooth: bluetooth?.data, network: network?.data,
-                                  media: media?.data, resources: widget.resourceProvider?.data,
+                                  media: media?.data, resources: (widget.provider as ResourceState)?.data,
                                   weather: weather?.data,
                                   notifications: notifications?.data,
-                                  tray: widget.tray?.data,
+                                  tray: (widget.provider as TrayState)?.data,
                                   selection: command?.selection ? command.selected : undefined,
                                   value: command?.hasValue ? command.value : undefined})
                 }

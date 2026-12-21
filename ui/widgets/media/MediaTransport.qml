@@ -60,13 +60,13 @@ Row {
                          : (forward ? "Next track" : "Previous track")
         symbol: root.jumps ? "" : forward ? "󰒭" : "󰒮"
         fallback: forward ? "▶|" : "|◀"
-        onActivated: {
+        onActivated: byPointer => {
             if (!enabled) return
             if (root.jumps) {
                 root.media.seek(root.player.position + (forward ? 10 : -10))
                 return
             }
-            root.trackRequested(pointerActivation)
+            root.trackRequested(byPointer)
             if (forward) root.player.next()
             else root.player.previous()
         }
@@ -130,7 +130,14 @@ Row {
     component ModeButton: TransportButton {
         id: modeButton
         required property bool selected
-        readonly property bool animate: tones.motionEnabled && pointerActivation
+        property bool animate: false
+        signal requested()
+        onActivated: byPointer => {
+            if (!enabled) return
+            animate = tones.motionEnabled && byPointer
+            requested()
+            animate = false
+        }
         labelColor: selected ? tones.accent : tones.ink
         Accessible.checkable: true
         Accessible.checked: selected
@@ -171,7 +178,7 @@ Row {
                 path: "M2 6h2.4c5.8 0 7 12 13 12H22m-3.5-3.5L22 18l-3.5 3.5"
                     + "M2 18h2.4c2.2 0 3.8-1.8 5.2-4.1m4.8-4C15.8 7.5 17 6 19 6h3m-3.5-3.5L22 6l-3.5 3.5"
             }
-            onActivated: if (enabled) root.media.shuffleMode.request(selected ? 0 : 1)
+            onRequested: root.media.shuffleMode.request(selected ? 0 : 1)
         }
     }
     TrackButton { forward: false }
@@ -182,7 +189,7 @@ Row {
         symbol: root.media.activityShortcut.icon
         fallback: root.media.activityShortcut.fallback
         enabled: !!root.player?.canTogglePlaying
-        onActivated: root.media.togglePlayback(pointerActivation)
+        onActivated: byPointer => root.media.togglePlayback(byPointer)
     }
     TrackButton { forward: true }
     ModeSlot {
@@ -207,7 +214,7 @@ Row {
                     duration: Style.feedbackMs
                 }
             }
-            onActivated: if (enabled) root.media.repeatMode.request(
+            onRequested: root.media.repeatMode.request(
                 mode === MprisLoopState.None ? MprisLoopState.Playlist
                 : mode === MprisLoopState.Playlist ? MprisLoopState.Track : MprisLoopState.None)
         }

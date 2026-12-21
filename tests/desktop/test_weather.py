@@ -80,6 +80,7 @@ fi
                 }
                 if (action === "rain") return String(state.rainSoon)
                 if (action === "city") return state.location?.name ?? ""
+                if (action === "focus") return slot.page.Window.activeFocusItem?.Accessible.name ?? ""
                 if (action === "search") return page.searching ? "open" : "closed"
                 if (action === "delete") keys.keyClick(Qt.Key_Delete)
                 if (action === "escape") keys.keyClick(Qt.Key_Escape)
@@ -189,6 +190,7 @@ fi
         self.assertEqual(probe("search"), "open")
         probe("escape")
         self.assertEqual(probe("search"), "closed")
+        self.assertTrue(probe("focus").startswith("Choose city,"))
         self.assertEqual(probe(), "1,0")
         click(1040, 78)
         cities.rename(self.home / "offline")

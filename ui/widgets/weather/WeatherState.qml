@@ -6,6 +6,7 @@ import "../.."
 
 WidgetState {
     id: root
+    labelSample: "-88°"
     readonly property string executable: Quickshell.env("PLEAT_EXECUTABLE") || Quickshell.shellDir + "/../pleat"
     readonly property WidgetStore store: WidgetStore { spec: root.spec }
     readonly property string defaults: JSON.stringify(spec.location ?? null)
@@ -79,7 +80,7 @@ WidgetState {
     readonly property bool stale: !!current && (failed || minute * 60 - current.time > 1800)
     readonly property bool rainSoon: !!forecast?.rain_at && !stale && forecast.rain_at > minute * 60
     property double notifiedUntil: 0
-    signal rainExpected()
+    alertActive: rainSoon
     symbol: current ? condition(current.code, current.daylight).icon : "󰖐"
     suffix: current ? current.temperature + "°" : "–°"
     data: ({temperature: current?.temperature, code: current?.code, rainSoon, stale})
@@ -140,7 +141,7 @@ WidgetState {
             root.forecast = result
             if (root.rainSoon && Date.now() >= root.notifiedUntil) {
                 root.notifiedUntil = Date.now() + 3600000
-                root.rainExpected()
+                root.alertRequested("Rain likely soon")
             }
             root.rememberForecast()
         }

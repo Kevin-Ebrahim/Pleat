@@ -107,7 +107,7 @@ NavigablePanel {
                 opacity: 1 - menu.opacity
                 visible: opacity > 0
                 tones: root.tones
-                onActivated: root.back(pointerActivation)
+                onActivated: byPointer => root.back(byPointer)
             }
             PanelTitle {
                 tones: root.tones
@@ -217,10 +217,10 @@ NavigablePanel {
             tones: root.tones
             label: ["Screenshots", "Videos", "Theme", "Wallpaper"][row.index]
             labelOpacity: 0
-            onActivated: {
+            onActivated: byPointer => {
                 root.category = row.index
                 root.selection = null
-                root.visit(row.index === 3 ? detail : collection, pointerActivation, true)
+                root.visit(row.index === 3 ? detail : collection, byPointer, true)
             }
             Glyph {
                 x: Style.rowInset
@@ -326,12 +326,12 @@ NavigablePanel {
                     acceptedButtons: Qt.RightButton
                     onTapped: root.access.copy(tile.modelData, true)
                 }
-                onActivated: {
+                onActivated: byPointer => {
                     if (grid.themes) root.access.apply(true, modelData.value)
                     else {
                         grid.currentIndex = index
                         root.select(index)
-                        root.visit(detail, pointerActivation, true)
+                        root.visit(detail, byPointer, true)
                     }
                 }
                 Loader {

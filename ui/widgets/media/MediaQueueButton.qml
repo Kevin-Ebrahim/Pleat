@@ -9,5 +9,5 @@ PanelIconButton {
     label: "Up next"
     icon: "󰲸"
     fallback: "≡"
-    onActivated: panel.showQueue(true, pointerActivation)
+    onActivated: byPointer => panel.showQueue(true, byPointer)
 }

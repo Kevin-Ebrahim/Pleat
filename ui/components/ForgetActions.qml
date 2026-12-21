@@ -54,11 +54,11 @@ Item {
         labelOpacity: root.confirmationOpacity
         onVisibleChanged: if (!visible) root.confirming = false
         onEnabledChanged: if (!enabled) root.confirming = false
-        onActivated: {
-            if (!visible || !enabled || root.cancelForget(pointerActivation)) return
+        onActivated: byPointer => {
+            if (!visible || !enabled || root.cancelForget(byPointer)) return
             root.confirmRequested()
-            root.requestForget(pointerActivation)
-            if (pointerActivation && fade.duration) fade.start()
+            root.requestForget(byPointer)
+            if (byPointer && fade.duration) fade.start()
         }
     }
     PanelButton {

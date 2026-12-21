@@ -150,7 +150,7 @@ fi
         result = subprocess.run(["qs", "-n", "-p", shell], env=env, capture_output=True, text=True, timeout=6)
         output = result.stdout + result.stderr
         self.assertEqual(result.returncode, 0, output)
-        self.assertNotRegex(output, r"TypeError|ReferenceError|Binding loop|Unable to assign")
+        self.assertNotRegex(output, r"TypeError|ReferenceError|Binding loop|Unable to assign|Cannot set activeFocusOnTab")
         return [json.loads(line.split("RESULT ")[1]) for line in output.splitlines() if "RESULT " in line], home
 
     def test_reported_times_rate_fallback_and_stale_estimates(self):
@@ -221,17 +221,18 @@ fi
         Qt.callLater(() => {
             console.log("RESULT", JSON.stringify(labels(panel)))
             const disclosure = panel.item.children.find(c => c.Accessible.name === "Battery details")
-            disclosure.activated()
+            disclosure.activated(false)
             Qt.callLater(() => {
                 console.log("RESULT", JSON.stringify(labels(panel)))
-                disclosure.activated()
+                console.log("RESULT", JSON.stringify([panel.item.handleEscape(), panel.item.handleEscape()]))
                 console.log("RESULT", JSON.stringify(labels(panel)))
                 Qt.quit()
             })
         })
     }
 """)
-        compact, expanded, closed = readings
+        compact, expanded, handled, closed = readings
+        self.assertEqual(handled, [True, False])
         for labels in [compact, closed]:
             self.assertIn("Show details", labels)
             self.assertIn("10.0 W out", labels)
@@ -307,10 +308,12 @@ fi
                 }
                 const energy = details.children.find(item => item.label === "Energy")
                 const graph = details.children.find(item => item instanceof BatteryGraph)
-                const ranges = graph.children.find(c => c instanceof Row).children
+                const selector = graph.children.find(c => c instanceof SegmentedControl)
+                const ranges = selector.children
                     .filter(c => c.Accessible.role === Accessible.RadioButton)
                 console.log("RESULT", JSON.stringify([energy.y, graph.visible,
-                    ranges.filter(c => c.activeFocusOnTab).length]))
+                    ranges.filter(c => c.activeFocusOnTab).length,
+                    ranges.map(c => selector.opacity * c.opacity)]))
                 if (sampled) Qt.quit()
                 sampled = true
             }
@@ -320,7 +323,10 @@ fi
         pending, failed = readings
         self.assertGreater(pending[0], 0)
         self.assertEqual(failed, pending)
-        self.assertEqual(pending[1:], [True, 0])
+        self.assertEqual(pending[1:3], [True, 0])
+        self.assertEqual(len(pending[3]), 3)
+        for opacity in pending[3]:
+            self.assertAlmostEqual(opacity, 0.45)
 
     def test_empty_history_keeps_ranges_and_defaults_to_week_if_only_older_readings_exist(self):
         readings, _ = self.run_provider("""
@@ -391,6 +397,7 @@ fi
     Window {
         visible: true
         width: 198; height: 240
+        TestCase { id: keys; when: false }
         BatteryGraph {
             id: graph
             width: parent.width
@@ -405,7 +412,28 @@ fi
             const report = () => console.log("RESULT", JSON.stringify(
                 [graph.visible, graph.hours, plot.enabled, plot.Accessible.description]))
             report()
+            const ranges = graph.children.find(c => c instanceof SegmentedControl)
+            const options = ranges.children.filter(c => c instanceof PanelButton)
+            const navigation = []
+            function record() {
+                const stops = options.filter(c => c.activeFocusOnTab)
+                navigation.push([stops.length, graph.hours, graph.Window.activeFocusItem.Accessible.name])
+            }
+            options.find(c => c.activeFocusOnTab).forceActiveFocus()
+            record()
+            keys.mouseClick(options[2])
+            record()
+            keys.keyClick(Qt.Key_Right)
+            record()
+            options[1].Accessible.pressAction()
+            record()
+            keys.keyClick(Qt.Key_Left)
+            record()
+            keys.keyClick(Qt.Key_Tab)
+            const leftGroup = plot.activeFocus
+            graph.selectRange(24)
             graph.selectRange(6)
+            console.log("RESULT", JSON.stringify([navigation, leftGroup, plot.activeFocus]))
             plot.inspect(0)
             report()
             plot.step(1)
@@ -423,7 +451,10 @@ fi
         })
     }
 """)
-        current, first, charging, sparse, single, empty, week = readings
+        current, navigation, first, charging, sparse, single, empty, week = readings
+        self.assertEqual(navigation, [[[1, 24, "Last 24 hours"], [1, 168, "Last seven days"],
+                                       [1, 6, "Last 6 hours"], [1, 24, "Last 24 hours"],
+                                       [1, 6, "Last 6 hours"]], True, True])
         self.assertEqual(current, [True, 24, True, "80% Now"])
         self.assertEqual(first[:3], [True, 6, True])
         self.assertRegex(first[3], r"^52% \d\d:\d\d · Charging$")

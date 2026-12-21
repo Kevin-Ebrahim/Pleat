@@ -10,17 +10,23 @@ PanelButton {
     // Keep the content in the layout until its reduced-motion fade finishes.
     readonly property real heightFraction: Style.reduced ? Number(showing) : reveal
     readonly property real chevronRotation: 180 * (Style.reduced ? Number(expanded) : reveal)
-    signal transition(bool animated)
+    signal transition(bool animated, bool byPointer)
 
     width: parent.width
     height: 34
     labelOpacity: 0
     Accessible.expandable: true
     Accessible.expanded: expanded
-    onActivated: toggle(pointerActivation)
+    onActivated: byPointer => toggle(byPointer)
     onMotionEnabledChanged: if (!motionEnabled && unfold.running) {
         unfold.complete()
-        transition(false)
+        transition(false, false)
+    }
+    function collapseAndFocus() {
+        if (!expanded) return false
+        toggle()
+        forceActiveFocus()
+        return true
     }
     function toggle(byPointer = false) {
         unfold.stop()
@@ -28,7 +34,7 @@ PanelButton {
         const animate = byPointer && motionEnabled
         if (animate) unfold.start()
         else reveal = Number(expanded)
-        transition(animate)
+        transition(animate, byPointer)
     }
     NumberAnimation {
         id: unfold

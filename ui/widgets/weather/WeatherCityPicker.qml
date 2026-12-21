@@ -101,7 +101,7 @@ SearchList {
             label: ""
             Accessible.name: [row.entry.name, row.detail].join(", ")
             Accessible.selected: row.current
-            onActivated: root.choose(root.results[row.index], pointerActivation)
+            onActivated: byPointer => root.choose(root.results[row.index], byPointer)
             Column {
                 x: Style.rowInset
                 width: parent.width - x * 2 - (row.current ? 22 : 0)
