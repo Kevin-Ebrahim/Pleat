@@ -47,7 +47,8 @@ QtObject {
         running: !!root.requestedDevice
         onTriggered: root.finishRoute()
     }
-    onNodeChanged: finishRoute()
+    // PipeWire can select a temporary fallback before confirming the request.
+    onNodeChanged: if (!requestedDevice || node === requestedDevice) finishRoute()
     onDevicesChanged: if (requestedDevice && !devices.includes(requestedDevice)) finishRoute()
 
     function select(device) {

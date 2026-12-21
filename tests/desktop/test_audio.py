@@ -15,6 +15,15 @@ class AudioTest(SwayTest):
         device.write_text(device.read_text().replace(
             "readonly property var audio: node?.audio ?? null",
             "readonly property QtObject audio: QtObject { property real volume: 0.44; property bool muted: false }"
+        ).replace("Pipewire.", "routes.").replace(
+            "property PwObjectTracker tracker: PwObjectTracker { objects: root.node ? [root.node] : [] }",
+            """property QtObject routes: QtObject {
+                property var nodes: ({values: []})
+                property var defaultAudioSink
+                property var defaultAudioSource
+                property var preferredDefaultAudioSink
+                property var preferredDefaultAudioSource
+            }"""
         ))
         return shell
 
@@ -58,19 +67,40 @@ ShellRoot {
         readings = [json.loads(line.split("RESULT ")[1]) for line in output.splitlines() if "RESULT " in line]
         return readings, output
 
-    def test_ignored_route_restores_the_confirmed_device_and_explains_the_failure(self):
+    def test_route_waits_for_confirmation_removal_or_timeout(self):
         readings, output = self.run_channel("""
                 const channel = row.channel
+                const routes = channel.routes
                 const label = row.children.find(item => item instanceof SelectionLabel)
                 const selector = row.children.find(item => item instanceof AudioSelector)
-                channel.requestedDevice = {description: "Headset"}
-                console.log("RESULT", JSON.stringify([selector.pending, selector.displayText]))
+                const speakers = {description: "Speakers", isSink: true, audio: {}}
+                const fallback = {description: "Fallback", isSink: true, audio: {}}
+                const headset = {description: "Headset", isSink: true, audio: {}}
+                function report() {
+                    console.log("RESULT", JSON.stringify([selector.pending, selector.displayText,
+                        label.text, row.canAdjust, selector.enabled]))
+                }
+                routes.nodes = {values: [speakers, fallback, headset]}
+                routes.defaultAudioSink = speakers
+                channel.select(headset)
+                report()
+                routes.defaultAudioSink = fallback
+                report()
+                routes.defaultAudioSink = routes.preferredDefaultAudioSink
+                report()
+                channel.select(speakers)
+                routes.nodes = {values: [fallback, headset]}
+                report()
+                channel.select(fallback)
+                report()
                 channel.routeTimeout.triggered()
-                console.log("RESULT", JSON.stringify([selector.pending,
-                    selector.displayText === channel.title(channel.node), label.text, row.canAdjust]))
+                report()
                 Qt.quit()
 """)
-        self.assertEqual(readings, [[True, "Headset"], [False, True, "Output · Change failed", True]], output)
+        waiting = [True, "Headset", "Output", False, False]
+        failed = [False, "Headset", "Output · Change failed", True, True]
+        self.assertEqual(readings, [waiting, waiting, [False, "Headset", "Output", True, True],
+                                    failed, [True, "Fallback", "Output", False, False], failed], output)
 
     def test_bar_highlight_stays_between_hover_and_open(self):
         readings, output = self.run_channel("""
