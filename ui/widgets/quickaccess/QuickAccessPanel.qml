@@ -13,6 +13,7 @@ NavigablePanel {
     readonly property int section: page === menu ? -1 : category
     readonly property var entries: catalog?.[sections[category].toLowerCase()] ?? []
     readonly property var theme: catalog?.themes.find(item => item.value === catalog.theme)
+    readonly property var capture: page === detail && category < 2 ? (detail.item as QuickViewer)?.entry : null
     property int fadeMs: 0
     tones: access.tones
     backDuration: Style.dismissMs
@@ -21,7 +22,7 @@ NavigablePanel {
     function visit(target, pointer, forward) {
         fadeMs = navigate(pointer, forward)
         page = target
-        if (!pointer) (target.item as Item)?.forceActiveFocus()
+        if (!pointer || target === detail) (target.item as Item)?.forceActiveFocus()
     }
 
     function back(pointer) {
@@ -41,6 +42,13 @@ NavigablePanel {
         if (page === menu) return false
         back(false)
         return true
+    }
+    Keys.onPressed: event => {
+        if (event.key !== Qt.Key_C || event.modifiers !== Qt.ControlModifier) return
+        const entry = page === collection && category < 2 ? entries[(collection.item as GridView)?.currentIndex] : capture
+        if (!entry) return
+        event.accepted = true
+        access.copy(entry)
     }
 
     // Keep both sides of the handoff painted. Only the destination accepts
@@ -83,8 +91,25 @@ NavigablePanel {
                 tones: root.tones
                 x: arrow.titleX
                 opacity: 1 - menu.opacity
-                width: parent.width - x
+                width: (folder.visible ? folder.x : parent.width) - x
+                fontSizeMode: Text.HorizontalFit
+                minimumPixelSize: 13
                 text: root.sections[root.category]
+            }
+            PanelIconButton {
+                id: folder
+                anchors.right: parent.right
+                anchors.rightMargin: -10
+                visible: !!root.capture
+                tones: root.tones
+                label: "Go to folder"
+                icon: "󰉖"; fallback: "📂"
+                onActivated: {
+                    const path = root.capture.value
+                    if (!Qt.openUrlExternally(StatePath.fileUrl(path.slice(0, path.lastIndexOf("/") + 1))))
+                        root.access.error = "Could not open folder"
+                }
+                PanelHint { tones: root.tones; label: folder.label; requested: folder.hovered }
             }
         }
     }
@@ -260,6 +285,11 @@ NavigablePanel {
                 tones: root.tones
                 hoverEnabled: hover.hoverEnabled
                 activeFocusOnTab: false
+                TapHandler {
+                    enabled: !grid.themes
+                    acceptedButtons: Qt.RightButton
+                    onTapped: root.access.copy(tile.modelData)
+                }
                 onActivated: {
                     if (grid.themes) root.access.apply(true, modelData.value)
                     else {
@@ -277,7 +307,26 @@ NavigablePanel {
                         QuickPreview {
                             tones: root.tones
                             entry: tile.modelData
-                            PanelHint { tones: root.tones; label: tile.label; requested: tile.hovered && root.progress === 1 && !scroll.scrolling }
+                            PanelHint {
+                                tones: root.tones
+                                label: tile.label
+                                requested: tile.hovered && root.progress === 1 && !scroll.scrolling && !badge.visible
+                            }
+                            Rectangle {
+                                id: badge
+                                anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
+                                opacity: root.access.copied === tile.modelData.value ? 1 : 0
+                                visible: opacity > 0
+                                HoverFade on opacity { enabled: root.tones.motionEnabled; duration: Style.confirmationMs }
+                                height: 26
+                                radius: 6
+                                color: Qt.alpha(root.tones.paper, 0.94)
+                                Caption {
+                                    anchors.centerIn: parent
+                                    text: "✓ Copied"
+                                    color: root.tones.accent
+                                }
+                            }
                         }
                     }
                     Component {

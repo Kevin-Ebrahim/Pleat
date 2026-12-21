@@ -10,7 +10,7 @@ Rectangle {
     property bool large: false
     property bool fullSize: large
     property bool playable: large && !!entry?.video
-    readonly property url file: entry ? "file://" + entry.value.split("/").map(encodeURIComponent).join("/") : ""
+    readonly property url file: entry ? StatePath.fileUrl(entry.value) : ""
     readonly property string posterKey: entry?.video ? QuickPosters.key(entry) : ""
     property var poster: null
     onPosterKeyChanged: {

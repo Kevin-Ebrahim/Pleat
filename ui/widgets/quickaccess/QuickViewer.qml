@@ -117,20 +117,94 @@ Column {
             }
         }
     }
+    PanelButton {
+        id: playback
+        readonly property bool playing: !!preview.player?.playing
+        readonly property int elapsed: preview.player?.position ?? 0
+        readonly property int duration: preview.player?.duration ?? 0
+        visible: preview.playable && !preview.failed
+        enabled: !preview.starting
+        width: parent.width
+        tones: root.tones
+        secondary: true
+        label: preview.starting ? "Starting…" : playing ? "Pause" : "Play"
+        labelOpacity: 0
+        onActivated: preview.toggle()
+        Glyph {
+            id: playIcon
+            x: Style.rowInset
+            anchors.verticalCenter: parent.verticalCenter
+            family: root.tones.family
+            icon: playback.playing ? "󰏤" : "󰐊"
+            fallback: playback.playing ? "Ⅱ" : "▷"
+            size: 15
+            buttonIcon: true
+            tint: root.tones.ink
+        }
+        Text {
+            id: action
+            anchors { left: playIcon.right; leftMargin: 6; verticalCenter: parent.verticalCenter }
+            width: Math.max(implicitWidth, pauseLabel.width)
+            TextMetrics { id: pauseLabel; font: action.font; text: "Pause" }
+            font.family: root.tones.family
+            font.pixelSize: playback.fontSize
+            color: root.tones.ink
+            text: playback.label
+        }
+        ProgressTrack {
+            anchors { left: action.right; right: time.left; margins: 9; verticalCenter: parent.verticalCenter }
+            height: 3
+            color: root.tones.line
+            fillColor: root.tones.accent
+            value: playback.duration ? playback.elapsed / playback.duration : 0
+        }
+        Text {
+            id: time
+            anchors { right: parent.right; rightMargin: Style.rowInset; verticalCenter: parent.verticalCenter }
+            font.family: root.tones.family
+            font.pixelSize: 11
+            color: root.tones.ink
+            readonly property string total: playback.duration ? preview.timestamp(playback.duration) : preview.poster?.duration ?? ""
+            text: preview.timestamp(playback.elapsed) + (total ? " / " + total : "")
+        }
+    }
     Row {
         width: parent.width
         spacing: 8
         PanelButton {
-            visible: preview.playable && !preview.failed
-            enabled: !preview.starting
-            width: parent.width / 2 - 4
+            id: copy
+            readonly property bool copied: root.access.copied === root.entry?.value
+            visible: !root.wallpapers
+            enabled: !!root.entry
+            width: (parent.width - parent.spacing) / 2
             tones: root.tones
             secondary: true
-            label: preview.starting ? "Starting…" : (preview.player?.playing ? "Pause " : "Play ") + preview.timestamp(preview.player?.position ?? 0)
-            onActivated: preview.toggle()
+            label: copied ? "Copied" : "Copy"
+            labelOpacity: 0
+            labelColor: copied ? tones.accent : tones.ink
+            onActivated: root.access.copy(root.entry)
+            Row {
+                anchors.centerIn: parent
+                spacing: 6
+                Glyph {
+                    anchors.verticalCenter: parent.verticalCenter
+                    family: root.tones.family
+                    icon: copy.copied ? "󰄬" : "󰆏"
+                    fallback: copy.copied ? "✓" : "⧉"
+                    size: 14
+                    tint: copy.labelColor
+                }
+                Text {
+                    anchors.verticalCenter: parent.verticalCenter
+                    font.family: root.tones.family
+                    font.pixelSize: copy.fontSize
+                    color: copy.labelColor
+                    text: copy.label
+                }
+            }
         }
         PanelButton {
-            width: preview.playable && !preview.failed ? parent.width / 2 - 4 : parent.width
+            width: root.wallpapers ? parent.width : copy.width
             tones: root.tones
             enabled: !!root.entry && (!root.wallpapers || (!preview.loading && !root.access.pending && !root.access.loading && !root.current))
             primary: root.wallpapers && enabled

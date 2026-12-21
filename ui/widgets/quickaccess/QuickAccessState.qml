@@ -43,6 +43,42 @@ WidgetState {
         }
     }
 
+    readonly property string copied: feedback.running ? clipboard.path : ""
+    readonly property Timer feedback: Timer { interval: Style.copiedMs }
+    function copy(entry) {
+        if (!entry) return
+        if (clipboard.running) {
+            clipboard.next = entry
+            return
+        }
+        feedback.stop()
+        error = ""
+        const path = entry.value
+        const ext = path.split(".").pop().toLowerCase()
+        const type = "image/" + (ext === "jpg" ? "jpeg" : ext)
+        // Keep the original image bytes out of QML. File managers paste video
+        // files from a URI list without reading the entire recording.
+        clipboard.path = path
+        clipboard.command = ["timeout", "10", "sh", "-c", entry.video
+            ? 'test -f "$1" && exec wl-copy --type text/uri-list "$2"'
+            : 'test -s "$1" && exec wl-copy --type "$2" < "$1"',
+            "copy", path, entry.video ? StatePath.fileUrl(path) + "\r\n" : type]
+        clipboard.running = true
+    }
+    readonly property Process copyProcess: Process {
+        id: clipboard
+        property string path
+        property var next: null
+        onExited: code => {
+            if (next) {
+                const entry = next
+                next = null
+                root.copy(entry)
+            } else if (!code) root.feedback.restart()
+            else root.error = code === 127 ? "Install wl-clipboard to copy captures" : "Could not copy capture"
+        }
+    }
+
     function apply(theme, value) {
         if (pending || loading || !value) return
         error = ""

@@ -10,6 +10,7 @@ VideoOutput {
     readonly property bool playing: player.playbackState === MediaPlayer.PlayingState
     readonly property bool failed: player.error !== MediaPlayer.NoError
     readonly property int position: player.position
+    readonly property int duration: player.duration
     function toggle() {
         if (playing) player.pause()
         else player.play()

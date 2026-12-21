@@ -2,6 +2,8 @@
 
 import json
 import shutil
+import subprocess
+from urllib.parse import unquote, urlsplit
 
 from .pleat_cli import ROOT, snapshot
 from .sway import SwayTest
@@ -34,18 +36,24 @@ islands: [{widgets: [quick-access]}]
             file = self.home / ("omarchy-" + helper)
             file.write_text("#!/bin/sh\n" + script + "\n")
             file.chmod(0o755)
+        opener = self.home / "xdg-open"
+        opener.write_text('#!/bin/sh\necho "$1" > "$HOME/opened"\n')
+        opener.chmod(0o755)
         pictures = self.home / "Pictures"
-        pictures.mkdir()
-        videos = self.home / "Videos"
+        nested = pictures / "Screenshots"
+        nested.mkdir(parents=True)
+        videos = self.home / "Clips #1"
         videos.mkdir()
+        self.env["OMARCHY_SCREENRECORD_DIR"] = str(videos)
         demo = ROOT / "docs/images/pleat-demo.webp"
-        for path in (pictures / "Screenshot #1.webp", pictures / "other.webp",
+        for path in (pictures / "Screenshot #1.webp", pictures / "other.webp", nested / "City.webp",
                      walls / "a.webp", walls / "b #2.webp"):
             shutil.copyfile(demo, path)
         for index in range(5):
             (walls / f"wall-{index}.webp").symlink_to(demo)
         (current / "background").symlink_to(walls / "a.webp")
-        (videos / "Recording.mp4").symlink_to(ROOT / "docs/images/pleat-demo.mp4")
+        recording = videos / "Recording #1.mp4"
+        recording.symlink_to(ROOT / "docs/images/pleat-demo.mp4")
 
         self.env["PLEAT_SNAPSHOT"] = json.dumps(snapshot(layout, self.env))
         ui = shutil.copytree(ROOT / "ui", self.home / "ui")
@@ -60,6 +68,11 @@ islands: [{widgets: [quick-access]}]
                 if (name === "state") return JSON.stringify([provider.active, !!provider.inhibitor.window,
                     provider.catalog?.screenshots.length, provider.catalog?.theme, provider.catalog?.wallpaper])
                 const sheet = panel.popup.currentPage?.panel
+                const right = name === "right" || name.startsWith("right:")
+                if (name.startsWith("right:")) name = name.slice(6)
+                if (name === "copied") return provider.copied
+                if (name === "error") return provider.error
+                if (name === "shortcut") { keys.keyClick(Qt.Key_C, Qt.ControlModifier); return "ok" }
                 if (name === "focus") return bar.Window.activeFocusItem?.label ?? ""
                 if (name === "escape") { keys.keyClick(Qt.Key_Escape); return "ok" }
                 function find(item) {
@@ -77,7 +90,7 @@ islands: [{widgets: [quick-access]}]
                 if (name === "poster") return target.player ? "player" : target.poster?.duration ?? ""
                 if (name === "wall-2") return String(target.mapToItem(sheet, 0, 0).x)
                 keys.mouseClick(target, target.width / 2, target.height / 2,
-                                name === "right" ? Qt.RightButton : Qt.LeftButton)
+                                right ? Qt.RightButton : Qt.LeftButton)
                 return "ok"
             }
         """))
@@ -90,23 +103,55 @@ islands: [{widgets: [quick-access]}]
         def click(name):
             self.wait_for(lambda: drive(name) == "ok")
 
+        def paste(mime):
+            return subprocess.check_output(["wl-paste", "-n", "-t", mime], env=self.env, timeout=3)
+
+        def check_folder(directory):
+            opened = self.home / "opened"
+            opened.unlink(missing_ok=True)
+            click("Go to folder")
+            self.wait_for(lambda: opened.exists() and opened.read_text())
+            self.assertEqual(unquote(urlsplit(opened.read_text().strip()).path).rstrip("/"), str(directory))
+
         click("right")
         click("bar")
-        self.wait_for(lambda: json.loads(drive("state")) == [True, True, 1, "dawn", 0])
+        self.wait_for(lambda: json.loads(drive("state")) == [True, True, 2, "dawn", 0])
         click("awake")
         self.assertFalse(json.loads(drive("state"))[0])
         click("Screenshots")
+        click("right:Screenshot #1")
+        self.wait_for(lambda: drive("copied") == str(pictures / "Screenshot #1.webp"))
+        self.assertEqual(paste("image/webp"), demo.read_bytes())
         click("Screenshot #1")
+        check_folder(pictures)
+        click("Next")
+        check_folder(nested)
+        click("Copy")
+        self.wait_for(lambda: drive("copied") == str(nested / "City.webp"))
+        click("Previous")
+        click("shortcut")
+        self.wait_for(lambda: drive("copied") == str(pictures / "Screenshot #1.webp"))
         click("escape")
         self.assertEqual(drive("focus"), "Screenshot #1")
         click("Back")
         click("Videos")
         self.wait_for(lambda: drive("poster") == "0:15")
+        click("right:Recording")
+        self.wait_for(lambda: drive("copied") == str(recording))
+        self.assertEqual(paste("text/uri-list").decode().strip(), recording.as_uri())
         click("Recording")
         self.wait_for(lambda: drive("poster") == "0:15")
-        click("Play ")
-        click("Pause ")
+        check_folder(videos)
+        click("Play")
+        click("Pause")
+        click("Copy")
+        self.wait_for(lambda: drive("copied") == str(recording))
+        self.assertEqual(paste("text/uri-list").decode().strip(), recording.as_uri())
         click("Back")
+        recording.unlink()
+        click("right:Recording")
+        self.wait_for(lambda: drive("error") == "Could not copy capture")
+        self.assertEqual(drive("copied"), "")
         click("Back")
         click("Theme")
         click("Night Sky")
