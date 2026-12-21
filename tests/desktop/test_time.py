@@ -240,7 +240,7 @@ defaults: {popup: {duration: 0}}
                 }
                 const button = find(page, item => item.label === action && item.activated)
                 if (!button?.enabled) return "missing"
-                button.activated()
+                button.activated(false)
                 return "ok"
             }
         """))

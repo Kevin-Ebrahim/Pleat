@@ -5,6 +5,7 @@ import Quickshell.Io
 
 WidgetState {
     id: root
+    labelSample: "100%"
     readonly property Backlight display: Backlight {
         keyboard: false
         onRefresh: root.refresh()

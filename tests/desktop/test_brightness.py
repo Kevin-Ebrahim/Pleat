@@ -81,7 +81,10 @@ awk -F, -v OFS=, -v name="$4" -v kind="$2" -v level="$6" '
                         track.move({x: x * (track.width - track.thumbSize), modifiers: Qt.ShiftModifier})
                     break
                 }
-                case "editable": control("Edit Display brightness").activated(); break
+                case "editable": control("Edit Display brightness").activated(false); break
+                case "escape":
+                    keys.keyClick(Qt.Key_Escape)
+                    return widget.page.Window.activeFocusItem?.label ?? ""
                 case "delay": return String(prefs.idleMinutes)
                 case "delay arrows":
                     control("Off").forceActiveFocus()
@@ -117,7 +120,7 @@ awk -F, -v OFS=, -v name="$4" -v kind="$2" -v level="$6" '
                 case "minimum": light.display.setLevel(0); break
                 case "off": light.keyboard.setLevel(0); break
                 case "high": light.keyboard.setLevel(2); break
-                default: control(action).activated()
+                default: control(action).activated(false)
                 }
                 return ""
             }
@@ -400,6 +403,7 @@ awk -F, -v OFS=, -v name="$4" -v kind="$2" -v level="$6" '
         for label, minutes in [("1 min", 1), ("2 min", 2), ("5 min", 5), ("10 min", 10), ("Off", 0)]:
             self.drive(label)
             self.assertEqual(self.drive("delay"), str(minutes))
+        self.assertEqual(self.drive("escape"), "Brightness automation")
         self.assertFalse(self.calls.exists())
 
     def levels(self, source, ac, battery, restore=-1):

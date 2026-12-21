@@ -13,6 +13,11 @@ QtObject {
     property string activityText: ""
     property bool failed: false
     property string symbol: ""
+    property bool attention: false
+    property string attentionText: ""
+    property string labelSample: ""
+    property bool animateIcon: false
+    property bool rightActionEnabled: true
     property string suffix: ""
     property var data: ({})
     property Component panel
@@ -32,12 +37,15 @@ QtObject {
     readonly property string fallback: spec.fallback ?? "?"
 
     signal refresh()
-    property bool pointerActivation: false
-    signal trigger()
+    signal actionRequested(bool byPointer)
+    function trigger(byPointer = false) { actionRequested(byPointer) }
     signal adjust(int steps)
     signal feedback(int level, bool muted)
     signal statusFeedback(string label, string value)
     signal activityCompleted(string message)
+    property bool alertActive: false
+    signal alertRequested(string message)
+    signal alertActivated()
 
     // Accumulate high-resolution touchpad events until a whole step is available.
     property bool fineScroll: false

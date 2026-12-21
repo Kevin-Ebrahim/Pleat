@@ -11,13 +11,7 @@ Column {
     readonly property var tones: stateSource.tones
     spacing: 10
 
-    component Note: Text {
-        width: root.width
-        color: root.tones.muted
-        font.family: root.tones.family
-        font.pixelSize: 12
-        wrapMode: Text.Wrap
-    }
+    component Note: PanelNote { tones: root.tones; font.pixelSize: 12 }
     RadioToggle {
         tones: root.tones
         icon: "󰚥"; fallback: "AC"

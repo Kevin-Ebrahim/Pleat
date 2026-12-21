@@ -192,7 +192,7 @@ WidgetState {
     }
     symbol: "󰎆"
     suffix: spec.show_label ? track || playerName : ""
-    onTrigger: togglePlayback(pointerActivation)
+    onActionRequested: byPointer => togglePlayback(byPointer)
     data: ({
         player: playerName, players: players.length, playing: active,
         title: track, artist: MediaText.clean(player?.trackArtist),

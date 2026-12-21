@@ -19,18 +19,13 @@ Item {
     signal activated(int index)
 
     height: 35
-    Text {
+    SelectionLabel {
         x: Style.rowInset
         width: Math.max(0, control.x - x - 4)
         anchors.verticalCenter: parent.verticalCenter
-        font.family: root.tones.family
-        font.pixelSize: 12
-        fontSizeMode: Text.HorizontalFit
-        minimumPixelSize: 10
-        elide: Text.ElideRight
-        color: root.rejected ? Style.config.theme.palette.red : root.tones.muted
-        text: root.rejected ? (width < 96 ? "Failed" : "Change failed")
-                            : (width < 96 ? "Profile" : root.title)
+        tones: root.tones
+        rejected: root.rejected
+        title: width < 96 ? "Profile" : root.title
     }
     PanelSelector {
         id: control

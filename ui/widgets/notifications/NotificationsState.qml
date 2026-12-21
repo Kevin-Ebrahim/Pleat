@@ -5,6 +5,9 @@ import Quickshell.Io
 
 WidgetState {
     id: root
+    attention: unread
+    attentionText: "unread notifications"
+    animateIcon: true
     property bool connected: false
     property bool dnd: false
     property bool unavailable: false
@@ -65,7 +68,7 @@ WidgetState {
         action.exec(["timeout", "-k", "1", "3", "omarchy-shell", "notifications", method, ...args])
     }
 
-    onTrigger: request("toggleDnd")
+    onActionRequested: request("toggleDnd")
     onRefresh: if (spec.omarchy_shell && !probe.running && !action.running) probe.running = true
     Component.onCompleted: refresh()
     property Timer poll: Timer {

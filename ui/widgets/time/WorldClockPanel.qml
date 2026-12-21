@@ -121,7 +121,7 @@ Item {
                 enabled: root.globe
                 opacity: Math.max(0, (root.reveal - 0.5) * 2)
                 tones: root.tones
-                onActivated: root.showGlobe(false, pointerActivation)
+                onActivated: byPointer => root.showGlobe(false, byPointer)
             }
             PanelTitle {
                 tones: root.tones
@@ -143,7 +143,7 @@ Item {
                 tones: root.tones
                 labelColor: tones.accent
                 backgroundColor: Qt.alpha(tones.accent, 0.12)
-                onActivated: root.resetTime(pointerActivation)
+                onActivated: byPointer => root.resetTime(byPointer)
             }
             Item {
                 id: origin
@@ -156,7 +156,7 @@ Item {
                     tones: root.tones
                     label: "Globe"
                     icon: "󰇧"; fallback: "◎"
-                    onActivated: root.showGlobe(true, pointerActivation)
+                    onActivated: byPointer => root.showGlobe(true, byPointer)
                 }
             }
         }

@@ -5,25 +5,30 @@ import "../../components/Scroll.js" as Scroll
 
 Column {
     id: root
+    property bool presented: false
     required property var stateSource
     readonly property var tones: stateSource.tones
     readonly property var display: stateSource.display
     property bool settings: false
     spacing: 12
-    Component.onCompleted: stateSource.expanded = true
-    Component.onDestruction: if (stateSource) stateSource.expanded = false
+    Binding {
+        target: root.stateSource
+        property: "expanded"
+        value: root.presented
+    }
     Connections {
         target: root.display
         function onAvailableChanged() { root.settings = false }
     }
 
-    function showSettings(value) {
-        settings = value
-        forceActiveFocus()
+    PanelFocus { id: navigation; panel: root }
+    function closeSettings(byPointer = false) {
+        settings = false
+        navigation.restore(byPointer)
     }
     function handleEscape() {
-        if (settings) showSettings(false)
-        else return false
+        if (!settings) return false
+        closeSettings()
         return true
     }
     readonly property Component panelHeader: Component {
@@ -32,7 +37,7 @@ Column {
                 id: backButton
                 visible: root.settings
                 tones: root.tones
-                onActivated: root.showSettings(false)
+                onActivated: byPointer => root.closeSettings(byPointer)
             }
             PanelTitle {
                 tones: root.tones
@@ -47,7 +52,10 @@ Column {
                 tones: root.tones
                 label: "Brightness automation"
                 icon: "󰒓"; fallback: "⚙"
-                onActivated: root.showSettings(true)
+                onActivated: byPointer => {
+                    root.settings = true
+                    navigation.enter(gear, byPointer ? null : backButton)
+                }
             }
         }
     }
@@ -150,8 +158,8 @@ Column {
                         width: 2; height: 4; radius: 1
                         color: preset.Accessible.selected ? root.tones.accent : Qt.alpha(root.tones.ink, 0.23)
                     }
-                    onActivated: {
-                        scaleBar.animate = pointerActivation
+                    onActivated: byPointer => {
+                        scaleBar.animate = byPointer
                         row.light.setLevel(level)
                         scaleBar.animate = false
                     }

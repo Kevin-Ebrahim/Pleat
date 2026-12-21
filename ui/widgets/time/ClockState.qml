@@ -39,7 +39,7 @@ WidgetState {
         zone = value
         store.save({zone, swappedFor})
     }
-    onTrigger: {
+    onActionRequested: {
         swappedFor = swappedFor === configured ? "" : configured
         store.save({zone, swappedFor})
     }

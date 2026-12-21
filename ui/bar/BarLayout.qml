@@ -29,8 +29,7 @@ Item {
     Connections {
         target: root.islandFeedback.completion
         function onActivated(slot: StatusWidget) {
-            if (!slot.page.selected || !slot.page.host.opened) slot.popupRequested(slot.spec.id, false)
-            slot.page.panel?.inspectRain?.()
+            if (slot.page.host.open(slot, {native: true}) !== null) slot.provider.alertActivated()
         }
     }
     property var buttons: []
@@ -256,12 +255,9 @@ Item {
             }
             onVisibleChanged: if (!visible && root.host.anchor === slot) root.host.dismiss()
             Connections {
-                target: slot.provider as WeatherState
-                function onRainSoonChanged() { if (!target?.rainSoon) root.islandFeedback.completion.prune() }
-                function onRainExpected() { root.islandFeedback.completion.alert(slot, "Rain likely soon") }
-            }
-            Connections {
                 target: slot.provider
+                function onAlertActiveChanged() { if (!target?.alertActive) root.islandFeedback.completion.prune() }
+                function onAlertRequested(message) { root.islandFeedback.completion.alert(slot, message) }
                 function onFeedback(level, muted) { root.islandFeedback.show(slot.provider, level, muted) }
                 function onStatusFeedback(label, value) {
                     if (root.islandFeedback.configured(slot.provider))

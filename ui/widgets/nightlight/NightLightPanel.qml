@@ -21,13 +21,7 @@ Item {
     }
     implicitHeight: disclosure.y + disclosure.height + (editor.height + 9) * disclosure.heightFraction
 
-    function handleEscape() {
-        if (disclosure.expanded) {
-            disclosure.toggle()
-            disclosure.forceActiveFocus()
-        } else return false
-        return true
-    }
+    function handleEscape() { return disclosure.collapseAndFocus() }
 
     RadioToggle {
         id: power
@@ -107,7 +101,7 @@ Item {
         tones: root.tones
         label: "Schedule"
         Accessible.description: summary.text
-        onTransition: if (pointerActivation) root.forceActiveFocus()
+        onTransition: (animated, byPointer) => { if (byPointer) root.forceActiveFocus() }
         Glyph {
             x: 3; anchors.verticalCenter: parent.verticalCenter
             family: root.tones.family

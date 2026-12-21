@@ -41,6 +41,9 @@ SwipeDismiss 1.0 components/SwipeDismiss.qml
 SwapGlyph 1.0 components/SwapGlyph.qml
 PanelBackButton 1.0 components/PanelBackButton.qml
 PanelButton 1.0 components/PanelButton.qml
+PanelFocus 1.0 components/PanelFocus.qml
+PanelNote 1.0 components/PanelNote.qml
+SelectionLabel 1.0 components/SelectionLabel.qml
 PanelField 1.0 components/PanelField.qml
 PanelHint 1.0 components/PanelHint.qml
 PanelIconButton 1.0 components/PanelIconButton.qml
@@ -66,9 +69,11 @@ CommandState 1.0 widgets/CommandState.qml
 SliderWriter 1.0 widgets/SliderWriter.qml
 StatusWidget 1.0 widgets/StatusWidget.qml
 WidgetModel 1.0 widgets/WidgetModel.qml
+WidgetProvider 1.0 widgets/WidgetProvider.qml
 WidgetState 1.0 widgets/WidgetState.qml
 WidgetStore 1.0 widgets/WidgetStore.qml
 TrayState 1.0 widgets/tray/TrayState.qml
+TrayFace 1.0 widgets/tray/TrayFace.qml
 TrayButton 1.0 widgets/tray/TrayButton.qml
 TrayIcon 1.0 widgets/tray/TrayIcon.qml
 TrayPanel 1.0 widgets/tray/TrayPanel.qml

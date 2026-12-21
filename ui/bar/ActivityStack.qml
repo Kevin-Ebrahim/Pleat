@@ -87,6 +87,6 @@ PopupTarget {
         label: root.leading ? "Switch left activity" : "Switch right activity"
         icon: "󰧾"
         fallback: "…"
-        onActivated: root.toggle(!pointerActivation)
+        onActivated: byPointer => root.toggle(!byPointer)
     }
 }

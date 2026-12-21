@@ -13,7 +13,6 @@ Item {
     property int fontSize: 12
     property real labelOpacity: 1
     property real hitMargin: 0
-    property bool pointerActivation: false
     property bool hoverEnabled: true
     readonly property bool hovered: enabled && hoverEnabled && hover.hovered
     readonly property bool pressed: mouse.pressed && mouse.containsMouse
@@ -33,7 +32,7 @@ Item {
         // colour can flash brighter than either endpoint.
         return Qt.alpha(backgroundColor, Math.min(1, backgroundColor.a * (1 + highlight)))
     }
-    signal activated()
+    signal activated(bool byPointer)
 
     implicitWidth: title.implicitWidth + 20
     implicitHeight: 29
@@ -41,10 +40,10 @@ Item {
     activeFocusOnTab: enabled
     Accessible.name: label
     Accessible.role: Accessible.Button
-    Accessible.onPressAction: if (enabled) activated()
-    Keys.onReturnPressed: activated()
-    Keys.onEnterPressed: activated()
-    Keys.onSpacePressed: activated()
+    Accessible.onPressAction: if (enabled) activated(false)
+    Keys.onReturnPressed: activated(false)
+    Keys.onEnterPressed: activated(false)
+    Keys.onSpacePressed: activated(false)
 
     HoverGlow {
         id: glow
@@ -91,10 +90,6 @@ Item {
         id: mouse
         anchors.fill: parent
         anchors.margins: -root.hitMargin
-        onClicked: {
-            root.pointerActivation = true
-            try { root.activated() }
-            finally { root.pointerActivation = false }
-        }
+        onClicked: root.activated(true)
     }
 }

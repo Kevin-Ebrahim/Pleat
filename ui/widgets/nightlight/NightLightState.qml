@@ -6,6 +6,7 @@ import "../.."
 
 CommandState {
     id: root
+    animateIcon: true
     panel: Component { NightLightPanel { light: root } }
 
     property Preferences prefs: Preferences {}

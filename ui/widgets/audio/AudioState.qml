@@ -4,14 +4,15 @@ import "../.."
 
 WidgetState {
     id: root
+    animateIcon: playback.animateMute
     readonly property AudioDevice playback: AudioDevice { output: true }
     readonly property AudioDevice capture: AudioDevice { output: false }
 
     symbol: playback.icon
     active: playback.muted
-    onTrigger: {
+    onActionRequested: byPointer => {
         if (!playback.audio) return
-        playback.toggleMute(pointerActivation)
+        playback.toggleMute(byPointer)
         feedback(playback.level, playback.muted)
     }
     onAdjust: steps => {

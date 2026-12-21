@@ -51,7 +51,7 @@ CommandState {
             && (!root.activity.qml || root.hasTrigger))
         onActivated: root.trigger()
     }
-    onTrigger: if (activity.qml) custom?.trigger?.()
+    onActionRequested: if (activity.qml) custom?.trigger?.()
 
     property bool wasActive: false
     onFailedChanged: if (failed) wasActive = false

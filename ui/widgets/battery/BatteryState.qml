@@ -5,6 +5,7 @@ import "../.."
 
 WidgetState {
     id: root
+    labelSample: "100%"
     property var battery: UPower.displayDevice
     property var packs: UPower.devices.values.filter(d => d.isLaptopBattery && d.isPresent)
     property bool unplugged: UPower.onBattery

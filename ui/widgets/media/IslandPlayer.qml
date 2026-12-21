@@ -54,7 +54,7 @@ MediaPages {
                 anchors.verticalCenter: parent.verticalCenter
                 x: controlsHeader.header.primaryX(width)
                 tones: root.tones
-                onActivated: root.showQueue(false, pointerActivation)
+                onActivated: byPointer => root.showQueue(false, byPointer)
             }
             Text {
                 visible: root.showingQueue && !controlsHeader.header.paired

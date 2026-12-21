@@ -12,7 +12,7 @@ MediaPages {
                 id: back
                 visible: root.showingQueue
                 tones: root.tones
-                onActivated: root.showQueue(false, pointerActivation)
+                onActivated: byPointer => root.showQueue(false, byPointer)
             }
             PanelTitle {
                 id: heading

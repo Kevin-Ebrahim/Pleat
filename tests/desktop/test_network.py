@@ -41,12 +41,14 @@ ShellRoot {
             Keys.onEscapePressed: event => event.accepted = item.handleEscape()
             width: 318
             sourceComponent: provider.panel
+            onLoaded: item.presented = true
         }
         Loader {
             id: second
             active: false
             width: 318
             sourceComponent: other.panel
+            onLoaded: item.presented = true
         }
     }
     function report(...values) { console.log("RESULT", JSON.stringify(values)) }
@@ -62,7 +64,7 @@ ShellRoot {
     }
     function press(label) {
         const button = find(item => item.enabled && item.label === label)
-        button.activated()
+        button.activated(false)
     }
     function labelY(item, label) {
         if (item.visible && item.text === label) return item.mapToItem(page, 0, 0).y
@@ -135,9 +137,9 @@ esac
     def test_devices_and_scanner_follow_the_open_page(self):
         results = self.run_panel("""
             report(provider.data.strength, mock.wifi.scannerEnabled, page.item.nearby.map(n => n.name))
-            page.enabled = false
+            page.item.presented = false
             report(mock.wifi.scannerEnabled)
-            page.enabled = true
+            page.item.presented = true
             mock.wired.hasLink = true
             provider.join(mock.cable)
             report(mock.cable.attempts, provider.busy, provider.data.ethernetConnected)
@@ -194,13 +196,13 @@ esac
     def test_overlapping_network_panels_share_scanner(self):
         results = self.run_panel("""
             second.active = true
-            page.enabled = false
+            page.item.presented = false
             report(mock.wifi.scannerEnabled)
-            page.enabled = true
+            page.item.presented = true
             second.active = false
 """, after="""
             report(mock.wifi.scannerEnabled)
-            page.enabled = false
+            page.item.presented = false
             report(mock.wifi.scannerEnabled)
 """)
         self.assertEqual(results, [[True], [True], [False]])
