@@ -36,6 +36,12 @@ Rectangle {
             }
         }
     }
+    // Leave focus outside the group alone. When it is inside, follow even
+    // selections made by pointer, accessibility actions or service updates.
+    onSelectedIndexChanged: {
+        if (Window.activeFocusItem?.parent === root)
+            buttons.itemAt(selectedIndex)?.forceActiveFocus()
+    }
     property bool animateSelection: false
     Repeater {
         id: buttons
@@ -52,17 +58,14 @@ Rectangle {
             labelColor: root.accented && Accessible.selected ? root.tones.accent : root.tones.ink
             fontSize: root.compact ? 11 : width < 85 ? 12 : 13
             labelOpacity: Accessible.selected ? 1 : 0.8
-            activeFocusOnTab: enabled && Accessible.selected
+            activeFocusOnTab: activeFocus || (enabled && Accessible.selected)
             Accessible.name: root.accessibleLabels[index]
             Accessible.role: root.compact ? Accessible.RadioButton : Accessible.PageTab
             Accessible.checked: root.compact && Accessible.selected
             Accessible.selected: root.selectedIndex === index
             function move(step) {
                 const next = buttons.itemAt((index + step + buttons.count) % buttons.count) as PanelButton
-                if (next) {
-                    next.forceActiveFocus()
-                    next.activated(false)
-                }
+                next?.activated(false)
             }
             Keys.onLeftPressed: move(-1)
             Keys.onRightPressed: move(1)

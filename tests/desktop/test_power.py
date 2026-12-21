@@ -150,7 +150,7 @@ fi
         result = subprocess.run(["qs", "-n", "-p", shell], env=env, capture_output=True, text=True, timeout=6)
         output = result.stdout + result.stderr
         self.assertEqual(result.returncode, 0, output)
-        self.assertNotRegex(output, r"TypeError|ReferenceError|Binding loop|Unable to assign")
+        self.assertNotRegex(output, r"TypeError|ReferenceError|Binding loop|Unable to assign|Cannot set activeFocusOnTab")
         return [json.loads(line.split("RESULT ")[1]) for line in output.splitlines() if "RESULT " in line], home
 
     def test_reported_times_rate_fallback_and_stale_estimates(self):
@@ -413,10 +413,27 @@ fi
                 [graph.visible, graph.hours, plot.enabled, plot.Accessible.description]))
             report()
             const ranges = graph.children.find(c => c instanceof SegmentedControl)
-            const stops = ranges.children.filter(c => c.activeFocusOnTab)
-            stops[0].forceActiveFocus()
+            const options = ranges.children.filter(c => c instanceof PanelButton)
+            const navigation = []
+            function record() {
+                const stops = options.filter(c => c.activeFocusOnTab)
+                navigation.push([stops.length, graph.hours, graph.Window.activeFocusItem.Accessible.name])
+            }
+            options.find(c => c.activeFocusOnTab).forceActiveFocus()
+            record()
+            keys.mouseClick(options[2])
+            record()
+            keys.keyClick(Qt.Key_Right)
+            record()
+            options[1].Accessible.pressAction()
+            record()
             keys.keyClick(Qt.Key_Left)
-            console.log("RESULT", JSON.stringify([stops.length, graph.Window.activeFocusItem.Accessible.name]))
+            record()
+            keys.keyClick(Qt.Key_Tab)
+            const leftGroup = plot.activeFocus
+            graph.selectRange(24)
+            graph.selectRange(6)
+            console.log("RESULT", JSON.stringify([navigation, leftGroup, plot.activeFocus]))
             plot.inspect(0)
             report()
             plot.step(1)
@@ -435,7 +452,9 @@ fi
     }
 """)
         current, navigation, first, charging, sparse, single, empty, week = readings
-        self.assertEqual(navigation, [1, "Last 6 hours"])
+        self.assertEqual(navigation, [[[1, 24, "Last 24 hours"], [1, 168, "Last seven days"],
+                                       [1, 6, "Last 6 hours"], [1, 24, "Last 24 hours"],
+                                       [1, 6, "Last 6 hours"]], True, True])
         self.assertEqual(current, [True, 24, True, "80% Now"])
         self.assertEqual(first[:3], [True, 6, True])
         self.assertRegex(first[3], r"^52% \d\d:\d\d · Charging$")

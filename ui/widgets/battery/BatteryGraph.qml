@@ -148,7 +148,7 @@ Rectangle {
         enabled: root.points.length > 1
         hoverEnabled: true
         cursorShape: Qt.CrossCursor
-        activeFocusOnTab: enabled
+        activeFocusOnTab: activeFocus || enabled
         Accessible.role: Accessible.Slider
         Accessible.name: "Battery level history"
         Accessible.description: reading.text + " " + stamp.text
