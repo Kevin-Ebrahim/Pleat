@@ -114,6 +114,19 @@ Try the [dynamic island](config/examples/dynamic-island.yaml) and click the wave
 Pleat follows your Omarchy theme when available. You can also
 [set your own colours and fonts](docs/styling.md#colours).
 
+### Build a widget with Codex
+
+If you [installed Pleat for your account](#install-for-your-account), run
+`pleat skill install`. Start a new Codex session in a folder where you keep
+your widgets and try this prompt.
+
+> $pleat-widget Make me a GitHub widget that shows my open pull requests and lets me open them from a popup.
+
+The [skill](config/skills/pleat-widget/SKILL.md) uses Pleat's templates,
+checks and live preview. Review scripts and QML before running them.
+You can [remove the skill](docs/installation.md#widget-authoring-skill)
+without affecting your widgets.
+
 ## Troubleshooting
 
 | Symptom | What to check |

@@ -482,6 +482,52 @@ fn install_checks_the_bundle_with_base_and_preserves_the_personal_profile() {
 }
 
 #[test]
+fn widget_skill_follows_the_managed_installation_and_leaves_other_skills_alone() {
+    let dir = fixture();
+    let home = dir.path();
+    let link = home.join(".agents/skills/pleat-widget");
+    let binary = home.join(".local/bin/pleat");
+    let install = || {
+        isolated(Path::new(BINARY), home)
+            .arg("install")
+            .output()
+            .unwrap()
+    };
+    let run = |args: &[&str]| {
+        isolated(&binary, home)
+            .args(args)
+            .output()
+            .unwrap()
+            .status
+            .success()
+    };
+    assert!(install().status.success());
+    assert!(!link.is_symlink());
+    assert!(run(&["skill", "install"]));
+    assert!(run(&["skill", "install"]));
+    let bundled = home.join(".local/lib/pleat/config/skills/pleat-widget");
+    assert_eq!(link.read_link().unwrap(), bundled);
+    let entry = link.join("SKILL.md");
+    let contents = fs::read_to_string(&entry).unwrap();
+    fs::write(&entry, "previous release").unwrap();
+    assert!(install().status.success());
+    assert_eq!(fs::read_to_string(&entry).unwrap(), contents);
+    assert!(run(&["skill", "remove"]));
+    assert!(!link.is_symlink() && bundled.is_dir());
+    assert!(run(&["skill", "remove"]));
+    assert!(run(&["skill", "install"]));
+    assert!(run(&["uninstall"]));
+    assert!(!link.is_symlink());
+
+    assert!(install().status.success());
+    symlink("other", &link).unwrap();
+    assert!(!run(&["skill", "install"]));
+    assert!(!run(&["skill", "remove"]));
+    assert!(run(&["uninstall"]));
+    assert_eq!(link.read_link().unwrap(), Path::new("other"));
+}
+
+#[test]
 fn managed_installation_preserves_personal_files_and_refuses_conflicts() {
     let dir = fixture();
     let home = dir.path();

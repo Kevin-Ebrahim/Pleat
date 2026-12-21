@@ -10,10 +10,19 @@ use std::{
 
 const MARKER: &str = ".pleat-install";
 
+#[derive(clap::Subcommand)]
+pub enum Skill {
+    /// Link the installed Pleat version into ~/.agents/skills
+    Install,
+    /// Remove only Pleat's link from ~/.agents/skills
+    Remove,
+}
+
 pub struct Local {
     base: PathBuf,
     app: PathBuf,
     link: PathBuf,
+    skill_link: PathBuf,
 }
 
 impl Local {
@@ -25,6 +34,7 @@ impl Local {
             app: base.join("pleat"),
             base,
             link: home.join(".local/bin/pleat"),
+            skill_link: home.join(".agents/skills/pleat-widget"),
         })
     }
 
@@ -161,10 +171,60 @@ impl Local {
         Ok(())
     }
 
+    fn bundled_skill(&self) -> PathBuf {
+        self.app.join("config/skills/pleat-widget")
+    }
+
+    fn skill_link_owned(&self) -> bool {
+        fs::read_link(&self.skill_link).ok() == Some(self.bundled_skill())
+    }
+
+    pub fn skill(&self, operation: Skill) -> Result<()> {
+        self.check_owner()?;
+        let _lock = self.lock()?;
+        let link = &self.skill_link;
+        match operation {
+            Skill::Install => {
+                let source = self.bundled_skill();
+                ensure!(
+                    source.join("SKILL.md").is_file(),
+                    "the installed copy has no widget skill. Update Pleat first"
+                );
+                if !self.skill_link_owned() {
+                    fs::create_dir_all(link.parent().unwrap())?;
+                    symlink(source, link).with_context(|| {
+                        format!("could not create skill link {}", link.display())
+                    })?;
+                }
+                println!(
+                    "Linked {}. Start a new agent session to use $pleat-widget.",
+                    link.display()
+                );
+            }
+            Skill::Remove => {
+                if self.skill_link_owned() {
+                    fs::remove_file(link)?;
+                    println!("Removed {}", link.display());
+                } else {
+                    ensure!(
+                        !link.is_symlink() && !link.try_exists()?,
+                        "refusing to remove unrelated {}",
+                        link.display()
+                    );
+                    println!("The Pleat skill link is already absent.");
+                }
+            }
+        }
+        Ok(())
+    }
+
     pub fn uninstall(&self) -> Result<()> {
         self.check_owner()?;
         let _lock = self.lock()?;
         self.require_stopped()?;
+        if self.skill_link_owned() {
+            fs::remove_file(&self.skill_link)?;
+        }
         fs::remove_file(&self.link)?;
         fs::remove_dir_all(&self.app)?;
         println!("Removed Pleat. Kept your personal configuration.");
