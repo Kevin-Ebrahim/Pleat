@@ -124,6 +124,38 @@ Each built-in widget keeps its provider and panel together under
 `ui/widgets/`. Shared controls live in `ui/components/`, bar layout in
 `ui/bar/` and popup handling in `ui/popup/`.
 
+[WidgetProvider](../ui/widgets/WidgetProvider.qml) chooses the provider and
+any specialised controls for the bar. [StatusWidget](../ui/widgets/StatusWidget.qml)
+draws the standard pill and handles its bindings. A tray adds pins beside
+the pill. A group of resource meters replaces it.
+
+### Popup lifetime
+
+A built-in panel can declare `property bool presented: false`.
+[PopupPage](../ui/popup/PopupPage.qml) sets it while the host is open
+and owns that page. Stop panel work when it turns false. Pleat keeps
+the outgoing controls alive so it can reverse the animation. Notifications
+starts a fresh reader on each opening so a late reply cannot mark messages
+as seen after dismissal.
+
+Use `enabled` for input. A panel can start loading while it is still too
+faint to click. Pass the `byPointer` argument from `PanelButton.activated`
+to actions that animate on click. Keyboard and accessibility actions
+pass false. Providers receive the same argument in `onActionRequested`.
+
+An ordinary click toggles the configured popup. A pinned app or rain
+alert calls `PopupHost.openNative` before the provider signals its panel.
+The panel handles the request even if it was already open. For example,
+the tray can switch apps without closing the menu first.
+
+A panel's `handleEscape()` returns true when it handles the key. Media
+cancels a queue drag before leaving the queue. On return,
+[PanelFocus](../ui/components/PanelFocus.qml) restores keyboard focus
+to the initiating control if it is still available. Otherwise it focuses
+the panel. An unhandled Escape dismisses the popup.
+
+### Built-in activities
+
 For a built-in activity, set `activityActive` and `compactPanel` on
 [`WidgetState`](../ui/widgets/WidgetState.qml). Supply `activityText` beside
 the widget icon or use an `activityIndicator` component such as the
