@@ -14,6 +14,11 @@ from .pleat_cli import ROOT
 from .sway import SwayTest
 
 
+def examples(guide, language):
+    text = (ROOT / "config/skills/pleat-widget/references" / guide).read_text()
+    return [block.split("```")[0] for block in text.split(f"```{language}\n")[1:]]
+
+
 def terminal(test):
     master, slave = os.openpty()
     test.addCleanup(os.close, master)
@@ -50,12 +55,10 @@ class CreationTest(unittest.TestCase):
             helper = package / name
             helper.touch(mode=0o755)
         (package / "Panel.qml").touch()
-        references = ROOT / "config/skills/pleat-widget/references"
         for guide in ("manifest.md", "activities.md"):
-            examples = (references / guide).read_text().split("```yaml\n")[1:]
-            self.assertTrue(examples, guide)
-            for example in examples:
-                manifest = example.split("```")[0]
+            manifests = examples(guide, "yaml")
+            self.assertTrue(manifests, guide)
+            for manifest in manifests:
                 with self.subTest(guide=guide, manifest=manifest):
                     (package / "widget.yaml").write_text(manifest)
                     result = subprocess.run([ROOT / "pleat", "widget", "check", package],
@@ -232,14 +235,24 @@ echo '{"enabled":true}'
         self.cli("widget", "new", "reading")
         package = self.home / "reading"
         manifest = package / "widget.yaml"
-        preview = self.start("./pleat", "widget", "preview", manifest)
+        preview = self.start("./pleat", "widget", "preview", manifest, "--verbose")
         self.wait_for(lambda: self.status(preview).get("widgets"))
         replacement = self.home / "replacement"
         replacement.mkdir()
-        (replacement / "widget.yaml").write_text("source: timer")
+        status = next(m for m in examples("manifest.md", "yaml") if "./fetch-prs" in m)
+        response, = examples("manifest.md", "json")
+        panel, = examples("panels.md", "qml")
+        helper = replacement / "fetch-prs"
+        helper.write_text("#!/bin/sh\ncat <<'JSON'\n" + response + "JSON\n")
+        helper.chmod(0o755)
+        (replacement / "Panel.qml").write_text(panel.replace(
+            "PanelNote {", 'PanelNote { onTextChanged: console.log("COUNT", text)'))
+        (replacement / "widget.yaml").write_text(status)
         package.rename(self.home / "old")
         replacement.rename(package)
         self.wait_for(lambda: self.status(preview)["config"]["revision"] == 2)
+        self.open_panel(preview, "reading")
+        self.wait_for(lambda: "COUNT 1 open" in (self.home / "test.log").read_text())
         manifest.write_text("source: stopwatch")
         self.wait_for(lambda: self.status(preview)["config"]["revision"] == 3)
 
@@ -299,14 +312,21 @@ Item {
         manifest = package / "widget.yaml"
         saved = manifest.read_text()
         qml = package / "Tally.qml"
-        qml.write_text(qml.read_text().replace("id: tally", '''id: tally
+        session, = examples("activities.md", "qml")
+        starter = qml.read_text().replace("property int count: 0", session)
+        starter = starter.replace("function trigger() { count += increment }", "")
+        qml.write_text(starter.replace("id: tally", '''id: tally
     readonly property var received: widget.spec.settings.increment
     onReceivedChanged: console.log("TYPE", typeof received, received)
-    readonly property WidgetStore store: WidgetStore { spec: tally.widget.spec }
-    Component.onCompleted: {
-        count = store.load({count: 0}).count
-        console.log("VALUES", increment, unit, count)
-        if (!count) store.save({count: increment})
+    readonly property QtObject probe: QtObject {
+        Component.onCompleted: Qt.callLater(() => {
+            console.log("VALUES", tally.increment, tally.unit, tally.count)
+            if (tally.unit === "rep" && !tally.count) tally.trigger()
+            if (tally.unit === "mark") {
+                tally.setCount(0)
+                console.log("RESET", tally.count, tally.store.load({}).count)
+            }
+        })
     }'''))
         log = self.home / "test.log"
         preview = self.start("env", "-C", package, ROOT / "pleat", "widget", "preview", "--verbose",
@@ -348,7 +368,8 @@ Item {
         preview.terminate()
         preview.wait(5)
         second = self.start("./pleat", "widget", "preview", package, "--verbose")
-        self.wait_for(lambda: "VALUES 1 mark 5" in log.read_text())
+        self.wait_for(lambda: "RESET 0 0" in log.read_text())
+        self.assertIn("VALUES 1 mark 5", log.read_text())
         self.assertIsNone(second.poll())
         self.assertEqual(manifest.read_text(), saved)
         self.assertFalse((self.home / ("pleat-osd-" + self.env["WAYLAND_DISPLAY"])).exists())

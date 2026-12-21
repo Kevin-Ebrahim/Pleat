@@ -5,9 +5,9 @@ description: Create, extend, debug, preview or package custom Pleat status bar w
 
 # Pleat widget
 
-Work in the widget's source directory. For an installed widget, find the source
-with `pleat widget show ID` before editing. Pleat tracks changes to installed
-copies and can refuse updates. Use `pleat` on PATH, or the checkout's
+For an installed widget, run `pleat widget show ID` and find the
+[editable folder or Git checkout](references/testing.md#choose-the-source).
+Editing the installed copy can block updates. Use `pleat` on PATH, or the checkout's
 `./pleat` when developing against that build. No Pleat checkout is required.
 
 ## Pick the smallest implementation
@@ -31,8 +31,10 @@ authentication. Check `pleat schema widget` for the local manifest format.
 ## Verify the result
 
 1. Run `pleat widget check my-widget --json`. Exercise changed settings with
-   `--set key=value`. Fix errors at the reported file and line. This check
-   neither runs helpers nor loads QML.
+   `--set key=value`. Preserve cross-widget bindings and [check them in
+   context](references/testing.md). This check runs no helpers or QML.
+   Check [status JSON](references/manifest.md#read-status) separately,
+   especially the required boolean `enabled` for read-only popups.
 2. Inspect scripts and QML before preview. They run with the user's permissions.
    Use fixtures for unsafe actions and unavailable services.
 3. [Preview and exercise the interaction](references/testing.md), including

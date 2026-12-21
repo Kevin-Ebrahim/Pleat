@@ -33,6 +33,10 @@ and place `books` in an island. This keeps personal choices across updates.
 
 ## Read status
 
+Print one JSON object with a boolean `enabled`, even for a read-only
+popup. Use `false` for a neutral icon. Only a selection with no action,
+slider or activity may omit the field. If present it must be a boolean.
+
 ```yaml
 icon: G
 status: [./fetch-prs, "--limit", "{settings.limit}"]
@@ -42,16 +46,21 @@ settings:
 popup: {qml: Panel.qml}
 ```
 
-An executable helper can print one JSON object such as
-`{"enabled":true,"count":1,"items":[{"title":"Fix layout"}]}`. Exit nonzero
-on failure. Distinguish an empty result from an error. Keep diagnostics on
-stderr. Use a single reading for the icon and panel. Keep network calls
+For example, `./fetch-prs` can print this response for the [panel](panels.md).
+
+```json
+{"enabled":true,"count":1,"items":[{"title":"Fix layout"}]}
+```
+
+For an empty result return `{"enabled":false,"count":0,"items":[]}`.
+Exit nonzero on failure and send diagnostics to stderr.
+Use a single reading for the icon and panel. Keep network calls
 off the QML thread. A probe has three seconds and an action has five.
 Use asynchronous fetching in the panel for slow, on-demand data.
 
 Pleat polls on startup and every `interval` seconds, default 30. Opening a
 popup or completing an action successfully also requests a refresh.
-Use a boolean `enabled` to select the active icon.
+Pleat shows the active icon when `enabled` is true.
 A toggle needs both `status` and `action`. Add `popup: {}` for its switch.
 With both an action and a panel, left-click runs the action and right-click
 opens the panel. Swap them with `interactions: {left: popup, right: action}`.

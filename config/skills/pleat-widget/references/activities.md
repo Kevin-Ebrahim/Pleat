@@ -60,8 +60,12 @@ function trigger() { setCount(count + increment) }
 ```
 
 Here `tally` is the root ID and `increment` comes from the starter.
-For a popup, use the panel's widget spec instead. WidgetStore saves one
-JSON session per source and instance ID. Give it one writer and save the
-whole session on user changes. Validate restored fields before use. Keep
-preferences in declarative settings and credentials outside the store.
-Preview has its own state. Restart it to check restoration.
+For a popup, use the panel's widget spec instead. Give the session one
+writer and save the whole object on user changes. Validate restored fields.
+Keep preferences in settings and credentials outside the store.
+
+WidgetStore keys the session by provider kind (`widget.spec.source`, usually
+`command`) and instance ID. Two folders named `water` share preview state
+even in different repositories. Preview and the regular bar have separate
+stores. Restart with the same ID to test restoration. Choose a fresh ID
+to test first use or compare forks independently.

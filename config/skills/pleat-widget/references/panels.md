@@ -2,8 +2,9 @@
 
 Set `popup: {qml: Panel.qml}` beside the icon in `widget.yaml`. Pleat supplies
 the width, background, outer scrolling and a required `widget` property.
-Give the body an implicit height. A minimal panel for a status provider
-that returns a count looks like this.
+Give the body an implicit height. This panel reads the
+[status example](manifest.md#read-status). The helper must include
+a boolean `enabled` even though the panel only displays `count`.
 
 ```qml
 pragma ComponentBehavior: Bound
