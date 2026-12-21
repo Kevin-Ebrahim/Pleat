@@ -61,7 +61,7 @@ esac
                 if (action === "settled")
                     return button.page.host.fold === 1 && button.page.blend === 1 && button.popupOpen ? "ok" : ""
                 if (action === "released") return !button.page.item ? "ok" : ""
-                if (action === "reverse" || action === "switch" || action === "close") {
+                if (action === "reopen" || action === "switch" || action === "close") {
                     const panel = button.page.panel
                     const reader = button.provider.feed.reader
                     const target = action === "switch" ? bar.findWidget("timer") : button
@@ -207,7 +207,7 @@ class NotificationLifecycleTest(NotificationSession):
         self.drive("unread")
         self.drive("left")
         self.drive("new After close")
-        for action in ("reverse", "switch"):
+        for action in ("reopen", "switch"):
             self.drive("settled")
             self.assertEqual(self.ipc("drive", action).stdout.strip(), "ok")
             self.drive("old After close")
