@@ -7,6 +7,8 @@ NavigablePanel {
     required property var access
     property PopupPage islandPage
     readonly property real availableHeight: islandPage?.bodyLimit ?? Infinity
+    readonly property int rowHeight: category === 2 ? 42 : 100
+    readonly property real galleryHeight: Math.min(rowHeight * (category === 2 ? 8 : 3), Math.max(rowHeight, availableHeight))
     readonly property var catalog: access.catalog
     readonly property var sections: ["Screenshots", "Videos", "Themes", "Wallpapers"]
     property int category: 0
@@ -256,8 +258,12 @@ NavigablePanel {
     }
     Component {
         id: empty
-        Caption {
-            text: root.access.loading ? "Loading…" : ["No screenshots", "No videos", "No Omarchy themes", "No wallpapers"][root.category]
+        Item {
+            implicitHeight: root.access.loading ? root.galleryHeight : Math.min(100, root.galleryHeight)
+            Caption {
+                anchors.centerIn: parent
+                text: root.access.loading ? "Loading…" : ["No screenshots", "No videos", "No Omarchy themes", "No wallpapers"][root.category]
+            }
         }
     }
     Component {
@@ -265,10 +271,9 @@ NavigablePanel {
         GridView {
             id: grid
             readonly property bool themes: root.category === 2
-            implicitHeight: Math.min(Math.ceil(count / (themes ? 1 : 2)) * cellHeight,
-                themes ? 336 : 300, Math.max(cellHeight, root.availableHeight))
+            implicitHeight: Math.min(Math.ceil(count / (themes ? 1 : 2)) * cellHeight, root.galleryHeight)
             cellWidth: width / (themes ? 1 : 2)
-            cellHeight: themes ? 42 : 100
+            cellHeight: root.rowHeight
             clip: true
             cacheBuffer: 0
             boundsBehavior: Flickable.StopAtBounds

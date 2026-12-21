@@ -137,7 +137,7 @@ Column {
         onActivated: preview.toggle()
         Glyph {
             id: playIcon
-            visible: !preview.failed
+            visible: !preview.failed && !preview.starting
             x: Style.rowInset
             anchors.verticalCenter: parent.verticalCenter
             family: root.tones.family
@@ -147,16 +147,22 @@ Column {
             buttonIcon: true
             tint: root.tones.ink
         }
+        Spinner {
+            anchors.centerIn: playIcon
+            tones: root.tones
+            active: preview.starting
+        }
         Text {
             id: action
             visible: !preview.failed
             anchors { left: playIcon.right; leftMargin: 6; verticalCenter: parent.verticalCenter }
-            width: Math.max(implicitWidth, pauseLabel.width)
+            width: Math.ceil(Math.max(playLabel.advanceWidth, pauseLabel.advanceWidth))
+            TextMetrics { id: playLabel; font: action.font; text: "Play" }
             TextMetrics { id: pauseLabel; font: action.font; text: "Pause" }
             font.family: root.tones.family
             font.pixelSize: playback.fontSize
             color: root.tones.ink
-            text: playback.label
+            text: playback.playing ? "Pause" : "Play"
         }
         ProgressTrack {
             visible: !preview.failed
@@ -173,6 +179,11 @@ Column {
             font.family: root.tones.family
             font.pixelSize: 11
             color: root.tones.ink
+            horizontalAlignment: Text.AlignRight
+            width: Math.ceil(clockSize.advanceWidth)
+            fontSizeMode: Text.HorizontalFit
+            minimumPixelSize: 9
+            TextMetrics { id: clockSize; font: time.font; text: "00:00 / 00:00" }
             readonly property string total: playback.duration ? preview.timestamp(playback.duration) : preview.poster?.duration ?? ""
             text: preview.timestamp(playback.elapsed) + (total ? " / " + total : "")
         }
@@ -205,7 +216,10 @@ Column {
                     tint: copy.labelColor
                 }
                 Text {
+                    id: copyLabel
                     anchors.verticalCenter: parent.verticalCenter
+                    width: Math.ceil(copiedSize.advanceWidth)
+                    TextMetrics { id: copiedSize; font: copyLabel.font; text: "Copied" }
                     font.family: root.tones.family
                     font.pixelSize: copy.fontSize
                     color: copy.labelColor
