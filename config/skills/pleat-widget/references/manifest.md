@@ -49,8 +49,9 @@ stderr. Use a single reading for the icon and panel. Keep network calls
 off the QML thread. A probe has three seconds and an action has five.
 Use asynchronous fetching in the panel for slow, on-demand data.
 
-Pleat polls on startup, after a successful action and every `interval`
-seconds, default 30. Use a boolean `enabled` to select the active icon.
+Pleat polls on startup and every `interval` seconds, default 30. Opening a
+popup or completing an action successfully also requests a refresh.
+Use a boolean `enabled` to select the active icon.
 A toggle needs both `status` and `action`. Add `popup: {}` for its switch.
 With both an action and a panel, left-click runs the action and right-click
 opens the panel. Swap them with `interactions: {left: popup, right: action}`.

@@ -66,6 +66,11 @@ include internal providers and shell components.
 | `Spinner` | Bind `active` to a pending operation. |
 | `FocusRing` | Place inside a custom focusable item. It follows the parent's active focus. |
 
+To open a link, add `import Quickshell` and use a PanelButton with
+`onActivated: Quickshell.execDetached(["xdg-open", row.url])`. Have the
+helper check the expected HTTPS host and path before returning the URL.
+Keep external titles as plain text.
+
 For an inner vertical ListView, add `PanelScroll on contentY { widget: panel.widget }`,
 give the list a bounded height and set `clip: true`.
 

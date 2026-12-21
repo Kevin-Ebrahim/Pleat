@@ -13,8 +13,11 @@ widgets, stub the external command on the preview's PATH to test success,
 no results and failure without a live account.
 
 Wait for `Ready`. This checks the activity interface, but a popup only loads
-when opened. Follow the printed gesture and check the log for the panel
-load or a QML error. If automating a standalone popup, launch the preview
+when opened. Follow the printed gesture. For an embedded activity panel,
+check the visible controls and their effect. Only a separately loaded QML
+file produces its own load message.
+
+If automating a standalone popup, launch the preview
 directly in the background and capture its PID with `pid=$!` in the same
 shell. After readiness, target only that preview.
 
@@ -30,7 +33,8 @@ Opening a panel alone doesn't test the action.
 
 A rejected manifest leaves the previous revision visible. Check the
 accepted revision after fixing it. Restart if imported QML children stay
-cached. Close the preview with Ctrl+C or send SIGINT to its PID and wait.
+cached. Close an interactive preview with Ctrl+C. A background job can ignore
+SIGINT. Send SIGTERM to the preview PID and bound the wait for exit.
 `pleat stop` targets the regular bar.
 
 ## Share a package
