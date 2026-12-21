@@ -9,8 +9,9 @@ Loader {
     required property WidgetState widget
     required property bool selected
     required property PopupHost host
-    property bool nativeOverride: false
-    readonly property bool customPanel: !!options.qml && !nativeOverride
+    property bool nativeRequested: false
+    function usesCustomPanel(native) { return !!options.qml && !native }
+    readonly property bool customPanel: usesCustomPanel(nativeRequested)
     property real previousWidth: 0
     readonly property var presentation: panel?.presentation ?? null
     // A page can lay out its next view before the surface finishes resizing.

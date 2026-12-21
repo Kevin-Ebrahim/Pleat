@@ -25,6 +25,7 @@ Row {
             onMenuRequested: byPointer => {
                 const slot = root.slot
                 const opening = slot.page.host.open(slot, {native: true, immediate: !byPointer})
+                if (opening === null) return
                 root.tray.showMenu(entry, byPointer, slot.x + x + width / 2, opening)
             }
             menuOpen: root.activePin === entry

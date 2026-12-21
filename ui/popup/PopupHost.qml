@@ -136,25 +136,30 @@ Surface {
         if (transfer < 1) exchange.start()
     }
 
+    function showing(target, source, island, native = false) {
+        return opened && owner === target && anchor === source && trigger === island
+            && currentPage.customPanel === currentPage.usesCustomPanel(native)
+    }
+
     function toggle(target, source = target, island = null, pin = false, immediate = false) {
-        if (opened && owner === target && anchor === source && trigger === island && !currentPage?.nativeOverride) {
+        if (showing(target, source, island)) {
             dismiss(immediate)
             return
         }
         open(target, {anchor: source, island, pin, immediate})
     }
 
-    // Reopening the same destination preserves focus. A dedicated action
-    // can request native content independently of its originating control.
+    // Return null for an unavailable destination, false when reusing the
+    // current presentation and true when opening or switching.
     function open(target, request = {}) {
         const source = request.anchor ?? target
-        if (!source?.visible || !target?.provider?.available || !target.spec.popup) return false
+        if (!source?.visible || !target?.provider?.available || !target.spec.popup) return null
         const island = request.island ?? null
         const page = islandSurface ? target.islandPage : target.page
-        const override = !!request.native && !!target.spec.popup.qml
-        if (opened && owner === target && anchor === source && trigger === island && page.nativeOverride === override)
-            return false
-        page.nativeOverride = override
+        const unchanged = showing(target, source, island, request.native)
+        // The request survives reloads even when both modes currently use the same panel.
+        page.nativeRequested = !!request.native
+        if (unchanged) return false
         const switching = !!peer?.opened || (moving && !opened)
         instant = !!request.immediate || target.spec.popup.duration === 0
         if (owner !== target || trigger !== island) select(target, island)

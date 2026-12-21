@@ -29,8 +29,7 @@ Item {
     Connections {
         target: root.islandFeedback.completion
         function onActivated(slot: StatusWidget) {
-            slot.page.host.open(slot, {native: true})
-            if (slot.page.presented) slot.provider.alertActivated()
+            if (slot.page.host.open(slot, {native: true}) !== null) slot.provider.alertActivated()
         }
     }
     property var buttons: []

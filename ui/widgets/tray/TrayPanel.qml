@@ -37,7 +37,7 @@ NavigablePanel {
     onGridAnchorChanged: if (gridAnchor) gridCenter = gridAnchor.x + gridAnchor.iconCenter
     property real previousCenter: -1
     property real pinCenter: -1
-    readonly property real destinationCenter: selected ? pinCenter : gridCenter
+    readonly property real destinationCenter: selected && pinCenter >= 0 ? pinCenter : gridCenter
     readonly property real fraction: (progress - startProgress) / (1 - startProgress)
     readonly property real travel: Style.reduced ? 1 : fraction
     readonly property bool shrinking: previousWidth > destinationWidth
@@ -95,8 +95,9 @@ NavigablePanel {
         startProgress = progress < 1 ? progress : 0
     }
 
-    function showMenu(item, pointer, anchor, opening) {
+    function showMenu(item, pointer, anchor = -1, opening = false) {
         if (!opening && selected === item) {
+            pinCenter = anchor
             if (menu.path.length) {
                 switchView(pointer, false)
                 menu.reset()
@@ -213,7 +214,7 @@ NavigablePanel {
             width: grid.cellWidth
             height: grid.cellHeight
             showHover: hover.hoverEnabled
-            onMenuRequested: byPointer => root.showMenu(entry, byPointer, root.gridCenter, false)
+            onMenuRequested: byPointer => root.showMenu(entry, byPointer)
         }
     }
     // Alternate menu instances so a pin switch never replaces live rows mid-fade.
