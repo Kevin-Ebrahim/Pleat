@@ -128,7 +128,10 @@ Use pleat widget <COMMAND> --help for options.")]
         metadata: bool,
     },
     #[command(hide = true)]
-    QuickAccess,
+    QuickAccess {
+        #[arg(long)]
+        appearance: bool,
+    },
     #[command(hide = true)]
     WorldZones,
     #[command(hide = true)]
@@ -233,7 +236,7 @@ fn run(args: Args) -> Result<ExitCode> {
             latitude,
             longitude,
         } => return weather::print_forecast(latitude, longitude),
-        QuickAccess => return quick_access::print_catalog(),
+        QuickAccess { appearance } => return quick_access::print_catalog(appearance),
         WorldZones => return world_zones::print_catalog(),
         SonoraQueue => return sonora::print_queue(),
         NotificationFeed { metadata } => return notifications::print_feed(metadata),

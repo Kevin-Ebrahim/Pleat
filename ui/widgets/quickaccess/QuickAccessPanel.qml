@@ -345,14 +345,14 @@ NavigablePanel {
                                 family: root.tones.family
                                 icon: "󰄬"; fallback: "✓"
                                 tint: root.tones.accent
-                                visible: root.catalog.theme === tile.modelData.value && !wait.active
+                                visible: root.catalog.theme === tile.modelData.value
                             }
                             Spinner {
                                 id: wait
                                 anchors.right: parent.right
                                 anchors.verticalCenter: parent.verticalCenter
                                 tones: root.tones
-                                active: root.access.pending === tile.modelData.value
+                                active: root.access.pending === tile.modelData.value && root.catalog.theme !== tile.modelData.value
                             }
                         }
                     }

@@ -52,25 +52,37 @@ WidgetState {
     }
 
     property string error: ""
-    property string pending: ""
+    readonly property string pending: change.next || change.value
     readonly property bool loading: lookup.running
     onRefresh: if (!pending && !loading) {
         error = ""
-        lookup.running = true
+        lookup.read(false)
     }
-    readonly property Process lookup: Process {
-        command: ["timeout", "10", Quickshell.env("PLEAT_EXECUTABLE") || Quickshell.shellDir + "/../pleat", "quick-access"]
+    readonly property Process catalogProcess: Process {
+        id: lookup
+        property bool appearance: false
+        function read(appearanceOnly) {
+            appearance = appearanceOnly
+            const pleat = Quickshell.env("PLEAT_EXECUTABLE") || Quickshell.shellDir + "/../pleat"
+            command = ["timeout", "10", pleat, "quick-access"].concat(appearance ? ["--appearance"] : [])
+            running = true
+        }
         stdout: StdioCollector { id: output }
         property string previous: ""
         onExited: code => {
+            if (change.next) {
+                change.start(true, change.next)
+                return
+            }
             if (!code && output.text === previous && root.catalog) return
             let result
             try { if (!code) result = JSON.parse(output.text) }
             catch (e) { result = null }
             if (result) {
-                previous = output.text
-                root.catalog = result
+                previous = appearance ? "" : output.text
+                root.catalog = appearance ? Object.assign({}, root.catalog, result) : result
                 prefetch.warm(result.wallpapers, result.wallpaper ?? 0)
+                if (appearance) return
                 // Warm just the first three rows while the index is open.
                 for (const entry of result.videos.slice(0, 6)) QuickPosters.request(entry)
             } else root.error = "Could not load Quick Access"
@@ -114,17 +126,48 @@ WidgetState {
     }
 
     function apply(theme, value) {
-        if (pending || loading || !value) return
-        error = ""
-        pending = value
-        change.command = ["timeout", "60", theme ? "omarchy-theme-set" : "omarchy-theme-bg-set", value]
-        change.running = true
+        if (!value) return
+        if (pending || loading) {
+            // Keep only the latest choice while Omarchy finishes a switch.
+            if (theme) change.next = value === change.value ? "" : value
+            return
+        }
+        change.start(theme, value)
     }
-    readonly property Process change: Process {
+    // Omarchy publishes the selection before it finishes retinting applications.
+    readonly property FileView selection: FileView {
+        path: change.theme && change.value
+            ? Quickshell.env("HOME") + "/.local/state/omarchy/current/theme.name" : ""
+        watchChanges: true
+        printErrors: false
+        onFileChanged: reload()
+        onLoaded: {
+            const name = text().trim()
+            if (name && name === change.value && name !== root.catalog.theme)
+                root.catalog = Object.assign({}, root.catalog, {theme: name})
+        }
+    }
+    readonly property Process changeProcess: Process {
+        id: change
+        property bool theme: false
+        property string value: ""
+        property string next: ""
+        function start(isTheme, selection) {
+            root.error = ""
+            theme = isTheme
+            value = selection
+            next = ""
+            command = ["timeout", "60", theme ? "omarchy-theme-set" : "omarchy-theme-bg-set", value]
+            running = true
+        }
         onExited: code => {
-            if (code) root.error = "Could not change " + (root.pending.startsWith("/") ? "wallpaper" : "theme")
-            root.pending = ""
-            root.lookup.running = true
+            if (next) {
+                start(true, next)
+                return
+            }
+            if (code) root.error = "Could not change " + (theme ? "theme" : "wallpaper")
+            value = ""
+            lookup.read(true)
         }
     }
 }

@@ -153,7 +153,7 @@ fn themes(user: &Path) -> Vec<Value> {
         .collect()
 }
 
-pub fn print_catalog() -> Result<ExitCode> {
+pub fn print_catalog(appearance: bool) -> Result<ExitCode> {
     let home = env::home_dir().context("Missing home directory")?;
     let user = home.join(".config/omarchy");
     let current = home.join(".local/state/omarchy/current");
@@ -178,13 +178,22 @@ pub fn print_catalog() -> Result<ExitCode> {
             .iter()
             .position(|entry| entry.value.canonicalize().as_ref().ok() == Some(target))
     });
-    println!(
-        "{}",
-        json!({
-            "screenshots":captures(&["OMASNAP_SCREENSHOT_DIR","OMARCHY_SCREENSHOT_DIR"],"XDG_PICTURES_DIR","Pictures",Gallery::Screenshots),
-            "videos":captures(&["OMARCHY_SCREENRECORD_DIR"],"XDG_VIDEOS_DIR","Videos",Gallery::Videos),
-            "themes":themes(&user),"theme":theme,"wallpapers":walls,"wallpaper":index,
-        })
-    );
+    let mut catalog = json!({"theme":theme,"wallpapers":walls,"wallpaper":index});
+    if !appearance {
+        catalog["themes"] = json!(themes(&user));
+        catalog["screenshots"] = json!(captures(
+            &["OMASNAP_SCREENSHOT_DIR", "OMARCHY_SCREENSHOT_DIR"],
+            "XDG_PICTURES_DIR",
+            "Pictures",
+            Gallery::Screenshots,
+        ));
+        catalog["videos"] = json!(captures(
+            &["OMARCHY_SCREENRECORD_DIR"],
+            "XDG_VIDEOS_DIR",
+            "Videos",
+            Gallery::Videos,
+        ));
+    }
+    println!("{catalog}");
     Ok(ExitCode::SUCCESS)
 }

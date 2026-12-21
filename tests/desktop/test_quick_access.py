@@ -24,13 +24,29 @@ islands: [{widgets: [quick-access]}]
         walls = current / "theme/backgrounds"
         walls.mkdir(parents=True)
         (current / "theme.name").write_text("dawn")
-        for name in ("dawn", "night-sky"):
+        for name, accent in (("dawn", "#FF7755"), ("night-sky", "#5577FF")):
             theme = self.home / "themes" / name
             theme.mkdir(parents=True)
-            (theme / "colors.toml").write_text('accent = "#5577FF"\ngreen = "#22FF77"')
+            (theme / "colors.toml").write_text(f'accent = "{accent}"\ngreen = "#22FF77"')
+        shutil.copyfile(self.home / "themes/dawn/colors.toml", current / "theme/colors.toml")
         for helper, script in {
-            "theme-list": "echo dawn; echo night-sky",
-            "theme-set": 'echo "$1" > "$HOME/.local/state/omarchy/current/theme.name"',
+            "theme-list": """
+                echo scan >> "$HOME/scans"
+                while [ -e "$HOME/refreshing" ]; do sleep 0.02; done
+                echo dawn; echo night-sky; echo broken
+            """,
+            "theme-set": """
+                set -e
+                echo "$1" >> "$HOME/switches"
+                cd "$HOME/.local/state/omarchy/current"
+                cp -r "$HOME/themes/$1" next-theme
+                mv theme/backgrounds next-theme/
+                mv theme "$1-old"
+                mv next-theme theme
+                echo "$1" > theme.name
+                # App retints can outlive the visible switch.
+                while [ -d "$HOME" ] && [ ! -e "$HOME/finish" ]; do sleep 0.02; done
+            """,
             "theme-bg-set": 'ln -sfn "$1" "$HOME/.local/state/omarchy/current/background"',
         }.items():
             file = self.home / ("omarchy-" + helper)
@@ -65,6 +81,9 @@ islands: [{widgets: [quick-access]}]
             function drive(name: string): string {
                 const slot = bar.findWidget("quick-access")
                 const provider = slot.provider
+                if (name === "refresh") { provider.refresh(); return "ok" }
+                if (name === "theme") return JSON.stringify([provider.catalog.theme,
+                    LiveConfig.config.theme.accent, provider.pending])
                 if (name === "state") return JSON.stringify([provider.active, !!provider.inhibitor.window,
                     provider.catalog?.screenshots.length, provider.catalog?.theme, provider.catalog?.wallpaper])
                 const sheet = panel.popup.currentPage?.panel
@@ -161,8 +180,25 @@ islands: [{widgets: [quick-access]}]
         self.assertEqual(drive("copied"), "")
         click("Back")
         click("Theme")
+        # Reopening the picker can show cached choices while the index refreshes.
+        refreshing = self.home / "refreshing"
+        refreshing.touch()
+        click("refresh")
+        scans = self.home / "scans"
+        self.wait_for(lambda: len(scans.read_text().splitlines()) == 2)
         click("Night Sky")
-        self.wait_for(lambda: json.loads(drive("state"))[3] == "night-sky")
+        refreshing.unlink()
+        self.wait_for(lambda: json.loads(drive("theme")) == ["night-sky", "#5577FF", "night-sky"])
+        click("Broken")
+        click("Dawn")
+        self.assertEqual(json.loads(drive("theme"))[2], "dawn")
+        (self.home / "finish").touch()
+        self.wait_for(lambda: json.loads(drive("theme")) == ["dawn", "#FF7755", ""])
+        self.assertEqual((self.home / "switches").read_text().splitlines(), ["night-sky", "dawn"])
+        click("Broken")
+        self.wait_for(lambda: drive("error") == "Could not change theme")
+        self.assertEqual(json.loads(drive("theme"))[0], "dawn")
+        self.assertEqual(len(scans.read_text().splitlines()), 2)
         click("Back")
         click("Wallpaper")
         before = self.wait_for(lambda: (x := drive("wall-2")) != "waiting" and x)
