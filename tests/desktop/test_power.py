@@ -308,7 +308,7 @@ fi
                 }
                 const energy = details.children.find(item => item.label === "Energy")
                 const graph = details.children.find(item => item instanceof BatteryGraph)
-                const ranges = graph.children.find(c => c instanceof Row).children
+                const ranges = graph.children.find(c => c instanceof SegmentedControl).children
                     .filter(c => c.Accessible.role === Accessible.RadioButton)
                 console.log("RESULT", JSON.stringify([energy.y, graph.visible,
                     ranges.filter(c => c.activeFocusOnTab).length]))
@@ -392,6 +392,7 @@ fi
     Window {
         visible: true
         width: 198; height: 240
+        TestCase { id: keys; when: false }
         BatteryGraph {
             id: graph
             width: parent.width
@@ -406,7 +407,11 @@ fi
             const report = () => console.log("RESULT", JSON.stringify(
                 [graph.visible, graph.hours, plot.enabled, plot.Accessible.description]))
             report()
-            graph.selectRange(6)
+            const ranges = graph.children.find(c => c instanceof SegmentedControl)
+            const stops = ranges.children.filter(c => c.activeFocusOnTab)
+            stops[0].forceActiveFocus()
+            keys.keyClick(Qt.Key_Left)
+            console.log("RESULT", JSON.stringify([stops.length, graph.Window.activeFocusItem.Accessible.name]))
             plot.inspect(0)
             report()
             plot.step(1)
@@ -424,7 +429,8 @@ fi
         })
     }
 """)
-        current, first, charging, sparse, single, empty, week = readings
+        current, navigation, first, charging, sparse, single, empty, week = readings
+        self.assertEqual(navigation, [1, "Last 6 hours"])
         self.assertEqual(current, [True, 24, True, "80% Now"])
         self.assertEqual(first[:3], [True, 6, True])
         self.assertRegex(first[3], r"^52% \d\d:\d\d · Charging$")

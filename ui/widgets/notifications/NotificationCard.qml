@@ -27,23 +27,30 @@ Rectangle {
 
     height: content.implicitHeight + 22
     radius: 12
-    // Fade the highlight over a stable base. Interpolating the translucent
-    // ink directly into the hover color flashes bright midway through.
-    color: colorFade.value
-    ColorFade {
-        id: colorFade
-        motionEnabled: card.tones.motionEnabled && !card.scrolling
-        target: card.hovered ? card.tones.line : Qt.alpha(card.tones.line, 0)
-    }
-    Rectangle {
-        z: -1
+    color: "transparent"
+    PressFace {
+        id: face
         anchors.fill: parent
-        radius: parent.radius
-        color: Qt.alpha(card.tones.ink, 0.055)
+        radius: card.radius
+        down: card.expandable && pointer.pressed && pointer.containsMouse
+        motionEnabled: card.tones.motionEnabled
+        // Fade the highlight over a stable base. Interpolating the translucent
+        // ink directly into the hover color flashes bright midway through.
+        color: colorFade.value
+        ColorFade {
+            id: colorFade
+            motionEnabled: card.tones.motionEnabled && !card.scrolling
+            target: card.hovered ? card.tones.line : Qt.alpha(card.tones.line, 0)
+        }
+        Rectangle {
+            z: -1
+            anchors.fill: parent
+            radius: parent.radius
+            color: Qt.alpha(card.tones.ink, 0.055)
+        }
     }
     border.width: ListView.view.activeFocus && ListView.isCurrentItem ? tones.focusWidth : 0
     border.color: tones.accent
-    scale: expandable && pointer.pressed && tones.motionEnabled && !Style.reduced ? 0.98 : 1
     transform: Translate {
         id: swipeOffset
         y: Style.reduced ? 0 : (card.presence - 1) * 8
@@ -55,10 +62,6 @@ Rectangle {
     Accessible.description: !expandable ? "" : expanded ? "Collapse message" : "Expand message"
     Accessible.onPressAction: if (expandable) toggle(false)
 
-    Behavior on scale {
-        enabled: card.tones.motionEnabled && !Style.reduced
-        NumberAnimation { duration: pointer.pressed ? Style.pressMs : Style.feedbackMs; easing.type: Easing.OutCubic }
-    }
     Behavior on reveal {
         enabled: card.animate && card.tones.motionEnabled && !Style.reduced
         NumberAnimation {
@@ -112,6 +115,7 @@ Rectangle {
 
     Column {
         id: content
+        parent: face
         x: 12; y: 11
         width: parent.width - 24
         spacing: 5

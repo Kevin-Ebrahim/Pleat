@@ -34,7 +34,7 @@ Rectangle {
         const animate = pointer && tones.motionEnabled && index !== selectedIndex
         fade.stop()
         if (animate) {
-            previousIndex = indicator.position
+            previousIndex = ranges.indicatorPosition
             for (const plot of traces) plot.previousOpacity = plot.opacity
         }
         selectedIndex = index
@@ -67,70 +67,22 @@ Rectangle {
         minimumPixelSize: 10
         text: "Battery level"
     }
-    Rectangle {
-        id: indicator
-        opacity: ranges.opacity
-        x: ranges.x
-        y: ranges.y + (ranges.height - height) / 2
-        readonly property real position: Style.reduced ? root.selectedIndex
-            : root.previousIndex * (1 - root.blend) + root.selectedIndex * root.blend
-        width: root.width < 220 ? 28 : 32
-        height: 23; radius: 6
-        color: Qt.alpha(root.tones.ink, 0.1)
-        transform: Translate {
-            x: indicator.position * (indicator.width + ranges.spacing)
-        }
-    }
-    Row {
+    SegmentedControl {
         id: ranges
-        opacity: root.available ? 1 : 0.45
         anchors.right: parent.right
         anchors.rightMargin: 9
         y: 7
-        spacing: 2
-        Repeater {
-            model: [6, 24, 168]
-            delegate: MouseArea {
-                id: range
-                enabled: root.available
-                required property int modelData
-                width: indicator.width; height: 30
-                activeFocusOnTab: enabled
-                hoverEnabled: true
-                cursorShape: Qt.PointingHandCursor
-                Accessible.role: Accessible.RadioButton
-                Accessible.name: modelData === 168 ? "Last seven days" : "Last " + modelData + " hours"
-                Accessible.checked: root.hours === modelData
-                Accessible.onPressAction: root.selectRange(modelData)
-                onClicked: root.selectRange(modelData, true)
-                Keys.onReturnPressed: root.selectRange(modelData)
-                Keys.onEnterPressed: root.selectRange(modelData)
-                Keys.onSpacePressed: root.selectRange(modelData)
-                Rectangle {
-                    anchors.centerIn: parent
-                    width: parent.width; height: indicator.height; radius: indicator.radius
-                    color: colorFade.value
-                    ColorFade {
-                        id: colorFade
-                        motionEnabled: root.tones.motionEnabled && !range.activeFocus
-                        target: range.containsMouse && range.modelData !== root.hours
-                             ? Qt.alpha(root.tones.ink, 0.06) : "transparent"
-                    }
-                    Rectangle {
-                        anchors.fill: parent
-                        radius: parent.radius
-                        visible: range.pressed && range.containsMouse
-                        color: Qt.alpha(root.tones.ink, 0.14)
-                    }
-                }
-                Label {
-                    anchors.centerIn: parent
-                    text: range.modelData === 168 ? "7d" : range.modelData + "h"
-                    color: range.modelData === root.hours ? root.tones.ink : root.tones.muted
-                }
-                FocusRing { tones: root.tones }
-            }
-        }
+        width: (root.width < 220 ? 30 : 34) * labels.length
+        tones: root.tones
+        compact: true
+        enabled: root.available
+        opacity: enabled ? 1 : 0.45
+        labels: ["6h", "24h", "7d"]
+        accessibleLabels: ["Last 6 hours", "Last 24 hours", "Last seven days"]
+        selectedIndex: root.selectedIndex
+        indicatorPosition: Style.reduced ? selectedIndex
+            : root.previousIndex * (1 - root.blend) + selectedIndex * root.blend
+        onChosen: (index, byPointer) => root.selectRange(root.traces[index].span / 3600, byPointer)
     }
     TextMetrics {
         id: readingSize
