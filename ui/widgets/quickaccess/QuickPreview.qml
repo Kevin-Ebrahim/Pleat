@@ -8,6 +8,7 @@ Rectangle {
     required property var entry
     required property var tones
     property bool large: false
+    property bool showDuration: !large
     property bool fullSize: large
     property bool playable: large && !!entry?.video
     readonly property url file: entry ? StatePath.fileUrl(entry.value) : ""
@@ -117,7 +118,7 @@ Rectangle {
         }
         Rectangle {
             anchors { right: parent.right; bottom: parent.bottom; margins: 3 }
-            visible: !!root.poster?.duration && !root.large
+            visible: root.showDuration && !!root.poster?.duration && width + 6 <= parent.width
             color: "#cc111111"
             height: 15; width: time.implicitWidth + 6; radius: 5
             Text {

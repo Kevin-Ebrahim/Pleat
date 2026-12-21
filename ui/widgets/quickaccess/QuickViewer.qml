@@ -31,11 +31,12 @@ Column {
             tones: root.tones
             label: "Previous"; icon: "󰅁"; fallback: "‹"
             enabled: root.entries.length > 1
+            visible: enabled
             onActivated: root.stepBy(-1, pointerActivation)
         }
         Column {
             anchors.centerIn: parent
-            width: parent.width - 74
+            width: parent.width - (root.entries.length > 1 ? 74 : 0)
             Text {
                 id: name
                 width: parent.width
@@ -63,6 +64,7 @@ Column {
             tones: root.tones
             label: "Next"; icon: "󰅂"; fallback: "›"
             enabled: root.entries.length > 1
+            visible: enabled
             onActivated: root.stepBy(1, pointerActivation)
         }
     }
@@ -134,6 +136,8 @@ Column {
         secondary: true
         label: preview.failed ? "Playback unavailable" : preview.starting ? "Starting…" : playing ? "Pause" : "Play"
         labelOpacity: preview.failed ? 1 : 0
+        opacity: 1
+        labelColor: preview.failed ? tones.muted : tones.ink
         onActivated: preview.toggle()
         Glyph {
             id: playIcon
@@ -220,6 +224,7 @@ Column {
                     id: copyLabel
                     anchors.verticalCenter: parent.verticalCenter
                     width: Math.ceil(copiedSize.advanceWidth)
+                    horizontalAlignment: Text.AlignHCenter
                     TextMetrics { id: copiedSize; font: copyLabel.font; text: "Copied" }
                     font.family: root.tones.family
                     font.pixelSize: copy.fontSize
@@ -229,13 +234,16 @@ Column {
             }
         }
         PanelButton {
+            readonly property bool applying: root.wallpapers && root.access.pending === root.entry?.value
             width: root.wallpapers ? parent.width : copy.width
             tones: root.tones
             enabled: !!root.entry && (!root.wallpapers || (!preview.loading && (!preview.failed || root.entry.video)
                 && !root.access.pending && !root.access.loading && !root.current))
             primary: root.wallpapers && enabled
             secondary: !primary
-            label: !root.wallpapers ? "Open ↗" : root.access.pending ? "Applying…" : root.current ? "Current wallpaper" : "Set wallpaper"
+            opacity: enabled || applying || root.current ? 1 : 0.45
+            labelColor: primary ? tones.paper : root.current ? tones.muted : tones.ink
+            label: !root.wallpapers ? "Open ↗" : applying ? "Applying…" : root.current ? "Current wallpaper" : "Set wallpaper"
             onActivated: {
                 if (root.wallpapers) root.access.apply(false, root.entry.value)
                 else if (!Qt.openUrlExternally(preview.file)) root.access.error = "Could not open capture"

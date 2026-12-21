@@ -155,6 +155,10 @@ islands: [{widgets: [quick-access]}]
         click("Copy")
         self.wait_for(lambda: drive("copied") == str(nested / "City.webp"))
         click("Previous")
+        # A late index refresh must not change the target of Copy or Back.
+        shutil.copyfile(demo, nested / "New capture.webp")
+        click("refresh")
+        self.wait_for(lambda: json.loads(drive("state"))[2] == 3)
         click("shortcut")
         self.wait_for(lambda: drive("copied") == str(pictures / "Screenshot #1.webp"))
         click("escape")
@@ -179,13 +183,14 @@ islands: [{widgets: [quick-access]}]
         self.wait_for(lambda: drive("error") == "Could not copy capture")
         self.assertEqual(drive("copied"), "")
         click("Back")
+        self.assertEqual(drive("error"), "")
         click("Theme")
         # Reopening the picker can show cached choices while the index refreshes.
         refreshing = self.home / "refreshing"
         refreshing.touch()
         click("refresh")
         scans = self.home / "scans"
-        self.wait_for(lambda: len(scans.read_text().splitlines()) == 2)
+        self.wait_for(lambda: len(scans.read_text().splitlines()) == 3)
         click("Night Sky")
         refreshing.unlink()
         self.wait_for(lambda: json.loads(drive("theme")) == ["night-sky", "#5577FF", "night-sky"])
@@ -198,7 +203,7 @@ islands: [{widgets: [quick-access]}]
         click("Broken")
         self.wait_for(lambda: drive("error") == "Could not change theme")
         self.assertEqual(json.loads(drive("theme"))[0], "dawn")
-        self.assertEqual(len(scans.read_text().splitlines()), 2)
+        self.assertEqual(len(scans.read_text().splitlines()), 3)
         click("Back")
         click("Wallpaper")
         before = self.wait_for(lambda: (x := drive("wall-2")) != "waiting" and x)

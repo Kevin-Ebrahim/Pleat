@@ -12,7 +12,14 @@ NavigablePanel {
     readonly property var catalog: access.catalog
     readonly property var sections: ["Screenshots", "Videos", "Themes", "Wallpapers"]
     property int category: 0
-    property int position: -1
+    property var selection: null
+    // A refresh can insert a newer capture ahead of the one being viewed.
+    readonly property int position: {
+        if (!selection || !entries.length) return -1
+        if (entries[selection.index]?.value === selection.value) return selection.index
+        const index = entries.findIndex(item => item.value === selection.value)
+        return index >= 0 ? index : Math.min(selection.index, entries.length - 1)
+    }
     property Page page: menu
     readonly property int section: page === menu ? -1 : category
     readonly property var entries: catalog?.[sections[category].toLowerCase()] ?? []
@@ -22,6 +29,10 @@ NavigablePanel {
     tones: access.tones
     backDuration: Style.dismissMs
     contentHeight: page.implicitHeight + (warning.visible ? warning.implicitHeight + 8 : 0)
+
+    function select(index) {
+        selection = entries[index] ? {index, value: entries[index].value} : null
+    }
 
     function visit(target, pointer, forward) {
         // A reversal follows the same path back from the currently painted frame.
@@ -38,10 +49,11 @@ NavigablePanel {
             const grid = collection.item as GridView
             if (grid) {
                 grid.currentIndex = position
-                if (!pointer) grid.positionViewAtIndex(position, GridView.Contain)
+                grid.positionViewAtIndex(position, GridView.Contain)
             }
         } else {
             visit(menu, pointer, false)
+            if (catalog) access.error = ""
             if (!pointer) (menu.item as Menu).focusRow(category)
         }
     }
@@ -207,7 +219,7 @@ NavigablePanel {
             labelOpacity: 0
             onActivated: {
                 root.category = row.index
-                root.position = -1
+                root.selection = null
                 root.visit(row.index === 3 ? detail : collection, pointerActivation, true)
             }
             Glyph {
@@ -228,16 +240,20 @@ NavigablePanel {
             }
             Row {
                 id: tail
+                readonly property real room: action.width - caption.x - caption.width - Style.rowInset
+                    - arrow.width - 2 * spacing
                 anchors.right: parent.right
                 anchors.rightMargin: Style.rowInset
                 anchors.verticalCenter: parent.verticalCenter
                 spacing: 8
                 Caption {
+                    id: summary
                     anchors.verticalCenter: parent.verticalCenter
                     font.pixelSize: 12
                     text: row.index === 0 && root.catalog ? String(root.catalog.screenshots.length)
+                        : row.index === 1 && root.catalog ? String(root.catalog.videos.length)
                         : row.index === 2 ? root.theme?.label ?? "" : ""
-                    width: Math.min(implicitWidth, Math.max(0, action.width - caption.x - caption.width - 54 - preview.width - swatches.width))
+                    width: Math.min(implicitWidth, Math.max(0, tail.room - (swatches.width ? swatches.width + tail.spacing : 0)))
                     elide: Text.ElideMiddle
                     maximumLineCount: 1
                 }
@@ -250,12 +266,15 @@ NavigablePanel {
                     id: preview
                     visible: width > 0
                     anchors.verticalCenter: parent.verticalCenter
-                    width: row.sample && action.width >= 230 ? 50 : 0; height: 29
+                    width: row.sample && tail.room >= summary.width + tail.spacing + 50 ? 50 : 0
+                    height: 29
                     entry: visible ? row.sample : null
                     fullSize: row.index === 3
+                    showDuration: false
                     tones: root.tones
                 }
                 Glyph {
+                    id: arrow
                     anchors.verticalCenter: parent.verticalCenter
                     family: root.tones.family
                     icon: "󰅂"; fallback: "›"; size: 16
@@ -311,7 +330,7 @@ NavigablePanel {
                     if (grid.themes) root.access.apply(true, modelData.value)
                     else {
                         grid.currentIndex = index
-                        root.position = index
+                        root.select(index)
                         root.visit(detail, pointerActivation, true)
                     }
                 }
@@ -391,7 +410,7 @@ NavigablePanel {
             entries: root.entries
             wallpapers: root.category === 3
             position: Math.min(root.entries.length - 1, root.position >= 0 ? root.position : root.catalog?.wallpaper ?? 0)
-            onSeek: index => root.position = index
+            onSeek: index => root.select(index)
         }
     }
 }
