@@ -36,12 +36,18 @@ Item {
     SelectionLabel {
         id: heading
         x: 45; height: 14
-        width: parent.width - x - (root.channel.muted ? muted.width + 4 : 0)
+        width: parent.width - x - (muted.visible ? muted.width + 4 : 0)
         verticalAlignment: Text.AlignVCenter
         tones: root.tones
         title: root.title
         rejected: root.channel.routeRejected
-        failure: title + " · Change failed"
+        TextMetrics {
+            id: fullFailure
+            text: root.title + " · Change failed"
+            font.family: heading.font.family
+            font.pixelSize: heading.minimumPixelSize
+        }
+        failure: width < fullFailure.advanceWidth ? title + " · Failed" : fullFailure.text
         font.pixelSize: 11
     }
     AudioSelector {
@@ -51,7 +57,7 @@ Item {
         tones: root.tones
         channel: root.channel
         Accessible.name: root.title + " device, " + displayText
-        Accessible.description: heading.rejected ? heading.failure : ""
+        Accessible.description: heading.rejected ? fullFailure.text : ""
     }
     Text {
         anchors.right: parent.right

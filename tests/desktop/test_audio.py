@@ -95,12 +95,23 @@ ShellRoot {
                 report()
                 channel.routeTimeout.triggered()
                 report()
+                row.width = 198
+                for (const device of [channel, bar.provider.capture]) {
+                    row.channel = device
+                    device.audio.muted = true
+                    device.routeRejected = true
+                    label.forceLayout()
+                    console.log("RESULT", JSON.stringify([label.text, label.truncated, selector.Accessible.description]))
+                }
                 Qt.quit()
 """)
+        self.assertNotIn("TypeError", output)
         waiting = [True, "Headset", "Output", False, False]
         failed = [False, "Headset", "Output · Change failed", True, True]
         self.assertEqual(readings, [waiting, waiting, [False, "Headset", "Output", True, True],
-                                    failed, [True, "Fallback", "Output", False, False], failed], output)
+                                    failed, [True, "Fallback", "Output", False, False], failed,
+                                    ["Output · Failed", False, "Output · Change failed"],
+                                    ["Input · Failed", False, "Input · Change failed"]], output)
 
     def test_bar_highlight_stays_between_hover_and_open(self):
         readings, output = self.run_channel("""
