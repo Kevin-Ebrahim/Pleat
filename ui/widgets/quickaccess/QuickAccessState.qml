@@ -18,6 +18,39 @@ WidgetState {
     panel: Component { QuickAccessPanel { access: root } }
 
     property var catalog: null
+    readonly property int stripSize: 5
+    function stripStart(index, length, first = 0) {
+        if (index >= first && index < first + stripSize) return first
+        return Math.max(0, Math.min(index - Math.floor(stripSize / 2), length - stripSize))
+    }
+
+    // Load the current wallpaper, then its strip and one neighbour on each side.
+    // Only queue one decode at a time so direct selections can take priority.
+    readonly property Instantiator wallpaperCache: Instantiator {
+        id: prefetch
+        property int next: 0
+        model: []
+        function warm(walls, current) {
+            const first = root.stripStart(current, walls.length)
+            const indices = walls.slice(first, first + root.stripSize).map((_, i) => first + i)
+            indices.sort((a, b) => Math.abs(a - current) - Math.abs(b - current))
+            if (walls.length > indices.length) indices.push((first + root.stripSize) % walls.length)
+            if (walls.length > indices.length) indices.push((first + walls.length - 1) % walls.length)
+            const entries = indices.map(i => walls[i])
+            if (entries.length === model.length && entries.every((entry, i) =>
+                    entry.value === model[i].value && entry.revision === model[i].revision)) return
+            next = 0
+            model = entries
+        }
+        delegate: QuickImage {
+            required property int index
+            required property var modelData
+            visible: false
+            entry: index <= prefetch.next ? modelData : null
+            onStatusChanged: if (status === Image.Ready || status === Image.Error) prefetch.next = index + 1
+        }
+    }
+
     property string error: ""
     property string pending: ""
     readonly property bool loading: lookup.running
@@ -37,6 +70,7 @@ WidgetState {
             if (result) {
                 previous = output.text
                 root.catalog = result
+                prefetch.warm(result.wallpapers, result.wallpaper ?? 0)
                 // Warm just the first three rows while the index is open.
                 for (const entry of result.videos.slice(0, 6)) QuickPosters.request(entry)
             } else root.error = "Could not load Quick Access"

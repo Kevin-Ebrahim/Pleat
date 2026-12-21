@@ -77,6 +77,8 @@ islands: [{widgets: [quick-access]}]
                 if (name === "escape") { keys.keyClick(Qt.Key_Escape); return "ok" }
                 function find(item) {
                     if (!item?.visible || !item.enabled) return null
+                    if (name === "select-loaded" && item instanceof QuickPreview && !item.large
+                            && item.entry?.label === "wall-1" && !item.loading) return item
                     if (name === "poster" && item instanceof QuickPreview && item.entry?.video) return item
                     if (item instanceof PanelButton && item.label.startsWith(name)) return item
                     if (item instanceof SwitchMark && name === "awake") return item
@@ -91,6 +93,11 @@ islands: [{widgets: [quick-access]}]
                 if (name === "wall-2") return String(target.mapToItem(sheet, 0, 0).x)
                 keys.mouseClick(target, target.width / 2, target.height / 2,
                                 right ? Qt.RightButton : Qt.LeftButton)
+                if (name === "select-loaded") {
+                    // A decoded thumbnail must be usable immediately without another image load.
+                    name = "Set wallpaper"
+                    return find(sheet) ? "ready" : "loading"
+                }
                 return "ok"
             }
         """))
@@ -159,7 +166,8 @@ islands: [{widgets: [quick-access]}]
         click("Back")
         click("Wallpaper")
         before = self.wait_for(lambda: (x := drive("wall-2")) != "waiting" and x)
-        click("wall-1")
+        selected = self.wait_for(lambda: (state := drive("select-loaded")) != "waiting" and state)
+        self.assertEqual(selected, "ready")
         self.assertEqual(drive("wall-2"), before)
         click("b #2")
         click("Set wallpaper")

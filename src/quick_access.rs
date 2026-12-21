@@ -65,7 +65,7 @@ fn files(directory: &Path, gallery: Gallery, dedicated: bool) -> Vec<Media> {
         }
         let modified = metadata.modified().ok();
         items.push(Media {
-            revision: if video {
+            revision: if video || matches!(gallery, Gallery::Wallpapers) {
                 modified
                     .and_then(|time| time.duration_since(std::time::UNIX_EPOCH).ok())
                     .map(|age| age.as_micros())

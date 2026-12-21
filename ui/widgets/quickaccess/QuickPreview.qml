@@ -65,14 +65,14 @@ Rectangle {
     Item {
         parent: root.software ? root : mask.contentItem
         anchors.fill: parent
-        Image {
+        QuickImage {
             id: still
             anchors.fill: parent
-            asynchronous: true
+            entry: root.entry
+            fullSize: root.fullSize
+            crop: !root.large
+            videoPoster: root.poster?.image ?? ""
             retainWhileLoading: root.large && !root.entry?.video
-            source: root.entry?.video ? root.poster?.image ?? "" : root.file
-            sourceSize: root.fullSize ? Qt.size(640, 640) : Qt.size(300, 300)
-            fillMode: root.large ? Image.PreserveAspectFit : Image.PreserveAspectCrop
         }
         Image {
             id: previous

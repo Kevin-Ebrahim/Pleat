@@ -77,12 +77,11 @@ Column {
         visible: !preview.playable && root.entries.length > 1
         width: parent.width
         spacing: 6
-        readonly property int count: Math.min(root.entries.length, 5)
+        readonly property int count: Math.min(root.entries.length, root.access.stripSize)
         // Selecting a thumbnail never moves the other targets under the pointer.
         property int first: 0
         function reveal(index) {
-            if (index < first || index >= first + count)
-                first = Math.max(0, Math.min(index - Math.floor(count / 2), root.entries.length - count))
+            first = root.access.stripStart(index, root.entries.length, first)
         }
         Component.onCompleted: reveal(root.position)
         Connections {
