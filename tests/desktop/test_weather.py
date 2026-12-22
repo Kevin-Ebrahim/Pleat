@@ -103,6 +103,18 @@ fi
                 if (action === "enter") keys.keyClick(Qt.Key_Return)
                 if (action === "alert") return String(bar.islandFeedback.completion.clickable)
                 if (action === "bar") return state.suffix
+                if (action === "spacing") {
+                    const island = bar.plan.surfaces.find(group => group.members.includes("weather"))
+                    const face = slot.children.find(item => item instanceof PressFace)
+                    const pill = face.children.find(item => item instanceof Surface)
+                    const icon = face.children.find(item => item instanceof SwapGlyph)
+                    const label = slot.clockLabel
+                    const left = pill.mapToItem(bar, 0, 0).x - island.x
+                    const textStart = label.x + (label.width - label.implicitWidth) / 2
+                    return JSON.stringify([left, island.width - left - pill.width,
+                        pill.y, slot.height - pill.y - pill.height,
+                        textStart - icon.mapToItem(face, icon.width, 0).x])
+                }
                 if (action === "failed") return String(state.failed && !state.loading)
                 if (!page) return "closed"
                 if (action === "height") return String(page.implicitHeight)
@@ -123,6 +135,10 @@ fi
 
         self.wait_for(lambda: probe("alert") == "true")
         self.assertEqual(probe("bar"), "22°")
+        # The shorter reading keeps its normal icon gap inside the reserved -88° width.
+        left, right, top, bottom, gap = json.loads(probe("spacing"))
+        self.assertEqual((left, right, top, bottom), (3, 3, 3, 3))
+        self.assertAlmostEqual(gap, 4)
         probe("timer")
         self.wait_for(lambda: json.loads(self.ipc("status").stdout)["activities"]["left"]["current"] == "timer")
         click(640, 58)
