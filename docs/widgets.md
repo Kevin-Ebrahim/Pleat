@@ -535,6 +535,7 @@ body. Give it an implicit height and use `widget.tones` for colours and type.
 If you also set `popup.qml`, the standalone popup uses that file. The
 island uses the activity's `panel` and falls back to `popup.qml` if omitted.
 Editing the named QML file recreates the object and resets its local state.
+To keep a count across edits and restarts, [save a session with WidgetStore](../config/skills/pleat-widget/references/activities.md#save-a-session).
 
 ## Bind clicks and scrolling
 
@@ -620,6 +621,9 @@ symbol. The final fallback is `fallback` text or `?`. Compare
 to see which choice the bar displays.
 
 ## Custom panels
+
+See the [panel API and shared controls](../config/skills/pleat-widget/references/panels.md)
+for a status panel with a refresh button and keyboard focus guidance.
 
 Set `popup: {qml: Reading.qml}` in a definition or layout override.
 Save `Reading.qml` beside the YAML file that names it. The panel shares

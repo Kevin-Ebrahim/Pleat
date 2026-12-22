@@ -25,7 +25,7 @@ if ! grep -q '^export ' "$qml/Quickshell/Hyprland/qmldir"; then
 fi
 shopt -s globstar
 /usr/lib/qt6/bin/qmllint --bare --ignore-settings -W 0 -I "$stage" -I "$qml" \
-    -i ui/qmldir ui/**/*.qml ui/**/*.js
+    -i ui/qmldir ui/**/*.qml ui/**/*.js config/skills/pleat-widget/assets/*.qml
 cargo build --release --locked
 ./pleat check --config config/pleat.yaml
 

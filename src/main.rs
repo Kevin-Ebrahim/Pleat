@@ -40,6 +40,11 @@ enum Action {
     Start,
     /// Install this copy for the current user
     Install,
+    /// Link the bundled pleat-widget agent skill or remove the link
+    Skill {
+        #[command(subcommand)]
+        operation: install::Skill,
+    },
     /// Manage optional desktop integrations
     Integration {
         operation: integration::Operation,
@@ -212,10 +217,11 @@ fn run(args: Args) -> Result<ExitCode> {
         integration::manage(operation, target)?;
         return Ok(ExitCode::SUCCESS);
     }
-    if matches!(command, Install | Update | Uninstall) {
+    if matches!(command, Install | Update | Uninstall | Skill { .. }) {
         let local = install::Local::locate()?;
         match command {
             Install => local.install(&launcher::Installation::locate()?)?,
+            Skill { operation } => local.skill(operation)?,
             Update => local.update()?,
             Uninstall => local.uninstall()?,
             _ => unreachable!(),

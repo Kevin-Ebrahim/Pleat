@@ -38,6 +38,19 @@ It links `~/.local/bin/pleat` to `~/.local/lib/pleat/pleat`. If your shell can't
 Use `pleat` in place of `./pleat` throughout the guides. Run `pleat start`
 to launch the installed bar. Only the copy you launched can control that bar.
 
+### Widget authoring skill
+
+Run `pleat skill install` to link the installed copy of
+[`pleat-widget`](../config/skills/pleat-widget/SKILL.md) into
+`~/.agents/skills/pleat-widget`. Pleat leaves any existing file or
+unrelated link there alone. Start a new Codex session to use the skill.
+
+The link follows Pleat updates. Both `pleat skill remove` and
+`pleat uninstall` remove the link and leave your widget sources in place.
+
+For a portable copy or checkout, point your agent at
+`config/skills/pleat-widget/SKILL.md` and tell it which `./pleat` to run.
+
 ## Updates and removal
 
 Stop the installed bar before updating it.

@@ -1,0 +1,4 @@
+interface:
+  display_name: "Pleat Widget"
+  short_description: "Build and preview custom Pleat widgets"
+  default_prompt: "Use $pleat-widget to build a GitHub popup that lists my open pull requests and lets me open each one."
