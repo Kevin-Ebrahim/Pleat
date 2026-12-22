@@ -11,6 +11,7 @@ WidgetState {
     activityText: active ? Duration.clock(reading.seconds) : ""
     suffix: activityText
     data: ({running: active, seconds: reading?.seconds ?? 0, stopping: RecordingFeed.stopping})
+    persistentIndicator: true
     activityIndicator: Component {
         Item {
             Rectangle {

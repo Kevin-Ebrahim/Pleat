@@ -9,10 +9,11 @@ Item {
     required property PopupHost host
     property PopupHost activeHost: host
     readonly property bool panelActive: host.trigger === root
-    readonly property Item keyboardTarget: leftEnd.keyTarget.enabled ? leftEnd.keyTarget
+    readonly property Item keyboardTarget: badge.visible ? badge : leftEnd.keyTarget.enabled ? leftEnd.keyTarget
         : rightEnd.keyTarget.enabled ? rightEnd.keyTarget : null
     // Releasing layer-shell keyboard input leaves Qt focus on the last control.
     function clearActivityFocus() {
+        badge.focus = false
         leftEnd.keyTarget.focus = false
         rightEnd.keyTarget.focus = false
     }
@@ -97,6 +98,37 @@ Item {
         leading: false
         current: root.model.secondary ?? (shortcut ? root.displayed : null)
         shortcut: root.empty ? leftEnd.provider?.activityShortcut ?? null : root.model.shortcut
+    }
+
+    // Keep a live indicator even when the reading cannot fit or is in the stack.
+    MouseArea {
+        id: badge
+        readonly property StatusWidget sourceWidget: root.model.active.find(item => item.provider.persistentIndicator) ?? null
+        readonly property real inset: (root.restingWidth - (root.label?.width ?? 0)) / 2 + root.padding
+        readonly property bool tight: inset < 14 || meter.showing
+        visible: !!sourceWidget && (!root.target || !root.model.selected.includes(sourceWidget) || meter.showing)
+        width: 18; height: width
+        x: root.extension - root.padding + (tight ? 0 : (inset - width) / 2)
+        y: tight ? 0 : (parent.height - height) / 2
+        cursorShape: Qt.PointingHandCursor
+        activeFocusOnTab: visible
+        onClicked: root.popupRequested(sourceWidget, false)
+        Accessible.role: Accessible.Button
+        Accessible.name: sourceWidget?.provider?.title ?? ""
+        Accessible.onPressAction: root.popupRequested(sourceWidget, true)
+        Keys.onReturnPressed: root.popupRequested(sourceWidget, true)
+        Keys.onSpacePressed: root.popupRequested(sourceWidget, true)
+        Loader {
+            anchors.fill: parent
+            active: badge.visible
+            scale: badge.tight ? 0.75 : 1
+            sourceComponent: badge.sourceWidget?.provider?.activityIndicator ?? null
+        }
+        FocusRing {
+            tones: badge.sourceWidget?.provider?.tones ?? Style
+            visible: badge.activeFocus
+            radius: height / 2
+        }
     }
 
     function headerOpacity(progress) {

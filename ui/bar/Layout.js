@@ -66,18 +66,15 @@ function arrange(islands, widths, available, spacing) {
     place(lanes.center, dynamic ? (width - dynamic.surface.width) / 2 - span(before) - (before.length ? gap : 0)
                                : Math.max(start, Math.min(end, Math.round((width - center) / 2))))
     place(lanes.right, right)
-    // Measure the free space on each side, without feeding the animated
-    // width back into placement or changing the scale of the row.
+    // The centre lane expands into the space between the fixed outer lanes.
+    // Keep these resting coordinates independent of the clock animation.
+    const sides = Object.create(null)
     if (dynamic) {
-        const clock = dynamic.surface
-        let leftRoom = clock.x
-        let rightRoom = width - clock.x - clock.width
-        for (const group of surfaces) {
-            if (group === clock) continue
-            if (group.x < clock.x) leftRoom = Math.min(leftRoom, clock.x - group.x - group.width - gap)
-            else rightRoom = Math.min(rightRoom, group.x - clock.x - clock.width - gap)
-        }
-        dynamic.room = Math.max(0, Math.min(leftRoom, rightRoom))
+        const origin = lanes.center[0].x
+        dynamic.room = Math.max(0, Math.min(origin - start, end - origin))
+        lanes.center.forEach((group, index) => {
+            for (const id of group.members) sides[id] = Math.sign(index - pivot)
+        })
     }
-    return { surfaces, items, scale, gap, dynamic }
+    return { surfaces, items, sides, scale, gap, dynamic }
 }

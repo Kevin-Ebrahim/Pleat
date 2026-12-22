@@ -14,13 +14,16 @@ PopupTarget {
     // Keep the button beside the resting island. The panel grows around
     // it, so a second click always lands on the same control.
     readonly property bool button: available && (!leading || clock.model.groups.length === 2 || showing)
-        && clock.target > 0 && clock.target + width + 10 <= clock.room
+        && clock.target > 0 && clock.target + width + 2 * clearance <= clock.room
     // Only the visible button follows the animation. Size the popup once
     // for its destination, independent of the intermediate button positions.
-    readonly property real base: clock.restingWidth / 2 + clock.padding + 5
-    readonly property real offset: visible ? base + (leading ? clock.compact : clock.rightCompact) : 0
+    readonly property real clearance: 5
+    readonly property real base: clock.restingWidth / 2 + clock.padding + clearance
+    readonly property real extension: leading ? clock.compact : clock.rightCompact
+    readonly property real offset: visible ? base + extension : 0
+    readonly property real extent: visible ? extension + width + 2 * clearance : 0
     readonly property real center: (clock.timeWidget?.x ?? 0) + clock.restingWidth / 2
-    readonly property real panelWidth: available ? Math.max(Style.popupWidth, 2 * (base + clock.closedTarget + width + 5)) : Style.popupWidth
+    readonly property real panelWidth: available ? Math.max(Style.popupWidth, 2 * (base + clock.closedTarget + width + clearance)) : Style.popupWidth
     readonly property var duration: current?.spec.popup?.duration
     x: leading ? center - offset - width : center + offset
     y: clock.y

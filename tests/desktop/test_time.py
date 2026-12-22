@@ -3,6 +3,7 @@
 import json
 import os
 import shutil
+import subprocess
 import time
 from datetime import date, datetime, timedelta, timezone
 
@@ -60,6 +61,12 @@ defaults: {popup: {duration: 0}}
                 if (op === "completion") return find(bar, item => item.text === id + " finished") ? "yes" : "no"
                 if (op === "activity") {
                     const clock = bar.findWidget("bar.clock")
+                    if (id === "badge") {
+                        const badge = find(bar, item => item.sourceWidget && item.activeFocusOnTab)
+                        if (!badge) return "missing"
+                        keys.mouseClick(badge)
+                        return "ok"
+                    }
                     if (id === "ready") {
                         const end = find(bar, item => item instanceof ActivityEnd && item.leading)
                         return end?.keyTarget.enabled && end.clock.compact === end.clock.target ? "yes" : "no"
@@ -659,15 +666,22 @@ rm "$XDG_RUNTIME_DIR/omarchy-screenrecord-pid"
 reduced_motion: true
 defaults: {popup: {duration: 0}}
 islands:
+  - {position: center, widgets: [timer]}
   - position: center
     widgets: [bar.clock]
     dynamic: {activities: [recording]}
+  - {position: center, widgets: [stopwatch]}
 """)
 
         def activities():
             return json.loads(self.ipc("status").stdout).get("activities")
 
+        def islands():
+            return [item for item in json.loads(self.ipc("status").stdout)["layout"]["islands"]
+                    if "bar.workspaces" not in item["widgets"]]
+
         self.wait_for(activities)
+        idle = islands()
         self.assertIsNone(activities()["left"]["current"])
         recorder = self.start(shutil.copy("/usr/bin/sleep", self.home / "wf-recorder"), "60")
         marker.write_text(str(recorder.pid))
@@ -675,6 +689,10 @@ islands:
         os.utime(marker, (started, started))
         self.wait_for(lambda: activities()["shortcut"] == "Stop recording")
         self.assertEqual(activities()["left"]["current"], "recording")
+        left, clock, right = islands()
+        self.assertGreater(clock["width"], idle[1]["width"])
+        self.assertLess(left["x"] + left["width"], clock["x"])
+        self.assertLess(clock["x"] + clock["width"], right["x"])
         reading = self.drive("probe:recording")
         self.assertRegex(reading, r"^02:4[3-9]$")
         self.wait_for(lambda: self.drive("probe:recording") != reading)
@@ -688,9 +706,15 @@ islands:
         self.wait_for(lambda: activities()["left"]["current"] is None)
         self.assertEqual(self.drive("popup"), "")
         self.assertEqual((self.home / "requests").read_text().splitlines(), ["--stop-recording"] * 2)
+        self.wait_for(lambda: islands() == idle)
 
+        self.env["SWAYSOCK"] = str(next(self.home.glob("sway-ipc.*.sock")))
+        subprocess.run(["swaymsg", "-q", "output HEADLESS-1 mode 230x720"], env=self.env, check=True)
+        self.wait_for(lambda: islands()[1]["x"] < 120)
         marker.write_text(str(recorder.pid))
         self.wait_for(lambda: activities()["shortcut"] == "Stop recording")
+        self.drive("activity:badge")
+        self.assertEqual(self.drive("popup"), "recording@bar.clock")
         recorder.terminate()
         self.wait_for(lambda: activities()["left"]["current"] is None)
 
