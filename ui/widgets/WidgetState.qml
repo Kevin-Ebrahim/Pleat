@@ -14,6 +14,7 @@ QtObject {
     property bool failed: false
     property string symbol: ""
     property string symbolPath: ""
+    property string symbolName: ""
     property bool attention: false
     property string attentionText: ""
     property string labelSample: ""

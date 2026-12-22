@@ -19,7 +19,7 @@ PopupTarget {
     readonly property bool active: provider?.active ?? false
     readonly property bool unread: provider?.attention ?? false
     readonly property bool failed: provider?.failed ?? false
-    readonly property string displayedIcon: glyph.selected || root.provider?.fallback || ""
+    readonly property string displayedIcon: glyph.selected || root.provider?.symbolName || root.provider?.fallback || ""
     readonly property int pillInset: Style.pillInset
     // Keep the hit target stable when hover or pressed styles change the radius.
     readonly property real hitRadius: Math.min(pill.width / 2, pill.height / 2, spec.radius ?? pill.baseRadius)

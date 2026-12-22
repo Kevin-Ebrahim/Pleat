@@ -84,3 +84,77 @@ widgets: {ai-usage: {popup: {duration: 0, width: 240}}}
         self.wait_for(lambda: "yesterday-model" not in drive() and "Daily tokens" in drive())
         self.assertNotRegex((self.home / "test.log").read_text(),
                             r"TypeError|ReferenceError|Binding loop|Unable to assign|Cannot assign|WARN.*\bqml\b")
+
+    def test_startup_recovery_and_model_refresh(self):
+        layout = self.home / "pleat.yaml"
+        layout.write_text("islands: [{widgets: [ai-usage]}]\n")
+        helper = self.home / "feed"
+        self.env.update(PLEAT_EXECUTABLE=str(helper), PLEAT_SNAPSHOT=json.dumps(snapshot(layout, self.env)))
+        ui = shutil.copytree(ROOT / "ui", self.home / "ui")
+        feed = ui / "widgets/aiusage/AiUsageFeed.qml"
+        feed.write_text(feed.read_text().replace("interval: 5000", "interval: 250"))
+        shell = ui / "shell.qml"
+        shell.write_text(shell.read_text().replace('target: "pleat"', """
+            target: "pleat"
+            function selection(): string {
+                function list(item) {
+                    if (!item) return null
+                    if (item.count === 12) return item
+                    for (const child of item.children) {
+                        const found = list(child)
+                        if (found) return found
+                    }
+                    return null
+                }
+                const view = panel.popup.currentPage?.panel
+                if (!view?.day) return ""
+                const rows = list(view)
+                if (!rows?.activeFocus) {
+                    view.choose(6, false)
+                    if (!rows) return ""
+                    rows.forceActiveFocus()
+                    rows.currentIndex = 8
+                    return ""
+                }
+                return [rows.currentItem.entry.name, rows.currentItem.entry.tokens, rows.contentY].join(",")
+            }
+        """))
+        self.host = self.start("qs", "-n", "-p", ui)
+
+        def status():
+            result = self.ipc("status")
+            if result.returncode == 0:
+                return json.loads(result.stdout)["widgets"][0]
+
+        self.wait_for(lambda: (status() or {}).get("failed"))
+        models = [dict(name=f"model-{i}", tokens=100-i, turns=1) for i in range(12)]
+        day = dict(date="2026-01-01", models=models, tokens=1134, turns=12, sessions=1, input=1000, output=134, cached=500)
+        data = self.home / "sample"
+        data.write_text(json.dumps(dict(days=[day]*7, limits=[]))+"\n")
+        helper.write_text(f'''#!/bin/sh
+if [ "$1" = ai-usage-feed ]; then
+    exec tail -s 0.05 -n 1 -f "$HOME/sample"
+fi
+exec "{ROOT / 'pleat'}" "$@"
+''')
+        helper.chmod(0o755)
+        self.wait_for(lambda: status()["aiUsage"].get("days"))
+        self.assertEqual(status()["icon"], "codex")
+        self.ipc("togglePopup", "ai-usage")
+
+        def selection():
+            return self.ipc("selection").stdout.strip().split(",")
+
+        self.wait_for(lambda: selection()[0] == "model-8")
+        before = selection()
+        self.assertGreater(float(before[2]), 0)
+        models[8]["tokens"] += 1
+        with data.open("a") as log:
+            print(json.dumps(dict(days=[day]*7, limits=[])), file=log)
+        self.wait_for(lambda: status()["aiUsage"]["days"][6]["models"][8]["tokens"] == 93)
+        self.assertEqual(selection(), ["model-8", "93", before[2]])
+        models[8]["tokens"] = 101
+        models.insert(0, models.pop(8))
+        with data.open("a") as log:
+            print(json.dumps(dict(days=[day]*7, limits=[])), file=log)
+        self.wait_for(lambda: selection() == ["model-8", "101", "0"])

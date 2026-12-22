@@ -27,7 +27,7 @@ QtObject {
                     root.failed = false
                 }
             }
-            onExited: {
+            onRunningChanged: if (!running) {
                 root.failed = true
                 root.reading = null
                 retry.start()

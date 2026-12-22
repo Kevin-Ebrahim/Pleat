@@ -246,10 +246,24 @@ Column {
                         clip: true
                         boundsBehavior: Flickable.StopAtBounds
                         PanelScroll on contentY { widget: root.usage }
-                        model: root.day?.models ?? []
+                        // Keep the same delegates when only counts change. Follow
+                        // the selected model by name if the ranking changes.
+                        readonly property var incoming: root.day?.models ?? []
+                        property var rows: []
+                        property string date: ""
+                        onIncomingChanged: {
+                            const sameDay = date === root.day?.date
+                            const name = sameDay ? rows[currentIndex]?.name : undefined
+                            rows = incoming
+                            date = root.day?.date ?? ""
+                            const next = rows.findIndex(row => row.name === name)
+                            if (next !== currentIndex) currentIndex = Math.max(0, next)
+                            if (!sameDay) positionViewAtBeginning()
+                        }
+                        model: rows.length
                         delegate: ModelRow {
-                            required property var modelData
-                            entry: modelData
+                            required property int index
+                            entry: models.rows[index]
                             FocusRing {
                                 visible: models.activeFocus && parent.ListView.isCurrentItem
                                 tones: root.tones
