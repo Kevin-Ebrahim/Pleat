@@ -1,0 +1,350 @@
+//! Incremental, read-only Codex rollout accounting. Never send session text to the shell.
+use jiff::{Span, Timestamp, civil::Date, tz::TimeZone};
+use serde::Deserialize;
+use serde_json::{Value, json};
+use std::{
+    collections::{BTreeMap, HashMap},
+    env, fs,
+    io::{self, BufRead, BufReader, Seek, SeekFrom, Write},
+    os::unix::fs::MetadataExt,
+    path::{Path, PathBuf},
+    thread,
+    time::Duration,
+};
+
+#[derive(Clone, Copy, Default, Deserialize)]
+struct Tokens {
+    input_tokens: u64,
+    #[serde(default)]
+    cached_input_tokens: u64,
+    output_tokens: u64,
+}
+
+#[derive(Default)]
+struct Day {
+    input: u64,
+    cached: u64,
+    output: u64,
+    sessions: usize,
+    models: BTreeMap<String, Model>,
+}
+
+#[derive(Default)]
+struct Model {
+    turns: usize,
+    tokens: u64,
+}
+
+impl Day {
+    fn merge(&mut self, other: &Self) {
+        self.sessions += 1;
+        self.input += other.input;
+        self.cached += other.cached;
+        self.output += other.output;
+        for (name, usage) in &other.models {
+            let model = self.models.entry(name.clone()).or_default();
+            model.turns += usage.turns;
+            model.tokens += usage.tokens;
+        }
+    }
+
+    fn report(&self, date: Date) -> Value {
+        let mut models: Vec<_> = self.models.iter().collect();
+        models.sort_by_key(|(_, m)| std::cmp::Reverse(m.tokens));
+        let turns: usize = models.iter().map(|(_, m)| m.turns).sum();
+        let rows: Vec<_> = models
+            .into_iter()
+            .map(|(name, m)| json!({"name":name,"turns":m.turns,"tokens":m.tokens}))
+            .collect();
+        json!({"date":date.to_string(), "input":self.input, "cached":self.cached,
+            "output":self.output, "tokens":self.input+self.output, "sessions":self.sessions,
+            "turns":turns, "models":rows})
+    }
+}
+
+#[derive(Default)]
+struct Session {
+    inode: u64,
+    offset: u64,
+    previous: Tokens,
+    model: String,
+    turn: String,
+    counted: Option<(Date, String)>,
+    days: BTreeMap<Date, Day>,
+    limits: Option<(Timestamp, Vec<Value>)>,
+}
+
+impl Session {
+    fn record(&mut self, line: &[u8], zone: &TimeZone, first: Date) {
+        // Skip large message and tool payloads before allocating a JSON tree.
+        let prefix = String::from_utf8_lossy(&line[..line.len().min(256)]);
+        if !prefix.contains("token_count") && !prefix.contains("turn_context") {
+            return;
+        }
+        let Ok(row) = serde_json::from_slice::<Value>(line) else {
+            return;
+        };
+        let p = &row["payload"];
+        if row["type"] == "turn_context" {
+            self.model = p["model"].as_str().unwrap_or("Unknown").to_owned();
+            self.turn = p["turn_id"].as_str().unwrap_or_default().to_owned();
+            return;
+        }
+        if row["type"] != "event_msg" || p["type"] != "token_count" {
+            return;
+        }
+        let Some(at) = row["timestamp"]
+            .as_str()
+            .and_then(|s| s.parse::<Timestamp>().ok())
+        else {
+            return;
+        };
+        let limits = &p["rate_limits"];
+        if limits["limit_id"].is_null() || limits["limit_id"] == "codex" {
+            let windows: Vec<_> = ["primary", "secondary"]
+                .iter()
+                .filter_map(|key| {
+                    let w = &limits[*key];
+                    let minutes = w["window_minutes"].as_u64()?;
+                    let reset = w["resets_at"].as_i64()?;
+                    let left = (100.0 - w["used_percent"].as_f64()?).clamp(0., 100.);
+                    Some(json!({"minutes":minutes,"reset":reset,"left":left}))
+                })
+                .collect();
+            if !windows.is_empty() {
+                self.limits = Some((at, windows));
+            }
+        }
+        let Ok(next) = Tokens::deserialize(&p["info"]["total_token_usage"]) else {
+            return;
+        };
+        // Snapshots are cumulative per session. Rate-limit updates can repeat a snapshot.
+        let prev = std::mem::replace(&mut self.previous, next);
+        let current = &self.previous;
+        // A fork can inherit its parent's cumulative counters. Only its own
+        // first completion belongs here, even if the parent started weeks ago.
+        let first_sample = (prev.input_tokens == 0 && prev.output_tokens == 0)
+            || current.input_tokens < prev.input_tokens
+            || current.output_tokens < prev.output_tokens;
+        let Tokens {
+            input_tokens: input,
+            cached_input_tokens: cached,
+            output_tokens: output,
+        } = if first_sample {
+            Tokens::deserialize(&p["info"]["last_token_usage"]).unwrap_or(*current)
+        } else {
+            Tokens {
+                input_tokens: current.input_tokens - prev.input_tokens,
+                cached_input_tokens: current
+                    .cached_input_tokens
+                    .saturating_sub(prev.cached_input_tokens),
+                output_tokens: current.output_tokens - prev.output_tokens,
+            }
+        };
+        let date = at.to_zoned(zone.clone()).date();
+        if date < first || (input == 0 && output == 0) {
+            return;
+        }
+        let day = self.days.entry(date).or_default();
+        day.input += input;
+        day.output += output;
+        day.cached += cached.min(input);
+        let name = if self.model.is_empty() {
+            "Unknown"
+        } else {
+            &self.model
+        };
+        let model = day.models.entry(name.to_owned()).or_default();
+        model.tokens += input + output;
+        if self
+            .counted
+            .as_ref()
+            .is_none_or(|(d, id)| *d != date || *id != self.turn)
+        {
+            model.turns += 1;
+            self.counted = Some((date, self.turn.clone()));
+        }
+    }
+
+    fn update(
+        &mut self,
+        file: &Path,
+        meta: &fs::Metadata,
+        zone: &TimeZone,
+        first: Date,
+    ) -> io::Result<()> {
+        if self.inode != meta.ino() || meta.len() < self.offset {
+            *self = Self {
+                inode: meta.ino(),
+                ..Self::default()
+            };
+        }
+        self.days.retain(|date, _| *date >= first);
+        if meta.len() == self.offset {
+            return Ok(());
+        }
+        let mut reader = BufReader::new(fs::File::open(file)?);
+        reader.seek(SeekFrom::Start(self.offset))?;
+        let mut line = Vec::new();
+        loop {
+            line.clear();
+            let n = reader.read_until(b'\n', &mut line)?;
+            // Leave a partially written event for the next poll.
+            if !line.ends_with(b"\n") {
+                break;
+            }
+            self.record(&line, zone, first);
+            self.offset += n as u64;
+        }
+        Ok(())
+    }
+}
+
+type Sessions = HashMap<PathBuf, Session>;
+
+fn visit(
+    dir: &Path,
+    depth: usize,
+    visit_file: &mut impl FnMut(PathBuf, fs::Metadata) -> io::Result<()>,
+) -> io::Result<()> {
+    for entry in fs::read_dir(dir)? {
+        let entry = entry?;
+        let kind = entry.file_type()?;
+        if kind.is_dir() && depth > 0 {
+            visit(&entry.path(), depth - 1, visit_file)?;
+        } else if kind.is_file() && entry.path().extension().is_some_and(|e| e == "jsonl") {
+            visit_file(entry.path(), entry.metadata()?)?;
+        }
+    }
+    Ok(())
+}
+
+fn sample(home: &Path, sessions: &mut Sessions, now: Timestamp, zone: &TimeZone) -> Value {
+    let today = now.to_zoned(zone.clone()).date();
+    let first = today.checked_sub(Span::new().days(6)).unwrap();
+    let mut next = Sessions::new();
+    let mut partial = false;
+    for (folder, depth) in [("sessions", 3), ("archived_sessions", 0)] {
+        let result = visit(&home.join(folder), depth, &mut |path, meta| {
+            // A resumed conversation still lives under its original creation date.
+            if meta.mtime() < now.as_second() - 8 * 86400 {
+                return Ok(());
+            }
+            let mut session = sessions.remove(&path).unwrap_or_default();
+            if session.update(&path, &meta, zone, first).is_err() {
+                partial = true;
+            }
+            next.insert(path, session);
+            Ok(())
+        });
+        if result.is_err_and(|e| e.kind() != io::ErrorKind::NotFound) {
+            partial = true;
+        }
+    }
+    *sessions = next;
+    let mut days = Vec::new();
+    for i in 0..7 {
+        let date = first.checked_add(Span::new().days(i)).unwrap();
+        let mut day = Day::default();
+        for s in sessions.values() {
+            if let Some(usage) = s.days.get(&date) {
+                day.merge(usage);
+            }
+        }
+        days.push(day.report(date));
+    }
+    let latest = sessions
+        .values()
+        .filter_map(|s| s.limits.as_ref())
+        .max_by_key(|(at, _)| *at);
+    let limits: Vec<_> = latest
+        .into_iter()
+        .flat_map(|(_, windows)| windows)
+        .filter(|w| {
+            w["reset"]
+                .as_i64()
+                .is_some_and(|reset| reset > now.as_second())
+        })
+        .collect();
+    json!({"days":days,"limits":limits,"partial":partial,"observed":latest.map(|(at,_)|at.as_second())})
+}
+
+pub fn stream() -> io::Result<()> {
+    let home = env::var_os("CODEX_HOME")
+        .filter(|v| !v.is_empty())
+        .map(PathBuf::from)
+        .or_else(|| env::home_dir().map(|p| p.join(".codex")))
+        .ok_or_else(|| io::Error::other("No Codex home"))?;
+    let mut sessions = Sessions::new();
+    let zone = TimeZone::system();
+    loop {
+        let data = sample(&home, &mut sessions, Timestamp::now(), &zone);
+        writeln!(io::stdout().lock(), "{data}")?;
+        thread::sleep(Duration::from_secs(30));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn count(at: &str, input: u64, output: u64) -> Value {
+        json!({"timestamp":at,"type":"event_msg","payload":{"type":"token_count","info":{
+            "total_token_usage":{"input_tokens":input,"cached_input_tokens":input/2,"output_tokens":output}
+        }}})
+    }
+
+    #[test]
+    fn forks_repeats_and_local_midnight() {
+        let mut s = Session::default();
+        let zone = TimeZone::get("Africa/Johannesburg").unwrap();
+        let first = "2026-12-16".parse().unwrap();
+        let mut record = |e: Value| s.record(e.to_string().as_bytes(), &zone, first);
+        record(json!({"type":"turn_context","payload":{"turn_id":"a","model":"small"}}));
+        let mut inherited = count("2026-12-16T21:50:00Z", 10100, 2010);
+        inherited["payload"]["info"]["last_token_usage"] =
+            json!({"input_tokens":100,"cached_input_tokens":50,"output_tokens":10});
+        record(inherited.clone());
+        record(inherited);
+        record(count("2026-12-16T21:55:00Z", 10200, 2020));
+        record(json!({"type":"turn_context","payload":{"turn_id":"b","model":"large"}}));
+        record(count("2026-12-16T22:02:00Z", 10240, 2030));
+        let day = &s.days[&first];
+        assert_eq!((day.input, day.cached, day.output), (200, 100, 20));
+        assert_eq!(day.models["small"].turns, 1);
+        assert_eq!(
+            s.days[&first.tomorrow().unwrap()].models["large"].tokens,
+            50
+        );
+    }
+
+    #[test]
+    fn tail_resumed_and_archived_sessions_and_expire_limits() {
+        let home = tempfile::tempdir().unwrap();
+        let dir = home.path().join("sessions/2025/01/01");
+        fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("rollout.jsonl");
+        let mut f = fs::File::create(&path).unwrap();
+        let at = "2026-01-01T09:00:00Z";
+        let now: Timestamp = at.parse().unwrap();
+        let mut row = count(at, 30, 2);
+        row["payload"]["rate_limits"] = json!({"limit_id":"codex","primary":{
+            "window_minutes":10080,"used_percent":37.0,"resets_at":now.as_second()+60}});
+        writeln!(f, "bad line\n{row}").unwrap();
+        write!(f, "{}", count(at, 50, 5)).unwrap();
+        let mut sessions = Sessions::new();
+        let mut read = |time| sample(home.path(), &mut sessions, time, &TimeZone::UTC);
+        let initial = read(now);
+        assert_eq!(initial["days"][6]["tokens"], 32);
+        assert_eq!(initial["limits"][0]["left"], 63.);
+        writeln!(f).unwrap();
+        assert_eq!(read(now)["days"][6]["tokens"], 55);
+        let archive = home.path().join("archived_sessions");
+        fs::create_dir(&archive).unwrap();
+        fs::rename(path, archive.join("rollout.jsonl")).unwrap();
+        let moved = read(Timestamp::from_second(now.as_second() + 60).unwrap());
+        assert_eq!(moved["days"][6]["sessions"], 1);
+        assert_eq!(moved["days"][6]["tokens"], 55);
+        assert_eq!(moved["limits"], json!([]));
+    }
+}

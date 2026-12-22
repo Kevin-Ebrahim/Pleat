@@ -1,3 +1,4 @@
+mod ai_usage;
 mod cli;
 mod install;
 mod integration;
@@ -140,6 +141,8 @@ Use pleat widget <COMMAND> --help for options.")]
     #[command(hide = true)]
     WorldZones,
     #[command(hide = true)]
+    AiUsageFeed,
+    #[command(hide = true)]
     WeatherCities { name: String },
     #[command(hide = true)]
     WeatherForecast {
@@ -226,6 +229,10 @@ fn run(args: Args) -> Result<ExitCode> {
             Uninstall => local.uninstall()?,
             _ => unreachable!(),
         }
+        return Ok(ExitCode::SUCCESS);
+    }
+    if matches!(command, AiUsageFeed) {
+        ai_usage::stream()?;
         return Ok(ExitCode::SUCCESS);
     }
     if let ResourceFeed { apps, gpu } = command {
