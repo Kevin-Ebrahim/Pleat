@@ -64,7 +64,8 @@ defaults: {popup: {duration: 0}}
                 if (op === "activity") {
                     const clock = bar.findWidget("bar.clock")
                     if (id === "badge") {
-                        const badge = find(bar, item => item instanceof ActivityBadge && item.leading === (arg !== "right"))
+                        const badge = find(bar, item => item instanceof ActivityBadge
+                            && item.leading === (arg !== "right") && item.lower === (arg === "lower"))
                         if (!badge) return "missing"
                         keys.mouseClick(badge)
                         return "ok"
@@ -670,13 +671,75 @@ islands:
         self.wait_for(lambda: slots()["left"]["current"] is None)
         self.assertIsNone(slots()["shortcut"])
 
-    def test_microphone_wave_follows_capture_and_does_not_monitor_itself(self):
+    def start_pipewire(self):
         self.env["DBUS_SESSION_BUS_ADDRESS"] = "unix:path=" + str(self.home / "bus")
         self.start("dbus-daemon", "--session", "--nofork", "--address=" + self.env["DBUS_SESSION_BUS_ADDRESS"])
         self.start("pipewire")
         self.wait_for(lambda: (self.home / "pipewire-0").is_socket() and (self.home / "bus").is_socket())
         # Policy only. No hardware discovery or access to the host's audio session.
         self.start("wireplumber", "-p", "policy")
+
+    def test_camera_follows_video_links_and_keeps_a_third_capture_visible(self):
+        self.start_pipewire()
+        self.layout.write_text("""
+reduced_motion: true
+defaults: {popup: {duration: 0}}
+islands:
+  - {position: center, widgets: [timer]}
+  - position: center
+    widgets: [bar.clock]
+    dynamic: {activities: [recording, microphone, camera]}
+""")
+
+        def activities():
+            return json.loads(self.ipc("status").stdout).get("activities")
+
+        def link(source, target):
+            self.wait_for(lambda: all(name + ":" in subprocess.check_output(
+                ["pw-link", "-io"], env=self.env, text=True) for name in (source, target)))
+            subprocess.run(["pw-link", source, target], env=self.env, check=True)
+
+        caps = "video/x-raw,format=RGB,width=320,height=240"
+        for source, metadata in (("Screen", "media.role=Screen"), ("Lens", "device.api=v4l2")):
+            self.start("gst-launch-1.0", "videotestsrc", "is-live=true", "!", caps, "!", "pipewiresink",
+                       "mode=provide", f"stream-properties=props,media.class=Video/Source,node.name={source},{metadata}")
+        for name in ("Share", "Discord", "Firefox"):
+            self.start("gst-launch-1.0", "pipewiresrc",
+                       f"stream-properties=props,node.name={name},application.name={name},node.autoconnect=false",
+                       "!", caps, "!", "fakesink")
+        self.wait_for(activities)
+        link("Screen", "Share")
+        self.assertIsNone(activities()["left"]["current"])
+        link("Lens", "Discord")
+        self.wait_for(lambda: activities()["left"]["current"] == "camera")
+        self.wait_for(lambda: self.drive("activity:ready") == "yes")
+        self.drive("activity:left")
+        self.wait_for(lambda: self.drive("text:In use by Discord") == "yes")
+        link("Lens", "Firefox")
+        self.wait_for(lambda: self.drive("text:In use by Discord, Firefox") == "yes")
+        subprocess.run(["pw-link", "-d", "Lens", "Discord"], env=self.env, check=True)
+        self.wait_for(lambda: self.drive("text:In use by Firefox") == "yes")
+        self.drive("activity:left")
+        self.wait_for(lambda: self.drive("popup") == "")
+
+        recorder = self.start(shutil.copy("/usr/bin/sleep", self.home / "wf-recorder"), "60")
+        (self.home / "omarchy-screenrecord-pid").write_text(str(recorder.pid))
+        self.wait_for(lambda: activities()["right"]["current"] == "recording")
+        self.start("pw-loopback", "-c", "2", "-i", "media.class=Audio/Sink node.name=Feed",
+                   "-o", "media.class=Audio/Source node.name=TestMic")
+        self.wait_for(lambda: "TestMic" in subprocess.check_output(["pw-link", "-o"], env=self.env, text=True))
+        self.start("pw-cat", "-r", "--target", "TestMic", "--raw", "/dev/null")
+        self.wait_for(lambda: activities()["waiting"] == ["microphone"])
+        self.env["SWAYSOCK"] = str(next(self.home.glob("sway-ipc.*.sock")))
+        subprocess.run(["swaymsg", "-q", "output HEADLESS-1 mode 230x720"], env=self.env, check=True)
+        self.drive("activity:badge:lower")
+        self.wait_for(lambda: self.drive("popup") == "camera@bar.clock")
+        subprocess.run(["pw-link", "-d", "Lens", "Firefox"], env=self.env, check=True)
+        self.wait_for(lambda: self.drive("popup") == "")
+        self.assertNotIn("camera", str(activities()))
+
+    def test_microphone_wave_follows_capture_and_does_not_monitor_itself(self):
+        self.start_pipewire()
         self.start("pw-loopback", "-c", "2", "-i", "media.class=Audio/Sink node.name=Feed",
                    "-o", "media.class=Audio/Source node.name=TestMic node.description=Studio audio.position=[ AUX0 AUX1 ]")
         self.layout.write_text("""

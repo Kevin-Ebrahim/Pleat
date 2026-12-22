@@ -6,9 +6,11 @@ MouseArea {
     id: badge
     required property var clock
     required property bool leading
-    readonly property int count: clock.badges.length
-    readonly property bool overflow: !leading && count > 2
-    readonly property StatusWidget sourceWidget: clock.badges[leading ? 0 : 1] ?? null
+    property bool lower: false
+    readonly property bool split: leading && clock.splitBadges
+    readonly property int count: clock.trailingBadges.length
+    readonly property bool overflow: !leading && count > 1
+    readonly property StatusWidget sourceWidget: lower ? (split ? clock.badges[2] : null) : clock.badges[leading ? 0 : 1] ?? null
     // Keep the second capture visible above the overflow count.
     readonly property bool stacked: overflow && !!provider?.indicatorPriority
     readonly property WidgetState provider: sourceWidget?.provider ?? null
@@ -16,14 +18,14 @@ MouseArea {
     readonly property bool tight: inset < 18 || clock.feedback.showing
     readonly property real offset: tight ? 0 : (inset - width) / 2
     visible: overflow || !!provider
-    width: 18; height: stacked ? parent.height : width
+    width: 18; height: split ? parent.height / 2 : stacked ? parent.height : width
     x: clock.extension + (leading ? offset - clock.padding : clock.restingWidth + clock.padding - offset - width)
-    y: tight ? 0 : (parent.height - height) / 2
+    y: split ? (lower ? height : 0) : tight ? 0 : (parent.height - height) / 2
     cursorShape: Qt.PointingHandCursor
     activeFocusOnTab: visible
     hoverEnabled: true
     Accessible.role: Accessible.Button
-    Accessible.name: overflow ? (stacked ? provider.title + " and " + (count - 2) : count - 1) + " more activities"
+    Accessible.name: overflow ? (stacked ? provider.title + " and " + (count - 1) : count) + " more activities"
         : [provider?.title, provider?.activityText].filter(Boolean).join(" ")
     Accessible.onPressAction: activate(true)
     Keys.onReturnPressed: activate(true)
@@ -58,7 +60,7 @@ MouseArea {
             y: badge.stacked ? 3 : 0
             active: badge.visible && (!badge.overflow || badge.stacked)
             enabled: false
-            scale: badge.tight ? 0.75 : 1
+            scale: badge.tight ? 0.75 : badge.split ? 0.85 : 1
             sourceComponent: badge.provider?.activityIndicator ?? symbol
         }
         Component {
@@ -75,7 +77,7 @@ MouseArea {
             anchors.bottom: parent.bottom
             width: parent.width; height: badge.stacked ? parent.height / 2 : parent.height
             visible: badge.overflow
-            text: "+" + (badge.count - (badge.stacked ? 2 : 1))
+            text: "+" + (badge.count - (badge.stacked ? 1 : 0))
             color: Style.ink
             font.family: Style.family
             font.pixelSize: 11

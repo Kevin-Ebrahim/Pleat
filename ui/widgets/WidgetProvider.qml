@@ -7,6 +7,7 @@ import "audio"
 import "battery"
 import "bluetooth"
 import "brightness"
+import "camera"
 import "media"
 import "network"
 import "nightlight"
@@ -44,6 +45,7 @@ Loader {
         case "stopwatch": return stopwatch
         case "recording": return recording
         case "microphone": return microphone
+        case "camera": return camera
         case "world-clock": return world
         case "ai-usage": return aiUsage
         case "audio": return audio
@@ -70,6 +72,7 @@ Loader {
     }
     Component { id: timer; TimerState { spec: root.slot.spec } }
     Component { id: recording; RecordingState { spec: root.slot.spec } }
+    Component { id: camera; CameraState { spec: root.slot.spec } }
     Component { id: stopwatch; StopwatchState { spec: root.slot.spec } }
     Component { id: world; WorldClockState { spec: root.slot.spec; twelveHour: root.slot.twelveHour } }
     Component {

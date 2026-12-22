@@ -15,6 +15,7 @@ Item {
     function clearActivityFocus() {
         leftBadge.focus = false
         rightBadge.focus = false
+        lowerBadge.focus = false
         leftEnd.keyTarget.focus = false
         rightEnd.keyTarget.focus = false
     }
@@ -73,7 +74,8 @@ Item {
     // Keep the clock fixed. A shortcut needs only its own width on the right.
     readonly property bool resizeEnds: !Style.reduced && animateActivities() && !(stackOpen && host.instant)
     property real compact: closedTarget
-    property real rightCompact: keepEnds && target && rightEnd.shortcut
+    property real rightCompact: keepEnds && target && !rightEnd.current ? meter.completion.extension
+        : keepEnds && target && rightEnd.shortcut
         ? Math.max(outer + rightEnd.preferred - overlap, meter.completion.extension) : closedTarget
     IslandResize on compact { enabled: root.resizeEnds }
     IslandResize on rightCompact { enabled: root.resizeEnds }
@@ -107,10 +109,20 @@ Item {
     readonly property var badges: model.active
         .filter(item => !target || meter.showing || !model.selected.includes(item))
         .sort((a, b) => b.provider.indicatorPriority - a.provider.indicatorPriority)
+    // Split the left margin when three captures need badges. The right
+    // margin keeps its existing overflow menu for everything else.
+    readonly property bool splitBadges: !!badges[2]?.provider?.indicatorPriority
+    readonly property var trailingBadges: badges.filter((_, i) => i > 0 && !(splitBadges && i === 2))
     ActivityBadge {
         id: leftBadge
         clock: root
         leading: true
+    }
+    ActivityBadge {
+        id: lowerBadge
+        clock: root
+        leading: true
+        lower: true
     }
     ActivityBadge {
         id: rightBadge

@@ -12,6 +12,11 @@ ActivityModel 1.0 bar/ActivityModel.qml
 ActivityStack 1.0 bar/ActivityStack.qml
 PopupTarget 1.0 popup/PopupTarget.qml
 CustomActivity 1.0 widgets/CustomActivity.qml
+CaptureDevice 1.0 widgets/CaptureDevice.qml
+CaptureFeed 1.0 widgets/CaptureFeed.qml
+CameraFeed 1.0 widgets/camera/CameraFeed.qml
+CameraState 1.0 widgets/camera/CameraState.qml
+CameraPanel 1.0 widgets/camera/CameraPanel.qml
 CapturePanel 1.0 widgets/CapturePanel.qml
 ActivityShortcut 1.0 widgets/ActivityShortcut.qml
 ActivityBadge 1.0 bar/ActivityBadge.qml

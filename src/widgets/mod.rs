@@ -808,10 +808,11 @@ impl Catalog {
                         | Source::Stopwatch
                         | Source::Recording
                         | Source::Microphone
+                        | Source::Camera
                 )
                 && !widget.settings.contains_key("activity")
             {
-                report.record(Failure::Activity(id.clone()), site.error(format!("dynamic activity '{id}' needs media, microphone, recording, timer, stopwatch or a custom activity definition")));
+                report.record(Failure::Activity(id.clone()), site.error(format!("dynamic activity '{id}' needs camera, media, microphone, recording, timer, stopwatch or a custom activity definition")));
             }
             if let Some(sites) = targets.get(id)
                 && let Err(error) = widget.require_popup(sites)

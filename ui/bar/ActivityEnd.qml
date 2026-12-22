@@ -62,7 +62,8 @@ Item {
             active: (end.provider as MediaState)?.displayedPlaying ?? end.provider?.active ?? false,
             tinted: end.shortcut.tinted,
             disabled: !end.shortcut.enabled
-        } : {text: end.provider?.activityText ?? ""}
+        } : {text: end.provider?.activityText || (end.clock.host.owner === end.current
+            ? end.current?.islandPage?.panel?.activityCaption ?? "" : "")}
         restoreMode: Binding.RestoreNone
     }
     TextMetrics {

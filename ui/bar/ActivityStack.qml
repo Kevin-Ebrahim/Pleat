@@ -9,7 +9,7 @@ PopupTarget {
     property bool overflow: false
     readonly property PopupHost host: clock.host
     readonly property StatusWidget current: overflow ? null : leading ? clock.model.primary : clock.model.secondary
-    readonly property var choices: overflow ? clock.badges.slice(1) : clock.model.choices(current)
+    readonly property var choices: overflow ? clock.trailingBadges : clock.model.choices(current)
     readonly property bool available: choices.length > 1
     readonly property bool showing: host.owner === root
     // Keep the button beside the resting island. The panel grows around

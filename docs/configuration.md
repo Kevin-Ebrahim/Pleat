@@ -297,7 +297,7 @@ islands:
     padding: 0
     widgets: [bar.clock]
     dynamic:
-      activities: [recording, microphone, media, timer, stopwatch]
+      activities: [recording, microphone, camera, media, timer, stopwatch]
 ```
 
 Click the time for Calendar, middle-click for Timer or right-click for
@@ -312,6 +312,7 @@ panel. The clock stays centred as the island grows or shrinks.
 | --- | --- | --- |
 | Screen recording | Red dot and elapsed time | Stop recording |
 | Microphone | Mic and input waveform | Mute or unmute |
+| Camera | Green video camera | None |
 | Media | Waveform | Pause or play |
 | Timer | Countdown | Pause or resume |
 | Stopwatch | Elapsed time | Pause or resume |
@@ -356,6 +357,13 @@ affects every app using that microphone. When several microphones are in
 use, the waveform follows the loudest one and the panel gives each its
 own mute button. Pleat keeps recent peak levels in memory and saves no
 audio.
+
+### Camera
+
+Add `camera` to `dynamic.activities` to show a green camera while an app
+uses a PipeWire camera. Click it to see the device and the apps using it.
+Pleat reads link metadata and never opens the camera. Apps that open
+V4L2 devices directly bypass PipeWire and won't appear here.
 
 ### Switch activities
 

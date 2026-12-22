@@ -1,29 +1,17 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import Quickshell.Services.Pipewire
+import "../.."
 
-QtObject {
+CaptureFeed {
     id: feed
     // Follow actual source-to-app routes, including non-default microphones.
     // A capture of a speaker's monitor is not a microphone.
-    readonly property var routes: Pipewire.linkGroups.values.filter(group =>
+    routes: Pipewire.linkGroups.values.filter(group =>
         group.source?.type === PwNodeType.AudioSource && group.target?.type === PwNodeType.AudioInStream)
-    readonly property PwObjectTracker tracker: PwObjectTracker {
-        objects: {
-            const objects = new Set()
-            for (const group of feed.routes) {
-                objects.add(group)
-                objects.add(group.source)
-                objects.add(group.target)
-            }
-            return [...objects]
-        }
-    }
-
     // Peak monitors are streams too. Wait for metadata before accepting one
     // or the meter could keep its own microphone alive after the call ends.
-    readonly property var captures: routes.filter(group => group.state === PwLinkState.Active
-        && group.source?.ready && group.target?.ready && group.target.properties["media.category"] !== "Monitor")
+    captures: liveRoutes.filter(group => group.target.properties["media.category"] !== "Monitor")
     property var inputs: []
     onCapturesChanged: {
         const next = [...new Set(captures.map(group => group.source))]
@@ -31,12 +19,6 @@ QtObject {
         if (inputs.length === next.length && inputs.every((input, i) => input === next[i])) return
         inputs = next
         resetHistory()
-    }
-
-    function clients(input) {
-        const names = captures.filter(group => group.source === input).map(group =>
-            group.target.properties["application.name"] || group.target.description || group.target.name || "Unknown app")
-        return [...new Set(names)].join(", ")
     }
 
     function toggle(input) {

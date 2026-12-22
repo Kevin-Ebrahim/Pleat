@@ -25,33 +25,13 @@ CapturePanel {
     }
     Repeater {
         model: root.feed.inputs
-        Column {
+        CaptureDevice {
             id: device
-            required property var modelData
             readonly property bool muted: modelData?.audio?.muted ?? false
             width: root.width
-            spacing: 4
-            Text {
-                width: parent.width
-                horizontalAlignment: Text.AlignHCenter
-                font.family: root.tones.family
-                font.pixelSize: 15
-                font.bold: true
-                color: root.tones.ink
-                textFormat: Text.PlainText
-                wrapMode: Text.Wrap
-                text: device.modelData?.description || device.modelData?.nickname || device.modelData?.name || "Microphone"
-            }
-            Text {
-                width: parent.width
-                horizontalAlignment: Text.AlignHCenter
-                font.family: root.tones.family
-                font.pixelSize: 12
-                color: root.tones.muted
-                textFormat: Text.PlainText
-                wrapMode: Text.Wrap
-                text: root.feed.clients(device.modelData) + (device.muted ? " · Muted" : " · Live")
-            }
+            tones: root.tones
+            fallback: root.capture.title
+            detail: root.feed.clients(device.modelData) + (device.muted ? " · Muted" : " · Live")
             Item { width: 1; height: 8 }
             PanelButton {
                 width: parent.width; height: 38
