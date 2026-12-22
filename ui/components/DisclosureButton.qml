@@ -22,6 +22,10 @@ PanelButton {
         unfold.complete()
         transition(false, false)
     }
+    function expand(byPointer = false) {
+        if (!expanded) toggle(byPointer)
+        else if (!byPointer && unfold.running) unfold.complete()
+    }
     function collapseAndFocus() {
         if (!expanded) return false
         toggle()

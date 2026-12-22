@@ -8,6 +8,7 @@ Column {
     required property var usage
     readonly property var tones: usage.tones
     readonly property var days: usage.days
+    readonly property bool loading: !usage.reading && !usage.failed
     readonly property bool narrow: width < 255
     readonly property real peak: Math.max(1, ...days.map(d => d.tokens))
     readonly property real total: days.reduce((sum, d) => sum + d.tokens, 0)
@@ -18,10 +19,14 @@ Column {
     onIndexChanged: if (index < 0) selected = ""
 
     function count(n) {
+        n = Number(n.toPrecision(3))
         for (const [scale, unit] of [[1e9, "B"], [1e6, "M"], [1e3, "k"]]) {
             if (n >= scale) return Number((n / scale).toPrecision(3)) + unit
         }
         return String(Math.round(n))
+    }
+    function tokenLabel(n, compact = false) {
+        return (compact ? count(n) : n) + (n === 1 ? " token" : " tokens")
     }
     function dateLabel(i, full = false) {
         if (!days[i]) return ""
@@ -30,7 +35,8 @@ Column {
     }
     function choose(i, byPointer) {
         selected = i === 6 ? "" : days[i].date
-        if (!disclosure.expanded) disclosure.toggle(byPointer)
+        chartHover.keyboardNavigation = !byPointer
+        disclosure.expand(byPointer)
         if (byPointer) forceActiveFocus()
         else buttons.itemAt(i).forceActiveFocus()
     }
@@ -82,17 +88,9 @@ Column {
         }
     }
 
-    PanelNote {
-        tones: root.tones
-        visible: !!text
-        text: root.usage.failed ? "Could not read Codex usage. Retrying…"
-            : !root.usage.reading ? "Reading Codex sessions…"
-            : root.usage.reading.partial ? "Some Codex sessions could not be read."
-            : !root.total ? "No local Codex usage in the last 7 days." : ""
-    }
     Column {
         width: root.width
-        visible: root.total > 0
+        visible: root.loading || root.total > 0
         Item {
             width: root.width
             height: 43
@@ -102,30 +100,38 @@ Column {
             }
             Label {
                 anchors.right: parent.right
-                text: root.count(root.total)
+                text: root.loading ? "—" : root.count(root.total)
                 font.pixelSize: root.narrow ? 19 : 23
                 font.bold: true
             }
         }
         Row {
             width: root.width
+            ListHover { id: chartHover }
             Repeater {
                 id: buttons
-                model: root.days.length
+                model: 7
                 delegate: PanelButton {
                     id: button
                     required property int index
                     readonly property real tokens: root.days[index]?.tokens ?? 0
-                    readonly property bool chosen: root.index === index
+                    readonly property bool chosen: !root.loading && root.index === index
+                    enabled: !!root.day
                     width: root.width / 7
                     height: 99
                     tones: root.tones
                     labelOpacity: 0
-                    label: root.dateLabel(index, true) + ", " + tokens + " tokens"
+                    label: root.dateLabel(index, true) + ", " + root.tokenLabel(tokens)
                     Accessible.selected: chosen
+                    hoverEnabled: chartHover.hoverEnabled
                     activeFocusOnTab: activeFocus || chosen
                     radius: 6
                     onActivated: byPointer => root.choose(index, byPointer)
+                    PanelHint {
+                        tones: root.tones
+                        label: button.label
+                        requested: button.hovered && !button.pressed
+                    }
                     Rectangle {
                         anchors.horizontalCenter: parent.horizontalCenter
                         y: 74 - height
@@ -148,21 +154,27 @@ Column {
         }
         DisclosureButton {
             id: disclosure
+            x: -Style.pillIconPadding
+            width: root.width + 2 * Style.pillIconPadding
             tones: root.tones
-            label: root.dateLabel(root.index, true) + ", " + (root.day?.tokens ?? 0) + " tokens"
+            enabled: !!root.day
+            label: root.dateLabel(root.index, true) + ", " + root.tokenLabel(root.day?.tokens ?? 0)
             Label {
                 anchors.verticalCenter: parent.verticalCenter
-                text: root.dateLabel(root.index, true)
+                x: Style.pillIconPadding
+                text: root.loading ? "Reading Codex sessions…" : root.dateLabel(root.index, true)
             }
             Label {
                 anchors.right: arrow.left
                 anchors.rightMargin: 5
                 anchors.verticalCenter: parent.verticalCenter
-                text: root.count(root.day?.tokens ?? 0) + " tokens"
+                text: root.loading ? "" : root.tokenLabel(root.day?.tokens ?? 0, true)
                 font.bold: true
             }
             Glyph {
                 id: arrow
+                visible: !root.loading
+                anchors.rightMargin: Style.pillIconPadding
                 anchors.right: parent.right
                 anchors.verticalCenter: parent.verticalCenter
                 size: 14
@@ -176,7 +188,7 @@ Column {
         Item {
             width: root.width
             height: summary.implicitHeight * disclosure.heightFraction
-            visible: disclosure.showing
+            visible: !root.loading && disclosure.showing
             clip: true
             Column {
                 id: summary
@@ -200,8 +212,8 @@ Column {
                         height: name.implicitHeight
                         Label {
                             id: name
-                            width: parent.width * 0.54
-                            text: row.entry?.name ?? "Model"
+                            width: parent.width * 0.5
+                            text: row.entry?.name ?? (models.count > 5 ? "Models (" + models.count + ")" : "Model")
                             color: row.entry ? root.tones.ink : root.tones.muted
                             HoverHandler { id: hover }
                             PanelHint { tones: root.tones; label: name.text; requested: name.truncated && hover.hovered }
@@ -218,12 +230,31 @@ Column {
                             color: name.color
                         }
                     }
-                    ModelRow {}
-                    Repeater {
+                    ModelRow { id: columns }
+                    ListView {
+                        id: models
+                        width: root.width
+                        height: Math.max(0, Math.min(5, count) * (columns.height + spacing) - spacing)
+                        activeFocusOnTab: activeFocus || count > 5
+                        keyNavigationEnabled: false
+                        Keys.onDownPressed: incrementCurrentIndex()
+                        Keys.onUpPressed: decrementCurrentIndex()
+                        onActiveFocusChanged: if (activeFocus) positionViewAtIndex(currentIndex, ListView.Contain)
+                        highlightMoveDuration: 0
+                        highlightResizeDuration: 0
+                        spacing: 5
+                        clip: true
+                        boundsBehavior: Flickable.StopAtBounds
+                        PanelScroll on contentY { widget: root.usage }
                         model: root.day?.models ?? []
                         delegate: ModelRow {
                             required property var modelData
                             entry: modelData
+                            FocusRing {
+                                visible: models.activeFocus && parent.ListView.isCurrentItem
+                                tones: root.tones
+                                radius: 3
+                            }
                         }
                     }
                 }
@@ -293,5 +324,13 @@ Column {
         tones: root.tones
         visible: root.total > 0 && !root.usage.limits.length
         text: "No current quota in local sessions."
+    }
+    PanelNote {
+        tones: root.tones
+        visible: !!text
+        text: root.usage.failed ? "Could not read Codex usage. Retrying…"
+            : root.loading ? ""
+            : root.usage.reading?.partial ? "Some Codex sessions could not be read."
+            : !root.total ? "No local Codex usage in the last 7 days." : ""
     }
 }

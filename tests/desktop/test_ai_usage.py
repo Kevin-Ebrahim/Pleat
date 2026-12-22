@@ -23,7 +23,8 @@ widgets: {ai-usage: {popup: {duration: 0, width: 240}}}
         with (sessions / "rollout.jsonl").open("w") as log:
             for i, model in enumerate(["yesterday-model", "today-model"]):
                 print(json.dumps(dict(type="turn_context", payload=dict(model=model, turn_id=str(i)))), file=log)
-                totals = dict(input_tokens=8000*(i+1), cached_input_tokens=4000*(i+1), output_tokens=2000*(i+1))
+                totals = (dict(input_tokens=800000001, cached_input_tokens=400000000, output_tokens=199999999)
+                          if i else dict(input_tokens=1, cached_input_tokens=0, output_tokens=0))
                 window = dict(window_minutes=300, resets_at=int(now.timestamp())+3600, used_percent=72)
                 payload = dict(type="token_count", info=dict(total_token_usage=totals),
                                rate_limits=dict(primary=window, limit_id="codex"))
@@ -71,12 +72,14 @@ widgets: {ai-usage: {popup: {duration: 0, width: 240}}}
 
         self.wait_for(lambda: drive("bar") == "28%")
         drive("open")
-        self.wait_for(lambda: "20k" in drive())
+        self.wait_for(lambda: "1B" in drive())
         drive("day")
         self.wait_for(lambda: "today-model" in drive())
         self.assertIn("50%", drive())
+        self.assertIn("1B tokens", drive())
         drive("previous")
         self.wait_for(lambda: "yesterday-model" in drive())
+        self.assertIn("1 token", drive().split("|"))
         drive("escape")
         self.wait_for(lambda: "yesterday-model" not in drive() and "Daily tokens" in drive())
         self.assertNotRegex((self.home / "test.log").read_text(),
