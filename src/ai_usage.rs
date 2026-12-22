@@ -67,6 +67,7 @@ struct Session {
     inode: u64,
     offset: u64,
     previous: Tokens,
+    awaiting_task: bool,
     model: String,
     turn: String,
     counted: Option<(Date, String)>,
@@ -78,13 +79,30 @@ impl Session {
     fn record(&mut self, line: &[u8], zone: &TimeZone, first: Date) {
         // Skip large message and tool payloads before allocating a JSON tree.
         let prefix = String::from_utf8_lossy(&line[..line.len().min(256)]);
-        if !prefix.contains("token_count") && !prefix.contains("turn_context") {
+        if ![
+            "token_count",
+            "turn_context",
+            "session_meta",
+            "task_started",
+        ]
+        .iter()
+        .any(|kind| prefix.contains(kind))
+        {
             return;
         }
         let Ok(row) = serde_json::from_slice::<Value>(line) else {
             return;
         };
         let p = &row["payload"];
+        if row["type"] == "session_meta" {
+            self.awaiting_task =
+                p["source"]["subagent"].is_object() || p["source"]["subagent"].is_string();
+            return;
+        }
+        if row["type"] == "event_msg" && p["type"] == "task_started" {
+            self.awaiting_task = false;
+            return;
+        }
         if row["type"] == "turn_context" {
             self.model = p["model"].as_str().unwrap_or("Unknown").to_owned();
             self.turn = p["turn_id"].as_str().unwrap_or_default().to_owned();
@@ -99,6 +117,14 @@ impl Session {
         else {
             return;
         };
+        // Before its first task, a subagent can replay the parent's context
+        // and usage. Keep the counter baseline, but no turn, tokens or quota.
+        if self.awaiting_task {
+            if let Ok(baseline) = Tokens::deserialize(&p["info"]["total_token_usage"]) {
+                self.previous = baseline;
+            }
+            return;
+        }
         let limits = &p["rate_limits"];
         if limits["limit_id"].is_null() || limits["limit_id"] == "codex" {
             let windows: Vec<_> = ["primary", "secondary"]
@@ -292,6 +318,51 @@ mod tests {
         json!({"timestamp":at,"type":"event_msg","payload":{"type":"token_count","info":{
             "total_token_usage":{"input_tokens":input,"cached_input_tokens":input/2,"output_tokens":output}
         }}})
+    }
+
+    #[test]
+    fn inherited_snapshot_is_only_a_baseline_for_the_child() {
+        let home = tempfile::tempdir().unwrap();
+        let dir = home.path().join("sessions");
+        fs::create_dir(&dir).unwrap();
+        let at = "2026-01-01T09:00:00Z";
+        let mut sessions = Sessions::new();
+        let mut read = || {
+            sample(
+                home.path(),
+                &mut sessions,
+                at.parse().unwrap(),
+                &TimeZone::UTC,
+            )["days"][6]
+                .clone()
+        };
+        let parent = json!({"type":"turn_context","payload":{"turn_id":"parent","model":"large"}});
+        let mut snapshot = count(at, 120, 30);
+        snapshot["payload"]["info"]["last_token_usage"] =
+            json!({"input_tokens":40,"output_tokens":10});
+        let mut original = fs::File::create(dir.join("parent.jsonl")).unwrap();
+        writeln!(original, "{parent}\n{}\n{snapshot}", count(at, 80, 20)).unwrap();
+        let mut child = fs::File::create(dir.join("child.jsonl")).unwrap();
+        let meta =
+            json!({"type":"session_meta","payload":{"source":{"subagent":{"other":"review"}}}});
+        writeln!(child, "{meta}\n{parent}\n{snapshot}").unwrap();
+        let before = read();
+        let start = json!({"type":"event_msg","payload":{"type":"task_started","turn_id":"child"}});
+        let context = json!({"type":"turn_context","payload":{"turn_id":"child","model":"small"}});
+        writeln!(child, "{start}\n{context}\n{}", count(at, 145, 35)).unwrap();
+        let after = read();
+        assert_eq!(after["tokens"], 180);
+        assert_eq!(after["turns"], 2);
+        assert_eq!(before["sessions"], 1);
+        assert_eq!(after["models"][1]["tokens"], 30);
+
+        // A subagent may also start directly with its own completion.
+        writeln!(
+            fs::File::create(dir.join("fresh.jsonl")).unwrap(),
+            "{meta}\n{start}\n{context}\n{snapshot}"
+        )
+        .unwrap();
+        assert_eq!(read()["tokens"], 230);
     }
 
     #[test]
