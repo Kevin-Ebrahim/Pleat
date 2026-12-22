@@ -89,6 +89,9 @@ singleton BatteryFeedback 1.0 widgets/battery/BatteryFeedback.qml
 BatteryGraph 1.0 widgets/battery/BatteryGraph.qml
 BatteryPanel 1.0 widgets/battery/BatteryPanel.qml
 BatteryState 1.0 widgets/battery/BatteryState.qml
+singleton AiUsageFeed 1.0 widgets/aiusage/AiUsageFeed.qml
+AiUsageState 1.0 widgets/aiusage/AiUsageState.qml
+AiUsagePanel 1.0 widgets/aiusage/AiUsagePanel.qml
 WeatherState 1.0 widgets/weather/WeatherState.qml
 WeatherPanel 1.0 widgets/weather/WeatherPanel.qml
 WeatherCityPicker 1.0 widgets/weather/WeatherCityPicker.qml

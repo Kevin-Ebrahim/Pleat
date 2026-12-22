@@ -13,6 +13,7 @@ QtObject {
     property string activityText: ""
     property bool failed: false
     property string symbol: ""
+    property string symbolPath: ""
     property bool attention: false
     property string attentionText: ""
     property string labelSample: ""

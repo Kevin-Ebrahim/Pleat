@@ -2,6 +2,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import Quickshell
 import ".."
+import "aiusage"
 import "audio"
 import "battery"
 import "bluetooth"
@@ -41,6 +42,7 @@ Loader {
         case "timer": return timer
         case "stopwatch": return stopwatch
         case "world-clock": return world
+        case "ai-usage": return aiUsage
         case "audio": return audio
         case "brightness": return brightness
         case "bluetooth": return bluetooth
@@ -76,6 +78,7 @@ Loader {
     Component { id: resourceState; ResourceState { spec: root.slot.spec } }
     Component { id: systemTray; TrayState { spec: root.slot.spec } }
     Component { id: battery; BatteryState { spec: root.slot.spec } }
+    Component { id: aiUsage; AiUsageState { spec: root.slot.spec } }
     Component { id: weather; WeatherState { spec: root.slot.spec } }
     Component { id: nightLight; NightLightState { spec: root.slot.spec } }
     Component { id: customActivity; CustomActivity { spec: root.slot.spec } }

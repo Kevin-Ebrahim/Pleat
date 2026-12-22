@@ -1,0 +1,297 @@
+pragma ComponentBehavior: Bound
+import QtQuick
+import Quickshell
+import "../.."
+
+Column {
+    id: root
+    required property var usage
+    readonly property var tones: usage.tones
+    readonly property var days: usage.days
+    readonly property bool narrow: width < 255
+    readonly property real peak: Math.max(1, ...days.map(d => d.tokens))
+    readonly property real total: days.reduce((sum, d) => sum + d.tokens, 0)
+    property string selected: ""
+    readonly property int index: selected ? days.findIndex(d => d.date === selected) : 6
+    readonly property var day: days[index] ?? days[6]
+    spacing: 12
+    onIndexChanged: if (index < 0) selected = ""
+
+    function count(n) {
+        for (const [scale, unit] of [[1e9, "B"], [1e6, "M"], [1e3, "k"]]) {
+            if (n >= scale) return Number((n / scale).toPrecision(3)) + unit
+        }
+        return String(Math.round(n))
+    }
+    function dateLabel(i, full = false) {
+        if (!days[i]) return ""
+        if (i === 6 && !full) return "Today"
+        return Qt.formatDate(new Date(days[i].date + "T12:00:00"), full ? "ddd d MMM" : "ddd")
+    }
+    function choose(i, byPointer) {
+        selected = i === 6 ? "" : days[i].date
+        if (!disclosure.expanded) disclosure.toggle(byPointer)
+        if (byPointer) forceActiveFocus()
+        else buttons.itemAt(i).forceActiveFocus()
+    }
+    Connections {
+        target: root.usage
+        function onRefresh() { root.forceActiveFocus() }
+    }
+    Keys.onLeftPressed: if (total) choose((index + 6) % 7, false)
+    Keys.onRightPressed: if (total) choose((index + 1) % 7, false)
+    function handleEscape() { return disclosure.collapseAndFocus() }
+    function duration(minutes) {
+        if (minutes < 60) return minutes + "m"
+        if (minutes < 1440) return Math.floor(minutes / 60) + "h " + minutes % 60 + "m"
+        return Math.floor(minutes / 1440) + "d " + Math.floor(minutes / 60) % 24 + "h"
+    }
+
+    component Label: Text {
+        font.family: root.tones.family
+        font.pixelSize: root.narrow ? 10 : 12
+        color: root.tones.ink
+        textFormat: Text.PlainText
+        elide: Text.ElideRight
+        maximumLineCount: 1
+    }
+    component Caption: Label { color: root.tones.muted }
+    component Rule: Rectangle { width: root.width; height: 1; color: root.tones.line }
+    component Stats: Row {
+        required property var entries
+        width: root.width
+        Repeater {
+            model: parent.entries
+            delegate: Column {
+                required property var modelData
+                required property int index
+                width: root.width / 3
+                spacing: 2
+                Label {
+                    width: parent.width
+                    horizontalAlignment: parent.index === 0 ? Text.AlignLeft : parent.index === 1 ? Text.AlignHCenter : Text.AlignRight
+                    text: parent.modelData[0]
+                    font.bold: true
+                }
+                Caption {
+                    width: parent.width
+                    horizontalAlignment: parent.index === 0 ? Text.AlignLeft : parent.index === 1 ? Text.AlignHCenter : Text.AlignRight
+                    text: parent.modelData[1]
+                }
+            }
+        }
+    }
+
+    PanelNote {
+        tones: root.tones
+        visible: !!text
+        text: root.usage.failed ? "Could not read Codex usage. Retrying…"
+            : !root.usage.reading ? "Reading Codex sessions…"
+            : root.usage.reading.partial ? "Some Codex sessions could not be read."
+            : !root.total ? "No local Codex usage in the last 7 days." : ""
+    }
+    Column {
+        width: root.width
+        visible: root.total > 0
+        Item {
+            width: root.width
+            height: 43
+            Column {
+                Label { text: "Daily tokens"; font.pixelSize: 14; font.bold: true }
+                Caption { text: "Last 7 days" }
+            }
+            Label {
+                anchors.right: parent.right
+                text: root.count(root.total)
+                font.pixelSize: root.narrow ? 19 : 23
+                font.bold: true
+            }
+        }
+        Row {
+            width: root.width
+            Repeater {
+                id: buttons
+                model: root.days.length
+                delegate: PanelButton {
+                    id: button
+                    required property int index
+                    readonly property real tokens: root.days[index]?.tokens ?? 0
+                    readonly property bool chosen: root.index === index
+                    width: root.width / 7
+                    height: 99
+                    tones: root.tones
+                    labelOpacity: 0
+                    label: root.dateLabel(index, true) + ", " + tokens + " tokens"
+                    Accessible.selected: chosen
+                    activeFocusOnTab: activeFocus || chosen
+                    radius: 6
+                    onActivated: byPointer => root.choose(index, byPointer)
+                    Rectangle {
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        y: 74 - height
+                        width: Math.round(button.width * 0.54)
+                        height: button.tokens ? Math.max(2, Math.round(68 * button.tokens / root.peak)) : 1
+                        topLeftRadius: 4
+                        topRightRadius: 4
+                        color: button.chosen ? root.tones.accent : Qt.alpha(root.tones.muted, 0.55)
+                    }
+                    Label {
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        y: 79
+                        text: root.dateLabel(button.index)
+                        font.pixelSize: root.narrow ? 9 : 11
+                        font.bold: button.chosen
+                        color: button.chosen ? root.tones.accent : root.tones.muted
+                    }
+                }
+            }
+        }
+        DisclosureButton {
+            id: disclosure
+            tones: root.tones
+            label: root.dateLabel(root.index, true) + ", " + (root.day?.tokens ?? 0) + " tokens"
+            Label {
+                anchors.verticalCenter: parent.verticalCenter
+                text: root.dateLabel(root.index, true)
+            }
+            Label {
+                anchors.right: arrow.left
+                anchors.rightMargin: 5
+                anchors.verticalCenter: parent.verticalCenter
+                text: root.count(root.day?.tokens ?? 0) + " tokens"
+                font.bold: true
+            }
+            Glyph {
+                id: arrow
+                anchors.right: parent.right
+                anchors.verticalCenter: parent.verticalCenter
+                size: 14
+                family: root.tones.family
+                icon: "󰅀"
+                fallback: "⌄"
+                tint: root.tones.muted
+                rotation: disclosure.chevronRotation
+            }
+        }
+        Item {
+            width: root.width
+            height: summary.implicitHeight * disclosure.heightFraction
+            visible: disclosure.showing
+            clip: true
+            Column {
+                id: summary
+                width: root.width
+                spacing: 10
+                opacity: disclosure.reveal
+                Caption { visible: !root.day?.tokens; text: "No usage recorded." }
+                Stats {
+                    visible: !!root.day?.tokens
+                    entries: [[root.day?.turns ?? 0, "Turns"], [root.day?.sessions ?? 0, "Sessions"],
+                              [root.day?.turns ? root.count(root.day.tokens / root.day.turns) : "—", "Per turn"]]
+                }
+                Column {
+                    visible: !!root.day?.tokens
+                    width: root.width
+                    spacing: 5
+                    component ModelRow: Item {
+                        id: row
+                        property var entry: null
+                        width: root.width
+                        height: name.implicitHeight
+                        Label {
+                            id: name
+                            width: parent.width * 0.54
+                            text: row.entry?.name ?? "Model"
+                            color: row.entry ? root.tones.ink : root.tones.muted
+                            HoverHandler { id: hover }
+                            PanelHint { tones: root.tones; label: name.text; requested: name.truncated && hover.hovered }
+                        }
+                        Label {
+                            anchors.right: parent.right
+                            anchors.rightMargin: parent.width * 0.28
+                            text: row.entry?.turns ?? "Turns"
+                            color: name.color
+                        }
+                        Label {
+                            anchors.right: parent.right
+                            text: row.entry ? root.count(row.entry.tokens) : "Tokens"
+                            color: name.color
+                        }
+                    }
+                    ModelRow {}
+                    Repeater {
+                        model: root.day?.models ?? []
+                        delegate: ModelRow {
+                            required property var modelData
+                            entry: modelData
+                        }
+                    }
+                }
+                Rule { visible: !!root.day?.tokens }
+                Stats {
+                    visible: !!root.day?.tokens
+                    entries: [[root.count(root.day?.input ?? 0), "Input"],
+                              [root.day?.input ? Math.round(100 * root.day.cached / root.day.input) + "%" : "—", "Cached"],
+                              [root.count(root.day?.output ?? 0), "Output"]]
+                }
+            }
+        }
+    }
+
+    Rule { visible: root.total > 0 }
+    Column {
+        visible: root.usage.limits.length > 0
+        width: root.width
+        spacing: 9
+        SystemClock { id: clock; precision: SystemClock.Minutes }
+        Item {
+            width: root.width
+            height: heading.implicitHeight
+            Caption { id: heading; text: "Quota left now" }
+            Caption { anchors.right: parent.right; text: "Resets in" }
+        }
+        Repeater {
+            model: root.usage.limits
+            delegate: Item {
+                id: limit
+                required property var modelData
+                width: root.width
+                height: period.implicitHeight
+                Label {
+                    id: period
+                    text: limit.modelData.minutes === 10080 ? "Weekly" : limit.modelData.minutes === 300 ? "5-hour"
+                        : root.duration(limit.modelData.minutes)
+                }
+                ProgressTrack {
+                    anchors.left: parent.left
+                    anchors.leftMargin: root.narrow ? 46 : 60
+                    anchors.right: percent.left
+                    anchors.rightMargin: 8
+                    anchors.verticalCenter: parent.verticalCenter
+                    height: 5
+                    value: limit.modelData.left / 100
+                    color: root.tones.line
+                    fillColor: limit.modelData.left === root.usage.remaining ? root.tones.accent : root.tones.ink
+                }
+                Label {
+                    id: percent
+                    width: root.narrow ? 30 : 40
+                    anchors.right: parent.right
+                    anchors.rightMargin: root.narrow ? 60 : 80
+                    horizontalAlignment: Text.AlignRight
+                    text: Math.round(limit.modelData.left) + "%"
+                    font.bold: true
+                }
+                Caption {
+                    anchors.right: parent.right
+                    text: root.duration(Math.max(0, Math.ceil((limit.modelData.reset - clock.date.getTime() / 1000) / 60)))
+                }
+            }
+        }
+    }
+    PanelNote {
+        tones: root.tones
+        visible: root.total > 0 && !root.usage.limits.length
+        text: "No current quota in local sessions."
+    }
+}

@@ -253,7 +253,8 @@ with an error. The active layout can still load. To change just part of
 a definition, use `widgets.<id>` in the layout. You can override settings
 such as `label`, `icon`, `fallback` and [styles](styling.md#inheritance).
 Set `source` in the definition only. It defaults to `command`. The built-in
-providers are `audio`, `battery`, `bluetooth`, `brightness`, `calendar`, `clock`,
+providers are [`ai-usage`](usage.md#codex-usage), `audio`, `battery`, `bluetooth`,
+`brightness`, `calendar`, `clock`,
 `media`, `network`, `night-light`, `notifications`, [`quick-access`](usage.md#quick-access), `resources`, `stopwatch`, `timer`,
 [`tray`](usage.md#system-tray), [`weather`](configuration.md#weather) and `world-clock`.
 Use at most one Audio control.

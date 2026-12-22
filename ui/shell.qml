@@ -170,6 +170,7 @@ ShellRoot {
                                   bluetooth: bluetooth?.data, network: network?.data,
                                   media: media?.data, resources: (widget.provider as ResourceState)?.data,
                                   weather: weather?.data,
+                                  aiUsage: (widget.provider as AiUsageState)?.data,
                                   notifications: notifications?.data,
                                   tray: (widget.provider as TrayState)?.data,
                                   selection: command?.selection ? command.selected : undefined,
