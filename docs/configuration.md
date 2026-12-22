@@ -297,7 +297,7 @@ islands:
     padding: 0
     widgets: [bar.clock]
     dynamic:
-      activities: [media, timer, stopwatch]
+      activities: [recording, media, timer, stopwatch]
 ```
 
 Click the time for Calendar, middle-click for Timer or right-click for
@@ -310,6 +310,7 @@ panel. The clock stays centred as the island grows or shrinks.
 
 | Activity | Left | Right |
 | --- | --- | --- |
+| Screen recording | Red dot and elapsed time | Stop recording |
 | Media | Waveform | Pause or play |
 | Timer | Countdown | Pause or resume |
 | Stopwatch | Elapsed time | Pause or resume |
@@ -323,6 +324,18 @@ controls and Escape to return to your application.
 
 Middle-click either reading or focus it and press Space to run its
 shortcut. Press Enter to open its panel.
+
+### Screen recording
+
+Add `recording` to `dynamic.activities` to follow screen recordings started
+by Omarchy. Pleat reads the recorder PID from
+`$XDG_RUNTIME_DIR/omarchy-screenrecord-pid`. The timer starts when Omarchy
+publishes that file and keeps its place across Pleat restarts.
+
+Click the red square to stop immediately. If another activity occupies
+the shortcut, click the elapsed time and choose **Stop recording**.
+The panel shows the capture size when the recorder supplies it.
+Omarchy saves the video and sends its usual notification.
 
 ### Switch activities
 

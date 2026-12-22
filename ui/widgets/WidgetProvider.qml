@@ -13,6 +13,7 @@ import "nightlight"
 import "notifications"
 import "quickaccess"
 import "time"
+import "recording"
 import "resources"
 import "tray"
 import "weather"
@@ -41,6 +42,7 @@ Loader {
         case "calendar": return dates
         case "timer": return timer
         case "stopwatch": return stopwatch
+        case "recording": return recording
         case "world-clock": return world
         case "ai-usage": return aiUsage
         case "audio": return audio
@@ -66,6 +68,7 @@ Loader {
         }
     }
     Component { id: timer; TimerState { spec: root.slot.spec } }
+    Component { id: recording; RecordingState { spec: root.slot.spec } }
     Component { id: stopwatch; StopwatchState { spec: root.slot.spec } }
     Component { id: world; WorldClockState { spec: root.slot.spec; twelveHour: root.slot.twelveHour } }
     Component { id: audio; AudioState { spec: root.slot.spec } }

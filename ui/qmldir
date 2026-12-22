@@ -153,6 +153,9 @@ MonthGrid 1.0 widgets/time/MonthGrid.qml
 PauseShortcut 1.0 widgets/time/PauseShortcut.qml
 TimerState 1.0 widgets/time/TimerState.qml
 TimerPanel 1.0 widgets/time/TimerPanel.qml
+singleton RecordingFeed 1.0 widgets/recording/RecordingFeed.qml
+RecordingState 1.0 widgets/recording/RecordingState.qml
+RecordingPanel 1.0 widgets/recording/RecordingPanel.qml
 StopwatchState 1.0 widgets/time/StopwatchState.qml
 StopwatchPanel 1.0 widgets/time/StopwatchPanel.qml
 WorldClockState 1.0 widgets/time/WorldClockState.qml

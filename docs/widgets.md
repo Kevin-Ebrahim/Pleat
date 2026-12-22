@@ -255,7 +255,8 @@ such as `label`, `icon`, `fallback` and [styles](styling.md#inheritance).
 Set `source` in the definition only. It defaults to `command`. The built-in
 providers are [`ai-usage`](usage.md#codex-usage), `audio`, `battery`, `bluetooth`,
 `brightness`, `calendar`, `clock`,
-`media`, `network`, `night-light`, `notifications`, [`quick-access`](usage.md#quick-access), `resources`, `stopwatch`, `timer`,
+`media`, `network`, `night-light`, `notifications`, [`quick-access`](usage.md#quick-access),
+[`recording`](configuration.md#screen-recording), `resources`, `stopwatch`, `timer`,
 [`tray`](usage.md#system-tray), [`weather`](configuration.md#weather) and `world-clock`.
 Use at most one Audio control.
 

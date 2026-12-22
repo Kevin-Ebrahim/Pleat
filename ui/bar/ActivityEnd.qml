@@ -56,6 +56,7 @@ Item {
             icon: end.shortcut.icon,
             fallback: end.shortcut.fallback,
             active: (end.provider as MediaState)?.displayedPlaying ?? end.provider?.active ?? false,
+            tinted: end.shortcut.tinted,
             disabled: !end.shortcut.enabled
         } : {text: end.provider?.activityText ?? ""}
         restoreMode: Binding.RestoreNone
@@ -155,7 +156,8 @@ Item {
             ColorFade {
                 id: colorFade
                 motionEnabled: indicator.motionEnabled && !hit.activeFocus
-                target: Qt.alpha(end.provider?.tones.accent ?? Style.accent, hit.containsMouse ? 0.16 : 0)
+                target: Qt.alpha(end.provider?.tones.accent ?? Style.accent,
+                    end.face.tinted ? (hit.containsMouse ? 0.28 : 0.14) : hit.containsMouse ? 0.16 : 0)
             }
             SwapGlyph {
                 anchors.centerIn: parent
@@ -212,7 +214,10 @@ Item {
             Text {
                 visible: end.expanded
                 anchors.verticalCenter: parent.verticalCenter
-                text: end.face.text ?? ""
+                // Keep the measured slot stable while the panel takes over the reading.
+                readonly property string caption: end.clock.reveal > 0.5 && end.clock.host.owner === end.current
+                    ? end.current?.islandPage?.panel?.activityCaption ?? "" : ""
+                text: caption || (end.face.text ?? "")
                 textFormat: Text.PlainText
                 font: measure.font
                 width: Math.max(0, end.preferred - end.iconSize - end.textGap)
@@ -221,7 +226,7 @@ Item {
                 fontSizeMode: end.fitTime ? Text.HorizontalFit : Text.FixedSize
                 minimumPixelSize: 10
                 elide: Text.ElideRight
-                color: end.provider?.data.running ? Style.ink : Style.muted
+                color: caption ? end.provider.tones.accent : end.provider?.data.running ? Style.ink : Style.muted
             }
         }
     }

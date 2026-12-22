@@ -12,7 +12,7 @@ islands:
     padding: 0
     widgets: [bar.clock]
     dynamic:
-      activities: [media, timer, stopwatch]
+      activities: [recording, media, timer, stopwatch]
       feedback: [audio, brightness, night-light]
   - id: system
     position: right

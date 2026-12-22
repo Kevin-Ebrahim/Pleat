@@ -1,6 +1,7 @@
 """Drive the clock widgets on a private display with a local notification sink."""
 
 import json
+import os
 import shutil
 import time
 from datetime import date, datetime, timedelta, timezone
@@ -643,6 +644,55 @@ islands:
         self.drive("activity:left")
         self.wait_for(lambda: slots()["left"]["current"] is None)
         self.assertIsNone(slots()["shortcut"])
+
+    def test_recording_follows_omarchy_and_stops_only_on_confirmation(self):
+        helper = self.home / "omarchy-capture-screenrecording"
+        helper.write_text("""#!/bin/sh
+echo "$*" >> "$HOME/requests"
+test -f "$HOME/allow-stop" || exit 1
+rm "$XDG_RUNTIME_DIR/omarchy-screenrecord-pid"
+""")
+        helper.chmod(0o755)
+        marker = self.home / "omarchy-screenrecord-pid"
+        marker.write_text(str(self.host.pid))
+        self.layout.write_text("""
+reduced_motion: true
+defaults: {popup: {duration: 0}}
+islands:
+  - position: center
+    widgets: [bar.clock]
+    dynamic: {activities: [recording]}
+""")
+
+        def activities():
+            return json.loads(self.ipc("status").stdout).get("activities")
+
+        self.wait_for(activities)
+        self.assertIsNone(activities()["left"]["current"])
+        recorder = self.start(shutil.copy("/usr/bin/sleep", self.home / "wf-recorder"), "60")
+        marker.write_text(str(recorder.pid))
+        started = time.time() - 163
+        os.utime(marker, (started, started))
+        self.wait_for(lambda: activities()["shortcut"] == "Stop recording")
+        self.assertEqual(activities()["left"]["current"], "recording")
+        reading = self.drive("probe:recording")
+        self.assertRegex(reading, r"^02:4[3-9]$")
+        self.wait_for(lambda: self.drive("probe:recording") != reading)
+        self.drive("activity:right")
+        self.wait_for(lambda: (self.home / "requests").exists())
+        self.assertEqual(self.drive("popup"), "")
+        self.drive("activity:left")
+        self.wait_for(lambda: self.drive("text:Could not stop recording") == "yes")
+        (self.home / "allow-stop").touch()
+        self.drive("Stop recording")
+        self.wait_for(lambda: activities()["left"]["current"] is None)
+        self.assertEqual(self.drive("popup"), "")
+        self.assertEqual((self.home / "requests").read_text().splitlines(), ["--stop-recording"] * 2)
+
+        marker.write_text(str(recorder.pid))
+        self.wait_for(lambda: activities()["shortcut"] == "Stop recording")
+        recorder.terminate()
+        self.wait_for(lambda: activities()["left"]["current"] is None)
 
     def test_stopwatch_shortcut_pauses_or_resumes_without_opening_the_panel(self):
         self.layout.write_text("""
