@@ -2,7 +2,7 @@
 <html lang="en">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Pleat · AI usage preview</title>
+<title>Pleat · Pace · Daily usage preview</title>
 <style>
 * { box-sizing:border-box }
 body {
@@ -20,7 +20,7 @@ body {
 #stage button:active:not(:focus-visible)>span { transform:scale(.96); transition-duration:150ms }
 #stage button.wide:active:not(:focus-visible)>span { transform:scale(.985) }
 #stage svg { vertical-align:middle; flex:none }
-#stage .row, .island, .bar, .tabs, .brand, .data, .icon, .pin, .cell, .pair { display:flex; align-items:center }
+#stage .row, .island, .bar, .tabs, .brand, .icon, .pair { display:flex; align-items:center }
 .row, .bar { justify-content:space-between }
 .bar { height:36px; gap:8px }
 .island { background:var(--paper); border-radius:25px; height:36px; justify-content:center; gap:18px; padding:0 14px }
@@ -48,13 +48,9 @@ header { margin-bottom:14px; height:30px }
 .brand { justify-content:center; gap:7px }
 small, .sub { color:var(--muted); font-size:12px; font-weight:400 }
 strong, .accent { color:var(--accent) }
-.hero { font-size:35px; line-height:1.15; letter-spacing:-1.5px }
 .right { text-align:right }
 .track { height:6px; margin:10px 0 17px; border-radius:4px; background:var(--line); overflow:hidden }
 .track i { display:block; height:100%; border-radius:inherit; background:currentColor }
-.track.secondary {margin-bottom:8px}
-.track.ticks { height:14px; border-radius:2px; mask:repeating-linear-gradient(to right,black 0 calc(2.5% - 2px),transparent calc(2.5% - 2px) 2.5%); margin-right:-2px }
-.ticks i { border-radius:0 }
 hr { border:0; height:1px; background:var(--line); margin:15px 0 11px }
 .pair { gap:6px }
 #stage .details { width:calc(100% + 16px); padding:0 8px; margin:0 -8px -5px }
@@ -62,23 +58,34 @@ hr { border:0; height:1px; background:var(--line); margin:15px 0 11px }
 .details svg { transition:transform 150ms var(--ease); color:var(--muted) }
 .details[aria-expanded=true] svg { transform:rotate(180deg) }
 #stage [hidden] {display:none}
-.split { margin:9px 0 3px; font-size:12px; color:var(--muted) }
-.split b { color:var(--ink); font-weight:400 }
-#stage .entry { width:calc(100% + 16px); margin:0 -8px; padding:11px 8px; text-align:left; border-radius:12px }
-.entry>span { display:block }
-.entry .brand { font-size:14px; font-weight:bold }
-.pin { gap:5px; font-size:11px; color:var(--muted) }
-[aria-pressed=true] .pin { color:var(--accent) }
-.data { gap:10px; margin-top:10px }
-.cell { flex:1; gap:8px }
-.cell b,.cell small {display:block}
-.cell b { font-size:14px }
-.cell small { font-size:11px; display:flex; gap:4px; align-items:center; white-space:nowrap }
-.entry .tokens { margin-top:10px; color:var(--muted); font-size:12px }
-.entry .tokens b { color:var(--ink) }
-.compare hr { margin:4px 0 }
-.compare .details { margin-top:9px }
-.compare header { margin-bottom:5px }
+#stats { font-size:12px }
+@media(prefers-reduced-motion:no-preference) {
+  #stage:not(.key) #stats { transition:opacity 125ms var(--ease),transform 125ms var(--ease) }
+  @starting-style {
+    #stage:not(.key) #stats:not([hidden]) { opacity:0; transform:translateY(-3px) }
+  }
+}
+#stats b { color:var(--ink) }
+.activity,.breakdown { color:var(--muted); font-size:11px; gap:4px }
+.activity { padding-top:6px }
+.breakdown { border-top:1px solid var(--line); padding-top:10px; margin-top:10px }
+table { border-collapse:collapse; width:100%; margin-top:12px }
+th,td { text-align:right; font-weight:400; padding:3px 0 }
+th:first-child,.sessions :is(th,td):nth-child(2) { text-align:left }
+thead th { color:var(--muted); font-size:11px }
+.sessions th:first-child { width:22% }
+.sessions tbody th { color:var(--muted) }
+.modelDetail { padding-top:10px }
+.models { display:flex; gap:4px; background:rgb(234 223 212 / .055); border-radius:9px; padding:3px }
+#stage .models button { flex:1; height:27px; border-radius:7px }
+.models span { display:block }
+#stage .models [aria-pressed=true] { background:var(--tint); color:var(--accent); font-weight:bold }
+.contribution { margin-top:12px }
+.modelDetail .track { height:5px; margin:7px 0 4px; color:var(--accent) }
+@media(max-width:340px) {
+  #stats,.contribution small { font-size:11px }
+  .activity,.breakdown,thead th { font-size:10px }
+}
 .chart { display:flex; align-items:stretch; margin:10px -5px 0 }
 #stage .day { flex:1; height:100px; display:flex; flex-direction:column; align-items:stretch; justify-content:end; gap:7px; border-radius:6px }
 .day:active:not(:focus-visible) i {transform:scale(.96)}
@@ -94,7 +101,6 @@ hr { border:0; height:1px; background:var(--line); margin:15px 0 11px }
 @media(max-width:340px){
  #stage { padding-inline:6px; font-size:12px }
  #stage .panel {padding-inline:14px}
- .cell { gap:4px } .cell>svg {width:25px} .cell small {gap:3px} .cell small,.pin {font-size:10px}
  .day small {font-size:10px} .limit {gap:3px;grid-template-columns:49px 1fr 36px 71px} .limit small{font-size:11px}
 }
 @media(prefers-reduced-motion:reduce){
@@ -204,19 +210,41 @@ hr { border:0; height:1px; background:var(--line); margin:15px 0 11px }
 <main id="stage"></main>
 <nav class="proto-picker" aria-label="Prototype variants">
   <span class="proto-picker-highlight" aria-hidden="true"></span>
-  <button class="proto-picker-item" data-active aria-current="true">Focus</button>
-  <button class="proto-picker-item">Compare</button>
-  <button class="proto-picker-item">Pace</button>
+  <button class="proto-picker-item" data-active aria-current="true">Day</button>
+  <button class="proto-picker-item">Models</button>
+  <button class="proto-picker-item">Chats</button>
   <span class="proto-picker-divider" aria-hidden="true"></span>
   <button class="proto-picker-item proto-picker-replay" aria-label="Replay animation (R)">↻</button>
 </nav>
 <script>
+// Sample sessions. Token counts are in thousands. Cached input is part of input.
+function session(start, model, turns, input, cached, output) {
+  return {start, model, turns, input, cached, output}
+}
+function aggregate(sessions) {
+  const sum = field => sessions.reduce((value, s) => value + s[field], 0)
+  return {sessions, turns:sum('turns'), input:sum('input'), cached:sum('cached'), output:sum('output')}
+}
 const providers = [
-  {name:'Codex', limits:[68,42], resets:[116,3310],
-   days:[[91,21],[170,32],[82,17],[34,8],[129,25],[205,44],[151,33]]},
-  {name:'Claude', limits:[23,76], resets:[43,5830],
-   days:[[120,26],[78,21],[105,29],[31,11],[48,13],[88,23],[76,20]]}
-];
+  {name:'Codex', limits:[68,42], resets:[116,3310], days:[
+    [session('08:45','GPT-5.4',8,60,42,14), session('15:12','GPT-5 mini',5,31,19,7)],
+    [session('09:14','GPT-5 mini',7,31,24,8), session('10:52','GPT-5.4',16,106,85,18), session('18:14','GPT-5.4',4,33,15,6)],
+    [session('11:20','GPT-5.4',11,82,41,17)],
+    [session('14:02','GPT-5 mini',6,34,28,8)],
+    [session('09:32','GPT-5.4',9,51,32,12), session('16:17','GPT-5.4',10,78,64,13)],
+    [session('08:11','GPT-5.4',6,47,22,8), session('10:36','GPT-5 mini',14,56,41,15), session('13:54','GPT-5.4',8,88,71,17), session('19:30','GPT-5 mini',4,14,7,4)],
+    [session('07:52','GPT-5 mini',8,32,18,9), session('09:25','GPT-5.4',11,96,78,18), session('11:08','GPT-5.4',4,23,17,6)]
+  ].map(aggregate)},
+  {name:'Claude', limits:[23,76], resets:[43,5830], days:[
+    [session('09:24','Opus',8,76,57,14), session('14:46','Sonnet',7,44,27,12)],
+    [session('15:00','Sonnet',12,78,62,21)],
+    [session('08:51','Haiku',6,17,12,5), session('14:32','Sonnet',9,60,45,15), session('19:10','Opus',3,28,19,9)],
+    [session('16:15','Haiku',8,31,20,11)],
+    [session('10:58','Opus',4,48,26,13)],
+    [session('09:44','Sonnet',11,48,39,15), session('11:35','Opus',4,40,18,8)],
+    [session('09:13','Sonnet',7,55,38,14), session('10:41','Haiku',5,21,12,6)]
+  ].map(aggregate)}
+]
 const icons = {
   Codex:'<rect x="2" y="3" width="20" height="18" rx="6"/><path d="m7 8 4 4-4 4m6 0h4"/>',
   Claude:Array.from({length:12},(_,i)=>'<path transform="rotate('+i*30+' 12 12)" d="M12 2v10" stroke-width="2.6"/>').join(''),
@@ -232,7 +260,7 @@ const icons = {
 }
 const icon=(name,size=16)=>`<svg aria-hidden="true" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${icons[name]}</svg>`
 const brand=p=>`<span class="brand">${icon(p.name,17)}${p.name}</span>`
-const total=([input,output])=>input+output
+const total=({input,output})=>input+output
 const count=n=>n>=1000?(n/1000).toFixed(2)+'M':n+'k'
 const date=new Date()
 const weekday=d=>d.toLocaleDateString('en-GB',{weekday:'short'})
@@ -244,47 +272,102 @@ function reset(p,i,exact=false){
  if(minutes<1440) return Math.floor(minutes/60)+'h '+minutes%60+'m'
  return Math.floor(minutes/1440)+'d '+Math.floor(minutes%1440/60)+'h'
 }
-let active=0,day=6,expanded=false
-const track=(percent,style='')=>`<div class="track ${style}"><i style="width:${percent}%"></i></div>`
-function details(label,values){
- return `<button class="wide details" aria-expanded="${expanded}" data-action="expand"><span class="row">${label}<span class="pair"><b>${count(total(values))}</b>${icon('down',14)}</span></span></button>
- <div class="split row" ${expanded?'':'hidden'}><span>Input <b>${count(values[0])}</b></span><span>Output <b>${count(values[1])}</b></span></div>`
+let active=0, day=6, expanded=true, modelIndex=0
+function dayDate(index) {
+  const d=new Date(date)
+  d.setDate(d.getDate()-6+index)
+  return d
 }
-function focusView(p){
- const tight=p.limits[0]<=p.limits[1]?0:1, other=1-tight
- const labels=['5-hour','Weekly']
- return `<div class="row">
- <div><strong class="hero">${p.limits[tight]}%</strong> left</div>
- <div class="right" title="Resets ${reset(p,tight,true)}"><h2>${labels[tight]} limit</h2><small>Resets in ${reset(p,tight)}</small></div></div>
- ${track(p.limits[tight],'ticks accent')}
- <div class="row"><b>${labels[other]} limit</b><b>${p.limits[other]}% left</b></div>
- ${track(p.limits[other],'secondary')}
- <div class="sub right" title="Resets ${reset(p,other,true)}">Resets in ${reset(p,other)}</div>
- <hr>${details('Tokens today',p.days[6])}`
+function dateLabel(index) {
+  return dayDate(index).toLocaleDateString('en-GB',{weekday:'short',day:'numeric',month:'short'})
 }
-function ring(n){
- return `<svg width="33" height="33" viewBox="0 0 36 36" aria-hidden="true"><g transform="rotate(-90 18 18)" fill="none" stroke-width="4"><circle cx="18" cy="18" r="15" stroke="var(--line)"/><circle cx="18" cy="18" r="15" stroke="currentColor" stroke-linecap="round" pathLength="100" stroke-dasharray="${n} 100"/></g></svg>`
+function dayName(index) {
+  return index===6?'Today':weekday(dayDate(index))
 }
-function compareView(){
- return providers.map((p,i)=>`
- <button class="wide entry" aria-pressed="${active===i}" data-action="provider" data-index="${i}" aria-label="Show ${p.name} in bar, ${p.limits[0]}% of 5-hour limit, resets in ${reset(p,0)}, ${p.limits[1]}% left weekly, resets in ${reset(p,1)}, ${count(total(p.days[6]))} tokens today">
- <span><span class="row">${brand(p)}<span class="pin">${active===i?icon('check',14)+'In bar':'Show in bar'}</span></span>
- <span class="data">${p.limits.map((n,j)=>`<span title="${j?'Weekly':'5-hour'} limit resets ${reset(p,j,true)}" class="cell ${n===Math.min(...p.limits)?'accent':''}">${ring(n)}<span><b>${n}% left</b><small>${j?'7d':'5h'} ${icon('reset',11)} ${reset(p,j)}</small></span></span>`).join('')}</span>
- <span class="row tokens">Tokens today<b>${count(total(p.days[6]))}</b></span></span></button>`).join('<hr>')+'<hr>'+details('Total today',providers.reduce((s,p)=>s.map((n,i)=>n+p.days[6][i]),[0,0]))
+function byModel(stats) {
+  const names=[...new Set(stats.sessions.map(s=>s.model))]
+  return names.map(name=>({
+    name,...aggregate(stats.sessions.filter(s=>s.model===name))
+  })).sort((a,b)=>total(b)-total(a))
 }
-function dayName(i){
- const d=new Date(date); d.setDate(d.getDate()-6+i)
- return i===6?'Today':weekday(d)
+function activity(stats) {
+  const sessions=stats.sessions.length
+  return `<div class="row activity">
+    <span><b>${stats.turns}</b> turns</span>
+    <span><b>${sessions}</b> session${sessions===1?'':'s'}</span>
+    <span><b>${(total(stats)/stats.turns).toFixed(1)}k</b> / turn</span>
+  </div>`
 }
-function paceView(p){
- const top=Math.max(...providers.flatMap(provider=>provider.days.map(total)))
- return `<div class="row"><div><h2>Daily tokens</h2><small>Last 7 days</small></div><b class="chartValue">${count(p.days.reduce((s,v)=>s+total(v),0))}</b></div>
- <div class="chart" role="group" aria-label="Daily tokens">${p.days.map((v,i)=>`<button data-action="day" data-index="${i}" class="day" aria-pressed="${day===i}" aria-label="${dayName(i)}, ${count(total(v))} tokens"><i style="height:${Math.round(68*total(v)/top)}px"></i><small>${dayName(i)}</small></button>`).join('')}</div>
- ${details(day===6?'Tokens today':dayName(day)+' tokens' ,p.days[day])}
- <hr><div class="row sub"><span>Quota left</span><span>Resets in</span></div>
- ${p.limits.map((n,i)=>`<div class="limit" title="Resets ${reset(p,i,true)}"><span>${i?'Weekly':'5-hour'}</span>${track(n,n===Math.min(...p.limits)?'accent':'')}<b class="right">${n}%</b><small class="right">${reset(p,i)}</small></div>`).join('')}`
+function tokens(stats) {
+  return `<div class="row breakdown">
+    <span>Input <b>${count(stats.input)}</b></span>
+    <span title="Share of input tokens read from cache">Cached <b>${Math.round(stats.cached/stats.input*100)}%</b></span>
+    <span>Output <b>${count(stats.output)}</b></span>
+  </div>`
 }
-const views=[focusView,compareView,paceView]
+function summaryView(stats) {
+  return `${activity(stats)}
+    <table aria-label="Usage by model">
+      <thead><tr><th>Model</th><th>Turns</th><th>Tokens</th></tr></thead>
+      <tbody>${byModel(stats).map(m=>`<tr><th>${m.name}</th><td>${m.turns}</td><td>${count(total(m))}</td></tr>`).join('')}</tbody>
+    </table>${tokens(stats)}`
+}
+function modelsView(stats) {
+  const models=byModel(stats)
+  const selected=models[modelIndex]
+  const share=Math.round(100*total(selected)/total(stats))
+  const choices=models.length===1?`<b>${selected.name}</b>`:
+    `<div class="models" role="group" aria-label="Model">${models.map((m,i)=>
+      `<button data-action="model" data-index="${i}" aria-pressed="${modelIndex===i}"><span>${m.name}</span></button>`
+    ).join('')}</div>`
+  return `<div class="modelDetail">${choices}
+    <div class="row contribution"><b>${count(total(selected))} tokens</b><small>${share}% of day</small></div>
+    <div class="track"><i style="width:${share}%"></i></div>
+    ${activity(selected)}${tokens(selected)}
+  </div>`
+}
+function sessionsView(stats) {
+  const busiest=Math.max(...stats.sessions.map(total))
+  return `${activity(stats)}
+    <table class="sessions" aria-label="Sessions by start time">
+      <thead><tr><th>Start</th><th>Model</th><th>Turns</th><th>Tokens</th></tr></thead>
+      <tbody>${stats.sessions.map(s=>`<tr>
+        <th>${s.start}</th><td>${s.model}</td><td>${s.turns}</td>
+        <td class="${total(s)===busiest?'accent':''}">${count(total(s))}</td>
+      </tr>`).join('')}</tbody>
+    </table>${tokens(stats)}`
+}
+const views=[summaryView,modelsView,sessionsView]
+function dayHeading(stats) {
+  const label=day===6&&!expanded?'Tokens today':dateLabel(day)
+  return `<span class="row">${label}
+    <span class="pair"><b>${count(total(stats))}${expanded?' tokens':''}</b>${icon('down',14)}</span>
+  </span>`
+}
+function dayDetails(p) {
+  const stats=p.days[day]
+  return `<button class="wide details" data-action="expand" aria-controls="stats" aria-expanded="${expanded}">
+      ${dayHeading(stats)}
+    </button>
+    <div id="stats" ${expanded?'':'hidden'}>${expanded?views[current](stats):''}</div>`
+}
+function paceView(p) {
+  const top=Math.max(...providers.flatMap(provider=>provider.days.map(total)))
+  return `<div class="row"><div><h2>Daily tokens</h2><small>Last 7 days</small></div><b class="chartValue">${count(p.days.reduce((s,v)=>s+total(v),0))}</b></div>
+    <div class="chart" role="group" aria-label="Daily tokens">${p.days.map((v,i)=>`
+      <button data-action="day" data-index="${i}" class="day" aria-pressed="${day===i}" aria-controls="stats"
+        aria-label="${dateLabel(i)}, ${count(total(v))} tokens">
+        <i style="height:${Math.round(68*total(v)/top)}px"></i><small>${dayName(i)}</small>
+      </button>`).join('')}
+    </div>
+    <div id="reading" aria-live="polite">${dayDetails(p)}</div>
+    <hr><div class="row sub"><span>Quota left now</span><span>Resets in</span></div>
+    ${p.limits.map((n,i)=>`<div class="limit" title="Resets ${reset(p,i,true)}">
+      <span>${i?'Weekly':'5-hour'}</span>
+      <div class="track ${n===Math.min(...p.limits)?'accent':''}"><i style="width:${n}%"></i></div>
+      <b class="right">${n}%</b><small class="right">${reset(p,i)}</small>
+    </div>`).join('')}`
+}
 function trigger(p){
  const n=Math.min(...p.limits)
  return `<span>${icon(p.name,17)}${n}%</span>`
@@ -292,13 +375,13 @@ function trigger(p){
 function triggerName(p){
  return p.name+' · '+Math.min(...p.limits)+'% left · '+(p.limits[0]<=p.limits[1]?'5-hour':'weekly')+' limit'
 }
-function panelContent(i){
- const tabs= i===1?'':`<div class="tabs" role="group" aria-label="Provider in bar" style="--x:${active*100}%">${providers.map((p,j)=>`<button data-action="provider" data-index="${j}" aria-pressed="${j===active}">${brand(p)}</button>`).join('')}</div>`
- return tabs+'<section aria-live="polite">'+views[i](providers[active])+'</section>'
+function panelContent(){
+ const tabs=`<div class="tabs" role="group" aria-label="Provider in bar" style="--x:${active*100}%">${providers.map((p,j)=>`<button data-action="provider" data-index="${j}" aria-pressed="${j===active}">${brand(p)}</button>`).join('')}</div>`
+ return tabs+'<section>'+paceView(providers[active])+'</section>'
 }
 let replaying=false
-const variants=views.map((view,i)=>()=>{
- day=6; expanded=false
+const variants=views.map(()=>()=>{
+ modelIndex=0
  const replayNow=replaying
  replaying=false
  if(replayNow) requestAnimationFrame(()=>{
@@ -311,9 +394,9 @@ const variants=views.map((view,i)=>()=>{
  <div class="clock island">${time(date)}</div>
  <div class="pair" style="gap:9px"><div class="system island" aria-hidden="true">${['sun','bt','wifi','sound'].map(k=>icon(k)).join('')}<span class="pair">${icon('battery')}100%</span></div>
  <button class="trigger" aria-label="${triggerName(p)}" title="${triggerName(p)}" aria-expanded="true" data-action="toggle">${trigger(p)}</button></div></div>
- <article ${replayNow?'data-closed':''} class="panel ${i===1?'compare':''}" aria-label="AI usage">
+ <article ${replayNow?'data-closed':''} class="panel" aria-label="AI usage">
  <header class="row"><h1>AI usage</h1><button class="icon" aria-label="Close" data-action="toggle"><span>${icon('close',17)}</span></button></header>
- ${panelContent(i)}
+ ${panelContent()}
  </article>`
 })
 // `variants` is an array of render functions, one per variant, in picker order.
@@ -384,43 +467,61 @@ function toggle(){
  pill.setAttribute('aria-expanded',!panel.inert)
  if(panel.inert) pill.focus({preventScroll:true})
 }
-function updateSection(button){
- const section=find('section')
- const focus=section.contains(document.activeElement)
- section.innerHTML=views[current](providers[active])
- if(focus) find('[data-action="'+button.dataset.action+'"][data-index="'+button.dataset.index+'"]').focus({preventScroll:true})
+function showDetails(show) {
+  const stats=providers[active].days[day]
+  const body=find('#stats')
+  const heading=find('.details')
+  const restore=body.contains(document.activeElement)
+  expanded=show
+  heading.setAttribute('aria-expanded',show)
+  heading.innerHTML=dayHeading(stats)
+  body.hidden=!show
+  body.innerHTML=show?views[current](stats):''
+  if(restore) (find('.models [aria-pressed=true]')||heading).focus({preventScroll:true})
 }
 stage.addEventListener('click',e=>{
- const button=e.target.closest('button')
- if(!button){ if(!e.target.closest('.panel')&&find('.panel:not([data-closed])')) toggle();return }
- const i=Number(button.dataset.index)
- switch(button.dataset.action){
- case 'toggle': toggle(); break
- case 'provider':
-   active=i
-   const p=providers[i],pill=find('.trigger')
-   pill.innerHTML=trigger(p)
-   pill.title=triggerName(p)
-   pill.setAttribute('aria-label',pill.title)
-   if(find('.tabs')){
-     find('.tabs').style.setProperty('--x',i*100+'%')
-     stage.querySelectorAll('.tabs button').forEach((b,j)=>b.setAttribute('aria-pressed',i===j))
-   }
-   updateSection(button)
-   break
- case 'day':
-   day=i
-   updateSection(button)
-   break
- case 'expand':
-   expanded=!expanded
-   button.setAttribute('aria-expanded',expanded)
-   find('.split').hidden=!expanded
- }
+  const button=e.target.closest('button')
+  if(!button) {
+    if(!e.target.closest('.panel')&&find('.panel:not([data-closed])')) toggle()
+    return
+  }
+  const index=Number(button.dataset.index)
+  switch(button.dataset.action) {
+    case 'toggle': toggle(); break
+    case 'provider':
+      if(active===index) break
+      active=index
+      modelIndex=0
+      const p=providers[index],pill=find('.trigger')
+      pill.innerHTML=trigger(p)
+      pill.title=triggerName(p)
+      pill.setAttribute('aria-label',pill.title)
+      find('.tabs').style.setProperty('--x',index*100+'%')
+      stage.querySelectorAll('.tabs button').forEach((b,j)=>b.setAttribute('aria-pressed',index===j))
+      find('section').innerHTML=paceView(p)
+      break
+    case 'day':
+      if(day!==index) modelIndex=0
+      day=index
+      stage.querySelectorAll('.day').forEach((b,j)=>b.setAttribute('aria-pressed',index===j))
+      showDetails(true)
+      break
+    case 'model':
+      modelIndex=index
+      showDetails(true)
+      break
+    case 'expand':
+      showDetails(!expanded)
+      break
+  }
 })
 document.addEventListener('keydown',e=>{
- if(e.key.toLowerCase()!=='r') stage.classList.add('key')
- if(e.key==='Escape'&&find('.panel:not([data-closed])')) toggle()
+  if(e.key.toLowerCase()!=='r') stage.classList.add('key')
+  if(e.key!=='Escape'||!find('.panel:not([data-closed])')) return
+  if(expanded) {
+    if(find('#stats').contains(document.activeElement)) find('.details').focus()
+    showDetails(false)
+  } else toggle()
 })
 document.addEventListener('pointerdown',()=>stage.classList.remove('key'))
 </script>
