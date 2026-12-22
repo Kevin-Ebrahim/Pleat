@@ -62,15 +62,22 @@ QtObject {
     readonly property int historySize: 39
     readonly property int sampleMs: 32
 
-    // Keep room noise near the baseline. Give quiet speech more of the
-    // available height and roll off gradually for louder voices.
+    // Fit the meter to recent speech. Allow loud peaks immediately, then
+    // halve their influence every half second so a shout won't bury the next word.
+    readonly property real noiseFloor: 0.05
+    readonly property real minimumRange: 0.09
+    readonly property real decay: Math.pow(0.5, sampleMs / 500)
+    property real range: minimumRange
+
     function displayLevel(peak) {
-        const aboveFloor = Math.max(0, peak - 0.035)
-        return Math.min(1, Math.log(1 + 12 * aboveFloor) / Math.log(11))
+        const signal = Math.max(0, peak - noiseFloor)
+        range = Math.max(minimumRange, signal, range * decay)
+        return signal / range
     }
 
     function resetHistory() {
         pending = 0
+        range = minimumRange
         samples = []
     }
     property real pending: 0
