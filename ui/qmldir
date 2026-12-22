@@ -12,6 +12,7 @@ ActivityModel 1.0 bar/ActivityModel.qml
 ActivityStack 1.0 bar/ActivityStack.qml
 PopupTarget 1.0 popup/PopupTarget.qml
 CustomActivity 1.0 widgets/CustomActivity.qml
+CapturePanel 1.0 widgets/CapturePanel.qml
 ActivityShortcut 1.0 widgets/ActivityShortcut.qml
 ActivityBadge 1.0 bar/ActivityBadge.qml
 ActivityEnd 1.0 bar/ActivityEnd.qml
@@ -85,6 +86,10 @@ AudioDevice 1.0 widgets/audio/AudioDevice.qml
 AudioPanel 1.0 widgets/audio/AudioPanel.qml
 AudioSelector 1.0 widgets/audio/AudioSelector.qml
 AudioState 1.0 widgets/audio/AudioState.qml
+MicrophoneFeed 1.0 widgets/audio/MicrophoneFeed.qml
+MicrophoneState 1.0 widgets/audio/MicrophoneState.qml
+MicrophonePanel 1.0 widgets/audio/MicrophonePanel.qml
+MicrophoneWave 1.0 widgets/audio/MicrophoneWave.qml
 BatteryDetails 1.0 widgets/battery/BatteryDetails.qml
 singleton BatteryFeedback 1.0 widgets/battery/BatteryFeedback.qml
 BatteryGraph 1.0 widgets/battery/BatteryGraph.qml

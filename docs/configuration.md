@@ -297,7 +297,7 @@ islands:
     padding: 0
     widgets: [bar.clock]
     dynamic:
-      activities: [recording, media, timer, stopwatch]
+      activities: [recording, microphone, media, timer, stopwatch]
 ```
 
 Click the time for Calendar, middle-click for Timer or right-click for
@@ -311,6 +311,7 @@ panel. The clock stays centred as the island grows or shrinks.
 | Activity | Left | Right |
 | --- | --- | --- |
 | Screen recording | Red dot and elapsed time | Stop recording |
+| Microphone | Mic and input waveform | Mute or unmute |
 | Media | Waveform | Pause or play |
 | Timer | Countdown | Pause or resume |
 | Stopwatch | Elapsed time | Pause or resume |
@@ -341,6 +342,20 @@ Click the red square to stop immediately. If another activity occupies
 the shortcut, click the elapsed time and choose **Stop recording**.
 The panel shows the capture size when the recorder supplies it.
 Omarchy saves the video and sends its usual notification.
+
+### Microphone
+
+Add `microphone` to `dynamic.activities` to see when an app uses a PipeWire
+microphone. The bars follow the sound level. A flat line means silence.
+The mic stays visible while muted and disappears when the last app stops
+using the input. If the island fills up, look for the mic beside the time
+or above the `+N` count.
+
+Click the mic to see the input and the apps using it. Muting the input
+affects every app using that microphone. When several microphones are in
+use, the waveform follows the loudest one and the panel gives each its
+own mute button. Pleat keeps recent peak levels in memory and saves no
+audio.
 
 ### Switch activities
 

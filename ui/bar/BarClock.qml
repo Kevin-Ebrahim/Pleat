@@ -103,10 +103,10 @@ Item {
     }
 
     // Preserve the selected pair. Any live readings without a visible end
-    // share the two margins of the clock, with priority for recording.
+    // share the two margins of the clock, with capture indicators first.
     readonly property var badges: model.active
         .filter(item => !target || meter.showing || !model.selected.includes(item))
-        .sort((a, b) => Number(b.provider.prioritizeIndicator) - Number(a.provider.prioritizeIndicator))
+        .sort((a, b) => b.provider.indicatorPriority - a.provider.indicatorPriority)
     ActivityBadge {
         id: leftBadge
         clock: root

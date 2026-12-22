@@ -22,6 +22,7 @@ pub(super) enum Source {
     Timer,
     Stopwatch,
     Recording,
+    Microphone,
     WorldClock,
     Weather,
     Media,
@@ -45,6 +46,7 @@ const SOURCES: &[(&str, Source)] = &[
     ("timer", Source::Timer),
     ("stopwatch", Source::Stopwatch),
     ("recording", Source::Recording),
+    ("microphone", Source::Microphone),
     ("world-clock", Source::WorldClock),
     ("weather", Source::Weather),
     ("media", Source::Media),
@@ -339,6 +341,7 @@ pub(super) fn resolve(name: &Field, w: &mut Object) -> Result<Source> {
         | Source::Timer
         | Source::Stopwatch
         | Source::Recording
+        | Source::Microphone
         | Source::WorldClock
         | Source::Weather
         | Source::AiUsage
@@ -426,6 +429,7 @@ pub(super) fn resolve(name: &Field, w: &mut Object) -> Result<Source> {
                 | Source::Timer
                 | Source::Stopwatch
                 | Source::Recording
+                | Source::Microphone
                 | Source::WorldClock
                 | Source::Weather
                 | Source::AiUsage

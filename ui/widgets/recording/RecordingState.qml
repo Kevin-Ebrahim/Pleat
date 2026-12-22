@@ -11,7 +11,7 @@ WidgetState {
     activityText: active ? Duration.clock(reading.seconds) : ""
     suffix: activityText
     data: ({running: active, seconds: reading?.seconds ?? 0, stopping: RecordingFeed.stopping})
-    prioritizeIndicator: true
+    indicatorPriority: 2
     activityIndicator: Component {
         Item {
             Rectangle {
@@ -33,6 +33,6 @@ WidgetState {
         target: RecordingFeed
         function onStopped(seconds) { root.activityCompleted("Stopped · " + Duration.clock(seconds)) }
     }
-    panel: Component { RecordingPanel { recording: root } }
+    panel: Component { RecordingPanel { capture: root } }
     compactPanel: panel
 }

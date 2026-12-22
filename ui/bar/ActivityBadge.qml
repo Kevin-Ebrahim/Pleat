@@ -8,28 +8,34 @@ MouseArea {
     required property bool leading
     readonly property int count: clock.badges.length
     readonly property bool overflow: !leading && count > 2
-    readonly property StatusWidget sourceWidget: overflow ? null : clock.badges[leading ? 0 : 1] ?? null
+    readonly property StatusWidget sourceWidget: clock.badges[leading ? 0 : 1] ?? null
+    // Keep the second capture visible above the overflow count.
+    readonly property bool stacked: overflow && !!provider?.indicatorPriority
     readonly property WidgetState provider: sourceWidget?.provider ?? null
     readonly property real inset: (clock.restingWidth - (clock.label?.width ?? 0)) / 2 + clock.padding
     readonly property bool tight: inset < 18 || clock.feedback.showing
     readonly property real offset: tight ? 0 : (inset - width) / 2
     visible: overflow || !!provider
-    width: 18; height: width
+    width: 18; height: stacked ? parent.height : width
     x: clock.extension + (leading ? offset - clock.padding : clock.restingWidth + clock.padding - offset - width)
     y: tight ? 0 : (parent.height - height) / 2
     cursorShape: Qt.PointingHandCursor
     activeFocusOnTab: visible
     hoverEnabled: true
     Accessible.role: Accessible.Button
-    Accessible.name: overflow ? (count - 1) + " more activities"
+    Accessible.name: overflow ? (stacked ? provider.title + " and " + (count - 2) : count - 1) + " more activities"
         : [provider?.title, provider?.activityText].filter(Boolean).join(" ")
     Accessible.onPressAction: activate(true)
     Keys.onReturnPressed: activate(true)
     Keys.onEnterPressed: activate(true)
     Keys.onSpacePressed: activate(true)
     property StatusWidget pressedWidget
-    onPressed: pressedWidget = sourceWidget
-    onClicked: if (pressedWidget === sourceWidget) activate(false)
+    property bool pressedOverflow
+    onPressed: {
+        pressedWidget = sourceWidget
+        pressedOverflow = overflow
+    }
+    onClicked: if (pressedWidget === sourceWidget && pressedOverflow === overflow) activate(false)
 
     function activate(immediate) {
         if (overflow) clock.overflowRequested(immediate)
@@ -48,8 +54,9 @@ MouseArea {
             motionEnabled: badge.provider?.tones.motionEnabled ?? true
         }
         Loader {
-            anchors.fill: parent
-            active: badge.visible && !badge.overflow
+            width: parent.width; height: width
+            y: badge.stacked ? 3 : 0
+            active: badge.visible && (!badge.overflow || badge.stacked)
             enabled: false
             scale: badge.tight ? 0.75 : 1
             sourceComponent: badge.provider?.activityIndicator ?? symbol
@@ -65,9 +72,10 @@ MouseArea {
             }
         }
         Text {
-            anchors.fill: parent
+            anchors.bottom: parent.bottom
+            width: parent.width; height: badge.stacked ? parent.height / 2 : parent.height
             visible: badge.overflow
-            text: "+" + (badge.count - 1)
+            text: "+" + (badge.count - (badge.stacked ? 2 : 1))
             color: Style.ink
             font.family: Style.family
             font.pixelSize: 11

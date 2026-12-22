@@ -25,7 +25,7 @@ islands:
     widgets: [bar.clock]
     dynamic:
       # Append tally and memory to test the stack with two always-on activities.
-      activities: [recording, media, timer, stopwatch]
+      activities: [recording, microphone, media, timer, stopwatch]
       feedback: [audio, brightness, night-light, weather]
   - id: examples
     position: right

@@ -17,15 +17,17 @@ Item {
     readonly property alias keyTarget: hit
     readonly property bool interacting: hit.enabled && (hit.containsMouse || hit.pressed || hit.activeFocus)
     readonly property int iconSize: shortcut ? 24 : provider?.activityIndicator ? 18 : 12
+    readonly property int iconWidth: !shortcut && provider?.activityIndicator && provider.activityIndicatorWidth <= clock.available
+        ? provider.activityIndicatorWidth : iconSize
     readonly property int textGap: 6
     readonly property int textWidth: Math.min(88, Math.ceil(measure.advanceWidth))
-    readonly property int full: measure.text ? textWidth + (shortcut ? 16 : iconSize + textGap) : iconSize
+    readonly property int full: measure.text ? textWidth + (shortcut ? 16 : iconWidth + textGap) : iconWidth
     // Fit an hour digit in a narrow fold before falling back to the icon.
     readonly property bool fitTime: !shortcut && !!current?.counter
-        && clock.available >= iconSize + textGap + Math.ceil(textWidth * 10 / 13)
+        && clock.available >= iconWidth + textGap + Math.ceil(textWidth * 10 / 13)
     readonly property real preferred: !current ? 0 : full <= clock.available ? full
-        : fitTime ? Math.floor(clock.available) : iconSize
-    readonly property bool expanded: preferred > iconSize && !!measure.text
+        : fitTime ? Math.floor(clock.available) : iconWidth
+    readonly property bool expanded: preferred > iconWidth && !!measure.text
     // A surviving wave can use the space as it opens. A new reading needs
     // its full width before it can be shown without clipping either end.
     readonly property real room: Math.max(0, (leading ? clock.extension : clock.rightExtension) + clock.overlap - clock.outer)
@@ -192,8 +194,8 @@ Item {
                 visible: !!sourceComponent
                 enabled: false
                 clip: true
-                width: end.iconSize
-                height: width
+                width: end.iconWidth
+                height: end.iconSize
                 sourceComponent: end.media ? null : end.provider?.activityIndicator ?? null
             }
             Glyph {
@@ -220,7 +222,7 @@ Item {
                 text: caption || (end.face.text ?? "")
                 textFormat: Text.PlainText
                 font: measure.font
-                width: Math.max(0, end.preferred - end.iconSize - end.textGap)
+                width: Math.max(0, end.preferred - end.iconWidth - end.textGap)
                 height: 18
                 verticalAlignment: Text.AlignVCenter
                 fontSizeMode: end.fitTime ? Text.HorizontalFit : Text.FixedSize

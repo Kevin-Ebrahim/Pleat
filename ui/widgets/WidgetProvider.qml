@@ -43,6 +43,7 @@ Loader {
         case "timer": return timer
         case "stopwatch": return stopwatch
         case "recording": return recording
+        case "microphone": return microphone
         case "world-clock": return world
         case "ai-usage": return aiUsage
         case "audio": return audio
@@ -71,6 +72,13 @@ Loader {
     Component { id: recording; RecordingState { spec: root.slot.spec } }
     Component { id: stopwatch; StopwatchState { spec: root.slot.spec } }
     Component { id: world; WorldClockState { spec: root.slot.spec; twelveHour: root.slot.twelveHour } }
+    Component {
+        id: microphone
+        MicrophoneState {
+            spec: root.slot.spec
+            panelOpen: root.slot.islandPage?.presented ?? false
+        }
+    }
     Component { id: audio; AudioState { spec: root.slot.spec } }
     Component { id: brightness; BrightnessState { spec: root.slot.spec } }
     Component { id: bluetooth; BluetoothState { spec: root.slot.spec } }
