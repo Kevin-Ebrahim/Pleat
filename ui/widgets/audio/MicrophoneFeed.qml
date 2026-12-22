@@ -49,8 +49,10 @@ QtObject {
         model: feed.inputs
         delegate: PwNodePeakMonitor {
             required property var modelData
-            node: modelData
-            enabled: !!node?.audio && !node.audio.muted
+            // Meter the app side of the route. Pro Audio devices can expose AUX
+            // channels that Quickshell cannot match to its stereo peak stream.
+            node: feed.captures.find(group => group.source === modelData)?.target ?? null
+            enabled: !!node && !!modelData?.audio && !modelData.audio.muted
             // Keep brief peaks that fall between display samples.
             onPeakChanged: if (enabled) feed.pending = Math.max(feed.pending, peak)
         }

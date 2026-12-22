@@ -674,7 +674,7 @@ islands:
         # Policy only. No hardware discovery or access to the host's audio session.
         self.start("wireplumber", "-p", "policy")
         self.start("pw-loopback", "-c", "2", "-i", "media.class=Audio/Sink node.name=Feed",
-                   "-o", "media.class=Audio/Source node.name=TestMic node.description=Studio")
+                   "-o", "media.class=Audio/Source node.name=TestMic node.description=Studio audio.position=[ AUX0 AUX1 ]")
         self.layout.write_text("""
 defaults: {popup: {duration: 0}}
 islands:
