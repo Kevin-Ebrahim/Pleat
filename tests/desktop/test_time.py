@@ -117,7 +117,11 @@ defaults: {popup: {duration: 0}}
                     const wave = find(id === "panel" ? page : bar, item => item instanceof MicrophoneWave)
                     if (!wave) return "0"
                     const bars = wave.children.filter(item => item instanceof Rectangle)
-                    return String(Math.round(Math.max(0, ...bars.map(item => item.height))))
+                    const heights = bars.map(item => Math.round(item.mapToItem(wave, 0, item.height).y
+                        - item.mapToItem(wave, 0, 0).y))
+                    if (arg === "shape") return JSON.stringify(heights)
+                    if (arg === "lit") return String(bars.filter(item => item.opacity > 0.5).length)
+                    return String(Math.max(0, ...heights))
                 }
                 if (op === "timerProgress") {
                     const track = find(page, item => item instanceof ProgressTrack)
@@ -676,7 +680,6 @@ islands:
         self.start("pw-loopback", "-c", "2", "-i", "media.class=Audio/Sink node.name=Feed",
                    "-o", "media.class=Audio/Source node.name=TestMic node.description=Studio audio.position=[ AUX0 AUX1 ]")
         self.layout.write_text("""
-defaults: {popup: {duration: 0}}
 islands:
   - {position: center, widgets: [timer]}
   - position: center
@@ -717,6 +720,9 @@ islands:
         self.wait_for(lambda: self.drive("wave") == "2")
         tone(18000)
         self.wait_for(lambda: int(self.drive("wave")) >= 17)
+        shape = json.loads(self.drive("wave:bar:shape"))
+        self.assertEqual(shape, shape[::-1])
+        self.assertGreater(shape[3], shape[0])
         self.drive("activity:right")
         self.wait_for(lambda: activities()["shortcut"] == "Unmute microphone")
         self.assertEqual(self.drive("island:Unmute"), "yes")
@@ -730,11 +736,18 @@ islands:
         first.terminate()
         self.wait_for(lambda: self.drive("text:Firefox · Live") == "yes")
         self.drive("activity:left")
+        self.wait_for(lambda: self.drive("activity:ready") == "yes")
+        self.layout.write_text("reduced_motion: true\n" + self.layout.read_text())
+        self.wait_for(lambda: self.drive("wave:bar:shape") == "[5,9,14,18,14,9,5]")
+        self.wait_for(lambda: int(self.drive("wave:bar:lit")) > 0)
+        self.drive("activity:right")
+        self.wait_for(lambda: self.drive("wave:bar:lit") == "0")
+        self.assertEqual(self.drive("wave:bar:shape"), "[5,9,14,18,14,9,5]")
         self.env["SWAYSOCK"] = str(next(self.home.glob("sway-ipc.*.sock")))
         subprocess.run(["swaymsg", "-q", "output HEADLESS-1 mode 230x720"], env=self.env, check=True)
         self.wait_for(lambda: self.drive("wave") == "0")
         self.drive("activity:badge")
-        self.assertEqual(self.drive("popup"), "microphone@bar.clock")
+        self.wait_for(lambda: self.drive("popup") == "microphone@bar.clock")
         second.terminate()
         self.wait_for(lambda: activities()["left"]["current"] is None)
         self.assertEqual(self.drive("popup"), "")

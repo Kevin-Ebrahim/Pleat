@@ -66,7 +66,7 @@ QtObject {
     // available height and roll off gradually for louder voices.
     function displayLevel(peak) {
         const aboveFloor = Math.max(0, peak - 0.035)
-        return 1 - Math.exp(-5 * aboveFloor)
+        return Math.min(1, Math.log(1 + 12 * aboveFloor) / Math.log(11))
     }
 
     function resetHistory() {
