@@ -93,6 +93,10 @@ their own content settings. Borderless, solid notches have curved corners
 where they meet the screen edge. Set `show_label: false` to hide a widget's
 label, such as the battery percentage, while keeping its popup intact.
 
+Bar highlights sit 3 px inside each widget. Islands add no extra padding by
+default. Set `padding` on an island to add space at both ends, or on a
+widget to adjust the space inside its highlight.
+
 The reserved height is `top + height + 8`.
 Widget typography controls the label. Glyphs share its font family and
 use `size` for their scale. Image icons retain their own colours.

@@ -63,6 +63,12 @@ QtObject {
     readonly property int edge: bar.edge ?? 14
     readonly property int top: bar.top ?? 10
 
+    // A short reading is centred in its reserved width. Move the icon by
+    // the same amount without moving the hit target or popup anchor.
+    function pillIconOffset(label: Text): real {
+        return Math.max(0, (label.width - label.implicitWidth) / 2)
+    }
+
     function panelColors(spec) {
         const options = spec.popup ?? {}
         return {

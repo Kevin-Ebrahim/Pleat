@@ -27,7 +27,7 @@ PopupTarget {
     readonly property var paint: Style.paint(provider, !dynamicClock && pointer.containsMouse,
         popupOpen && !leadingFace?.highlighted, pointer.pressed && pointer.containsMouse)
     readonly property int cellWidth: spec.padding === undefined ? Style.diameter
-        : Math.max(30, glyph.size + 6 + spec.padding * 2)
+        : Math.max(30, glyph.size + 2 * pillInset + spec.padding * 2)
     readonly property real iconCenter: clock || counter ? width / 2 : face.x + glyph.x + glyph.width / 2
     readonly property real popupCenter: leadingFace?.popupCenter ?? iconCenter
     readonly property bool interactive: Object.values(spec.interactions).some(value => value !== "none")
@@ -58,17 +58,10 @@ PopupTarget {
         anchors.leftMargin: leading.implicitWidth
         down: pointer.pressed && pointer.containsMouse
         motionEnabled: root.provider?.tones.motionEnabled ?? true
-        Surface {
+        BarPill {
             id: pill
-            anchors.centerIn: parent
-            width: parent.width - 2 * root.pillInset
-            height: parent.height - 2 * root.pillInset
             skin: root.paint
-            baseColor: Qt.alpha(Style.line, 0)
-            ColorFade { id: topFade; target: pill.topFill; motionEnabled: face.motionEnabled }
-            ColorFade { id: bottomFade; target: pill.bottomFill; motionEnabled: face.motionEnabled }
-            color: topFade.value
-            bottomColor: bottomFade.value
+            motionEnabled: face.motionEnabled
         }
         SwapGlyph {
             id: glyph
@@ -77,6 +70,9 @@ PopupTarget {
             visible: !root.clock
             x: label.text ? root.pillInset + (root.spec.padding ?? Style.pillIconPadding) : (root.cellWidth - width) / 2
             anchors.verticalCenter: parent.verticalCenter
+            transform: Translate {
+                x: root.provider?.labelSample && label.text ? Style.pillIconOffset(label) : 0
+            }
             choices: root.provider?.iconChoices ?? []
             readonly property string path: root.provider?.symbolPath ?? ""
             fallback: path ? "" : root.provider?.fallback ?? ""

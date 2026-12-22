@@ -23,7 +23,7 @@ MouseArea {
         return lines.filter((text, i) => text && lines.indexOf(text) === i
             && TrayText.line(text) !== name).join("\n")
     }
-    readonly property int iconSize: inBar ? Math.min(height - 6, tray.spec.size ?? 20) : 28
+    readonly property int iconSize: inBar ? Math.min(face.height, tray.spec.size ?? 20) : 28
     acceptedButtons: Qt.LeftButton | Qt.MiddleButton | Qt.RightButton
     signal menuRequested(bool byPointer)
     readonly property bool highlighted: showHover && hover.hovered
@@ -57,7 +57,7 @@ MouseArea {
         id: face
         anchors.centerIn: parent
         width: root.inBar ? Math.min(root.width, height) : root.width
-        height: root.inBar ? root.height - 6 : root.height
+        height: root.inBar ? root.height - 2 * Style.pillInset : root.height
         compact: true
         down: root.pressed && root.containsMouse
         motionEnabled: root.tray.tones.motionEnabled
