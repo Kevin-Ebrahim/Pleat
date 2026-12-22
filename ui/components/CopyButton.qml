@@ -22,7 +22,7 @@ PanelButton {
         Quickshell.clipboardText = value
         feedback.restart()
     }
-    Timer { id: feedback; interval: 1100 }
+    Timer { id: feedback; interval: Style.copiedMs }
     Glyph {
         visible: root.iconOnly
         anchors.centerIn: parent

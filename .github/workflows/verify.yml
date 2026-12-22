@@ -22,7 +22,7 @@ jobs:
       - name: Install build and desktop tools
         run: |
           echo "VERIFY_START=$(date +%s)" >> "$GITHUB_ENV"
-          pacman -Syu --noconfirm --needed git rustup cmake python python-fastjsonschema python-gobject dbus qt6-declarative quickshell sway wtype grim ttf-dejavu adwaita-fonts
+          pacman -Syu --noconfirm --needed git rustup cmake python python-fastjsonschema python-gobject dbus qt6-declarative qt6-imageformats qt6-multimedia-ffmpeg ffmpeg quickshell sway wtype grim wl-clipboard ttf-dejavu adwaita-fonts
       - uses: actions/checkout@v7
         with:
           persist-credentials: false

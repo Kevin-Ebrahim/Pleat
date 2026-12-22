@@ -11,6 +11,7 @@ import "widgets/brightness"
 import "widgets/network"
 import "widgets/nightlight"
 import "widgets/notifications"
+import "widgets/quickaccess"
 import "widgets/time"
 import "widgets/weather"
 
@@ -40,7 +41,8 @@ ShellRoot {
                 if (!item.visible || !item.opacity) return
                 if (item.paintedWidth !== undefined && item.text) {
                     const x = item.mapToItem(panel, 0, 0).x
-                    if (item.truncated || x < -1 || x + item.paintedWidth > panel.width + 1)
+                    const overflow = panel === viewer ? item.paintedWidth > item.width + 1 || item.lineCount > 1 : item.truncated
+                    if (overflow || x < -1 || x + item.paintedWidth > panel.width + 1)
                         clipped.push(item.text)
                 }
                 for (const child of item.children) inspect(child, panel)
@@ -48,6 +50,7 @@ ShellRoot {
             inspect(setting, setting)
             inspect(night, night)
             inspect(outlook, outlook)
+            inspect(viewer, viewer)
             return JSON.stringify([sample.mode, devices.results.length, clipped])
         }
         function display(mode: int, width: int): void {
@@ -61,11 +64,40 @@ ShellRoot {
     }
     PanelWindow {
         anchors { top: true; left: true }
-        implicitWidth: Math.max(560, sample.panel * 5)
+        implicitWidth: Math.max(560, sample.panel * 6)
         implicitHeight: 916
         color: Style.paper
         Row {
             x: 21; y: 14; spacing: 42
+            Stack {
+                // Passive samples never invoke the user's theme or clipboard tools.
+                enabled: false
+                QuickAccessState {
+                    id: quick
+                    spec: ({id: "quick-access", label: "Quick Access"})
+                    barWindow: null
+                    readonly property string demo: Quickshell.env("PLEAT_EXECUTABLE").replace(/\/pleat$/, "/docs/images/pleat-demo.webp")
+                    readonly property var images: Array.from({length: root.count}, (_, i) => ({
+                        label: root.worst ? (i ? root.names[i % root.names.length] : "Screenshot — Q3 board review\n工作用 👩🏽‍💻 (revised) v12") : "Screenshot " + (i + 1),
+                        value: demo, video: false
+                    }))
+                    catalog: ({screenshots: images, videos: [], wallpapers: images, wallpaper: root.empty ? null : 0,
+                        theme: "dawn", themes: root.empty ? [] : [{value: "dawn",
+                            label: root.worst ? "Tokyo Night High Contrast Extended Edition" : "Dawn",
+                            colors: ["#5577ff", "#ef7777", "#ffcd75", "#93ca8b"]}]})
+                }
+                QuickAccessPanel { width: parent.width; access: quick }
+                QuickViewer {
+                    id: viewer
+                    visible: !root.empty
+                    width: parent.width
+                    access: quick
+                    entries: quick.images
+                    wallpapers: false
+                    position: 0
+                    availableHeight: 400
+                }
+            }
             Stack {
                 WeatherPanel {
                     id: outlook
