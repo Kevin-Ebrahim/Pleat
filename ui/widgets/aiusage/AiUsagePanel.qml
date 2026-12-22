@@ -245,25 +245,33 @@ Column {
                         spacing: 5
                         clip: true
                         boundsBehavior: Flickable.StopAtBounds
-                        PanelScroll on contentY { widget: root.usage }
-                        // Keep the same delegates when only counts change. Follow
-                        // the selected model by name if the ranking changes.
+                        PanelScroll on contentY {
+                            widget: root.usage
+                            onScrolled: if (models.activeFocus) root.forceActiveFocus()
+                        }
+                        // Update rows in place so a count change doesn't reset the viewport.
+                        model: ListModel { id: rows }
                         readonly property var incoming: root.day?.models ?? []
-                        property var rows: []
                         property string date: ""
                         onIncomingChanged: {
                             const sameDay = date === root.day?.date
-                            const name = sameDay ? rows[currentIndex]?.name : undefined
-                            rows = incoming
+                            const name = sameDay && activeFocus && currentIndex >= 0
+                                ? rows.get(currentIndex)?.name : undefined
                             date = root.day?.date ?? ""
-                            const next = rows.findIndex(row => row.name === name)
-                            if (next !== currentIndex) currentIndex = Math.max(0, next)
-                            if (!sameDay) positionViewAtBeginning()
+                            for (let i = 0; i < incoming.length; ++i) rows.set(i, incoming[i])
+                            if (rows.count > incoming.length)
+                                rows.remove(incoming.length, rows.count - incoming.length)
+                            if (!sameDay) {
+                                currentIndex = rows.count ? 0 : -1
+                                positionViewAtBeginning()
+                            } else if (name !== undefined) {
+                                const next = incoming.findIndex(row => row.name === name)
+                                if (next >= 0) currentIndex = next
+                            }
                         }
-                        model: rows.length
                         delegate: ModelRow {
-                            required property int index
-                            entry: models.rows[index]
+                            required property var model
+                            entry: model
                             FocusRing {
                                 visible: models.activeFocus && parent.ListView.isCurrentItem
                                 tones: root.tones

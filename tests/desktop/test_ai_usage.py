@@ -94,12 +94,14 @@ widgets: {ai-usage: {popup: {duration: 0, width: 240}}}
         feed = ui / "widgets/aiusage/AiUsageFeed.qml"
         feed.write_text(feed.read_text().replace("interval: 5000", "interval: 250"))
         shell = ui / "shell.qml"
-        shell.write_text(shell.read_text().replace('target: "pleat"', """
+        shell.write_text(shell.read_text().replace("import QtQuick", "import QtQuick\nimport QtTest")
+                         .replace("id: panel", "id: panel; TestCase { id: keys; when: false }")
+                         .replace('target: "pleat"', """
             target: "pleat"
-            function selection(): string {
+            function selection(action: string): string {
                 function list(item) {
                     if (!item) return null
-                    if (item.count === 12) return item
+                    if (item.count >= 12 && item.contentY !== undefined) return item
                     for (const child of item.children) {
                         const found = list(child)
                         if (found) return found
@@ -109,7 +111,9 @@ widgets: {ai-usage: {popup: {duration: 0, width: 240}}}
                 const view = panel.popup.currentPage?.panel
                 if (!view?.day) return ""
                 const rows = list(view)
-                if (!rows?.activeFocus) {
+                if (action === "wheel") keys.mouseWheel(rows, 40, 40, 0, -152, Qt.NoButton)
+                if (action === "focus") return rows.activeFocus ? "keyboard" : "pointer"
+                if (action === "keyboard" && !rows?.activeFocus) {
                     view.choose(6, false)
                     if (!rows) return ""
                     rows.forceActiveFocus()
@@ -142,10 +146,10 @@ exec "{ROOT / 'pleat'}" "$@"
         self.assertEqual(status()["icon"], "codex")
         self.ipc("togglePopup", "ai-usage")
 
-        def selection():
-            return self.ipc("selection").stdout.strip().split(",")
+        def selection(action="read"):
+            return self.ipc("selection", action).stdout.strip().split(",")
 
-        self.wait_for(lambda: selection()[0] == "model-8")
+        self.wait_for(lambda: selection("keyboard")[0] == "model-8")
         before = selection()
         self.assertGreater(float(before[2]), 0)
         models[8]["tokens"] += 1
@@ -158,3 +162,17 @@ exec "{ROOT / 'pleat'}" "$@"
         with data.open("a") as log:
             print(json.dumps(dict(days=[day]*7, limits=[])), file=log)
         self.wait_for(lambda: selection() == ["model-8", "101", "0"])
+
+        selection("wheel")
+        self.wait_for(lambda: selection()[2] == "76")
+        self.assertEqual(selection("focus"), ["pointer"])
+        for change in ("swap", "append"):
+            with self.subTest(change=change):
+                if change == "swap":
+                    models[0], models[1] = models[1], models[0]
+                else:
+                    models.append(dict(name="new", tokens=1, turns=1))
+                with data.open("a") as log:
+                    print(json.dumps(dict(days=[day]*7, limits=[])), file=log)
+                self.wait_for(lambda: status()["aiUsage"]["days"][6]["models"] == models)
+                self.assertEqual(selection(), ["model-0", "100", "76"])
