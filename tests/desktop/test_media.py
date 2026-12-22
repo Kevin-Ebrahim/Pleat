@@ -190,6 +190,12 @@ class MediaTest(SwayTest):
                     return ""
                 }
                 if (action === "joined") return String(popup.joined)
+                if (action === "compactWave") {
+                    const badge = find(bar, i => i instanceof ActivityBadge && i.visible)
+                    if (!badge || !find(badge, i => i instanceof MediaWave && i.visible)) return "missing"
+                    keys.mouseClick(badge)
+                    return "ok"
+                }
                 if (action.startsWith("at ")) {
                     keys.mouseClick(bar, bar.width / 2 + Number(action.slice(3)), bar.height / 2)
                     return ""
@@ -1413,7 +1419,7 @@ widgets: {media: {popup: {duration: DURATION}}}
             self.assertLess(clock["x"] + clock["width"], right["x"])
             self.assertAlmostEqual(clock["x"] + clock["width"] / 2, width / 2, delta=0.5)
             self.assertAlmostEqual(clock["width"] / self.expect()["layout"]["scale"], 86 if width == 400 else 166, delta=0.5)
-            self.drive("clock")
+            self.drive("compactWave" if width == 400 else "clock")
             self.assertEqual(self.expect()["popup"], "media")
             self.assertEqual(float(self.drive("panelTop")) == 0, width == 1280)
             self.drive("clock")

@@ -13,6 +13,7 @@ ActivityStack 1.0 bar/ActivityStack.qml
 PopupTarget 1.0 popup/PopupTarget.qml
 CustomActivity 1.0 widgets/CustomActivity.qml
 ActivityShortcut 1.0 widgets/ActivityShortcut.qml
+ActivityBadge 1.0 bar/ActivityBadge.qml
 ActivityEnd 1.0 bar/ActivityEnd.qml
 BarClock 1.0 bar/BarClock.qml
 PreviewFeedback 1.0 PreviewFeedback.qml

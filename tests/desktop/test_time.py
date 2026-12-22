@@ -62,7 +62,7 @@ defaults: {popup: {duration: 0}}
                 if (op === "activity") {
                     const clock = bar.findWidget("bar.clock")
                     if (id === "badge") {
-                        const badge = find(bar, item => item.sourceWidget && item.activeFocusOnTab)
+                        const badge = find(bar, item => item instanceof ActivityBadge && item.leading === (arg !== "right"))
                         if (!badge) return "missing"
                         keys.mouseClick(badge)
                         return "ok"
@@ -105,6 +105,12 @@ defaults: {popup: {duration: 0}}
                     }
                 }
                 const page = popup.currentPage?.item
+                if (op === "chooseActivity") {
+                    const row = find(page, item => item.choose && item.label === id)
+                    if (!row) return "missing"
+                    keys.mouseClick(row)
+                    return "ok"
+                }
                 if (op === "timerProgress") {
                     const track = find(page, item => item instanceof ProgressTrack)
                     return track ? String(track.fraction) : "missing"
@@ -669,7 +675,7 @@ islands:
   - {position: center, widgets: [timer]}
   - position: center
     widgets: [bar.clock]
-    dynamic: {activities: [recording]}
+    dynamic: {activities: [timer, stopwatch, recording]}
   - {position: center, widgets: [stopwatch]}
 """)
 
@@ -711,12 +717,27 @@ islands:
         self.env["SWAYSOCK"] = str(next(self.home.glob("sway-ipc.*.sock")))
         subprocess.run(["swaymsg", "-q", "output HEADLESS-1 mode 230x720"], env=self.env, check=True)
         self.wait_for(lambda: islands()[1]["x"] < 120)
+        for widget in ("timer", "stopwatch"):
+            self.drive("click:" + widget)
+            self.drive("Start")
+            self.drive("click:" + widget)
+        self.drive("activity:badge")
+        self.assertEqual(self.drive("popup"), "timer@bar.clock")
+        self.drive("activity:badge:right")
+        self.assertEqual(self.drive("popup"), "stopwatch@bar.clock")
+        self.drive("activity:badge:right")
+
         marker.write_text(str(recorder.pid))
-        self.wait_for(lambda: activities()["shortcut"] == "Stop recording")
+        self.wait_for(lambda: activities()["waiting"] == ["recording"])
+        self.drive("activity:badge:right")
+        self.assertEqual(self.drive("popup"), "bar.activities.more@bar.clock")
+        self.drive("chooseActivity:Timer")
+        self.assertEqual(self.drive("popup"), "timer@bar.clock")
         self.drive("activity:badge")
         self.assertEqual(self.drive("popup"), "recording@bar.clock")
         recorder.terminate()
-        self.wait_for(lambda: activities()["left"]["current"] is None)
+        self.wait_for(lambda: self.drive("popup") == "")
+        self.assertNotIn("recording", activities()["waiting"])
 
     def test_stopwatch_shortcut_pauses_or_resumes_without_opening_the_panel(self):
         self.layout.write_text("""

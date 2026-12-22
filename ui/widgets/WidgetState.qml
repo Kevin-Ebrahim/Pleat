@@ -8,7 +8,7 @@ QtObject {
     property bool active: false
     property int activityPriority: 0
     property ActivityShortcut activityShortcut
-    property bool persistentIndicator: false
+    property bool prioritizeIndicator: false
     property Component activityIndicator
     property bool activityActive: active
     property string activityText: ""

@@ -315,6 +315,11 @@ panel. The clock stays centred as the island grows or shrinks.
 | Timer | Countdown | Pause or resume |
 | Stopwatch | Elapsed time | Pause or resume |
 
+When space runs out, the clock shows a small icon for each activity that
+cannot fit beside it. Click an icon to open its controls. If more than two
+activities need icons, click `+N` to see the rest. A screen recording
+always keeps its red dot.
+
 Start a second activity and it replaces the shortcut. If you're pointing
 at the shortcut or it has keyboard focus, Pleat waits until you move away.
 

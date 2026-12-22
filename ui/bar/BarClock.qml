@@ -9,15 +9,17 @@ Item {
     required property PopupHost host
     property PopupHost activeHost: host
     readonly property bool panelActive: host.trigger === root
-    readonly property Item keyboardTarget: badge.visible ? badge : leftEnd.keyTarget.enabled ? leftEnd.keyTarget
-        : rightEnd.keyTarget.enabled ? rightEnd.keyTarget : null
+    readonly property Item keyboardTarget: leftEnd.keyTarget.enabled ? leftEnd.keyTarget
+        : rightEnd.keyTarget.enabled ? rightEnd.keyTarget : leftBadge.visible ? leftBadge : null
     // Releasing layer-shell keyboard input leaves Qt focus on the last control.
     function clearActivityFocus() {
-        badge.focus = false
+        leftBadge.focus = false
+        rightBadge.focus = false
         leftEnd.keyTarget.focus = false
         rightEnd.keyTarget.focus = false
     }
     signal popupRequested(StatusWidget target, bool immediate)
+    signal overflowRequested(bool immediate)
     signal stackRequested(bool leading, bool immediate)
     readonly property bool stackOpen: host.owner instanceof ActivityStack
     required property StatusWidget timeWidget
@@ -100,35 +102,20 @@ Item {
         shortcut: root.empty ? leftEnd.provider?.activityShortcut ?? null : root.model.shortcut
     }
 
-    // Keep a live indicator even when the reading cannot fit or is in the stack.
-    MouseArea {
-        id: badge
-        readonly property StatusWidget sourceWidget: root.model.active.find(item => item.provider.persistentIndicator) ?? null
-        readonly property real inset: (root.restingWidth - (root.label?.width ?? 0)) / 2 + root.padding
-        readonly property bool tight: inset < 14 || meter.showing
-        visible: !!sourceWidget && (!root.target || !root.model.selected.includes(sourceWidget) || meter.showing)
-        width: 18; height: width
-        x: root.extension - root.padding + (tight ? 0 : (inset - width) / 2)
-        y: tight ? 0 : (parent.height - height) / 2
-        cursorShape: Qt.PointingHandCursor
-        activeFocusOnTab: visible
-        onClicked: root.popupRequested(sourceWidget, false)
-        Accessible.role: Accessible.Button
-        Accessible.name: sourceWidget?.provider?.title ?? ""
-        Accessible.onPressAction: root.popupRequested(sourceWidget, true)
-        Keys.onReturnPressed: root.popupRequested(sourceWidget, true)
-        Keys.onSpacePressed: root.popupRequested(sourceWidget, true)
-        Loader {
-            anchors.fill: parent
-            active: badge.visible
-            scale: badge.tight ? 0.75 : 1
-            sourceComponent: badge.sourceWidget?.provider?.activityIndicator ?? null
-        }
-        FocusRing {
-            tones: badge.sourceWidget?.provider?.tones ?? Style
-            visible: badge.activeFocus
-            radius: height / 2
-        }
+    // Preserve the selected pair. Any live readings without a visible end
+    // share the two margins of the clock, with priority for recording.
+    readonly property var badges: model.active
+        .filter(item => !target || meter.showing || !model.selected.includes(item))
+        .sort((a, b) => Number(b.provider.prioritizeIndicator) - Number(a.provider.prioritizeIndicator))
+    ActivityBadge {
+        id: leftBadge
+        clock: root
+        leading: true
+    }
+    ActivityBadge {
+        id: rightBadge
+        clock: root
+        leading: false
     }
 
     function headerOpacity(progress) {

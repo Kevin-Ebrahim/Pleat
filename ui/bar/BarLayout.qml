@@ -201,6 +201,7 @@ Item {
         activeHost: root.host
         dynamic: root.plan.dynamic
         onPopupRequested: (target, immediate) => root.islandHost.toggle(target, timeWidget, clock, true, immediate)
+        onOverflowRequested: immediate => overflowStack.toggle(immediate)
         onStackRequested: (leading, immediate) => (leading ? leftStack : rightStack).toggle(immediate)
         visible: !!dynamic && !!timeWidget
         x: (root.plan.items["bar.clock"] ?? 0) - extension
@@ -227,6 +228,7 @@ Item {
     }
     Stack { id: leftStack; leading: true }
     Stack { id: rightStack; leading: false }
+    Stack { id: overflowStack; leading: false; overflow: true }
 
     WorkspacePreview {
         id: preview
