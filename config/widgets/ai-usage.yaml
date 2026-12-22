@@ -1,0 +1,4 @@
+label: Codex usage
+source: ai-usage
+fallback: AI
+popup: {width: 322}

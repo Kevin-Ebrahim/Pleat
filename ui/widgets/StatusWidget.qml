@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls.Basic
+import QtQuick.Shapes
 import ".."
 import "../components"
 
@@ -18,7 +19,7 @@ PopupTarget {
     readonly property bool active: provider?.active ?? false
     readonly property bool unread: provider?.attention ?? false
     readonly property bool failed: provider?.failed ?? false
-    readonly property string displayedIcon: glyph.selected || glyph.fallback
+    readonly property string displayedIcon: glyph.selected || root.provider?.symbolName || root.provider?.fallback || ""
     readonly property int pillInset: Style.pillInset
     // Keep the hit target stable when hover or pressed styles change the radius.
     readonly property real hitRadius: Math.min(pill.width / 2, pill.height / 2, spec.radius ?? pill.baseRadius)
@@ -77,7 +78,22 @@ PopupTarget {
             x: label.text ? root.pillInset + (root.spec.padding ?? Style.pillIconPadding) : (root.cellWidth - width) / 2
             anchors.verticalCenter: parent.verticalCenter
             choices: root.provider?.iconChoices ?? []
-            fallback: root.provider?.fallback ?? ""
+            readonly property string path: root.provider?.symbolPath ?? ""
+            fallback: path ? "" : root.provider?.fallback ?? ""
+            Loader {
+                anchors.centerIn: parent
+                active: !!glyph.path && !glyph.selected
+                sourceComponent: Shape {
+                    width: 24; height: 24
+                    scale: glyph.size / 24
+                    preferredRendererType: Shape.CurveRenderer
+                    ShapePath {
+                        strokeColor: "transparent"
+                        fillColor: glyph.tint
+                        PathSvg { path: glyph.path }
+                    }
+                }
+            }
             size: root.spec.size ?? 18
             family: root.spec.font ?? Style.family
             tint: tintFade.value

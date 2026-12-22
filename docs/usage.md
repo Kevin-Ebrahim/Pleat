@@ -131,6 +131,24 @@ and [NOAA's solar equations](https://gml.noaa.gov/grad/solcalc/solareqns.PDF).
 Locations come from the system time zone database. Zones without
 coordinates, such as UTC, have no daylight estimate or map pin.
 
+## Codex usage
+
+Add `ai-usage` to an island, for example `widgets: [ai-usage, battery]`.
+The bar shows the lowest percentage left across the quota windows
+Codex last reported. A dash means no current reading is available.
+
+Click the Codex icon to see the last seven days in local time. Click a
+day or use Left and Right to see which models you used, how many turns
+each handled and how many tokens they consumed. **Cached** is the share
+of input tokens read from cache. Escape collapses the summary. The quota
+and reset times always refer to the latest reading.
+
+Pleat checks local Codex sessions and archived sessions every 30 seconds
+under `$CODEX_HOME` (default `~/.codex`). Totals include local agent
+sessions. A turn that uses tokens on two days counts once on each day.
+Work on other machines can affect your quota without appearing in the
+chart. Pleat doesn't sign in or send your session data anywhere.
+
 ## Weather
 
 Click the weather icon, then **Choose city**. Type a city name and

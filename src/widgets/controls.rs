@@ -12,6 +12,7 @@ use std::env;
 #[serde(rename_all = "kebab-case")]
 pub(super) enum Source {
     Command,
+    AiUsage,
     Audio,
     Battery,
     Bluetooth,
@@ -33,6 +34,7 @@ pub(super) enum Source {
 
 const SOURCES: &[(&str, Source)] = &[
     ("command", Source::Command),
+    ("ai-usage", Source::AiUsage),
     ("audio", Source::Audio),
     ("battery", Source::Battery),
     ("bluetooth", Source::Bluetooth),
@@ -336,6 +338,7 @@ pub(super) fn resolve(name: &Field, w: &mut Object) -> Result<Source> {
         | Source::Stopwatch
         | Source::WorldClock
         | Source::Weather
+        | Source::AiUsage
         | Source::Audio
         | Source::Media
         | Source::Notifications
@@ -421,6 +424,7 @@ pub(super) fn resolve(name: &Field, w: &mut Object) -> Result<Source> {
                 | Source::Stopwatch
                 | Source::WorldClock
                 | Source::Weather
+                | Source::AiUsage
                 | Source::Tray
         )
     {

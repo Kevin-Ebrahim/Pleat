@@ -15,7 +15,7 @@ islands:
     widgets: [calendar, clock, world-clock, timer, stopwatch]
   - id: metrics
     position: left
-    widgets: [cpu, ram, gpu]
+    widgets: [cpu, ram, gpu, ai-usage]
   - id: forecast
     position: left
     widgets: [weather]
