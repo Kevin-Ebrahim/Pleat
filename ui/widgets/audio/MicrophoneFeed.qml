@@ -60,7 +60,15 @@ QtObject {
 
     // Keep only the recent envelope. Both views read the same samples.
     readonly property int historySize: 39
-    readonly property int sampleMs: 40
+    readonly property int sampleMs: 32
+
+    // Keep room noise near the baseline. Give quiet speech more of the
+    // available height and roll off gradually for louder voices.
+    function displayLevel(peak) {
+        const aboveFloor = Math.max(0, peak - 0.035)
+        return 1 - Math.exp(-5 * aboveFloor)
+    }
+
     function resetHistory() {
         pending = 0
         samples = []
@@ -78,8 +86,9 @@ QtObject {
                 const meter = feed.meters.objectAt(i) as PwNodePeakMonitor
                 if (meter?.enabled) peak = Math.max(peak, meter.peak)
             }
-            if (peak || feed.samples.length) {
-                const next = [...feed.samples.slice(1 - feed.historySize), Math.min(1, peak)]
+            const level = feed.displayLevel(peak)
+            if (level || feed.samples.length) {
+                const next = [...feed.samples.slice(1 - feed.historySize), level]
                 feed.samples = next.some(value => value > 0) ? next : []
             }
         }

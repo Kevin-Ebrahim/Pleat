@@ -24,7 +24,7 @@ Item {
             color: wave.ink
             Behavior on height {
                 enabled: wave.motionEnabled && !Style.reduced && wave.samples.length > 0
-                NumberAnimation { duration: wave.feed.sampleMs; easing.type: Easing.Linear }
+                NumberAnimation { duration: wave.feed.sampleMs / 2; easing.type: Easing.Linear }
             }
         }
     }
