@@ -7,10 +7,8 @@ WidgetState {
     required property bool panelOpen
     readonly property MicrophoneFeed feed: MicrophoneFeed {}
     readonly property var single: feed.inputs.length === 1 ? feed.inputs[0] : null
-    readonly property string liveIcon: "󰍬"
-    readonly property string mutedIcon: "󰍭"
     active: feed.inputs.length > 0
-    symbol: feed.muted ? mutedIcon : liveIcon
+    symbol: feed.muted ? "󰍭" : "󰍬"
     data: ({running: active, muted: feed.muted, inputs: feed.inputs.length})
     indicatorPriority: 1
     activityIndicatorWidth: 50
@@ -47,9 +45,11 @@ WidgetState {
     }
     activityShortcut: ActivityShortcut {
         opensPanel: !root.single
-        label: opensPanel ? "Manage microphones" : root.feed.muted ? "Unmute microphone" : "Mute microphone"
-        icon: opensPanel ? "󰅀" : root.feed.muted ? root.liveIcon : root.mutedIcon
-        fallback: opensPanel ? "⌄" : root.feed.muted ? "On" : "Off"
+        text: opensPanel ? "" : root.feed.muted ? "Unmute" : "Mute"
+        textSample: opensPanel ? "" : "Unmute"
+        label: opensPanel ? "Manage microphones" : text + " microphone"
+        icon: opensPanel ? "󰅀" : ""
+        fallback: opensPanel ? "⌄" : ""
         tinted: true
         onActivated: root.feed.toggle(root.single)
     }

@@ -25,7 +25,8 @@ Item {
     // Fit an hour digit in a narrow fold before falling back to the icon.
     readonly property bool fitTime: !shortcut && !!current?.counter
         && clock.available >= iconWidth + textGap + Math.ceil(textWidth * 10 / 13)
-    readonly property real preferred: !current ? 0 : full <= clock.available ? full
+    readonly property real preferred: !current ? 0
+        : full <= clock.available || (shortcut && !shortcut.icon && !shortcut.fallback) ? full
         : fitTime ? Math.floor(clock.available) : iconWidth
     readonly property bool expanded: preferred > iconWidth && !!measure.text
     // A surviving wave can use the space as it opens. A new reading needs
@@ -55,6 +56,7 @@ Item {
         delayed: true
         value: end.shortcut ? {
             text: end.shortcut.text,
+            sample: end.shortcut.textSample,
             icon: end.shortcut.icon,
             fallback: end.shortcut.fallback,
             active: (end.provider as MediaState)?.displayedPlaying ?? end.provider?.active ?? false,
@@ -69,7 +71,7 @@ Item {
         font.pixelSize: end.shortcut ? 12 : 13
         font.bold: true
         text: {
-            const label = String(end.face.text ?? "")
+            const label = String(end.face.sample ?? end.face.text ?? "")
             if (!end.shortcut && /^\d{1,3}%$/.test(label)) return "888%"
             return label.replace(/[0-9]/g, "8")
         }
@@ -177,6 +179,7 @@ Item {
                 anchors.centerIn: parent
                 visible: end.expanded
                 width: end.textWidth
+                horizontalAlignment: Text.AlignHCenter
                 elide: Text.ElideRight
                 text: end.face.text ?? ""
                 textFormat: Text.PlainText
