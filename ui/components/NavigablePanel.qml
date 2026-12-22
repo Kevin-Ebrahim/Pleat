@@ -9,18 +9,23 @@ Item {
     property real progress: 1
     property int backDuration: Style.navigationMs
     property bool animateLateResize: false
-    readonly property real slide: Style.reduced ? 0 : (navigation.forward ? 6 : -6) * (1 - progress)
+    readonly property real slide: slideOffset(progress, navigation.forward)
+
+    function slideOffset(amount, forward) {
+        return Style.reduced ? 0 : (forward ? 6 : -6) * (1 - amount)
+    }
 
     // Start before switching views so the height change follows the same input.
     function navigate(byPointer, forward = true) {
         if (!byPointer || !navigation.duration) {
             finishNavigation()
-            return
+            return 0
         }
         if (navigation.running) navigation.stop()
         else progress = 0
         navigation.forward = forward
         navigation.start()
+        return navigation.duration
     }
 
     function finishNavigation() {

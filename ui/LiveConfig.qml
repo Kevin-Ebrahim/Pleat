@@ -212,16 +212,23 @@ QtObject {
             watchChanges: true
             onFileChanged: {
                 reload()
-                if (root.paths.some(p => p.startsWith(modelData + "/"))) root.refreshWatches = true
+                // The name is published after the palette directory swap. The
+                // new colors are complete, and the old file watch is obsolete.
+                if (modelData.endsWith("/omarchy/current/theme.name")) {
+                    root.refreshWatches = true
+                    root.themeReady = true
+                } else if (root.paths.some(p => p.startsWith(modelData + "/"))) root.refreshWatches = true
                 else if (root.preview && !root.changesQueued.includes(modelData))
                     root.changesQueued.push(modelData)
                 root.reload()
             }
         }
     }
+    property bool themeReady: false
     property Timer debounce: Timer {
-        interval: 120
+        interval: root.themeReady ? 0 : 120
         onTriggered: {
+            root.themeReady = false
             // A directory swap leaves the old files watched at unchanged paths.
             if (root.refreshWatches) {
                 root.watchers.active = false

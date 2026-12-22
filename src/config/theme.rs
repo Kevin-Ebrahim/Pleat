@@ -19,7 +19,10 @@ pub fn resolve(theme: &Document, files: &mut Files) -> Result<(Value, Option<Pat
     let mut palette_file = None;
     let mut imported = Value::Null;
     if source == "omarchy" {
-        let path = xdg("XDG_STATE_HOME", ".local/state").join("omarchy/current/theme/colors.toml");
+        let current = xdg("XDG_STATE_HOME", ".local/state").join("omarchy/current");
+        // Omarchy replaces the entire theme directory before publishing its name.
+        files.insert(current.join("theme.name"));
+        let path = current.join("theme/colors.toml");
         files.insert(path.clone());
         if path.is_file() {
             palette_file = Some(path.clone());

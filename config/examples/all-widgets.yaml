@@ -13,6 +13,12 @@ islands:
   - id: time
     position: left
     widgets: [calendar, clock, world-clock, timer, stopwatch]
+  - id: metrics
+    position: left
+    widgets: [cpu, ram, gpu]
+  - id: forecast
+    position: left
+    widgets: [weather]
   - id: now
     position: center
     padding: 0
@@ -20,7 +26,7 @@ islands:
     dynamic:
       # Append tally and memory to test the stack with two always-on activities.
       activities: [media, timer, stopwatch]
-      feedback: [audio, brightness, night-light]
+      feedback: [audio, brightness, night-light, weather]
   - id: examples
     position: right
     widgets: [tally, memory]
@@ -30,9 +36,12 @@ islands:
     widgets: [resources]
   - id: system
     position: right
-    widgets: [tray, media, notifications, brightness, bluetooth, network, night-light, audio, battery]
+    widgets: [tray, quick-access, media, notifications, brightness, bluetooth, network, night-light, audio, battery]
 
 widgets:
+  weather:
+    label: Johannesburg
+    location: {latitude: -26.2, longitude: 28.04}
   clock:
     format: "HH:mm:ss"
   calendar:

@@ -3,10 +3,14 @@ import QtQuick
 import ".."
 import "Scroll.js" as Scroll
 
-// Attach to contentY on a ListView or Flickable. Only wheel writes animate.
+// Attach to contentY or contentX on a ListView or Flickable. Only wheel writes animate.
 Behavior {
     id: root
     property WidgetState widget: null
+    readonly property bool horizontal: targetProperty.name === "contentX"
+    readonly property real origin: horizontal ? view.originX : view.originY
+    readonly property real offset: horizontal ? view.contentX : view.contentY
+    readonly property real limit: horizontal ? origin + Math.max(0, view.contentWidth - view.width) : bottomY
     readonly property Flickable view: targetProperty.object as Flickable
     readonly property var outer: {
         for (let item = view?.parent; item; item = item.parent) {
@@ -28,11 +32,16 @@ Behavior {
         reversingMode: SmoothedAnimation.Immediate
     }
 
+    function setOffset(value) {
+        if (horizontal) view.contentX = value
+        else view.contentY = value
+    }
+
     function stop() {
         // A direct write interrupts the Behavior at the visible position.
-        if (glide.running) view.contentY = Math.max(view.originY, Math.min(bottomY, Math.round(view.contentY)))
+        if (glide.running) setOffset(Math.max(origin, Math.min(limit, Math.round(offset))))
     }
-    onBottomYChanged: if (destination > bottomY) stop()
+    onLimitChanged: if (destination > limit) stop()
     property Connections movement: Connections {
         target: root.view
         function onMovementStarted() {
@@ -46,9 +55,9 @@ Behavior {
         if (!delta) return
         // Accumulate wheel ticks. Reverse from the visible position.
         const animate = !Scroll.precise(angle, phase) && !Style.reduced && widget?.tones.motionEnabled !== false
-        const continuing = animate && glide.running && (destination - view.contentY) * delta > 0
-        const start = continuing ? destination : view.contentY
-        if (delta > 0 ? start >= bottomY : start <= view.originY) {
+        const continuing = animate && glide.running && (destination - offset) * delta > 0
+        const start = continuing ? destination : offset
+        if (delta > 0 ? start >= limit : start <= origin) {
             if (!continuing) stop()
             if (outer?.view.interactive) outer.scroll(angle, pixels, phase)
             return
@@ -56,9 +65,9 @@ Behavior {
         outer?.stop()
         scrolled()
         if (view.flicking) view.cancelFlick()
-        destination = Math.max(view.originY, Math.min(bottomY, start + delta))
+        destination = Math.max(origin, Math.min(limit, start + delta))
         enabled = animate
-        view.contentY = destination
+        setOffset(destination)
         enabled = false
     }
 
@@ -67,9 +76,10 @@ Behavior {
         parent: root.view.contentItem
         width: root.view.width
         height: root.view.height
+        x: root.view.contentX
         y: root.view.contentY
         z: -1
-        enabled: root.view.interactive && root.view.contentHeight > root.view.height
+        enabled: root.view.interactive && root.limit > root.origin
         WheelHandler {
             id: wheel
             target: null

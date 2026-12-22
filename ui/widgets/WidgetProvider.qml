@@ -1,5 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import Quickshell
 import ".."
 import "audio"
 import "battery"
@@ -9,6 +10,7 @@ import "media"
 import "network"
 import "nightlight"
 import "notifications"
+import "quickaccess"
 import "time"
 import "resources"
 import "tray"
@@ -46,6 +48,7 @@ Loader {
         case "network": return network
         case "night-light": return root.slot.spec.missing_omarchy ? null : nightLight
         case "notifications": return notifications
+        case "quick-access": return quickAccess
         case "battery": return battery
         case "weather": return weather
         case "resources": return resourceState
@@ -69,6 +72,7 @@ Loader {
     Component { id: media; MediaState { spec: root.slot.spec } }
     Component { id: network; NetworkState { spec: root.slot.spec } }
     Component { id: notifications; NotificationsState { spec: root.slot.spec } }
+    Component { id: quickAccess; QuickAccessState { spec: root.slot.spec; barWindow: root.QsWindow.window } }
     Component { id: resourceState; ResourceState { spec: root.slot.spec } }
     Component { id: systemTray; TrayState { spec: root.slot.spec } }
     Component { id: battery; BatteryState { spec: root.slot.spec } }
