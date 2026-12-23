@@ -1,0 +1,394 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pleat · Workspace previews</title>
+<link rel="icon" href="data:,">
+<style>
+:root { color-scheme: dark; --paper:#161516; --ink:#cabcae; --muted:#b8a593; --line:#383537; --accent:#89a4ff; --ease:cubic-bezier(.23,1,.32,1); --font:"JetBrainsMono Nerd Font","JetBrains Mono",monospace; }
+* { box-sizing:border-box; }
+body { margin:0; background:#203b47; color:var(--ink); font:13px/1.5 var(--font); }
+button,select { font:inherit; }
+button { color:inherit; cursor:pointer; }
+button:focus-visible,select:focus-visible { outline:1.5px solid var(--accent); outline-offset:3px; }
+#stage { min-height:100vh; }
+.desktop { min-height:100vh; padding:18px 22px; }
+.bar { display:flex; align-items:center; gap:8px; height:36px; }
+.workspaces { position:relative; display:flex; padding:5px; gap:3px; border-radius:24px; height:36px; background:var(--paper); }
+.chip { border:0; background:transparent; border-radius:50%; width:26px; height:26px; padding:0; color:var(--ink); position:relative; }
+.chip .face { display:grid; place-items:center; width:100%; height:100%; border-radius:inherit; transition:background 150ms ease,transform 125ms var(--ease); }
+.chip.empty { color:#776f69; }
+.chip[aria-pressed="true"] .face { background:var(--accent); color:var(--paper); font-weight:700; }
+.chip[data-preview]::after { content:""; position:absolute; width:3px; height:3px; background:var(--ink); border-radius:50%; left:calc(50% - 1.5px); bottom:-4px; }
+.chip:active .face { transform:scale(.96); }
+.bar-piece { display:flex; align-items:center; height:36px; border-radius:22px; padding:0 13px; gap:18px; background:var(--paper); white-space:nowrap; }
+.bar-piece time { font-weight:700; }
+.bar-status { margin-left:auto; gap:16px; }
+svg { width:18px; height:18px; flex:none; vertical-align:middle; }
+.preview { position:absolute; z-index:10; top:62px; left:22px; padding:8px; width:min(292px,calc(100vw - 44px)); border-radius:16px; background:var(--paper); box-shadow:0 7px 20px #0003; transform-origin:var(--origin,45px) top; }
+.preview[hidden] { display:none; }
+.preview::before { content:""; position:absolute; height:9px; left:0; right:0; top:-9px; }
+.preview.enter { animation:arrive 150ms var(--ease); }
+@keyframes arrive { from { opacity:0; transform:scale(.97); } to { opacity:1; transform:scale(1); } }
+.preview header { height:30px; padding:2px 8px 8px; display:flex; align-items:center; justify-content:space-between; color:var(--muted); font-size:11px; }
+.preview h2 { margin:0; font:inherit; }
+.window-list { max-height:280px; overflow-y:auto; scrollbar-width:thin; scrollbar-color:var(--line) transparent; overscroll-behavior:contain; }
+.window-row { border:0; width:100%; background:transparent; border-radius:9px; min-height:36px; padding:8px; display:flex; align-items:center; text-align:left; gap:10px; position:relative; }
+.window-row .app-icon { color:var(--muted); display:flex; }
+.window-row .title { overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
+.window-row .text { min-width:0; flex:1; }
+.window-row .text span { display:block; }
+.window-row .secondary { font-size:11px; color:var(--muted); margin-top:3px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.window-row .focus-mark { width:5px; height:5px; border-radius:50%; background:var(--accent); flex:none; margin-left:auto; }
+.window-row:active { transform:scale(.985); }
+.window-row { transition:background 150ms ease,transform 100ms var(--ease); }
+.preview.context { width:min(336px,calc(100vw - 44px)); padding:10px; }
+.context header { margin-bottom:7px; }
+.context .window-row { min-height:60px; padding:10px; gap:12px; }
+.context .app-icon { width:30px; height:30px; justify-content:center; align-items:center; background:#cabcae0a; border:1px solid #cabcae14; border-radius:8px; }
+.context .window-list { max-height:320px; }
+.preview.spatial { width:min(366px,calc(100vw - 44px)); }
+.spatial header { height:32px; }
+.workspace-map { background:#203b47; border-radius:10px; padding:7px; display:grid; grid-template-columns:1fr 1fr; gap:6px; max-height:310px; overflow-y:auto; scrollbar-width:thin; }
+.tile { min-width:0; position:relative; border:1px solid #cabcae24; border-radius:6px; padding:0; background:#191819; text-align:left; overflow:hidden; transition:border-color 150ms ease,transform 100ms var(--ease); }
+.tile.single { grid-column:1/-1; }
+.tile[data-focused] { border-color:var(--accent); }
+.tile:active { transform:scale(.98); }
+.tile-head { height:25px; display:flex; align-items:center; gap:6px; padding:0 7px; color:var(--muted); font-size:10px; background:#ffffff03; }
+.tile-head svg { width:12px; height:12px; }
+.tile-head .tile-number { margin-left:auto; opacity:.65; }
+.tile-content { height:65px; padding:10px 9px 7px; overflow:hidden; font-size:8px; line-height:1.65; color:#9d958d; }
+.tile-content .prompt { color:#c18d71; }
+.tile-content .code-line { display:block; width:70%; height:3px; margin:5px 0; background:#cabcae20; }
+.tile-content .code-line:nth-child(2) { width:46%; background:#89a4ff40; }
+.tile-label { display:block; padding:7px 9px; border-top:1px solid #cabcae0d; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; font-size:11px; }
+.empty-message { margin:5px 8px 12px; color:var(--muted); font-size:12px; }
+.work-window { position:absolute; top:88px; left:22px; right:22px; height:calc(100vh - 300px); min-height:180px; border:1px solid #cabcae26; border-radius:7px; background:#161516; overflow:hidden; }
+.window-titlebar { height:35px; display:flex; align-items:center; justify-content:space-between; border-bottom:1px solid #cabcae12; padding:0 14px; font-size:11px; color:#a4978d; }
+.window-dots { display:flex; gap:5px; }
+.window-dots i { width:5px; height:5px; background:#cabcae38; border-radius:50%; }
+.terminal-content { padding:26px 25px; font-size:13px; color:#b8a593; line-height:1.9; }
+.terminal-content .prompt { color:#ce9678; }
+.terminal-content .command { color:#cabcae; }
+.terminal-content pre { font:inherit; white-space:pre-wrap; margin:20px 0; color:#8f8b85; }
+.terminal-content .cursor { display:inline-block; width:7px; height:15px; background:var(--ink); vertical-align:middle; }
+.browser-content { padding:30px; }
+.browser-content h1 { font-size:21px; font-weight:500; margin:25px 0 14px; }
+.browser-address { border:1px solid #cabcae20; border-radius:9px; padding:7px 13px; font-size:11px; color:var(--muted); }
+.browser-content p { color:var(--muted); max-width:500px; font-size:12px; line-height:1.9; }
+.desktop-empty { display:grid; place-items:center; height:100%; color:#cabcae80; }
+.guide { position:absolute; left:26px; bottom:96px; right:26px; display:flex; justify-content:space-between; gap:25px; align-items:flex-end; }
+.guide h1 { font-size:17px; font-weight:500; margin:0 0 6px; color:#e0d6ce; }
+.guide p { font-size:11px; margin:3px 0; color:#b5bbc0; max-width:580px; }
+.guide .instruction { color:#d0d3d5; margin-top:9px; }
+.scenario { display:flex; flex-direction:column; gap:6px; flex:none; font-size:10px; color:#b5bbc0; }
+.scenario select { font-size:11px; color:#d0d3d5; background:#162b34; border:1px solid #ffffff24; border-radius:7px; padding:7px 9px; }
+.sr-only { position:absolute; width:1px; height:1px; padding:0; margin:-1px; overflow:hidden; clip:rect(0,0,0,0); white-space:nowrap; border:0; }
+@media (hover:hover) and (pointer:fine) { .chip:not([aria-pressed="true"]):hover .face { background:var(--line); } .window-row:hover { background:#cabcae16; } .tile:hover { border-color:var(--ink); } }
+@media (prefers-reduced-motion:reduce) { .preview.enter { animation:fade-in 100ms ease; } .chip .face,.window-row,.tile { transition:none; } .chip:active .face,.window-row:active,.tile:active { transform:none; } }
+@keyframes fade-in { from { opacity:0; } to { opacity:1; } }
+@media (max-width:650px) { .bar-status { display:none; } .guide { bottom:90px; flex-direction:column; align-items:flex-start; gap:12px; } .guide p { max-width:370px; } .work-window { height:calc(100vh - 350px); } .scenario { flex-direction:row; align-items:center; } }
+@media (max-width:390px) { .desktop { padding:18px 14px; } .bar-piece { padding:0 9px; gap:8px; font-size:11px; } .preview { left:14px; width:min(292px,calc(100vw - 28px)); } .bar-date { display:none; } }
+.proto-picker {
+  position: fixed;
+  bottom: 24px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 2147483647;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 4px;
+  border-radius: 999px;
+  background: rgba(10, 10, 10, 0.82);
+  -webkit-backdrop-filter: blur(12px) saturate(1.4);
+  backdrop-filter: blur(12px) saturate(1.4);
+  box-shadow:
+    0 0 0 1px rgba(255, 255, 255, 0.08) inset,
+    0 8px 24px rgba(0, 0, 0, 0.24),
+    0 2px 6px rgba(0, 0, 0, 0.12);
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  font-size: 13px;
+  line-height: 1;
+  -webkit-font-smoothing: antialiased;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.proto-picker-highlight {
+  position: absolute;
+  top: 4px;
+  left: 0;
+  height: 28px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.12);
+}
+
+/* The slide is enabled only after first paint (data-ready), so load doesn't animate. */
+.proto-picker[data-ready] .proto-picker-highlight {
+  transition:
+    transform 250ms cubic-bezier(0.23, 1, 0.32, 1),
+    width 250ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .proto-picker[data-ready] .proto-picker-highlight { transition: none; }
+}
+
+.proto-picker-item {
+  position: relative; /* sits above the highlight */
+  display: flex;
+  align-items: center;
+  height: 28px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: rgba(255, 255, 255, 0.55);
+  font: inherit;
+  cursor: pointer;
+  transition:
+    color 150ms ease-out,
+    transform 160ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .proto-picker-item:hover {
+    color: rgba(255, 255, 255, 0.85);
+  }
+}
+
+.proto-picker-item:active {
+  transform: scale(0.97);
+}
+
+.proto-picker-item:focus-visible {
+  outline: 2px solid rgba(255, 255, 255, 0.4);
+  outline-offset: 2px;
+}
+
+.proto-picker-item[data-active] {
+  color: #fff;
+}
+
+.proto-picker-divider {
+  width: 1px;
+  height: 16px;
+  margin: 0 4px;
+  background: rgba(255, 255, 255, 0.12);
+}
+
+.proto-picker-replay {
+  padding: 0 10px;
+  font-size: 14px;
+}
+
+.proto-picker[data-position="top"] {
+  bottom: auto;
+  top: 24px;
+}
+</style>
+</head>
+<body>
+<main id="stage"></main>
+<nav class="proto-picker" aria-label="Prototype variants">
+  <span class="proto-picker-highlight" aria-hidden="true"></span>
+  <button class="proto-picker-item" data-active aria-current="true">Compact</button>
+  <button class="proto-picker-item">Context</button>
+  <button class="proto-picker-item">Spatial</button>
+  <span class="proto-picker-divider" aria-hidden="true"></span>
+  <button class="proto-picker-item proto-picker-replay" aria-label="Replay animation (R)">↻</button>
+</nav>
+<script>
+const icon = (app) => {
+  const paths = app === 'Chromium' ? '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3.6"/><path d="m12 8.4 7.8 0M8.9 13.8l-3.9 6.1m10.1-6.1 3.9 6.1"/>' : app === 'Editor' ? '<path d="m8 6-6 6 6 6m8-12 6 6-6 6m-3-15-2 18"/>' : '<rect x="2.5" y="4" width="19" height="16" rx="3"/><path d="m6 9 3 3-3 3m6 0h5"/>';
+  return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths}</svg>`;
+};
+const makeWindow = (id, app, title, context, command) => ({id, app, title, context, command});
+const spaces = [
+ {name:'Workspace 1', windows:[makeWindow('editor','Editor','Pleat · ui-polish','~/Dev/worktrees/pleat/ui-polish','WorkspacePreview.qml')]},
+ {name:'Workspace 2', windows:[makeWindow('shell','Terminal','ui-polish','~/Dev/worktrees/pleat/ui-polish','git status'),makeWindow('tests','Terminal','Desktop tests','~/Dev/worktrees/pleat/ui-polish','python3 -m unittest'),makeWindow('notes','Terminal','Notes','~/Documents/notes','nvim workspace-ideas.md'),makeWindow('home','Terminal','~','Home directory','')]},
+ {name:'Workspace 3', windows:[makeWindow('web','Chromium','Qt Quick · Documentation','doc.qt.io · Qt Quick','')]},
+ {name:'Workspace 4', windows:[]},
+ {name:'Workspace 5', windows:[makeWindow('docs','Chromium','QML type reference','doc.qt.io · Reference',''),makeWindow('code','Editor','WorkspaceChip.qml','~/Dev/worktrees/pleat/ui-polish',''),makeWindow('build','Terminal','Build','~/Dev/worktrees/pleat/ui-polish','cargo build'),makeWindow('git','Terminal','Git','~/Dev/worktrees/pleat/ui-polish','git diff'),makeWindow('readme','Editor','README.md','~/Dev/worktrees/pleat/ui-polish',''),makeWindow('music','Chromium','Listening room','music.youtube.com',''),makeWindow('logs','Terminal','Logs','~/Dev/worktrees/pleat/ui-polish','journalctl --user -f')]}
+];
+const directions = [
+ {name:'Compact', description:'A familiar list. Clear titles, a quiet header, and a dot on the last-used window.', kind:'compact'},
+ {name:'Context', description:'More room for identity. App, title and directory stay visible together.', kind:'context'},
+ {name:'Spatial', description:'Choose by position. A miniature layout keeps windows in their desktop order.', kind:'spatial'}
+];
+let state;
+let opening, closing;
+let generation = 0;
+let keyboard = false;
+const escapeHtml = value => String(value).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+function labelFor(w) { return state.duplicate && w.app === 'Terminal' ? '~' : w.title; }
+function identity(w, windows) {
+ const title = labelFor(w);
+ const duplicates = windows.filter(other => labelFor(other) === title);
+ return duplicates.length > 1 ? `${title} · ${w.app} ${duplicates.indexOf(w) + 1}` : title;
+}
+function buildVariant(index) {
+ clearTimeout(opening); clearTimeout(closing); generation++;
+ state = {index, active:0, preview:1, focused:'shell', lastFocused:spaces.map(s=>s.windows[0]?.id), duplicate:false};
+ const direction = directions[index];
+ return `<section class="desktop" aria-label="${direction.name} workspace preview prototype">
+ <div class="bar"><div class="workspaces" aria-label="Workspaces">${spaces.map((s,i)=>`<button class="chip ${s.windows.length?'':'empty'}" data-workspace="${i}" aria-label="Workspace ${i+1}, ${s.windows.length} windows" aria-pressed="${i===0}" aria-expanded="${i===1}" aria-controls="preview" ${i===1?'data-preview':''}><span class="face">${i+1}</span></button>`).join('')}</div><div class="bar-piece"><span class="bar-date">▣ Wed 23</span><time>16:48</time></div><div class="bar-piece bar-status" aria-hidden="true"><span>⌁</span><span>◖))</span><span>▰ 82%</span></div></div>
+ <div class="work-window">${desktopContent(spaces[0].windows[0])}</div>
+ <section id="preview" class="preview ${direction.kind} enter" aria-label="Workspace preview">${previewContent(1)}</section>
+ <div class="guide"><div><h1>${direction.name}</h1><p>${direction.description}</p><p class="instruction">Hover 1–5 · Click a window to focus · Esc closes</p><p>Simulated desktop · 4 is empty · 5 has seven windows</p></div><label class="scenario">Terminal titles<select id="scenario"><option value="descriptive">Descriptive</option><option value="duplicate">All identical (~)</option></select></label></div>
+ <div id="announcement" class="sr-only" aria-live="polite"></div></section>`;
+}
+function previewContent(index) {
+ const windows = spaces[index].windows;
+ const header = `<header><h2>Workspace ${index+1}</h2><span>${windows.length} ${windows.length===1?'window':'windows'}</span></header>`;
+ if (!windows.length) return header + '<p class="empty-message">No windows here yet.</p>';
+ if (state.index === 2) return header + `<div class="workspace-map">${windows.map((w,i)=>`<button class="tile ${windows.length===1?'single':''}" data-window="${w.id}" ${state.lastFocused[index]===w.id?'data-focused':''} aria-label="Focus ${escapeHtml(identity(w,windows))}" title="${escapeHtml(w.context)}"><span class="tile-head">${icon(w.app)}${w.app}<span class="tile-number">${i+1}</span></span><div class="tile-content">${w.app==='Terminal'?`<span class="prompt">❯ ${escapeHtml(w.command || '~')}</span><br>${escapeHtml(w.context.replace('~/Dev/worktrees/',''))}`:'<span class="code-line"></span><span class="code-line"></span><span class="code-line"></span>'}</div><span class="tile-label">${escapeHtml(identity(w,windows))}</span></button>`).join('')}</div>`;
+ return header+`<div class="window-list">${windows.map(w=>`<button class="window-row" data-window="${w.id}" aria-label="Focus ${escapeHtml(identity(w,windows))}" title="${escapeHtml(w.context)}"><span class="app-icon">${icon(w.app)}</span><span class="text"><span class="title">${escapeHtml(identity(w,windows))}</span>${state.index===1?`<span class="secondary">${escapeHtml((w.command ? w.command+' · ' : '')+w.context)}</span>`:''}</span>${state.lastFocused[index]===w.id?'<span class="focus-mark" aria-label="Last-used window"></span>':''}</button>`).join('')}</div>`;
+}
+function desktopContent(w) {
+ if (!w) return '<div class="desktop-empty">Workspace 4 · No open windows</div>';
+ const chrome = `<div class="window-titlebar"><span>${escapeHtml(w.app)} — ${escapeHtml(labelFor(w))}</span><span class="window-dots" aria-hidden="true"><i></i><i></i><i></i></span></div>`;
+ if(w.app==='Chromium') return chrome+`<div class="browser-content"><div class="browser-address">${escapeHtml(w.context)}</div><h1>${escapeHtml(w.title)}</h1><p>Build responsive interfaces with Qt Quick.</p><p>Types &nbsp; · &nbsp; Guides &nbsp; · &nbsp; Examples</p></div>`;
+ if(w.app==='Editor') return chrome+`<div class="terminal-content"><span class="prompt">pleat / ui / bar</span><pre>WorkspacePreview.qml\n\nItem {\n    id: preview\n\n    // Keep the next window close at hand.\n}</pre></div>`;
+ return chrome+`<div class="terminal-content"><span class="prompt">kevin</span> <span>${escapeHtml(w.context)}</span><br><span class="prompt">❯</span> <span class="command">${escapeHtml(w.command)}</span><pre>${w.id==='tests'?'Running desktop scenarios…\n\nworkspace preview ........ ok\nwindow focus ............. ok\npointer handoff .......... ok':w.id==='shell'?'On branch ui-polish\nYour branch is up to date.\n\nnothing to commit, working tree clean':''}</pre><span class="prompt">❯</span> <span class="cursor"></span></div>`;
+}
+function syncChips() {
+ document.querySelectorAll('.chip').forEach((chip,i)=>{
+ chip.setAttribute('aria-pressed',String(state.active===i));
+ chip.setAttribute('aria-expanded',String(state.preview===i));
+ chip.toggleAttribute('data-preview',state.preview===i);
+ });
+}
+function showPreview(index, animate=false) {
+ clearTimeout(opening); clearTimeout(closing);
+ const popup=document.getElementById('preview'); if(!popup) return;
+ state.preview=index;
+ popup.innerHTML=previewContent(index); popup.hidden=false;
+ popup.classList.toggle('enter',animate && !keyboard);
+ const chip=document.querySelector(`[data-workspace="${index}"]`);
+ popup.style.setProperty('--origin',`${chip.getBoundingClientRect().left+13-popup.getBoundingClientRect().left}px`);
+ syncChips();
+}
+function hidePreview() {
+ clearTimeout(opening); clearTimeout(closing);
+ const popup=document.getElementById('preview'); if(!popup)return;
+ popup.hidden=true; popup.classList.remove('enter'); state.preview=null; syncChips();
+}
+function schedulePreview(index) {
+ clearTimeout(opening);clearTimeout(closing);
+ if(state.preview===index)return;
+ if(state.preview!==null) { showPreview(index);return; }
+ const token=generation;
+ opening=setTimeout(()=>{if(token===generation)showPreview(index,true)},350);
+}
+function focusWorkspace(index,id) {
+ const windows=spaces[index].windows;
+ const selected=windows.find(w=>w.id===id)||windows[0];
+ state.active=index;state.focused=selected?.id||null;state.lastFocused[index]=selected?.id||null;
+ document.querySelector('.work-window').innerHTML=desktopContent(selected);
+ hidePreview();
+ document.getElementById('announcement').textContent=selected?`Focused ${identity(selected,windows)} in workspace ${index+1}`:`Workspace ${index+1} is empty`;
+ if(keyboard)document.querySelector(`[data-workspace="${index}"]`).focus();
+}
+const variants=directions.map((_,i)=>()=>buildVariant(i));
+// `variants` is an array of render functions, one per variant, in picker order.
+const stage = document.getElementById('stage');
+const picker = document.querySelector('.proto-picker');
+const highlight = picker.querySelector('.proto-picker-highlight');
+const items = [...picker.querySelectorAll('.proto-picker-item:not(.proto-picker-replay)')];
+const replay = picker.querySelector('.proto-picker-replay');
+let current = 0;
+
+function moveHighlight() {
+  const el = items[current];
+  highlight.style.width = el.offsetWidth + 'px';
+  highlight.style.transform = `translateX(${el.offsetLeft}px)`;
+}
+
+function mount(i) {
+  stage.innerHTML = '';
+  // Clear first, render next frame, so entrance animations re-run.
+  requestAnimationFrame(() => { stage.innerHTML = variants[i](); });
+}
+
+function setActive(i) {
+  if (i < 0 || i >= variants.length) return;
+  current = i;
+  items.forEach((el, j) => {
+    el.toggleAttribute('data-active', j === i);
+    if (j === i) el.setAttribute('aria-current', 'true');
+    else el.removeAttribute('aria-current');
+  });
+  moveHighlight();
+  const url = new URL(location);
+  url.searchParams.set('v', i + 1);
+  history.replaceState(null, '', url);
+  mount(i);
+}
+
+items.forEach((el, i) => el.addEventListener('click', () => setActive(i)));
+replay?.addEventListener('click', () => mount(current));
+window.addEventListener('resize', moveHighlight);
+
+document.addEventListener('keydown', (e) => {
+  if (/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) || e.target.isContentEditable) return;
+  if (e.metaKey || e.ctrlKey || e.altKey) return;
+  const num = parseInt(e.key, 10);
+  if (num >= 1 && num <= variants.length) setActive(num - 1);
+  else if (e.key === 'ArrowRight') setActive((current + 1) % variants.length);
+  else if (e.key === 'ArrowLeft') setActive((current - 1 + variants.length) % variants.length);
+  else if (e.key === 'r' || e.key === 'R') mount(current);
+});
+
+const requested = parseInt(new URLSearchParams(location.search).get('v'), 10);
+setActive(requested >= 1 && requested <= variants.length ? requested - 1 : 0);
+// Enable the slide only after first paint, so load doesn't animate.
+requestAnimationFrame(() => requestAnimationFrame(() => picker.setAttribute('data-ready', '')));
+// The shared controller stays outside the picker, which is copied from the skill.
+document.addEventListener('pointerover',event=>{
+ if(!(event.target instanceof Element))return;
+ const chip=event.target.closest('[data-workspace]');
+ if(chip && !chip.contains(event.relatedTarget)){keyboard=false;schedulePreview(Number(chip.dataset.workspace));}
+ if(event.target.closest('.preview'))clearTimeout(closing);
+});
+document.addEventListener('pointerout',event=>{
+ if(!(event.target instanceof Element))return;
+ const chip=event.target.closest('[data-workspace]');
+ if(chip && !chip.contains(event.relatedTarget))clearTimeout(opening);
+ const region=event.target.closest('.workspaces,.preview');
+ if(!region || region.contains(event.relatedTarget))return;
+ if(event.relatedTarget instanceof Element && event.relatedTarget.closest('.workspaces,.preview'))return;
+ closing=setTimeout(hidePreview,160);
+});
+document.addEventListener('click',event=>{
+ const chip=event.target.closest('[data-workspace]');
+ if(chip){focusWorkspace(Number(chip.dataset.workspace));return;}
+ const windowButton=event.target.closest('[data-window]');
+ if(windowButton){focusWorkspace(state.preview,windowButton.dataset.window);return;}
+ if(event.target.closest('.work-window'))hidePreview();
+});
+document.addEventListener('change',event=>{
+ if(event.target.id!=='scenario')return;
+ state.duplicate=event.target.value==='duplicate';
+ showPreview(1);
+});
+document.addEventListener('keydown',event=>{
+ if(event.metaKey||event.ctrlKey||event.altKey)return;
+ keyboard=true;
+ if(event.key==='Escape'){
+ const focusedInside=!!document.activeElement.closest('.preview');
+ const previous=state.preview;
+ hidePreview();
+ if(focusedInside)document.querySelector(`[data-workspace="${previous}"]`).focus();
+ }
+ const chip=event.target.closest('[data-workspace]');
+ if(event.key==='ArrowDown' && chip){event.preventDefault();showPreview(Number(chip.dataset.workspace));document.querySelector('.preview [data-window]')?.focus();}
+ else if((event.key==='ArrowDown'||event.key==='ArrowUp')&&event.target.closest('.preview')){
+ event.preventDefault();const rows=[...document.querySelectorAll('.preview [data-window]')];const index=rows.indexOf(event.target.closest('[data-window]'));rows[(index+(event.key==='ArrowDown'?1:-1)+rows.length)%rows.length]?.focus();
+ }
+});
+</script>
+</body>
+</html>
