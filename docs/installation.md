@@ -78,7 +78,7 @@ from HTTPS repositories. Local packages work without Git.
 
 | Widget | Requirements |
 | --- | --- |
-| Audio and Microphone | PipeWire and WirePlumber |
+| Audio, Camera and Microphone | PipeWire and WirePlumber |
 | Bluetooth | BlueZ and `gdbus` (part of `glib2` on Arch). For headset profiles, add `pactl` and use PulseAudio or PipeWire with `pipewire-pulse`. |
 | Brightness | `brightnessctl` |
 | Timer | `notify-send` from `libnotify` and a desktop notification service for alerts |
