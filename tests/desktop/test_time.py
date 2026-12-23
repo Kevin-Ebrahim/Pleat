@@ -1,8 +1,12 @@
 """Drive the clock widgets on a private display with a local notification sink."""
 
 import json
+import os
 import shutil
+import struct
+import subprocess
 import time
+import wave
 from datetime import date, datetime, timedelta, timezone
 
 from .pleat_cli import ROOT, snapshot
@@ -59,6 +63,46 @@ defaults: {popup: {duration: 0}}
                 if (op === "completion") return find(bar, item => item.text === id + " finished") ? "yes" : "no"
                 if (op === "activity") {
                     const clock = bar.findWidget("bar.clock")
+                    if (id === "digit") {
+                        keys.mouseClick(clock.clockLabel, 3, clock.clockLabel.height / 2)
+                        return "ok"
+                    }
+                    if (id === "hold" || id === "release") {
+                        const hit = find(bar, item => item instanceof ActivityEnd && item.leading).keyTarget
+                        if (id === "hold") keys.mousePress(hit, 12, hit.height / 2, Qt.MiddleButton)
+                        else keys.mouseRelease(hit, 12, hit.height / 2, Qt.MiddleButton)
+                        return String(hit.pressed)
+                    }
+                    if (id === "masked") {
+                        // QtTest delivers clicks even outside the compositor's input mask.
+                        const badge = find(bar, item => item instanceof ActivityBadge)
+                        if (!badge) return "false"
+                        const point = badge.mapToItem(null, badge.width / 2, badge.height / 2)
+                        function covers(region) {
+                            return (region.x <= point.x && point.x < region.x + region.width
+                                && region.y <= point.y && point.y < region.y + region.height)
+                                || region.regions.some(covers)
+                        }
+                        return String(covers(panel.mask))
+                    }
+                    if (id === "clear" || id === "feedbackClear") {
+                        const island = find(bar, item => item instanceof BarClock)
+                        if (island.feedback.showing !== (id === "feedbackClear")) return "false"
+                        const reading = island.feedback.showing ? island.feedback.meter : clock.clockLabel
+                        const start = reading.mapToItem(island, 0, 0).x
+                        const badges = island.children.filter(item => item.visible && item instanceof ActivityBadge)
+                        const ends = island.children.filter(item => item.visible && item instanceof ActivityEnd)
+                        return String(badges.length === Number(arg) && badges.every(badge =>
+                            (badge.leading ? badge.x + badge.width <= start : badge.x >= start + reading.width)
+                            && ends.every(end => end.x + end.width <= badge.x || badge.x + badge.width <= end.x)))
+                    }
+                    if (id === "badge") {
+                        const badge = find(bar, item => item instanceof ActivityBadge
+                            && item.leading === (arg !== "right") && item.lower === (arg === "lower"))
+                        if (!badge) return "missing"
+                        keys.mouseClick(badge)
+                        return "ok"
+                    }
                     if (id === "ready") {
                         const end = find(bar, item => item instanceof ActivityEnd && item.leading)
                         return end?.keyTarget.enabled && end.clock.compact === end.clock.target ? "yes" : "no"
@@ -97,6 +141,33 @@ defaults: {popup: {duration: 0}}
                     }
                 }
                 const page = popup.currentPage?.item
+                if (op === "popupDuration") return String(popup.options.duration)
+                if (op === "session") return RecordingFeed.reading?.session ?? ""
+                if (op === "stopPress" || op === "stopRelease") {
+                    const button = id === "panel" ? find(page, item => item instanceof PanelButton && item.label === "Stop recording")
+                        : find(bar, item => item instanceof ActivityEnd && !item.leading)?.keyTarget
+                    if (!button?.enabled) return "missing"
+                    if (op === "stopPress") keys.mousePress(button)
+                    else keys.mouseRelease(button)
+                    return String(button.pressed)
+                }
+                if (op === "chooseActivity" || op === "activityReady") {
+                    const row = find(page, item => item.choose && item.label === id)
+                    if (op === "activityReady") return String(!!row?.enabled && popup.viewport.enabled)
+                    if (!row?.enabled) return "missing"
+                    keys.mouseClick(row)
+                    return "ok"
+                }
+                if (op === "wave") {
+                    const wave = find(id === "panel" ? page : bar, item => item instanceof MicrophoneWave)
+                    if (!wave) return "0"
+                    const bars = wave.children.filter(item => item instanceof Rectangle)
+                    const heights = bars.map(item => Math.round(item.mapToItem(wave, 0, item.height).y
+                        - item.mapToItem(wave, 0, 0).y))
+                    if (arg === "shape") return JSON.stringify(heights)
+                    if (arg === "lit") return String(bars.filter(item => item.opacity > 0.5).length)
+                    return String(Math.max(0, ...heights))
+                }
                 if (op === "timerProgress") {
                     const track = find(page, item => item instanceof ProgressTrack)
                     return track ? String(track.fraction) : "missing"
@@ -643,6 +714,350 @@ islands:
         self.drive("activity:left")
         self.wait_for(lambda: slots()["left"]["current"] is None)
         self.assertIsNone(slots()["shortcut"])
+
+    def test_compact_clock_preserves_digit_clicks_and_centre_neighbours(self):
+        self.layout.write_text("""
+reduced_motion: true
+defaults: {popup: {duration: 0}}
+bar: {clock: {padding: 0, interactions: {left: "popup:calendar"}}}
+islands:
+  - {position: center, widgets: [timer]}
+  - position: center
+    padding: 0
+    background: transparent
+    widgets: [bar.clock]
+    dynamic: {activities: [timer]}
+  - {position: center, widgets: [calendar]}
+""")
+
+        def layout():
+            return json.loads(self.ipc("status").stdout)["layout"]["islands"]
+
+        self.wait_for(lambda: json.loads(self.ipc("status").stdout).get("activities"))
+        idle = layout()
+        self.drive("activity:digit")
+        self.wait_for(lambda: self.drive("popup") == "calendar@bar.clock")
+        self.assertEqual(layout(), idle)
+        self.drive("activity:digit")
+        self.drive("click:timer")
+        self.drive("Start")
+        self.drive("click:timer")
+        self.wait_for(lambda: self.drive("activity:clear:1") == "true")
+        self.assertEqual(layout()[-2:], idle[-2:])
+        self.assertEqual(self.drive("activity:masked"), "true")
+        self.env["SWAYSOCK"] = str(next(self.home.glob("sway-ipc.*.sock")))
+        subprocess.run(["swaymsg", "-q", "output HEADLESS-1 mode 230x720"], env=self.env, check=True)
+        self.wait_for(lambda: layout()[-1]["x"] < 230)
+        self.assertEqual(self.drive("activity:clear:1"), "true")
+        self.assertEqual(self.drive("activity:masked"), "true")
+        self.drive("activity:digit")
+        self.wait_for(lambda: self.drive("popup") == "calendar@bar.clock")
+
+    def start_pipewire(self):
+        self.env["DBUS_SESSION_BUS_ADDRESS"] = "unix:path=" + str(self.home / "bus")
+        self.start("dbus-daemon", "--session", "--nofork", "--address=" + self.env["DBUS_SESSION_BUS_ADDRESS"])
+        self.start("pipewire")
+        self.wait_for(lambda: (self.home / "pipewire-0").is_socket() and (self.home / "bus").is_socket())
+        # Policy only. No hardware discovery or access to the host's audio session.
+        self.start("wireplumber", "-p", "policy")
+
+    def test_camera_follows_video_links_and_keeps_a_third_capture_visible(self):
+        self.start_pipewire()
+        self.layout.write_text("""
+reduced_motion: true
+defaults: {popup: {duration: 0}}
+islands:
+  - {position: left, widgets: [timer]}
+  - position: center
+    padding: 24
+    widgets: [bar.clock]
+    dynamic: {activities: [recording, microphone, camera], feedback: [audio], feedback_ms: 5000}
+  - {position: right, widgets: [audio]}
+""")
+
+        def activities():
+            return json.loads(self.ipc("status").stdout).get("activities")
+
+        def link(source, target):
+            self.wait_for(lambda: all(name + ":" in subprocess.check_output(
+                ["pw-link", "-io"], env=self.env, text=True) for name in (source, target)))
+            subprocess.run(["pw-link", source, target], env=self.env, check=True)
+
+        caps = "video/x-raw,format=RGB,width=320,height=240"
+        for source, metadata in (("Screen", "media.role=Screen"), ("Lens", "device.api=v4l2")):
+            self.start("gst-launch-1.0", "videotestsrc", "is-live=true", "!", caps, "!", "pipewiresink",
+                       "mode=provide", f"stream-properties=props,media.class=Video/Source,node.name={source},{metadata}")
+        for name in ("Share", "Discord", "Firefox"):
+            self.start("gst-launch-1.0", "pipewiresrc",
+                       f"stream-properties=props,node.name={name},application.name={name},node.autoconnect=false",
+                       "!", caps, "!", "fakesink")
+        self.wait_for(activities)
+        link("Screen", "Share")
+        self.assertIsNone(activities()["left"]["current"])
+        link("Lens", "Discord")
+        self.wait_for(lambda: activities()["left"]["current"] == "camera")
+        self.wait_for(lambda: self.drive("activity:ready") == "yes")
+        self.drive("activity:left")
+        self.wait_for(lambda: self.drive("text:In use by Discord") == "yes")
+        link("Lens", "Firefox")
+        self.wait_for(lambda: self.drive("text:In use by Discord, Firefox") == "yes")
+        subprocess.run(["pw-link", "-d", "Lens", "Discord"], env=self.env, check=True)
+        self.wait_for(lambda: self.drive("text:In use by Firefox") == "yes")
+        self.drive("activity:left")
+        self.wait_for(lambda: self.drive("popup") == "")
+
+        recorder = self.start(shutil.copy("/usr/bin/sleep", self.home / "wf-recorder"), "60")
+        (self.home / "omarchy-screenrecord-pid").write_text(str(recorder.pid))
+        self.wait_for(lambda: activities()["right"]["current"] == "recording")
+        self.start("pw-loopback", "-c", "2", "-i", "media.class=Audio/Sink node.name=Feed",
+                   "-o", "media.class=Audio/Source node.name=TestMic")
+        self.wait_for(lambda: "TestMic" in subprocess.check_output(["pw-link", "-o"], env=self.env, text=True))
+        self.start("pw-cat", "-r", "--target", "TestMic", "--raw", "/dev/null")
+        self.wait_for(lambda: activities()["waiting"] == ["microphone"])
+        self.assertEqual(self.drive("activity:clear:1"), "true")
+        deadline = str(int(time.time() * 1000) + 5000)
+        self.assertEqual(self.ipc("showOsd", "microphone-muted", "0", deadline).stdout.strip(), "shown")
+        self.wait_for(lambda: self.drive("activity:feedbackClear:3") == "true")
+        self.env["SWAYSOCK"] = str(next(self.home.glob("sway-ipc.*.sock")))
+        subprocess.run(["swaymsg", "-q", "output HEADLESS-1 mode 230x720"], env=self.env, check=True)
+        self.wait_for(lambda: self.drive("activity:clear:3") == "true")
+        self.drive("activity:badge:lower")
+        self.wait_for(lambda: self.drive("popup") == "camera@bar.clock")
+        subprocess.run(["pw-link", "-d", "Lens", "Firefox"], env=self.env, check=True)
+        self.wait_for(lambda: self.drive("popup") == "")
+        self.assertNotIn("camera", str(activities()))
+
+    def test_held_unmute_does_not_follow_a_replacement_microphone(self):
+        self.start_pipewire()
+        self.layout.write_text("""
+reduced_motion: true
+defaults: {popup: {duration: 0}}
+islands:
+  - {position: center, widgets: [bar.clock], dynamic: {activities: [microphone]}}
+""")
+        for name in ("Alpha", "Beta"):
+            self.start("pw-loopback", "-c", "2", "-i", f"media.class=Audio/Sink node.name=Feed{name}",
+                       "-o", f"media.class=Audio/Source node.name={name}")
+
+        def shortcut():
+            return (json.loads(self.ipc("status").stdout).get("activities") or {}).get("shortcut")
+
+        def inputs():
+            nodes = json.loads(subprocess.check_output(["pw-dump"], env=self.env))
+            ids = [str(node["id"]) for node in nodes if node["type"] == "PipeWire:Interface:Node"
+                   and node["info"]["props"].get("node.name") in ("Alpha", "Beta")]
+            return ids if len(ids) == 2 else None
+
+        ids = self.wait_for(inputs)
+        for node in ids:
+            subprocess.run(["wpctl", "set-mute", node, "1"], env=self.env, check=True)
+        first = self.start("pw-cat", "-r", "--target", "Alpha", "--raw", "/dev/null")
+        self.wait_for(lambda: shortcut() == "Unmute microphone")
+        self.wait_for(lambda: self.drive("activity:ready") == "yes")
+        self.assertEqual(self.drive("activity:hold"), "true")
+        self.start("pw-cat", "-r", "--target", "Beta", "--raw", "/dev/null")
+        self.wait_for(lambda: shortcut() == "Manage microphones")
+        first.terminate()
+        self.wait_for(lambda: shortcut() == "Unmute microphone")
+        self.assertEqual(self.drive("activity:release"), "false")
+        self.assertEqual(shortcut(), "Unmute microphone")
+        for node in ids:
+            self.assertIn("MUTED", subprocess.check_output(["wpctl", "get-volume", node], env=self.env, text=True))
+
+    def test_microphone_wave_follows_capture_and_does_not_monitor_itself(self):
+        self.start_pipewire()
+        self.start("pw-loopback", "-c", "2", "-i", "media.class=Audio/Sink node.name=Feed",
+                   "-o", "media.class=Audio/Source node.name=TestMic node.description=Studio audio.position=[ AUX0 AUX1 ]")
+        self.layout.write_text("""
+islands:
+  - {position: left, widgets: [timer]}
+  - position: center
+    widgets: [bar.clock]
+    dynamic: {activities: [microphone]}
+""")
+
+        def activities():
+            return json.loads(self.ipc("status").stdout).get("activities")
+
+        def listen(name, channels=2):
+            proc = subprocess.Popen(["pw-cat", "-r", "--target", "TestMic", "--properties",
+                                     "application.name=" + name, "--channels", str(channels), "--raw", "-"], env=self.env,
+                                    stdout=subprocess.DEVNULL, stderr=self.log)
+            self.addCleanup(proc.wait, 5)
+            self.addCleanup(proc.terminate)
+            return proc
+
+        def tone(amplitude):
+            path = self.home / "tone.wav"
+            with wave.open(str(path), "wb") as wav:
+                wav.setparams((2, 2, 48000, 0, "NONE", ""))
+                period = struct.pack("<hhhh", amplitude, amplitude, -amplitude, -amplitude)
+                wav.writeframes(period * (24000 * 10))
+            return self.start("pw-play", "--target", "Feed", path)
+
+        self.wait_for(activities)
+        self.wait_for(lambda: "TestMic" in subprocess.check_output(["pw-link", "-o"], env=self.env, text=True))
+        self.assertIsNone(activities()["left"]["current"])
+        mono = listen("Mono", 1)
+        self.wait_for(lambda: activities()["shortcut"] == "Mute microphone")
+        self.wait_for(lambda: self.drive("island:N/A") == "yes")
+        self.wait_for(lambda: self.drive("activity:ready") == "yes")
+        self.drive("activity:left")
+        self.wait_for(lambda: self.drive("text:Level unavailable") == "yes")
+        self.drive("activity:left")
+        first = listen("Discord")
+        signal = tone(16000)
+        self.wait_for(lambda: int(self.drive("wave")) >= 17)
+        self.assertNotIn("missing channels present in capture stream", (self.home / "test.log").read_text())
+        mono.terminate()
+        signal.terminate()
+        signal.wait(timeout=3)
+        self.wait_for(lambda: self.drive("wave") == "2")
+        self.assertEqual(self.drive("island:Mute"), "yes")
+        soft = tone(30)
+        self.wait_for(lambda: 10 <= int(self.drive("wave")) < 15)
+        soft.terminate()
+        soft.wait(timeout=3)
+        self.wait_for(lambda: self.drive("wave") == "2")
+        loud = tone(18000)
+        self.wait_for(lambda: int(self.drive("wave")) >= 17)
+        shape = json.loads(self.drive("wave:bar:shape"))
+        self.assertEqual(shape, shape[::-1])
+        self.assertGreater(shape[3], shape[0])
+        loud.terminate()
+        loud.wait(timeout=3)
+        self.wait_for(lambda: self.drive("wave") == "2")
+        tone(30)
+        self.wait_for(lambda: int(self.drive("wave")) >= 10)
+        self.drive("activity:right")
+        self.wait_for(lambda: activities()["shortcut"] == "Unmute microphone")
+        self.assertEqual(self.drive("island:Unmute"), "yes")
+        self.wait_for(lambda: self.drive("wave") == "2")
+        self.drive("activity:left")
+        self.wait_for(lambda: self.drive("text:Discord · Muted") == "yes")
+        self.drive("Unmute microphone")
+        self.wait_for(lambda: int(self.drive("wave:panel")) > 25)
+        second = listen("Firefox")
+        self.wait_for(lambda: self.drive("text:Discord, Firefox · Live") == "yes")
+        first.terminate()
+        self.wait_for(lambda: self.drive("text:Firefox · Live") == "yes")
+        self.drive("activity:left")
+        self.wait_for(lambda: self.drive("activity:ready") == "yes")
+        self.layout.write_text("reduced_motion: true\n" + self.layout.read_text())
+        self.wait_for(lambda: self.drive("wave:bar:shape") == "[5,9,14,18,14,9,5]")
+        self.wait_for(lambda: int(self.drive("wave:bar:lit")) > 0)
+        self.drive("activity:right")
+        self.wait_for(lambda: self.drive("wave:bar:lit") == "0")
+        self.assertEqual(self.drive("wave:bar:shape"), "[5,9,14,18,14,9,5]")
+        self.env["SWAYSOCK"] = str(next(self.home.glob("sway-ipc.*.sock")))
+        subprocess.run(["swaymsg", "-q", "output HEADLESS-1 mode 230x720"], env=self.env, check=True)
+        self.wait_for(lambda: self.drive("wave") == "0")
+        self.drive("activity:badge")
+        self.wait_for(lambda: self.drive("popup") == "microphone@bar.clock")
+        second.terminate()
+        self.wait_for(lambda: activities()["left"]["current"] is None)
+        self.assertEqual(self.drive("popup"), "")
+
+    def test_recording_follows_omarchy_and_stops_only_on_confirmation(self):
+        helper = self.home / "omarchy-capture-screenrecording"
+        helper.write_text("""#!/bin/sh
+echo "$*" >> "$HOME/requests"
+test -f "$HOME/allow-stop" || exit 1
+rm "$XDG_RUNTIME_DIR/omarchy-screenrecord-pid"
+""")
+        helper.chmod(0o755)
+        marker = self.home / "omarchy-screenrecord-pid"
+        marker.write_text(str(self.host.pid))
+        self.layout.write_text("""
+reduced_motion: true
+defaults: {popup: {duration: 0}}
+islands:
+  - {position: left, widgets: [timer]}
+  - position: center
+    widgets: [bar.clock]
+    dynamic: {activities: [timer, stopwatch, recording]}
+  - {position: right, widgets: [stopwatch]}
+""")
+
+        def activities():
+            return json.loads(self.ipc("status").stdout).get("activities")
+
+        def islands():
+            return [item for item in json.loads(self.ipc("status").stdout)["layout"]["islands"]
+                    if "bar.workspaces" not in item["widgets"]]
+
+        self.wait_for(activities)
+        idle = islands()
+        self.assertIsNone(activities()["left"]["current"])
+        recorder = self.start(shutil.copy("/usr/bin/sleep", self.home / "wf-recorder"), "60")
+        marker.write_text(str(recorder.pid))
+        started = time.time() - 163
+        os.utime(marker, (started, started))
+        self.wait_for(lambda: activities()["shortcut"] == "Stop recording")
+        self.assertEqual(activities()["left"]["current"], "recording")
+        left, clock, right = islands()
+        self.assertGreater(clock["width"], idle[1]["width"])
+        self.assertLess(left["x"] + left["width"], clock["x"])
+        self.assertLess(clock["x"] + clock["width"], right["x"])
+        reading = self.drive("probe:recording")
+        self.assertRegex(reading, r"^02:4[3-9]$")
+        self.wait_for(lambda: self.drive("probe:recording") != reading)
+
+        def replace_during_press(control):
+            self.assertEqual(self.drive("stopPress:" + control), "true")
+            replacement = self.start(self.home / "wf-recorder", "60")
+            tmp = self.home / "replacement"
+            tmp.write_text(str(replacement.pid))
+            tmp.replace(marker)
+            self.wait_for(lambda: self.drive("session").startswith(str(replacement.pid) + "-"))
+            self.assertEqual(self.drive("stopRelease:" + control), "false")
+            return replacement
+
+        replace_during_press("shortcut")
+        self.drive("activity:left")
+        self.wait_for(lambda: self.drive("text:Screen recording") == "yes")
+        recorder = replace_during_press("panel")
+        self.drive("activity:left")
+        self.wait_for(lambda: self.drive("popup") == "")
+        self.assertFalse((self.home / "requests").exists())
+        self.drive("activity:right")
+        self.wait_for(lambda: (self.home / "requests").exists())
+        self.assertEqual(self.drive("popup"), "")
+        self.drive("activity:left")
+        self.wait_for(lambda: self.drive("text:Could not stop recording") == "yes")
+        (self.home / "allow-stop").touch()
+        self.drive("Stop recording")
+        self.wait_for(lambda: activities()["left"]["current"] is None)
+        self.assertEqual(self.drive("popup"), "")
+        self.assertEqual((self.home / "requests").read_text().splitlines(), ["--stop-recording"] * 2)
+        self.wait_for(lambda: islands() == idle)
+
+        self.env["SWAYSOCK"] = str(next(self.home.glob("sway-ipc.*.sock")))
+        subprocess.run(["swaymsg", "-q", "output HEADLESS-1 mode 230x720"], env=self.env, check=True)
+        self.wait_for(lambda: islands()[1]["x"] < 120)
+        for widget in ("timer", "stopwatch"):
+            self.drive("click:" + widget)
+            self.drive("Start")
+            self.drive("click:" + widget)
+        self.drive("activity:badge")
+        self.assertEqual(self.drive("popup"), "timer@bar.clock")
+        self.drive("activity:badge:right")
+        self.assertEqual(self.drive("popup"), "stopwatch@bar.clock")
+        self.drive("activity:badge:right")
+
+        marker.write_text(str(recorder.pid))
+        self.wait_for(lambda: activities()["waiting"] == ["recording"])
+        self.drive("activity:badge:right")
+        self.assertEqual(self.drive("popup"), "bar.activities.more@bar.clock")
+        self.assertEqual(self.drive("popupDuration"), "0")
+        self.wait_for(lambda: self.drive("activityReady:Timer") == "true")
+        self.drive("chooseActivity:Timer")
+        self.wait_for(lambda: self.drive("popup") == "timer@bar.clock")
+        self.drive("activity:badge")
+        self.assertEqual(self.drive("popup"), "recording@bar.clock")
+        recorder.terminate()
+        self.wait_for(lambda: self.drive("popup") == "")
+        self.assertNotIn("recording", activities()["waiting"])
 
     def test_stopwatch_shortcut_pauses_or_resumes_without_opening_the_panel(self):
         self.layout.write_text("""

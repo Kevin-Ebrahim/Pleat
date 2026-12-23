@@ -10,13 +10,17 @@ Item {
     property PopupHost activeHost: host
     readonly property bool panelActive: host.trigger === root
     readonly property Item keyboardTarget: leftEnd.keyTarget.enabled ? leftEnd.keyTarget
-        : rightEnd.keyTarget.enabled ? rightEnd.keyTarget : null
+        : rightEnd.keyTarget.enabled ? rightEnd.keyTarget : leftBadge.visible ? leftBadge : null
     // Releasing layer-shell keyboard input leaves Qt focus on the last control.
     function clearActivityFocus() {
+        leftBadge.focus = false
+        rightBadge.focus = false
+        lowerBadge.focus = false
         leftEnd.keyTarget.focus = false
         rightEnd.keyTarget.focus = false
     }
     signal popupRequested(StatusWidget target, bool immediate)
+    signal overflowRequested(bool immediate)
     signal stackRequested(bool leading, bool immediate)
     readonly property bool stackOpen: host.owner instanceof ActivityStack
     required property StatusWidget timeWidget
@@ -36,7 +40,10 @@ Item {
     readonly property bool usingShortcut: !!rightEnd.shortcut && rightEnd.interacting
     readonly property real room: dynamic?.room ?? 0
     readonly property real outer: Math.max(8, 14 - padding)
-    readonly property real overlap: Math.min(4, Math.floor((restingWidth - (label?.width ?? 0)) / 2) - 22)
+    // Both the readings and the badges start from the text, independent of island padding.
+    readonly property real labelMargin: (restingWidth - (label?.width ?? 0)) / 2
+    readonly property real badgeEdge: labelMargin - Style.activityInset
+    readonly property real overlap: Math.min(4, Math.floor(badgeEdge) - 2)
     // The switcher sizes itself around the resting ends, so it cannot constrain them.
     readonly property real available: Math.max(0, (panelActive && !stackOpen && host.joined
         ? Math.min(room, openExtension) : room) - outer + overlap)
@@ -70,7 +77,8 @@ Item {
     // Keep the clock fixed. A shortcut needs only its own width on the right.
     readonly property bool resizeEnds: !Style.reduced && animateActivities() && !(stackOpen && host.instant)
     property real compact: closedTarget
-    property real rightCompact: keepEnds && target && rightEnd.shortcut
+    property real rightCompact: keepEnds && target && !rightEnd.current ? meter.completion.extension
+        : keepEnds && target && rightEnd.shortcut
         ? Math.max(outer + rightEnd.preferred - overlap, meter.completion.extension) : closedTarget
     IslandResize on compact { enabled: root.resizeEnds }
     IslandResize on rightCompact { enabled: root.resizeEnds }
@@ -97,6 +105,35 @@ Item {
         leading: false
         current: root.model.secondary ?? (shortcut ? root.displayed : null)
         shortcut: root.empty ? leftEnd.provider?.activityShortcut ?? null : root.model.shortcut
+    }
+
+    // Preserve the selected pair. Any live readings without a visible end
+    // share the two margins of the clock, with capture indicators first.
+    readonly property var badges: model.active
+        .filter(item => !target || meter.showing || !model.selected.includes(item))
+        .sort((a, b) => b.provider.indicatorPriority - a.provider.indicatorPriority)
+    // Split the left margin when three captures need badges. The right
+    // margin keeps its existing overflow menu for everything else.
+    readonly property bool splitBadges: !!badges[2]?.provider?.indicatorPriority
+    readonly property var trailingBadges: badges.filter((_, i) => i > 0 && !(splitBadges && i === 2))
+    readonly property alias leadingBadge: leftBadge
+    readonly property alias trailingBadge: rightBadge
+    readonly property alias splitBadge: lowerBadge
+    ActivityBadge {
+        id: leftBadge
+        clock: root
+        leading: true
+    }
+    ActivityBadge {
+        id: lowerBadge
+        clock: root
+        leading: true
+        lower: true
+    }
+    ActivityBadge {
+        id: rightBadge
+        clock: root
+        leading: false
     }
 
     function headerOpacity(progress) {

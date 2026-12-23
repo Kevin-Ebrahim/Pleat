@@ -12,7 +12,14 @@ ActivityModel 1.0 bar/ActivityModel.qml
 ActivityStack 1.0 bar/ActivityStack.qml
 PopupTarget 1.0 popup/PopupTarget.qml
 CustomActivity 1.0 widgets/CustomActivity.qml
+CaptureDevice 1.0 widgets/CaptureDevice.qml
+CaptureFeed 1.0 widgets/CaptureFeed.qml
+CameraFeed 1.0 widgets/camera/CameraFeed.qml
+CameraState 1.0 widgets/camera/CameraState.qml
+CameraPanel 1.0 widgets/camera/CameraPanel.qml
+CapturePanel 1.0 widgets/CapturePanel.qml
 ActivityShortcut 1.0 widgets/ActivityShortcut.qml
+ActivityBadge 1.0 bar/ActivityBadge.qml
 ActivityEnd 1.0 bar/ActivityEnd.qml
 BarPill 1.0 bar/BarPill.qml
 BarClock 1.0 bar/BarClock.qml
@@ -85,6 +92,10 @@ AudioDevice 1.0 widgets/audio/AudioDevice.qml
 AudioPanel 1.0 widgets/audio/AudioPanel.qml
 AudioSelector 1.0 widgets/audio/AudioSelector.qml
 AudioState 1.0 widgets/audio/AudioState.qml
+MicrophoneFeed 1.0 widgets/audio/MicrophoneFeed.qml
+MicrophoneState 1.0 widgets/audio/MicrophoneState.qml
+MicrophonePanel 1.0 widgets/audio/MicrophonePanel.qml
+MicrophoneWave 1.0 widgets/audio/MicrophoneWave.qml
 BatteryDetails 1.0 widgets/battery/BatteryDetails.qml
 singleton BatteryFeedback 1.0 widgets/battery/BatteryFeedback.qml
 BatteryGraph 1.0 widgets/battery/BatteryGraph.qml
@@ -154,6 +165,9 @@ MonthGrid 1.0 widgets/time/MonthGrid.qml
 PauseShortcut 1.0 widgets/time/PauseShortcut.qml
 TimerState 1.0 widgets/time/TimerState.qml
 TimerPanel 1.0 widgets/time/TimerPanel.qml
+singleton RecordingFeed 1.0 widgets/recording/RecordingFeed.qml
+RecordingState 1.0 widgets/recording/RecordingState.qml
+RecordingPanel 1.0 widgets/recording/RecordingPanel.qml
 StopwatchState 1.0 widgets/time/StopwatchState.qml
 StopwatchPanel 1.0 widgets/time/StopwatchPanel.qml
 WorldClockState 1.0 widgets/time/WorldClockState.qml

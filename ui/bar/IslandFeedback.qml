@@ -45,7 +45,9 @@ IslandReveal {
     // Reserve the width of "off" so a quick on/off toggle keeps the edges still.
     readonly property real contentWidth: glyph.width + 2 * info.spacing + Math.ceil(nameMetrics.advanceWidth)
         + Math.max(22, Math.ceil(valueMetrics.advanceWidth))
-    readonly property real preferredWidth: status ? Math.max(148, contentWidth + 42) : Math.max(240, clockWidth + 176)
+    readonly property real badgeSpace: clock.model.active.length ? Style.activityInset : 0
+    readonly property real preferredWidth: 2 * badgeSpace
+        + (status ? Math.max(148, contentWidth + 42) : Math.max(240, clockWidth + 176))
     property real displayExtension: extension
     IslandResize on displayExtension {
         enabled: root.animate && !Style.reduced && root.progress > 0
@@ -128,6 +130,8 @@ IslandReveal {
     Item {
         id: reading
         anchors.fill: parent
+        anchors.leftMargin: root.badgeSpace
+        anchors.rightMargin: root.badgeSpace
         opacity: root.status
             ? Math.max(0, Math.min(root.swap * 2 - 1, (width - root.contentWidth - 8) / 16))
             : Math.max(0, Math.min(root.fade, (width - root.clockWidth - 144) / 24))
@@ -172,7 +176,7 @@ IslandReveal {
             anchors.verticalCenter: parent.verticalCenter
             anchors.right: parent.right
             anchors.rightMargin: 16
-            width: Math.min(64, Math.max(0, (root.width - root.clockWidth) / 2 - anchors.rightMargin - 10))
+            width: Math.min(64, Math.max(0, (reading.width - root.clockWidth) / 2 - anchors.rightMargin - 10))
             height: 5
             color: Qt.alpha(root.ink, 0.2)
             value: root.fillLevel / 100

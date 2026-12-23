@@ -13,7 +13,7 @@ PopupTarget {
     readonly property alias clockLabel: label
     property bool dynamicClock: false
     readonly property bool clock: spec.source === "clock"
-    readonly property bool counter: spec.source === "timer" || spec.source === "stopwatch"
+    readonly property bool counter: ["timer", "stopwatch", "recording"].includes(spec.source)
 
     provider: backend.item as WidgetState
     readonly property bool active: provider?.active ?? false

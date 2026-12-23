@@ -12,7 +12,7 @@ from .sway import SwayTest
 class BluetoothTest(SwayTest):
     def run_panel(self, scenario, after="", *, setup="", reject=False, rfkill=None, next_rfkill=None, delay=None):
         if delay is None:
-            delay = 250 if after or rfkill is not None else 0
+            delay = 250 if after else 0
         shell = shutil.copytree(ROOT / "ui", self.home / "ui")
         shutil.copy(Path(__file__).with_name("bluetooth_fixture.qml"), shell / "MockService.qml")
         with (shell / "qmldir").open("a") as f:
@@ -24,6 +24,7 @@ import Quickshell
 import Quickshell.Bluetooth
 
 ShellRoot {
+    readonly property bool testingSwitches: """ + json.dumps(rfkill is not None) + """
     MockService { id: mock }
     BluetoothState {
         id: provider
@@ -66,16 +67,27 @@ ShellRoot {
 """ if rfkill is not None else "") + """
     }
     Timer {
-        interval: 100; running: true
+        interval: testingSwitches ? 16 : 100
+        running: true
         onTriggered: {
+            if (provider.switches.running) {
+                restart()
+                return
+            }
 """ + scenario + """
             finish.start()
         }
     }
     Timer {
         id: finish
-        interval: """ + str(delay) + """
+        interval: testingSwitches ? 16 : """ + str(delay) + """
         onTriggered: {
+            // Recovery rechecks the switch before it can issue an unblock.
+            // A successful unblock stays busy until the adapter returns.
+            if (testingSwitches && (provider.switches.running || provider.command.running)) {
+                restart()
+                return
+            }
 """ + after + """
             Qt.quit()
         }

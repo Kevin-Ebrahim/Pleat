@@ -6,6 +6,7 @@ mod launcher;
 mod layout;
 mod notifications;
 mod quick_access;
+mod recording;
 mod release;
 mod resources;
 mod sonora;
@@ -143,6 +144,11 @@ Use pleat widget <COMMAND> --help for options.")]
     #[command(hide = true)]
     AiUsageFeed,
     #[command(hide = true)]
+    RecordingFeed {
+        #[arg(long)]
+        stop: Option<String>,
+    },
+    #[command(hide = true)]
     WeatherCities { name: String },
     #[command(hide = true)]
     WeatherForecast {
@@ -229,6 +235,10 @@ fn run(args: Args) -> Result<ExitCode> {
             Uninstall => local.uninstall()?,
             _ => unreachable!(),
         }
+        return Ok(ExitCode::SUCCESS);
+    }
+    if let RecordingFeed { stop } = command {
+        recording::run(stop.as_deref())?;
         return Ok(ExitCode::SUCCESS);
     }
     if matches!(command, AiUsageFeed) {

@@ -1,0 +1,5 @@
+source: recording
+label: REC
+icon: "●"
+fallback: "●"
+active_color: red

@@ -47,7 +47,8 @@ Item {
         for (const button of providers) {
             if (button?.visible) widths[button.spec.id] = button.width
         }
-        return Layout.arrange(Style.config.islands ?? [], widths, width, Style.bar.gap ?? 8)
+        const minimum = (clock.label?.width ?? 0) + 2 * Style.activityInset
+        return Layout.arrange(Style.config.islands ?? [], widths, width, Style.bar.gap ?? 8, minimum)
     }
 
     function describe() {
@@ -179,10 +180,24 @@ Item {
         y: Style.top
     }
 
+    // Badges are clock children and can extend outside its input region.
+    component BadgeRegion: MemberRegion {
+        x: root.x + (clock.x + member.x) * root.scale
+        y: (clock.y + member.y) * root.scale
+        width: member.visible ? member.width * root.scale : 0
+    }
+
     BarClock {
         id: clock
         z: 1
-        readonly property Region hitRegion: MemberRegion { member: clock }
+        readonly property Region hitRegion: MemberRegion {
+            member: clock
+            regions: [
+                BadgeRegion { member: clock.leadingBadge },
+                BadgeRegion { member: clock.splitBadge },
+                BadgeRegion { member: clock.trailingBadge }
+            ]
+        }
         onKeyboardTargetChanged: if (!keyboardTarget) root.navigating = false
         onVisibleChanged: if (!visible) root.navigating = false
         timeWidget: root.findWidget("bar.clock")
@@ -191,6 +206,7 @@ Item {
         activeHost: root.host
         dynamic: root.plan.dynamic
         onPopupRequested: (target, immediate) => root.islandHost.toggle(target, timeWidget, clock, true, immediate)
+        onOverflowRequested: immediate => overflowStack.toggle(immediate)
         onStackRequested: (leading, immediate) => (leading ? leftStack : rightStack).toggle(immediate)
         visible: !!dynamic && !!timeWidget
         x: (root.plan.items["bar.clock"] ?? 0) - extension
@@ -217,6 +233,7 @@ Item {
     }
     Stack { id: leftStack; leading: true }
     Stack { id: rightStack; leading: false }
+    Stack { id: overflowStack; leading: false; overflow: true }
 
     WorkspacePreview {
         id: preview

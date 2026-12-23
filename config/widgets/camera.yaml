@@ -1,0 +1,4 @@
+source: camera
+label: Camera
+fallback: Cam
+active_color: green

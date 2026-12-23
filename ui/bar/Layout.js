@@ -1,6 +1,6 @@
 // Place measured items without reparenting them. The same coordinates drive
 // the painted surfaces, input regions and popup anchors.
-function arrange(islands, widths, available, spacing) {
+function arrange(islands, widths, available, spacing, minimumClockWidth) {
     const lanes = { left: [], center: [], right: [] }
     const surfaces = []
     const items = Object.create(null)
@@ -9,7 +9,10 @@ function arrange(islands, widths, available, spacing) {
     for (const island of islands) {
         const members = island.widgets.filter(id => widths[id] > 0)
         if (!members.length) continue
-        const padding = island.style.padding ?? 0
+        // Reserve badge space before placement, even when both padding
+        // settings are zero. Activity changes must never reflow the bar.
+        const minimum = island.dynamic ? (minimumClockWidth - widths["bar.clock"]) / 2 : 0
+        const padding = Math.max(minimum, island.style.padding ?? 0)
         const gap = island.style.gap ?? 0
         const width = members.reduce((sum, id) => sum + widths[id], 2 * padding) + (members.length - 1) * gap
         const surface = { id: island.id, shape: island.shape, style: island.style, members, width, padding }

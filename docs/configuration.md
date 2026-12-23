@@ -297,7 +297,7 @@ islands:
     padding: 0
     widgets: [bar.clock]
     dynamic:
-      activities: [media, timer, stopwatch]
+      activities: [recording, microphone, camera, media, timer, stopwatch]
 ```
 
 Click the time for Calendar, middle-click for Timer or right-click for
@@ -310,9 +310,20 @@ panel. The clock stays centred as the island grows or shrinks.
 
 | Activity | Left | Right |
 | --- | --- | --- |
+| Screen recording | Red dot and elapsed time | Stop recording |
+| Microphone | Mic and input waveform | Mute or unmute |
+| Camera | Green video camera | None |
 | Media | Waveform | Pause or play |
 | Timer | Countdown | Pause or resume |
 | Stopwatch | Elapsed time | Pause or resume |
+
+Place the clock alone in the centre lane to leave room for expanded
+readings. Other centre islands stay in place when a panel opens.
+
+When space runs out, the clock shows a small icon for each activity that
+cannot fit beside it. Click an icon to open its controls. If more than two
+activities need icons, click `+N` to see the rest. A screen recording
+always keeps its red dot.
 
 Start a second activity and it replaces the shortcut. If you're pointing
 at the shortcut or it has keyboard focus, Pleat waits until you move away.
@@ -323,6 +334,41 @@ controls and Escape to return to your application.
 
 Middle-click either reading or focus it and press Space to run its
 shortcut. Press Enter to open its panel.
+
+### Screen recording
+
+Add `recording` to `dynamic.activities` to follow screen recordings started
+by Omarchy. Pleat reads the recorder PID from
+`$XDG_RUNTIME_DIR/omarchy-screenrecord-pid`. The timer starts when Omarchy
+publishes that file and keeps its place across Pleat restarts.
+
+Click the red square to stop immediately. If another activity occupies
+the shortcut, click the elapsed time and choose **Stop recording**.
+The panel shows the capture size when the recorder supplies it.
+Omarchy saves the video and sends its usual notification.
+
+### Microphone
+
+Add `microphone` to `dynamic.activities` to see when an app uses a PipeWire
+microphone. The bars follow the sound level. If neither the input nor any
+app stream has left and right channels, Pleat shows `N/A` in place of the
+waveform. You can still see which apps use the mic and mute it.
+The mic stays visible while muted and disappears when the last app stops
+using the input. If the island fills up, look for the mic beside the time
+or above the `+N` count.
+
+Click the mic to see the input and the apps using it. Muting the input
+affects every app using that microphone. When several microphones are in
+use, the waveform follows the loudest one and the panel gives each its
+own mute button. Pleat keeps recent peak levels in memory and saves no
+audio.
+
+### Camera
+
+Add `camera` to `dynamic.activities` to show a green camera while an app
+uses a PipeWire camera. Click it to see the device and the apps using it.
+Pleat reads link metadata and never opens the camera. Apps that open
+V4L2 devices directly bypass PipeWire and won't appear here.
 
 ### Switch activities
 

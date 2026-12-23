@@ -1,0 +1,4 @@
+source: microphone
+label: Microphone
+fallback: Mic
+active_color: orange

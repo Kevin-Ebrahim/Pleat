@@ -6,22 +6,25 @@ PopupTarget {
     id: root
     required property BarClock clock
     required property bool leading
+    property bool overflow: false
     readonly property PopupHost host: clock.host
-    readonly property StatusWidget current: leading ? clock.model.primary : clock.model.secondary
-    readonly property var choices: clock.model.choices(current)
+    readonly property StatusWidget current: overflow ? null : leading ? clock.model.primary : clock.model.secondary
+    readonly property var choices: overflow ? clock.trailingBadges : clock.model.choices(current)
     readonly property bool available: choices.length > 1
     readonly property bool showing: host.owner === root
     // Keep the button beside the resting island. The panel grows around
     // it, so a second click always lands on the same control.
-    readonly property bool button: available && (!leading || clock.model.groups.length === 2 || showing)
-        && clock.target > 0 && clock.target + width + 10 <= clock.room
+    readonly property bool button: !overflow && available && (!leading || clock.model.groups.length === 2 || showing)
+        && clock.target > 0 && clock.target + width + 2 * clearance <= clock.room
     // Only the visible button follows the animation. Size the popup once
     // for its destination, independent of the intermediate button positions.
-    readonly property real base: clock.restingWidth / 2 + clock.padding + 5
-    readonly property real offset: visible ? base + (leading ? clock.compact : clock.rightCompact) : 0
+    readonly property real clearance: 5
+    readonly property real base: clock.restingWidth / 2 + clock.padding + clearance
+    readonly property real extension: leading ? clock.compact : clock.rightCompact
+    readonly property real offset: visible ? base + extension : 0
     readonly property real center: (clock.timeWidget?.x ?? 0) + clock.restingWidth / 2
-    readonly property real panelWidth: available ? Math.max(Style.popupWidth, 2 * (base + clock.closedTarget + width + 5)) : Style.popupWidth
-    readonly property var duration: current?.spec.popup?.duration
+    readonly property real panelWidth: available && !overflow ? Math.max(Style.popupWidth, 2 * (base + clock.closedTarget + width + clearance)) : Style.popupWidth
+    readonly property var duration: (current ?? clock.timeWidget)?.spec.popup?.duration ?? choices[0]?.spec.popup?.duration
     x: leading ? center - offset - width : center + offset
     y: clock.y
     width: Style.diameter
@@ -38,9 +41,7 @@ PopupTarget {
         }
     }
 
-    // The switcher has no separate data source. Its rows read the live
-    // providers and a selection only changes the model's visible pair.
-    spec: ({id: leading ? "bar.activities.left" : "bar.activities.right", label: "Activities",
+    spec: ({id: overflow ? "bar.activities.more" : leading ? "bar.activities.left" : "bar.activities.right", label: "Activities",
             popup: {width: panelWidth, duration: root.duration}})
     provider: WidgetState {
         spec: root.spec
@@ -57,10 +58,14 @@ PopupTarget {
                 }
                 onChosen: value => {
                     if (!root.showing || !root.host.opened) return
+                    if (root.overflow) {
+                        root.clock.popupRequested(value, !byPointer)
+                        return
+                    }
                     root.host.dismiss(!byPointer)
                     root.clock.model.replace(root.current, value)
                 }
-                Component.onCompleted: if (root.host.instant) Qt.callLater(list.focusCurrent)
+                Component.onCompleted: if (root.host.instant) Qt.callLater(list.focusCurrent, root.current ?? root.choices[0])
             }
         }
         compactPanel: panel

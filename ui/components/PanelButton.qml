@@ -5,6 +5,7 @@ Item {
     id: root
     required property var tones
     required property string label
+    property string actionId: ""
     property bool primary: false
     property bool glowEnabled: primary
     property bool secondary: false
@@ -90,6 +91,8 @@ Item {
         id: mouse
         anchors.fill: parent
         anchors.margins: -root.hitMargin
-        onClicked: root.activated(true)
+        property string pressedAction
+        onPressed: pressedAction = root.actionId
+        onClicked: if (pressedAction === root.actionId) root.activated(true)
     }
 }

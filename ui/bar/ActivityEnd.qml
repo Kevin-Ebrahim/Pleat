@@ -17,15 +17,18 @@ Item {
     readonly property alias keyTarget: hit
     readonly property bool interacting: hit.enabled && (hit.containsMouse || hit.pressed || hit.activeFocus)
     readonly property int iconSize: shortcut ? 24 : provider?.activityIndicator ? 18 : 12
+    readonly property int iconWidth: !shortcut && provider?.activityIndicator && provider.activityIndicatorWidth <= clock.available
+        ? provider.activityIndicatorWidth : iconSize
     readonly property int textGap: 6
     readonly property int textWidth: Math.min(88, Math.ceil(measure.advanceWidth))
-    readonly property int full: measure.text ? textWidth + (shortcut ? 16 : iconSize + textGap) : iconSize
+    readonly property int full: measure.text ? textWidth + (shortcut ? 16 : iconWidth + textGap) : iconWidth
     // Fit an hour digit in a narrow fold before falling back to the icon.
     readonly property bool fitTime: !shortcut && !!current?.counter
-        && clock.available >= iconSize + textGap + Math.ceil(textWidth * 10 / 13)
-    readonly property real preferred: !current ? 0 : full <= clock.available ? full
-        : fitTime ? Math.floor(clock.available) : iconSize
-    readonly property bool expanded: preferred > iconSize && !!measure.text
+        && clock.available >= iconWidth + textGap + Math.ceil(textWidth * 10 / 13)
+    readonly property real preferred: !current ? 0
+        : full <= clock.available || (shortcut && !shortcut.icon && !shortcut.fallback) ? full
+        : fitTime ? Math.floor(clock.available) : iconWidth
+    readonly property bool expanded: preferred > iconWidth && !!measure.text
     // A surviving wave can use the space as it opens. A new reading needs
     // its full width before it can be shown without clipping either end.
     readonly property real room: Math.max(0, (leading ? clock.extension : clock.rightExtension) + clock.overlap - clock.outer)
@@ -53,11 +56,14 @@ Item {
         delayed: true
         value: end.shortcut ? {
             text: end.shortcut.text,
+            sample: end.shortcut.textSample,
             icon: end.shortcut.icon,
             fallback: end.shortcut.fallback,
             active: (end.provider as MediaState)?.displayedPlaying ?? end.provider?.active ?? false,
+            tinted: end.shortcut.tinted,
             disabled: !end.shortcut.enabled
-        } : {text: end.provider?.activityText ?? ""}
+        } : {text: end.provider?.activityText || (end.clock.host.owner === end.current
+            ? end.current?.islandPage?.panel?.activityCaption ?? "" : "")}
         restoreMode: Binding.RestoreNone
     }
     TextMetrics {
@@ -66,7 +72,7 @@ Item {
         font.pixelSize: end.shortcut ? 12 : 13
         font.bold: true
         text: {
-            const label = String(end.face.text ?? "")
+            const label = String(end.face.sample ?? end.face.text ?? "")
             if (!end.shortcut && /^\d{1,3}%$/.test(label)) return "888%"
             return label.replace(/[0-9]/g, "8")
         }
@@ -100,7 +106,7 @@ Item {
         onPressed: {
             pressedTarget = end.current
             pressedShortcut = end.shortcut
-            pressedAction = action?.label ?? ""
+            pressedAction = action?.actionId ?? ""
         }
         onClicked: mouse => {
             if (pressedTarget !== end.current || pressedShortcut !== end.shortcut) return
@@ -109,7 +115,7 @@ Item {
                 return
             }
             const quick = mouse.button === Qt.MiddleButton
-            if ((quick || end.shortcut) && pressedAction !== action?.label) return
+            if ((quick || end.shortcut) && pressedAction !== action?.actionId) return
             activate(true, quick)
         }
         Keys.onReturnPressed: activate(false)
@@ -155,7 +161,8 @@ Item {
             ColorFade {
                 id: colorFade
                 motionEnabled: indicator.motionEnabled && !hit.activeFocus
-                target: Qt.alpha(end.provider?.tones.accent ?? Style.accent, hit.containsMouse ? 0.16 : 0)
+                target: Qt.alpha(end.provider?.tones.accent ?? Style.accent,
+                    end.face.tinted ? (hit.containsMouse ? 0.28 : 0.14) : hit.containsMouse ? 0.16 : 0)
             }
             SwapGlyph {
                 anchors.centerIn: parent
@@ -173,6 +180,7 @@ Item {
                 anchors.centerIn: parent
                 visible: end.expanded
                 width: end.textWidth
+                horizontalAlignment: Text.AlignHCenter
                 elide: Text.ElideRight
                 text: end.face.text ?? ""
                 textFormat: Text.PlainText
@@ -190,8 +198,8 @@ Item {
                 visible: !!sourceComponent
                 enabled: false
                 clip: true
-                width: end.iconSize
-                height: width
+                width: end.iconWidth
+                height: end.iconSize
                 sourceComponent: end.media ? null : end.provider?.activityIndicator ?? null
             }
             Glyph {
@@ -212,16 +220,19 @@ Item {
             Text {
                 visible: end.expanded
                 anchors.verticalCenter: parent.verticalCenter
-                text: end.face.text ?? ""
+                // Keep the measured slot stable while the panel takes over the reading.
+                readonly property string caption: end.clock.reveal > 0.5 && end.clock.host.owner === end.current
+                    ? end.current?.islandPage?.panel?.activityCaption ?? "" : ""
+                text: caption || (end.face.text ?? "")
                 textFormat: Text.PlainText
                 font: measure.font
-                width: Math.max(0, end.preferred - end.iconSize - end.textGap)
+                width: Math.max(0, end.preferred - end.iconWidth - end.textGap)
                 height: 18
                 verticalAlignment: Text.AlignVCenter
                 fontSizeMode: end.fitTime ? Text.HorizontalFit : Text.FixedSize
                 minimumPixelSize: 10
                 elide: Text.ElideRight
-                color: end.provider?.data.running ? Style.ink : Style.muted
+                color: caption ? end.provider.tones.accent : end.provider?.data.running ? Style.ink : Style.muted
             }
         }
     }
