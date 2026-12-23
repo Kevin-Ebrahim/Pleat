@@ -347,7 +347,9 @@ Omarchy saves the video and sends its usual notification.
 ### Microphone
 
 Add `microphone` to `dynamic.activities` to see when an app uses a PipeWire
-microphone. The bars follow the sound level. A flat line means silence.
+microphone. The bars follow the sound level. If neither the input nor any
+app stream has left and right channels, Pleat shows `N/A` in place of the
+waveform. You can still see which apps use the mic and mute it.
 The mic stays visible while muted and disappears when the last app stops
 using the input. If the island fills up, look for the mic beside the time
 or above the `+N` count.

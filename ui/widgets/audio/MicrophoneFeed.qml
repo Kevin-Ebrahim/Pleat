@@ -27,13 +27,24 @@ CaptureFeed {
 
     readonly property bool muted: inputs.length > 0 && inputs.every(input => input?.audio?.muted)
     onMutedChanged: resetHistory()
+    // Quickshell's peak stream needs both front channels. Prefer a compatible
+    // app stream for Pro Audio inputs, then try the microphone itself.
+    function stereo(node) {
+        const channels = node?.audio?.channels
+        return channels?.includes(PwAudioChannel.FrontLeft) && channels.includes(PwAudioChannel.FrontRight)
+    }
+    readonly property var targets: inputs.map(input =>
+        captures.find(group => group.source === input && stereo(group.target))?.target
+            ?? (stereo(input) ? input : null))
+    readonly property bool levelAvailable: inputs.every((input, i) => input?.audio?.muted || !!targets[i])
+    onLevelAvailableChanged: resetHistory()
+
     readonly property Instantiator meters: Instantiator {
         model: feed.inputs
         delegate: PwNodePeakMonitor {
             required property var modelData
-            // Meter the app side of the route. Pro Audio devices can expose AUX
-            // channels that Quickshell cannot match to its stereo peak stream.
-            node: feed.captures.find(group => group.source === modelData)?.target ?? null
+            required property int index
+            node: feed.targets[index] ?? null
             enabled: !!node && !!modelData?.audio && !modelData.audio.muted
             // Keep brief peaks that fall between display samples.
             onPeakChanged: if (enabled) feed.pending = Math.max(feed.pending, peak)
@@ -67,7 +78,7 @@ CaptureFeed {
     readonly property Timer sampler: Timer {
         interval: feed.sampleMs
         repeat: true
-        running: feed.inputs.length > 0 && !feed.muted
+        running: feed.inputs.length > 0 && feed.levelAvailable && !feed.muted
         onTriggered: {
             let peak = feed.pending
             feed.pending = 0

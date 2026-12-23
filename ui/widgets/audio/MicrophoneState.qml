@@ -24,7 +24,7 @@ WidgetState {
                 tint: root.tint
             }
             MicrophoneWave {
-                visible: face.width >= root.activityIndicatorWidth && !root.panelOpen
+                visible: face.width >= root.activityIndicatorWidth && !root.panelOpen && root.feed.levelAvailable
                 anchors.right: parent.right
                 width: 26; height: parent.height
                 feed: root.feed
@@ -32,14 +32,14 @@ WidgetState {
                 motionEnabled: root.tones.motionEnabled
             }
             Text {
-                visible: face.width >= root.activityIndicatorWidth && root.panelOpen
+                visible: face.width >= root.activityIndicatorWidth && (root.panelOpen || !root.feed.levelAvailable)
                 anchors.right: parent.right
                 anchors.verticalCenter: parent.verticalCenter
                 font.family: root.tones.family
                 font.pixelSize: 13
                 font.bold: true
                 color: root.tint
-                text: "Mic"
+                text: root.panelOpen ? "Mic" : "N/A"
             }
         }
     }

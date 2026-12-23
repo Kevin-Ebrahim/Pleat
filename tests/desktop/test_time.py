@@ -753,9 +753,9 @@ islands:
         def activities():
             return json.loads(self.ipc("status").stdout).get("activities")
 
-        def listen(name):
+        def listen(name, channels=2):
             proc = subprocess.Popen(["pw-cat", "-r", "--target", "TestMic", "--properties",
-                                     "application.name=" + name, "--raw", "-"], env=self.env,
+                                     "application.name=" + name, "--channels", str(channels), "--raw", "-"], env=self.env,
                                     stdout=subprocess.DEVNULL, stderr=self.log)
             self.addCleanup(proc.wait, 5)
             self.addCleanup(proc.terminate)
@@ -772,8 +772,20 @@ islands:
         self.wait_for(activities)
         self.wait_for(lambda: "TestMic" in subprocess.check_output(["pw-link", "-o"], env=self.env, text=True))
         self.assertIsNone(activities()["left"]["current"])
-        first = listen("Discord")
+        mono = listen("Mono", 1)
         self.wait_for(lambda: activities()["shortcut"] == "Mute microphone")
+        self.wait_for(lambda: self.drive("island:N/A") == "yes")
+        self.wait_for(lambda: self.drive("activity:ready") == "yes")
+        self.drive("activity:left")
+        self.wait_for(lambda: self.drive("text:Level unavailable") == "yes")
+        self.drive("activity:left")
+        first = listen("Discord")
+        signal = tone(16000)
+        self.wait_for(lambda: int(self.drive("wave")) >= 17)
+        self.assertNotIn("missing channels present in capture stream", (self.home / "test.log").read_text())
+        mono.terminate()
+        signal.terminate()
+        signal.wait(timeout=3)
         self.wait_for(lambda: self.drive("wave") == "2")
         self.assertEqual(self.drive("island:Mute"), "yes")
         soft = tone(30)

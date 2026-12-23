@@ -9,19 +9,19 @@ CapturePanel {
     MicrophoneWave {
         anchors.horizontalCenter: parent.horizontalCenter
         width: Math.min(parent.width, 231); height: 54
-        visible: root.capture.active
+        visible: root.capture.active && root.feed.levelAvailable
         ink: root.feed.muted ? root.tones.muted : root.tones.accent
         feed: root.feed
         motionEnabled: root.tones.motionEnabled
     }
     Text {
-        visible: !root.capture.active
+        visible: !root.capture.active || !root.feed.levelAvailable
         width: parent.width
         horizontalAlignment: Text.AlignHCenter
         font.family: root.tones.family
         font.pixelSize: 13
         color: root.tones.muted
-        text: "No microphone in use"
+        text: root.capture.active ? "Level unavailable" : "No microphone in use"
     }
     Repeater {
         model: root.feed.inputs
