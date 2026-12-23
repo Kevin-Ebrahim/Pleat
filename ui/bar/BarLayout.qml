@@ -180,10 +180,24 @@ Item {
         y: Style.top
     }
 
+    // Badges are clock children and can extend outside its input region.
+    component BadgeRegion: MemberRegion {
+        x: root.x + (clock.x + member.x) * root.scale
+        y: (clock.y + member.y) * root.scale
+        width: member.visible ? member.width * root.scale : 0
+    }
+
     BarClock {
         id: clock
         z: 1
-        readonly property Region hitRegion: MemberRegion { member: clock }
+        readonly property Region hitRegion: MemberRegion {
+            member: clock
+            regions: [
+                BadgeRegion { member: clock.leadingBadge },
+                BadgeRegion { member: clock.splitBadge },
+                BadgeRegion { member: clock.trailingBadge }
+            ]
+        }
         onKeyboardTargetChanged: if (!keyboardTarget) root.navigating = false
         onVisibleChanged: if (!visible) root.navigating = false
         timeWidget: root.findWidget("bar.clock")

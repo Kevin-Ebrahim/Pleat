@@ -67,14 +67,34 @@ defaults: {popup: {duration: 0}}
                         keys.mouseClick(clock.clockLabel, 3, clock.clockLabel.height / 2)
                         return "ok"
                     }
+                    if (id === "hold" || id === "release") {
+                        const hit = find(bar, item => item instanceof ActivityEnd && item.leading).keyTarget
+                        if (id === "hold") keys.mousePress(hit, 12, hit.height / 2, Qt.MiddleButton)
+                        else keys.mouseRelease(hit, 12, hit.height / 2, Qt.MiddleButton)
+                        return String(hit.pressed)
+                    }
+                    if (id === "masked") {
+                        // QtTest delivers clicks even outside the compositor's input mask.
+                        const badge = find(bar, item => item instanceof ActivityBadge)
+                        if (!badge) return "false"
+                        const point = badge.mapToItem(null, badge.width / 2, badge.height / 2)
+                        function covers(region) {
+                            return (region.x <= point.x && point.x < region.x + region.width
+                                && region.y <= point.y && point.y < region.y + region.height)
+                                || region.regions.some(covers)
+                        }
+                        return String(covers(panel.mask))
+                    }
                     if (id === "clear" || id === "feedbackClear") {
                         const island = find(bar, item => item instanceof BarClock)
                         if (island.feedback.showing !== (id === "feedbackClear")) return "false"
                         const reading = island.feedback.showing ? island.feedback.meter : clock.clockLabel
                         const start = reading.mapToItem(island, 0, 0).x
                         const badges = island.children.filter(item => item.visible && item instanceof ActivityBadge)
-                        return String(badges.length === Number(arg) && badges.every(badge => badge.leading
-                            ? badge.x + badge.width <= start : badge.x >= start + reading.width))
+                        const ends = island.children.filter(item => item.visible && item instanceof ActivityEnd)
+                        return String(badges.length === Number(arg) && badges.every(badge =>
+                            (badge.leading ? badge.x + badge.width <= start : badge.x >= start + reading.width)
+                            && ends.every(end => end.x + end.width <= badge.x || badge.x + badge.width <= end.x)))
                     }
                     if (id === "badge") {
                         const badge = find(bar, item => item instanceof ActivityBadge
@@ -704,6 +724,7 @@ islands:
   - {position: center, widgets: [timer]}
   - position: center
     padding: 0
+    background: transparent
     widgets: [bar.clock]
     dynamic: {activities: [timer]}
   - {position: center, widgets: [calendar]}
@@ -723,10 +744,12 @@ islands:
         self.drive("click:timer")
         self.wait_for(lambda: self.drive("activity:clear:1") == "true")
         self.assertEqual(layout()[-2:], idle[-2:])
+        self.assertEqual(self.drive("activity:masked"), "true")
         self.env["SWAYSOCK"] = str(next(self.home.glob("sway-ipc.*.sock")))
         subprocess.run(["swaymsg", "-q", "output HEADLESS-1 mode 230x720"], env=self.env, check=True)
         self.wait_for(lambda: layout()[-1]["x"] < 230)
         self.assertEqual(self.drive("activity:clear:1"), "true")
+        self.assertEqual(self.drive("activity:masked"), "true")
         self.drive("activity:digit")
         self.wait_for(lambda: self.drive("popup") == "calendar@bar.clock")
 
@@ -746,6 +769,7 @@ defaults: {popup: {duration: 0}}
 islands:
   - {position: left, widgets: [timer]}
   - position: center
+    padding: 24
     widgets: [bar.clock]
     dynamic: {activities: [recording, microphone, camera], feedback: [audio], feedback_ms: 5000}
   - {position: right, widgets: [audio]}
@@ -790,6 +814,7 @@ islands:
         self.wait_for(lambda: "TestMic" in subprocess.check_output(["pw-link", "-o"], env=self.env, text=True))
         self.start("pw-cat", "-r", "--target", "TestMic", "--raw", "/dev/null")
         self.wait_for(lambda: activities()["waiting"] == ["microphone"])
+        self.assertEqual(self.drive("activity:clear:1"), "true")
         deadline = str(int(time.time() * 1000) + 5000)
         self.assertEqual(self.ipc("showOsd", "microphone-muted", "0", deadline).stdout.strip(), "shown")
         self.wait_for(lambda: self.drive("activity:feedbackClear:3") == "true")
@@ -801,6 +826,43 @@ islands:
         subprocess.run(["pw-link", "-d", "Lens", "Firefox"], env=self.env, check=True)
         self.wait_for(lambda: self.drive("popup") == "")
         self.assertNotIn("camera", str(activities()))
+
+    def test_held_unmute_does_not_follow_a_replacement_microphone(self):
+        self.start_pipewire()
+        self.layout.write_text("""
+reduced_motion: true
+defaults: {popup: {duration: 0}}
+islands:
+  - {position: center, widgets: [bar.clock], dynamic: {activities: [microphone]}}
+""")
+        for name in ("Alpha", "Beta"):
+            self.start("pw-loopback", "-c", "2", "-i", f"media.class=Audio/Sink node.name=Feed{name}",
+                       "-o", f"media.class=Audio/Source node.name={name}")
+
+        def shortcut():
+            return (json.loads(self.ipc("status").stdout).get("activities") or {}).get("shortcut")
+
+        def inputs():
+            nodes = json.loads(subprocess.check_output(["pw-dump"], env=self.env))
+            ids = [str(node["id"]) for node in nodes if node["type"] == "PipeWire:Interface:Node"
+                   and node["info"]["props"].get("node.name") in ("Alpha", "Beta")]
+            return ids if len(ids) == 2 else None
+
+        ids = self.wait_for(inputs)
+        for node in ids:
+            subprocess.run(["wpctl", "set-mute", node, "1"], env=self.env, check=True)
+        first = self.start("pw-cat", "-r", "--target", "Alpha", "--raw", "/dev/null")
+        self.wait_for(lambda: shortcut() == "Unmute microphone")
+        self.wait_for(lambda: self.drive("activity:ready") == "yes")
+        self.assertEqual(self.drive("activity:hold"), "true")
+        self.start("pw-cat", "-r", "--target", "Beta", "--raw", "/dev/null")
+        self.wait_for(lambda: shortcut() == "Manage microphones")
+        first.terminate()
+        self.wait_for(lambda: shortcut() == "Unmute microphone")
+        self.assertEqual(self.drive("activity:release"), "false")
+        self.assertEqual(shortcut(), "Unmute microphone")
+        for node in ids:
+            self.assertIn("MUTED", subprocess.check_output(["wpctl", "get-volume", node], env=self.env, text=True))
 
     def test_microphone_wave_follows_capture_and_does_not_monitor_itself(self):
         self.start_pipewire()

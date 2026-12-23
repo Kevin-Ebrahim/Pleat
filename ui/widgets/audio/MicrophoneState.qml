@@ -45,6 +45,8 @@ WidgetState {
     }
     activityShortcut: ActivityShortcut {
         opensPanel: !root.single
+        // A different input can take over while the same mute action is held.
+        actionId: root.single ? (root.single.properties["object.serial"] ?? root.single.id) + ":" + text : label
         text: opensPanel ? "" : root.feed.muted ? "Unmute" : "Mute"
         textSample: opensPanel ? "" : "Unmute"
         label: opensPanel ? "Manage microphones" : text + " microphone"

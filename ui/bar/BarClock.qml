@@ -40,7 +40,10 @@ Item {
     readonly property bool usingShortcut: !!rightEnd.shortcut && rightEnd.interacting
     readonly property real room: dynamic?.room ?? 0
     readonly property real outer: Math.max(8, 14 - padding)
-    readonly property real overlap: Math.min(4, Math.floor((restingWidth - (label?.width ?? 0)) / 2) - 22)
+    // Both the readings and the badges start from the text, independent of island padding.
+    readonly property real labelMargin: (restingWidth - (label?.width ?? 0)) / 2
+    readonly property real badgeEdge: labelMargin - Style.activityInset
+    readonly property real overlap: Math.min(4, Math.floor(badgeEdge) - 2)
     // The switcher sizes itself around the resting ends, so it cannot constrain them.
     readonly property real available: Math.max(0, (panelActive && !stackOpen && host.joined
         ? Math.min(room, openExtension) : room) - outer + overlap)
@@ -113,6 +116,9 @@ Item {
     // margin keeps its existing overflow menu for everything else.
     readonly property bool splitBadges: !!badges[2]?.provider?.indicatorPriority
     readonly property var trailingBadges: badges.filter((_, i) => i > 0 && !(splitBadges && i === 2))
+    readonly property alias leadingBadge: leftBadge
+    readonly property alias trailingBadge: rightBadge
+    readonly property alias splitBadge: lowerBadge
     ActivityBadge {
         id: leftBadge
         clock: root
