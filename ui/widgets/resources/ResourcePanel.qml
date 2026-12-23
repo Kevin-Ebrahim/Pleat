@@ -141,7 +141,6 @@ Column {
                     font.family: root.tones.family
                     font.pixelSize: 12
                     font.bold: option.current
-                    font.underline: option.current
                     color: root.tones.ink
                     text: option.modelData.toUpperCase()
                 }
