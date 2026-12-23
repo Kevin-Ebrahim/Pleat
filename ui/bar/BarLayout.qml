@@ -47,7 +47,7 @@ Item {
         for (const button of providers) {
             if (button?.visible) widths[button.spec.id] = button.width
         }
-        const minimum = (clock.label?.width ?? 0) + 2 * Style.activityInset
+        const minimum = (clock.label?.width ?? 0) + 2 * Style.clockBadgeMargin
         return Layout.arrange(Style.config.islands ?? [], widths, width, Style.bar.gap ?? 8, minimum)
     }
 
