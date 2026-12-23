@@ -113,7 +113,16 @@ Column {
             }
             Grid {
                 id: cores
-                property int hoveredIndex: -1
+                HoverHandler { id: hover }
+                readonly property int hoveredIndex: {
+                    if (!hover.hovered || !values.length) return -1
+                    // Split each gutter at its midpoint, including between wrapped rows.
+                    const pos = hover.point.position
+                    const rows = Math.ceil(values.length / columns)
+                    const column = Math.floor((pos.x + spacing / 2) * columns / (width + spacing))
+                    const row = Math.floor((pos.y + spacing / 2) * rows / (height + spacing))
+                    return row * columns + column
+                }
                 readonly property var values: root.info.cores ?? []
                 columns: Math.max(1, Math.min(values.length, Math.floor(root.width / 18)))
                 spacing: 3
@@ -154,12 +163,6 @@ Column {
                             horizontalAlignment: Text.AlignHCenter
                             font.pixelSize: 10
                             text: String(bar.index + 1)
-                        }
-                        HoverHandler {
-                            onHoveredChanged: {
-                                if (hovered) cores.hoveredIndex = bar.index
-                                else if (cores.hoveredIndex === bar.index) cores.hoveredIndex = -1
-                            }
                         }
                     }
                 }

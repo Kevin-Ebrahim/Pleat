@@ -43,6 +43,20 @@ defaults: {popup: {duration: 0}}
                 if (kind === "thread") {
                     const bar = find(sheet, item => item.index === 0 && Number.isFinite(item.load))
                     if (!bar) return "missing"
+                    if (value === "sweep") {
+                        if (bar.parent.columns === 1) return "ok"
+                        const midpoint = bar.width + bar.parent.spacing / 2
+                        for (const direction of [1, -1]) {
+                            for (let step = -4; step <= 4; ++step) {
+                                const x = midpoint + direction * step
+                                keys.mouseMove(bar, x, bar.height / 2)
+                                const prefix = step === 0 ? "Thread " : x < midpoint ? "Thread 1 ·" : "Thread 2 ·"
+                                if (!find(sheet, item => item.text?.startsWith?.(prefix)))
+                                    return "expected " + prefix + " at " + x
+                            }
+                        }
+                        return "ok"
+                    }
                     if (value === "leave") {
                         keys.mouseMove(find(sheet, item => item.text === "CPU load"))
                         return find(sheet, item => item.text?.endsWith?.(" threads")) ? "ok" : "waiting"
@@ -95,8 +109,9 @@ defaults: {popup: {duration: 0}}
         self.assertGreater(combined["ram"]["total"], 0)
         click("bar:open")
         expect("CPU load")
-        for action in ("thread", "thread:leave"):
-            self.wait_for(lambda: self.ipc("drive", action).stdout.strip() == "ok")
+        self.wait_for(lambda: self.ipc("drive", "thread").stdout.strip() == "ok")
+        click("thread:sweep")
+        click("thread:leave")
         click("dial:ram")
         expect("Reclaimable")
         click("tab:Apps")
