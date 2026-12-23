@@ -12,6 +12,10 @@ Item {
     readonly property var workspace: strip.local[number]
     readonly property var windows: workspace?.toplevels.values ?? []
     readonly property bool occupied: windows.length > 0
+    readonly property var activeWindow: windows.find(window => window.activated) ?? null
+    property var lastUsed: null
+    onActiveWindowChanged: if (activeWindow) lastUsed = activeWindow
+    onWindowsChanged: if (!windows.includes(lastUsed)) lastUsed = activeWindow
     readonly property bool urgent: workspace?.urgent ?? false
     readonly property bool current: number === strip.current
     readonly property string label: Workspace.label(number, strip.indicator, strip.skin.labels)
