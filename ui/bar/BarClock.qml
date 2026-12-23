@@ -29,7 +29,7 @@ Item {
 
     readonly property real needed: Math.max(40, (label?.width ?? 0) / 2 + 48 - restingWidth / 2)
     readonly property real reveal: panelActive ? host.reveal * (host.moving ? host.motion.reveal : 1) : 0
-    readonly property real padding: dynamic?.surface.style.padding ?? 9
+    readonly property real padding: dynamic?.surface.padding ?? 0
     readonly property real targetExtension: (host.targetWidth - restingWidth) / 2 - padding
     readonly property real openExtension: host.switchingPages
         ? (host.fullWidth - restingWidth) / 2 - padding : targetExtension

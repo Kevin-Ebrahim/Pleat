@@ -21,6 +21,7 @@ CapturePanel 1.0 widgets/CapturePanel.qml
 ActivityShortcut 1.0 widgets/ActivityShortcut.qml
 ActivityBadge 1.0 bar/ActivityBadge.qml
 ActivityEnd 1.0 bar/ActivityEnd.qml
+BarPill 1.0 bar/BarPill.qml
 BarClock 1.0 bar/BarClock.qml
 PreviewFeedback 1.0 PreviewFeedback.qml
 WidgetLoader 1.0 WidgetLoader.qml

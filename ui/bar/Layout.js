@@ -9,10 +9,10 @@ function arrange(islands, widths, available, spacing) {
     for (const island of islands) {
         const members = island.widgets.filter(id => widths[id] > 0)
         if (!members.length) continue
-        const padding = island.style.padding ?? 9
+        const padding = island.style.padding ?? 0
         const gap = island.style.gap ?? 0
         const width = members.reduce((sum, id) => sum + widths[id], 2 * padding) + (members.length - 1) * gap
-        const surface = { id: island.id, shape: island.shape, style: island.style, members, width }
+        const surface = { id: island.id, shape: island.shape, style: island.style, members, width, padding }
         if (island.dynamic) dynamic = Object.assign({surface}, island.dynamic)
         surfaces.push(surface)
         lanes[island.position].push(surface)
@@ -48,7 +48,7 @@ function arrange(islands, widths, available, spacing) {
     function place(lane, x) {
         for (const group of lane) {
             group.x = x
-            let offset = x + (group.style.padding ?? 9)
+            let offset = x + group.padding
             for (const id of group.members) {
                 items[id] = offset
                 offset += widths[id] + (group.style.gap ?? 0)

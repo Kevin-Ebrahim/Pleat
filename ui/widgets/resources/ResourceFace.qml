@@ -43,16 +43,9 @@ Row {
                 anchors.fill: parent
                 down: hit.pressed && hit.containsMouse
                 motionEnabled: root.source.tones.motionEnabled
-                Surface {
-                    id: pill
-                    anchors.fill: parent
-                    anchors.margins: Style.pillInset
+                BarPill {
                     skin: hit.paint
-                    baseColor: Qt.alpha(Style.line, 0)
-                    ColorFade { id: topFade; target: pill.topFill; motionEnabled: root.source.tones.motionEnabled }
-                    ColorFade { id: bottomFade; target: pill.bottomFill; motionEnabled: root.source.tones.motionEnabled }
-                    color: topFade.value
-                    bottomColor: bottomFade.value
+                    motionEnabled: root.source.tones.motionEnabled
                 }
                 Row {
                     id: row
@@ -83,6 +76,7 @@ Row {
                         visible: !hit.combined
                         anchors.verticalCenter: parent.verticalCenter
                         family: root.spec.font ?? Style.family
+                        transform: Translate { x: label.visible ? Style.pillIconOffset(label) : 0 }
                         icon: root.source.symbolFor(hit.key)
                         fallback: hit.key[0].toUpperCase()
                         size: root.spec.size ?? 18
@@ -98,7 +92,7 @@ Row {
                         font.pixelSize: root.spec.font_size ?? 13
                         color: hit.paint.labelColor
                         text: root.source.percentage(hit.key)
-                        TextMetrics { id: reserve; text: "100%"; font: label.font }
+                        TextMetrics { id: reserve; text: root.source.labelSample; font: label.font }
                     }
                 }
             }

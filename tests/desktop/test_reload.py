@@ -265,7 +265,9 @@ widgets: {reps: {settings: {increment: 4}}}
         self.expect(1, ["audio", "network"], True, "pleat.yaml")
         self.layout.write_text("islands: [{widgets: [audio]}, {widgets: [network]}]")
         self.expect(2, ["audio", "network"], True)
-        self.assertEqual(len(self.status()["layout"]["islands"]), 4)
+        groups = self.status()["layout"]["islands"]
+        self.assertEqual(len(groups), 4)
+        self.assertEqual([group["width"] for group in groups[-2:]], [36, 36])
 
     def test_profile_override_survives_reload_and_missing_file(self):
         self.layout.write_text("islands: [{widgets: [network]}]\nprofiles: {desk: desk.yaml}")
@@ -838,7 +840,7 @@ widgets: {audio: {popup: {duration: 0}}}
         def neighbour():
             # Capture the left button on the 1280 px test output. Ignore the
             # speaker itself because it highlights while its popup is open.
-            left = 1280 - 14 - 9 - 2 * 36
+            left = 1280 - 14 - 2 * 36
             return subprocess.check_output(
                 ["grim", "-t", "ppm", "-g", f"{left},10 36x36", "-"], env=self.env, timeout=3
             )
@@ -906,7 +908,7 @@ widgets: {reading: {active_icon: "./reading.svg"}}
 
         # Compare the existing glyph with one first loaded in the new font.
         def glyph(index):
-            left = 1280 - 14 - 9 - (index + 1) * 36 + 6
+            left = 1280 - 14 - (index + 1) * 36 + 6
             return subprocess.check_output(
                 ["grim", "-t", "ppm", "-g", f"{left},16 24x24", "-"], env=self.env, timeout=3
             ).split(b"\n", 3)[3]
