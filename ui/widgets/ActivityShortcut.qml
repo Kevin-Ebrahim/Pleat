@@ -2,6 +2,7 @@ import QtQuick
 
 QtObject {
     required property string label
+    property string actionId: label
     required property string icon
     required property string fallback
     property string text: ""

@@ -22,6 +22,7 @@ WidgetState {
         }
     }
     activityShortcut: ActivityShortcut {
+        actionId: root.reading?.session ?? ""
         label: RecordingFeed.stopping ? "Stopping recording" : "Stop recording"
         icon: "󰓛"
         fallback: "■"

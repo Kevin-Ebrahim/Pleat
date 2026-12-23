@@ -40,6 +40,7 @@ CapturePanel {
         tones: root.tones
         backgroundColor: Qt.alpha(tones.accent, 0.14)
         labelColor: tones.accent
+        actionId: root.capture.activityShortcut.actionId
         label: root.capture.activityShortcut.label
         enabled: root.capture.activityShortcut.enabled
         onActivated: RecordingFeed.stop()

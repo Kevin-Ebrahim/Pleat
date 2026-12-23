@@ -108,9 +108,20 @@ defaults: {popup: {duration: 0}}
                     }
                 }
                 const page = popup.currentPage?.item
-                if (op === "chooseActivity") {
+                if (op === "popupDuration") return String(popup.options.duration)
+                if (op === "session") return RecordingFeed.reading?.session ?? ""
+                if (op === "stopPress" || op === "stopRelease") {
+                    const button = id === "panel" ? find(page, item => item instanceof PanelButton && item.label === "Stop recording")
+                        : find(bar, item => item instanceof ActivityEnd && !item.leading)?.keyTarget
+                    if (!button?.enabled) return "missing"
+                    if (op === "stopPress") keys.mousePress(button)
+                    else keys.mouseRelease(button)
+                    return String(button.pressed)
+                }
+                if (op === "chooseActivity" || op === "activityReady") {
                     const row = find(page, item => item.choose && item.label === id)
-                    if (!row) return "missing"
+                    if (op === "activityReady") return String(!!row?.enabled && popup.viewport.enabled)
+                    if (!row?.enabled) return "missing"
                     keys.mouseClick(row)
                     return "ok"
                 }
@@ -876,6 +887,24 @@ islands:
         reading = self.drive("probe:recording")
         self.assertRegex(reading, r"^02:4[3-9]$")
         self.wait_for(lambda: self.drive("probe:recording") != reading)
+
+        def replace_during_press(control):
+            self.assertEqual(self.drive("stopPress:" + control), "true")
+            replacement = self.start(self.home / "wf-recorder", "60")
+            tmp = self.home / "replacement"
+            tmp.write_text(str(replacement.pid))
+            tmp.replace(marker)
+            self.wait_for(lambda: self.drive("session").startswith(str(replacement.pid) + "-"))
+            self.assertEqual(self.drive("stopRelease:" + control), "false")
+            return replacement
+
+        replace_during_press("shortcut")
+        self.drive("activity:left")
+        self.wait_for(lambda: self.drive("text:Screen recording") == "yes")
+        recorder = replace_during_press("panel")
+        self.drive("activity:left")
+        self.wait_for(lambda: self.drive("popup") == "")
+        self.assertFalse((self.home / "requests").exists())
         self.drive("activity:right")
         self.wait_for(lambda: (self.home / "requests").exists())
         self.assertEqual(self.drive("popup"), "")
@@ -905,8 +934,10 @@ islands:
         self.wait_for(lambda: activities()["waiting"] == ["recording"])
         self.drive("activity:badge:right")
         self.assertEqual(self.drive("popup"), "bar.activities.more@bar.clock")
+        self.assertEqual(self.drive("popupDuration"), "0")
+        self.wait_for(lambda: self.drive("activityReady:Timer") == "true")
         self.drive("chooseActivity:Timer")
-        self.assertEqual(self.drive("popup"), "timer@bar.clock")
+        self.wait_for(lambda: self.drive("popup") == "timer@bar.clock")
         self.drive("activity:badge")
         self.assertEqual(self.drive("popup"), "recording@bar.clock")
         recorder.terminate()

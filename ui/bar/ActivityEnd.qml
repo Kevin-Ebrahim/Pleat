@@ -106,7 +106,7 @@ Item {
         onPressed: {
             pressedTarget = end.current
             pressedShortcut = end.shortcut
-            pressedAction = action?.label ?? ""
+            pressedAction = action?.actionId ?? ""
         }
         onClicked: mouse => {
             if (pressedTarget !== end.current || pressedShortcut !== end.shortcut) return
@@ -115,7 +115,7 @@ Item {
                 return
             }
             const quick = mouse.button === Qt.MiddleButton
-            if ((quick || end.shortcut) && pressedAction !== action?.label) return
+            if ((quick || end.shortcut) && pressedAction !== action?.actionId) return
             activate(true, quick)
         }
         Keys.onReturnPressed: activate(false)
