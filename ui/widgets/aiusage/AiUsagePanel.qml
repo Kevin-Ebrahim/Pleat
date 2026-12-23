@@ -127,11 +127,6 @@ Column {
                     activeFocusOnTab: activeFocus || chosen
                     radius: 6
                     onActivated: byPointer => root.choose(index, byPointer)
-                    PanelHint {
-                        tones: root.tones
-                        label: button.label
-                        requested: button.hovered && !button.pressed
-                    }
                     Rectangle {
                         anchors.horizontalCenter: parent.horizontalCenter
                         y: 74 - height
