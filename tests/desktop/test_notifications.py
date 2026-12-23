@@ -155,6 +155,9 @@ esac
                         pointer.keyClick(Qt.Key_Return)
                         return item.label === "Clear all" && shown("Note 0") ? "ok" : "pending"
                     }
+                    if (action === "Popups dismissed" && item.Accessible.name === action)
+                        return item.content.some(child => child.fallback === "✓")
+                            && !item.content.some(child => child instanceof PanelHint && child.active) ? "ok" : "waiting"
                     if (item.label === action || (item.activated && item.Accessible.name === action)) {
                         if (!item.enabled || item.busy) return "disabled"
                         if (item.toggled) item.activate()

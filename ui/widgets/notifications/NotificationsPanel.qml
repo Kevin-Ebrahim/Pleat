@@ -203,7 +203,7 @@ Column {
             width: height
             tones: root.tones
             label: ""
-            Accessible.name: "Dismiss popups"
+            Accessible.name: confirmation.running ? "Popups dismissed" : "Dismiss popups"
             enabled: !root.stateSource.unavailable
             onActivated: if (!confirmation.running) root.stateSource.request("dismissAll")
             Glyph {
@@ -213,26 +213,10 @@ Column {
                 fallback: confirmation.running ? "✓" : "×"
                 tint: confirmation.running ? root.tones.accent : root.tones.ink
             }
-            Timer {
-                id: hint
-                interval: 400
-                running: dismiss.hovered && dismiss.visible && !confirmation.running
-            }
-        }
-        Rectangle {
-            id: tooltip
-            visible: confirmation.running || (dismiss.visible && (dismiss.activeFocus || (dismiss.hovered && !hint.running)))
-            anchors.bottom: parent.top
-            anchors.bottomMargin: 2
-            x: Math.min(parent.width - width, dismiss.x + (dismiss.width - width) / 2)
-            width: caption.implicitWidth + 16; height: 24; radius: 7
-            color: root.tones.paper
-            border.color: root.tones.line
-            Caption {
-                id: caption
-                anchors.centerIn: parent
-                text: confirmation.running ? "Popups dismissed" : dismiss.Accessible.name
-                color: confirmation.running ? root.tones.accent : root.tones.ink
+            PanelHint {
+                tones: root.tones
+                label: dismiss.Accessible.name
+                requested: !confirmation.running && !dismiss.pressed && (dismiss.hovered || dismiss.activeFocus)
             }
         }
         PanelButton {

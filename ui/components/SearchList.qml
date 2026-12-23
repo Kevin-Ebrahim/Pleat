@@ -118,7 +118,10 @@ Column {
         visible: count > 0
         width: root.width
         spacing: root.rowSpacing
-        height: Math.max(0, Math.min(count, 5) * (root.rowHeight + spacing) - spacing)
+        readonly property real extraHeight: Math.max(0, (currentItem?.height ?? 0) - root.rowHeight)
+        onExtraHeightChanged: if (extraHeight > 0) Qt.callLater(revealCurrent)
+        height: Math.max(0, Math.min(count * (root.rowHeight + spacing) + extraHeight,
+                                    5 * (root.rowHeight + spacing)) - spacing)
         clip: true
         boundsBehavior: Flickable.StopAtBounds
         activeFocusOnTab: true

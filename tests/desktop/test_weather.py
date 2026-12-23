@@ -40,8 +40,8 @@ widgets:
         cities.write_text(json.dumps([
             dict(id=1, name="Cape Town", admin1="Western Cape", country="South Africa",
                  latitude=-33.92, longitude=18.42),
-            dict(id=2, name="Cape Coral", admin1="Florida", country="United States",
-                 latitude=26.56, longitude=-81.95),
+            dict(id=2, name="Cape Coral with a very long name that wraps across several lines",
+                 admin1="Florida", country="United States", latitude=26.56, longitude=-81.95),
         ]))
         helper = self.home / "helper"
         helper.write_text(f"""#!/bin/sh
@@ -99,6 +99,14 @@ fi
                 if (action === "end") keys.keyClick(Qt.Key_End)
                 if (action === "back") keys.keyClick(Qt.Key_Backtab)
                 if (action === "tab") keys.keyClick(Qt.Key_Tab)
+                if (action === "up") keys.keyClick(Qt.Key_Up)
+                if (action === "wrapped") {
+                    const button = slot.page.Window.activeFocusItem
+                    const labels = button.content.find(child => child instanceof Column)
+                    const city = labels.children[0]
+                    return String(city.lineCount > 1 && !city.truncated && labels.height <= button.height
+                        && !button.content.some(child => child instanceof PanelHint && child.active))
+                }
                 if (action === "down") keys.keyClick(Qt.Key_Down)
                 if (action === "enter") keys.keyClick(Qt.Key_Return)
                 if (action === "alert") return String(bar.islandFeedback.completion.clickable)
@@ -217,6 +225,9 @@ fi
         probe("enter")
         self.wait_for(lambda: probe("count") == "2")
         probe("down")
+        probe("down")
+        self.wait_for(lambda: probe("wrapped") == "true")
+        probe("up")
         probe("enter")
         self.wait_for(lambda: probe("city") == "Cape Town" and probe("ready") == "true")
         self.assertEqual((self.home / "coordinates").read_text().strip(), "-33.92 18.42")
