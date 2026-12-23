@@ -105,9 +105,15 @@ Column {
         Column {
             spacing: 7
             Stat { visible: Number.isFinite(root.info.watts); name: "Package power"; value: (root.info.watts ?? 0).toFixed(1) + " W" }
-            Stat { name: "CPU load"; value: cores.values.length + " threads" }
+            Stat {
+                name: "CPU load"
+                value: Number.isFinite(cores.values[cores.hoveredIndex])
+                    ? "Thread " + (cores.hoveredIndex + 1) + " · " + cores.values[cores.hoveredIndex] + "%"
+                    : cores.values.length + " threads"
+            }
             Grid {
                 id: cores
+                property int hoveredIndex: -1
                 readonly property var values: root.info.cores ?? []
                 columns: Math.max(1, Math.min(values.length, Math.floor(root.width / 18)))
                 spacing: 3
@@ -149,11 +155,11 @@ Column {
                             font.pixelSize: 10
                             text: String(bar.index + 1)
                         }
-                        HoverHandler { id: hover }
-                        PanelHint {
-                            tones: root.tones
-                            requested: hover.hovered && Number.isFinite(bar.load)
-                            label: "Thread " + (bar.index + 1) + " · " + bar.load + "%"
+                        HoverHandler {
+                            onHoveredChanged: {
+                                if (hovered) cores.hoveredIndex = bar.index
+                                else if (cores.hoveredIndex === bar.index) cores.hoveredIndex = -1
+                            }
                         }
                     }
                 }

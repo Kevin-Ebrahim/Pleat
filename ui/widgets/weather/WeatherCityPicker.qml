@@ -70,7 +70,7 @@ SearchList {
         readonly property string detail: entry.id === 0 ? "Configured location"
             : [entry.admin1, entry.country].filter(Boolean).join(", ")
         width: root.width
-        height: root.rowHeight
+        height: Math.max(root.rowHeight, labels.implicitHeight + 12)
         function removeCity() {
             if (!remove.visible) return
             const id = entry.id
@@ -103,6 +103,7 @@ SearchList {
             Accessible.selected: row.current
             onActivated: byPointer => root.choose(root.results[row.index], byPointer)
             Column {
+                id: labels
                 x: Style.rowInset
                 width: parent.width - x * 2 - (row.current ? 22 : 0)
                 anchors.verticalCenter: parent.verticalCenter
@@ -112,6 +113,7 @@ SearchList {
                     width: parent.width
                     text: row.entry.name
                     textFormat: Text.PlainText
+                    wrapMode: row.activeFocus ? Text.Wrap : Text.NoWrap
                     elide: Text.ElideRight
                     font.family: root.tones.family
                     font.pixelSize: 14
@@ -123,6 +125,7 @@ SearchList {
                     width: parent.width
                     text: row.detail
                     textFormat: Text.PlainText
+                    wrapMode: row.activeFocus ? Text.Wrap : Text.NoWrap
                     elide: Text.ElideRight
                     font.family: root.tones.family
                     font.pixelSize: 11
@@ -142,7 +145,7 @@ SearchList {
             PanelHint {
                 tones: root.tones
                 label: choose.Accessible.name
-                requested: (city.truncated || region.truncated) && (choose.hovered || row.activeFocus)
+                requested: (city.truncated || region.truncated) && choose.hovered && !choose.pressed
             }
         }
     }

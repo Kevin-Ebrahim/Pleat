@@ -40,6 +40,16 @@ defaults: {popup: {duration: 0}}
                 }
                 const [kind, value] = action.split(":")
                 if (kind === "text") return find(sheet, item => item.text === value) ? "yes" : "no"
+                if (kind === "thread") {
+                    const bar = find(sheet, item => item.index === 0 && Number.isFinite(item.load))
+                    if (!bar) return "missing"
+                    if (value === "leave") {
+                        keys.mouseMove(find(sheet, item => item.text === "CPU load"))
+                        return find(sheet, item => item.text?.endsWith?.(" threads")) ? "ok" : "waiting"
+                    }
+                    keys.mouseMove(bar, bar.width / 2, bar.height / 2)
+                    return find(sheet, item => item.text === "Thread 1 · " + bar.load + "%") ? "ok" : "waiting"
+                }
                 if (kind === "icon") return find(sheet, item => item.label === value)?.icon ?? ""
                 if (kind === "apps") return find(sheet, item => item.rows?.length > 0) ? "ready" : "waiting"
                 if (kind === "launcher") {
@@ -85,6 +95,8 @@ defaults: {popup: {duration: 0}}
         self.assertGreater(combined["ram"]["total"], 0)
         click("bar:open")
         expect("CPU load")
+        for action in ("thread", "thread:leave"):
+            self.wait_for(lambda: self.ipc("drive", action).stdout.strip() == "ok")
         click("dial:ram")
         expect("Reclaimable")
         click("tab:Apps")
