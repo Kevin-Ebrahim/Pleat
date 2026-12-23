@@ -317,6 +317,9 @@ panel. The clock stays centred as the island grows or shrinks.
 | Timer | Countdown | Pause or resume |
 | Stopwatch | Elapsed time | Pause or resume |
 
+Place the clock alone in the centre lane to leave room for expanded
+readings. Other centre islands stay in place when a panel opens.
+
 When space runs out, the clock shows a small icon for each activity that
 cannot fit beside it. Click an icon to open its controls. If more than two
 activities need icons, click `+N` to see the rest. A screen recording

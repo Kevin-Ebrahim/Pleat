@@ -1,6 +1,6 @@
 // Place measured items without reparenting them. The same coordinates drive
 // the painted surfaces, input regions and popup anchors.
-function arrange(islands, widths, available, spacing) {
+function arrange(islands, widths, available, spacing, minimumClockWidth) {
     const lanes = { left: [], center: [], right: [] }
     const surfaces = []
     const items = Object.create(null)
@@ -9,7 +9,10 @@ function arrange(islands, widths, available, spacing) {
     for (const island of islands) {
         const members = island.widgets.filter(id => widths[id] > 0)
         if (!members.length) continue
-        const padding = island.style.padding ?? 0
+        // Reserve badge space before placement, even when both padding
+        // settings are zero. Activity changes must never reflow the bar.
+        const minimum = island.dynamic ? (minimumClockWidth - widths["bar.clock"]) / 2 : 0
+        const padding = Math.max(minimum, island.style.padding ?? 0)
         const gap = island.style.gap ?? 0
         const width = members.reduce((sum, id) => sum + widths[id], 2 * padding) + (members.length - 1) * gap
         const surface = { id: island.id, shape: island.shape, style: island.style, members, width, padding }
@@ -66,15 +69,18 @@ function arrange(islands, widths, available, spacing) {
     place(lanes.center, dynamic ? (width - dynamic.surface.width) / 2 - span(before) - (before.length ? gap : 0)
                                : Math.max(start, Math.min(end, Math.round((width - center) / 2))))
     place(lanes.right, right)
-    // The centre lane expands into the space between the fixed outer lanes.
-    // Keep these resting coordinates independent of the clock animation.
-    const sides = Object.create(null)
+    // Measure the free space on each side, without feeding the animated
+    // width back into placement or changing the scale of the row.
     if (dynamic) {
-        const origin = lanes.center[0].x
-        dynamic.room = Math.max(0, Math.min(origin - start, end - origin))
-        lanes.center.forEach((group, index) => {
-            for (const id of group.members) sides[id] = Math.sign(index - pivot)
-        })
+        const clock = dynamic.surface
+        let leftRoom = clock.x
+        let rightRoom = width - clock.x - clock.width
+        for (const group of surfaces) {
+            if (group === clock) continue
+            if (group.x < clock.x) leftRoom = Math.min(leftRoom, clock.x - group.x - group.width - gap)
+            else rightRoom = Math.min(rightRoom, group.x - clock.x - clock.width - gap)
+        }
+        dynamic.room = Math.max(0, Math.min(leftRoom, rightRoom))
     }
-    return { surfaces, items, sides, scale, gap, dynamic }
+    return { surfaces, items, scale, gap, dynamic }
 }

@@ -47,16 +47,8 @@ Item {
         for (const button of providers) {
             if (button?.visible) widths[button.spec.id] = button.width
         }
-        return Layout.arrange(Style.config.islands ?? [], widths, width, Style.bar.gap ?? 8)
-    }
-
-    // Move a surface and its hit targets together, including any stack button.
-    function shift(id) {
-        const side = plan.sides[id]
-        if (!side) return 0
-        const stack = side < 0 ? leftStack : rightStack
-        const extension = side < 0 ? clock.extension : clock.rightExtension
-        return side * Math.min(clock.room, Math.max(extension, stack.extent))
+        const minimum = (clock.label?.width ?? 0) + 2 * Style.activityInset
+        return Layout.arrange(Style.config.islands ?? [], widths, width, Style.bar.gap ?? 8, minimum)
     }
 
     function describe() {
@@ -163,7 +155,6 @@ Item {
             required property int index
             group: root.plan.surfaces[index] ?? {}
             readonly property bool dynamic: group.id === root.plan.dynamic?.surface.id
-            x: (group.x ?? 0) - extension + root.shift(group.members?.[0])
             extension: dynamic ? clock.extension : 0
             rightExtension: dynamic ? clock.rightExtension : 0
             readonly property real notice: dynamic ? clock.feedback.completion.height : 0
@@ -185,7 +176,7 @@ Item {
         readonly property Region hitRegion: MemberRegion { member: workspaces }
         monitor: root.monitor
         visible: root.plan.items["bar.workspaces"] !== undefined
-        x: (root.plan.items["bar.workspaces"] ?? 0) + root.shift("bar.workspaces")
+        x: root.plan.items["bar.workspaces"] ?? 0
         y: Style.top
     }
 
@@ -252,7 +243,7 @@ Item {
                 inset: slot.pillInset
                 radius: slot.hitRadius * root.scale
             }
-            x: (root.plan.items[spec.id] ?? 0) + root.shift(spec.id)
+            x: root.plan.items[spec.id] ?? 0
             y: Style.top
             popupOpen: root.host.opened && root.host.anchor === slot && (!dynamicClock || root.host.owner === slot)
             page: BarPage { target: slot; host: root.sideHost }

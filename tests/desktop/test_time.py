@@ -63,6 +63,19 @@ defaults: {popup: {duration: 0}}
                 if (op === "completion") return find(bar, item => item.text === id + " finished") ? "yes" : "no"
                 if (op === "activity") {
                     const clock = bar.findWidget("bar.clock")
+                    if (id === "digit") {
+                        keys.mouseClick(clock.clockLabel, 3, clock.clockLabel.height / 2)
+                        return "ok"
+                    }
+                    if (id === "clear" || id === "feedbackClear") {
+                        const island = find(bar, item => item instanceof BarClock)
+                        if (island.feedback.showing !== (id === "feedbackClear")) return "false"
+                        const reading = island.feedback.showing ? island.feedback.meter : clock.clockLabel
+                        const start = reading.mapToItem(island, 0, 0).x
+                        const badges = island.children.filter(item => item.visible && item instanceof ActivityBadge)
+                        return String(badges.length === Number(arg) && badges.every(badge => badge.leading
+                            ? badge.x + badge.width <= start : badge.x >= start + reading.width))
+                    }
                     if (id === "badge") {
                         const badge = find(bar, item => item instanceof ActivityBadge
                             && item.leading === (arg !== "right") && item.lower === (arg === "lower"))
@@ -682,6 +695,41 @@ islands:
         self.wait_for(lambda: slots()["left"]["current"] is None)
         self.assertIsNone(slots()["shortcut"])
 
+    def test_compact_clock_preserves_digit_clicks_and_centre_neighbours(self):
+        self.layout.write_text("""
+reduced_motion: true
+defaults: {popup: {duration: 0}}
+bar: {clock: {padding: 0, interactions: {left: "popup:calendar"}}}
+islands:
+  - {position: center, widgets: [timer]}
+  - position: center
+    padding: 0
+    widgets: [bar.clock]
+    dynamic: {activities: [timer]}
+  - {position: center, widgets: [calendar]}
+""")
+
+        def layout():
+            return json.loads(self.ipc("status").stdout)["layout"]["islands"]
+
+        self.wait_for(lambda: json.loads(self.ipc("status").stdout).get("activities"))
+        idle = layout()
+        self.drive("activity:digit")
+        self.wait_for(lambda: self.drive("popup") == "calendar@bar.clock")
+        self.assertEqual(layout(), idle)
+        self.drive("activity:digit")
+        self.drive("click:timer")
+        self.drive("Start")
+        self.drive("click:timer")
+        self.wait_for(lambda: self.drive("activity:clear:1") == "true")
+        self.assertEqual(layout()[-2:], idle[-2:])
+        self.env["SWAYSOCK"] = str(next(self.home.glob("sway-ipc.*.sock")))
+        subprocess.run(["swaymsg", "-q", "output HEADLESS-1 mode 230x720"], env=self.env, check=True)
+        self.wait_for(lambda: layout()[-1]["x"] < 230)
+        self.assertEqual(self.drive("activity:clear:1"), "true")
+        self.drive("activity:digit")
+        self.wait_for(lambda: self.drive("popup") == "calendar@bar.clock")
+
     def start_pipewire(self):
         self.env["DBUS_SESSION_BUS_ADDRESS"] = "unix:path=" + str(self.home / "bus")
         self.start("dbus-daemon", "--session", "--nofork", "--address=" + self.env["DBUS_SESSION_BUS_ADDRESS"])
@@ -696,10 +744,11 @@ islands:
 reduced_motion: true
 defaults: {popup: {duration: 0}}
 islands:
-  - {position: center, widgets: [timer]}
+  - {position: left, widgets: [timer]}
   - position: center
     widgets: [bar.clock]
-    dynamic: {activities: [recording, microphone, camera]}
+    dynamic: {activities: [recording, microphone, camera], feedback: [audio], feedback_ms: 5000}
+  - {position: right, widgets: [audio]}
 """)
 
         def activities():
@@ -741,8 +790,12 @@ islands:
         self.wait_for(lambda: "TestMic" in subprocess.check_output(["pw-link", "-o"], env=self.env, text=True))
         self.start("pw-cat", "-r", "--target", "TestMic", "--raw", "/dev/null")
         self.wait_for(lambda: activities()["waiting"] == ["microphone"])
+        deadline = str(int(time.time() * 1000) + 5000)
+        self.assertEqual(self.ipc("showOsd", "microphone-muted", "0", deadline).stdout.strip(), "shown")
+        self.wait_for(lambda: self.drive("activity:feedbackClear:3") == "true")
         self.env["SWAYSOCK"] = str(next(self.home.glob("sway-ipc.*.sock")))
         subprocess.run(["swaymsg", "-q", "output HEADLESS-1 mode 230x720"], env=self.env, check=True)
+        self.wait_for(lambda: self.drive("activity:clear:3") == "true")
         self.drive("activity:badge:lower")
         self.wait_for(lambda: self.drive("popup") == "camera@bar.clock")
         subprocess.run(["pw-link", "-d", "Lens", "Firefox"], env=self.env, check=True)
@@ -755,7 +808,7 @@ islands:
                    "-o", "media.class=Audio/Source node.name=TestMic node.description=Studio audio.position=[ AUX0 AUX1 ]")
         self.layout.write_text("""
 islands:
-  - {position: center, widgets: [timer]}
+  - {position: left, widgets: [timer]}
   - position: center
     widgets: [bar.clock]
     dynamic: {activities: [microphone]}
@@ -857,11 +910,11 @@ rm "$XDG_RUNTIME_DIR/omarchy-screenrecord-pid"
 reduced_motion: true
 defaults: {popup: {duration: 0}}
 islands:
-  - {position: center, widgets: [timer]}
+  - {position: left, widgets: [timer]}
   - position: center
     widgets: [bar.clock]
     dynamic: {activities: [timer, stopwatch, recording]}
-  - {position: center, widgets: [stopwatch]}
+  - {position: right, widgets: [stopwatch]}
 """)
 
         def activities():

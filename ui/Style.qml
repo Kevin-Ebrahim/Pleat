@@ -59,6 +59,8 @@ QtObject {
     readonly property var layoutEase: [0.77, 0, 0.175, 1, 1, 1]
 
     readonly property var bar: config.bar ?? ({})
+    readonly property int activityBadgeSize: 18
+    readonly property int activityInset: activityBadgeSize + 2
     readonly property int diameter: bar.height ?? 36
     readonly property int edge: bar.edge ?? 14
     readonly property int top: bar.top ?? 10

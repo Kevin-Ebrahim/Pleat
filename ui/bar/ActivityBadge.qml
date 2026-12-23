@@ -15,12 +15,16 @@ MouseArea {
     readonly property bool stacked: overflow && !!provider?.indicatorPriority
     readonly property WidgetState provider: sourceWidget?.provider ?? null
     readonly property real inset: (clock.restingWidth - (clock.label?.width ?? 0)) / 2 + clock.padding
-    readonly property bool tight: inset < 18 || clock.feedback.showing
-    readonly property real offset: tight ? 0 : (inset - width) / 2
+    readonly property real offset: (inset - width) / 2
     visible: overflow || !!provider
-    width: 18; height: split ? parent.height / 2 : stacked ? parent.height : width
-    x: clock.extension + (leading ? offset - clock.padding : clock.restingWidth + clock.padding - offset - width)
-    y: split ? (lower ? height : 0) : tight ? 0 : (parent.height - height) / 2
+    width: Style.activityBadgeSize
+    height: split ? parent.height / 2 : stacked ? parent.height : width
+    // Feedback occupies the centre of the expanded pill, including the
+    // resting clock margins. Keep badges at its outer edges.
+    x: clock.feedback.showing
+        ? (leading ? 2 - clock.padding : clock.width + clock.padding - width - 2)
+        : clock.extension + (leading ? offset - clock.padding : clock.restingWidth + clock.padding - offset - width)
+    y: split ? (lower ? height : 0) : (parent.height - height) / 2
     cursorShape: Qt.PointingHandCursor
     activeFocusOnTab: visible
     hoverEnabled: true
@@ -60,7 +64,7 @@ MouseArea {
             y: badge.stacked ? 3 : 0
             active: badge.visible && (!badge.overflow || badge.stacked)
             enabled: false
-            scale: badge.tight ? 0.75 : badge.split ? 0.85 : 1
+            scale: badge.split ? 0.85 : 1
             sourceComponent: badge.provider?.activityIndicator ?? symbol
         }
         Component {
