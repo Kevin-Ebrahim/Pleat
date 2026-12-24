@@ -166,6 +166,7 @@ ClockState 1.0 widgets/time/ClockState.qml
 ClockPanel 1.0 widgets/time/ClockPanel.qml
 MonthGrid 1.0 widgets/time/MonthGrid.qml
 PauseShortcut 1.0 widgets/time/PauseShortcut.qml
+TimeActions 1.0 widgets/time/TimeActions.qml
 TimerState 1.0 widgets/time/TimerState.qml
 TimerPanel 1.0 widgets/time/TimerPanel.qml
 singleton RecordingFeed 1.0 widgets/recording/RecordingFeed.qml

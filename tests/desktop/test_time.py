@@ -216,6 +216,11 @@ defaults: {popup: {duration: 0}}
                     keys.mouseClick(item, item.width / 2, item.height / 2, Qt.RightButton)
                     return "ok"
                 }
+                if (op === "order") {
+                    const left = find(page, item => item instanceof PanelButton && item.label === id)
+                    const right = find(page, item => item instanceof PanelButton && item.label === arg)
+                    return String(left?.x < right?.x)
+                }
                 if (op === "fastest") {
                     bar.findWidget("stopwatch").provider.laps = [12110, 23100, 34560]
                     const best = find(page, item => item.text === "00:10.99")
@@ -1203,6 +1208,7 @@ islands:
             time.sleep(0.02)
         self.assertEqual(len(samples), 4)
         self.drive("Pause")
+        self.assertEqual(self.drive("order:Cancel:Resume"), "true")
         paused = progress()
         time.sleep(0.1)
         self.assertEqual(progress(), paused)
@@ -1571,6 +1577,9 @@ islands:
         self.drive("Pause")
         self.restart()
         self.drive("click:stopwatch")
+        self.assertEqual(self.drive("order:Reset:Resume"), "true")
+        self.assertEqual(self.drive("text:Lap time"), "yes")
+        self.assertEqual(self.drive("text:Total"), "yes")
         self.assertEqual(self.drive("text:Lap 1"), "yes")
         self.drive("Resume")
         self.drive("Lap")
@@ -1578,6 +1587,7 @@ islands:
         self.assertEqual(self.drive("text:Lap 2"), "yes")
         self.assertEqual(self.drive("fastest"), "true")
         self.drive("Reset")
+        self.assertEqual(self.drive("text:Lap time"), "no")
         self.assertEqual(self.drive("bar:stopwatch"), "")
 
     def test_world_clock_reserves_cities_including_local_once(self):
