@@ -48,7 +48,7 @@ IslandReveal {
         }
         message = current.text
         alertIcon = !!current.alert
-        accent = current.slot.provider.tones.accent
+        accent = current.slot.provider.completionColor
         animate = current.slot.provider.tones.motionEnabled
         expiry.restart()
     }

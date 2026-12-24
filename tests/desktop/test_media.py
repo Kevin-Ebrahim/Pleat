@@ -181,6 +181,15 @@ class MediaTest(SwayTest):
                                     action === "middleClock" ? Qt.MiddleButton : Qt.RightButton)
                     return ""
                 }
+                if (action === "clockEdge") {
+                    const label = bar.findWidget("bar.clock").clockLabel
+                    keys.mouseClick(label, label.width - 3, label.height / 2)
+                    return ""
+                }
+                if (action === "clockWidths") {
+                    const time = bar.findWidget("bar.clock")
+                    return JSON.stringify([time.width, time.clockLabel.width])
+                }
                 if (action === "clockCenter") {
                     const time = bar.findWidget("bar.clock")
                     return String(time.mapToItem(panel.contentItem, time.width / 2, 0).x)
@@ -246,6 +255,10 @@ class MediaTest(SwayTest):
                     const pos = tile.mapToItem(title.parent, tile.width, tile.height / 2)
                     const loaded = !!find(tile, i => i instanceof Image && i.status === Image.Ready)
                     return JSON.stringify([Math.round(-pos.x), Math.round(pos.y) - Math.ceil(title.parent.height / 2), loaded, scroll.contentY])
+                }
+                if (action === "wave red tint") {
+                    const wave = find(bar, i => i instanceof MediaWave && i.visible)
+                    return String(!!wave && wave.ink.r > wave.ink.b && wave.ink.r > wave.ink.g)
                 }
                 if (action === "wavePhase") {
                     const wave = find(bar, i => i.visible && i.moving && i.phase !== undefined)
@@ -410,6 +423,15 @@ class MediaTest(SwayTest):
                     return ""
                 }
                 const players = find(popup.joined ? bar : page, item => item instanceof MediaPlayerSelector)
+                if (action === "headerReady") return String(bar.islandFeedback.clock.header.enabled && !!players?.visible)
+                if (action === "compactPlayer") {
+                    const time = bar.findWidget("bar.clock")
+                    const edge = players.mapToItem(time, players.width, 0).x
+                    if (edge > 0.5) return "overlaps clock"
+                    if (find(players.contentItem, item => item.visible && item.truncated)) return "clipped label"
+                    keys.mouseMove(players)
+                    return find(players.parent, item => item instanceof PanelHint && item.active)?.label ?? ""
+                }
                 if (action === "toggleDuration") {
                     const duration = find(page, item => item instanceof MediaDuration)
                     keys.mouseClick(duration)
@@ -435,7 +457,7 @@ class MediaTest(SwayTest):
                     keys.keyClick(Qt.Key_Space)
                     return players.popup.visible ? "" : "missing"
                 }
-                if (action === "focus Radio") {
+                if (action === "nextPlayer") {
                     keys.keyClick(Qt.Key_Down)
                     return players.model[players.highlightedIndex]?.player?.identity ?? "missing"
                 }
@@ -491,10 +513,11 @@ class MediaTest(SwayTest):
                 if (!item) return "missing"
                 if (!item.enabled || !item.visible) return "disabled"
                 if (action === "seekRing") return String(item.children.find(i => i instanceof FocusRing).visible)
-                if (action === "seekMotion" || action === "seekSettled") {
+                if (action === "seekMotion" || action === "seekSettled" || action === "seekFocused") {
                     const span = item.width - item.thumbSize
                     const handle = item.children.find(child => child.width === item.thumbSize)
                     if (action === "seekSettled") return String(Math.abs(handle.x - item.fraction * span) < 0.001)
+                    if (action === "seekFocused") item.forceActiveFocus()
                     const start = handle.x
                     item.seek((start + 0.5) / span)
                     const small = handle.x - start
@@ -614,8 +637,10 @@ widgets: {media: {popup: {duration: DURATION}}}
 
     def test_wave_moves_only_during_visible_playback_and_keyboard_controls_are_immediate(self):
         self.dynamic_layout(duration=285)
+        (self.home / "cover.ppm").write_bytes(b"P6\n2 2\n255\n" + b"\xff\x00\x00" * 4)
         self.player("Music", "Playing")
         self.expect(playing=True)
+        self.wait_for(lambda: self.drive("wave red tint") == "true")
         self.wait_for(lambda: self.drive("wavePhase") != "still")
         phase = self.drive("wavePhase")
         self.wait_for(lambda: self.drive("wavePhase") not in ("still", phase))
@@ -844,12 +869,15 @@ widgets: {media: {popup: {duration: DURATION}}}
         self.assertIsNone(self.expect()["popup"])
         music = self.player("Music", "Paused")
         left, idle, right = self.expect(player="Music")["layout"]["islands"]
+        clock, digits = json.loads(self.drive("clockWidths"))
+        self.assertAlmostEqual(idle["width"], digits + 48, delta=0.5)
         self.drive("right")
         self.expect(playing=True)
 
         def expanded():
             groups = self.expect()["layout"]["islands"]
-            return groups if groups[1]["width"] == idle["width"] + 80 else None
+            # The controls share the space reserved for badges on the idle clock.
+            return groups if groups[1]["width"] == clock + 80 else None
 
         before = self.wait_for(expanded)
         self.assertEqual([before[0], before[2]], [left, right])
@@ -1250,6 +1278,8 @@ widgets: {media: {popup: {duration: DURATION}}}
         self.assertAlmostEqual(small, 0.5)
         self.assertAlmostEqual(large, small)
         self.wait_for(lambda: self.drive("seekSettled") == "true")
+        _, focused = json.loads(self.drive("seekFocused"))
+        self.assertAlmostEqual(focused, 20)
 
     def test_keyboard_player_chooser_keeps_navigation_local_to_the_fold(self):
         self.dynamic_layout()
@@ -1329,6 +1359,9 @@ widgets: {media: {popup: {duration: DURATION}}}
         self.wait_for(lambda: self.drive("meter") == "Muted")
         self.drive("clock")
         self.assertEqual(self.expect()["popup"], "media")
+        self.assertEqual(self.drive("joined"), "true")
+        self.wait_for(lambda: self.drive("headerReady") == "true")
+        self.assertEqual(self.drive("compactPlayer"), "Music")
         self.assertEqual(request("audio"), "fallback")
         self.drive("clock")
         self.assertIsNone(self.expect()["popup"])
@@ -1418,7 +1451,9 @@ widgets: {media: {popup: {duration: DURATION}}}
             self.assertLess(left["x"] + left["width"], clock["x"])
             self.assertLess(clock["x"] + clock["width"], right["x"])
             self.assertAlmostEqual(clock["x"] + clock["width"] / 2, width / 2, delta=0.5)
-            self.assertAlmostEqual(clock["width"] / self.expect()["layout"]["scale"], 86 if width == 400 else 166, delta=0.5)
+            widget, digits = json.loads(self.drive("clockWidths"))
+            expected = digits + 48 if width == 400 else widget + 80
+            self.assertAlmostEqual(clock["width"] / self.expect()["layout"]["scale"], expected, delta=0.5)
             self.drive("compactWave" if width == 400 else "clock")
             self.assertEqual(self.expect()["popup"], "media")
             self.assertEqual(float(self.drive("panelTop")) == 0, width == 1280)
@@ -1470,6 +1505,53 @@ else:
         self.assertEqual(self.drive("toggleDuration"), "4:00")
         self.assertEqual(self.drive("escape"), "0")
 
+    def narrow_paired_layout(self):
+        path = self.dynamic_layout()
+        path.write_text(path.read_text().replace("duration: 0", "duration: 0, width: 240")
+                        .replace("padding: 0", "padding: 8")
+                        .replace("clock: {", 'clock: {format: "hh:mm:ss AP", font_size: 17, ')
+                        .replace("[media]", "{left: [timer], right: [media]}"))
+        self.wait_for(lambda: self.expect()["config"]["revision"] == 3)
+
+    def test_paired_queue_falls_back_before_it_can_cover_clock_digits(self):
+        self.narrow_paired_layout()
+        self.open_queue(island=True)
+        self.drive("queue scroll")
+        position = self.drive("queue position")
+        self.drive("startTimer")
+        self.wait_for(lambda: self.expect()["activities"]["right"]["current"] == "timer")
+        self.assertEqual(self.drive("queue position"), position)
+        self.drive("queue delete")
+        self.assertEqual(self.drive("queue state"), '[11,"Track 0",false,""]')
+        self.drive("expireTimer")
+        self.wait_for(lambda: self.expect()["activities"]["right"]["current"] is None)
+        self.assertIn("Undo", json.loads(self.drive("queue labels")))
+        self.drive("queue undo")
+        self.assertEqual(self.drive("queue state"), '[12,"Track 0",true,""]')
+        self.assertFalse((self.home / "edit").exists())
+        self.assertEqual(self.drive("escape"), "1")
+        self.drive("startTimer")
+        self.wait_for(lambda: self.drive("queue visible") == "true")
+        self.assertEqual(self.drive("joined"), "false")
+        self.drive("clockEdge")
+        self.assertIsNone(self.expect()["popup"])
+
+    def test_paired_player_keeps_selector_focus_when_sonora_is_selected(self):
+        self.narrow_paired_layout()
+        self.drive("startTimer")
+        self.player("Radio", "Playing")
+        self.expect(player="Radio")
+        self.player("sonora", "Paused")
+        self.expect(players=2)
+        self.drive("clock")
+        self.drive("players")
+        for _ in range(2):
+            if self.drive("nextPlayer") == "sonora":
+                break
+        self.drive("confirm")
+        self.expect(player="sonora")
+        self.assertEqual(self.drive("focusedPlayer"), "selector")
+
     def test_narrow_island_keeps_timer_and_player_picker_beside_queue(self):
         path = self.dynamic_layout()
         path.write_text(path.read_text().replace("duration: 0", "duration: 0, width: 240")
@@ -1479,6 +1561,7 @@ else:
         self.player("Radio", "Paused")
         self.expect(player="Radio")
         self.open_queue(island=True)
+        self.assertEqual(self.drive("joined"), "true")
         self.assertEqual(self.drive("queue first visible"), "true")
         self.assertEqual(self.drive("escape"), "1")
         self.drive("playerClick")
@@ -1816,7 +1899,7 @@ else:
         self.expect(player="Music", players=2)
         self.drive("open")
         self.drive("players")
-        self.assertEqual(self.drive("focus Radio"), "Radio")
+        self.assertEqual(self.drive("nextPlayer"), "Radio")
         self.drive("Next track")
         self.expect(title="Another Longer Song.wav")
         self.drive("caption Another Longer Song.wav")

@@ -63,8 +63,17 @@ defaults: {popup: {duration: 0}}
                 if (op === "completion") return find(bar, item => item.text === id + " finished") ? "yes" : "no"
                 if (op === "activity") {
                     const clock = bar.findWidget("bar.clock")
+                    if (id === "hover") {
+                        const badge = find(bar, item => item instanceof ActivityBadge)
+                        const target = arg === "edge" ? find(bar, item => item instanceof BarClock)
+                            : arg === "badge" ? badge : clock.clockLabel
+                        const x = arg === "edge" ? target.width + target.padding - Style.pillInset - 1 : target.width / 2
+                        keys.mouseMove(target, x, target.height / 2)
+                        return badge?.containsMouse && clock.paint.background !== Style.line ? "badge"
+                            : !badge?.containsMouse && clock.paint.background === Style.line ? "clock" : "none"
+                    }
                     if (id === "digit") {
-                        keys.mouseClick(clock.clockLabel, 3, clock.clockLabel.height / 2)
+                        keys.mouseClick(clock.clockLabel, arg === "last" ? clock.clockLabel.width - 3 : 3, clock.clockLabel.height / 2)
                         return "ok"
                     }
                     if (id === "hold" || id === "release") {
@@ -92,6 +101,11 @@ defaults: {popup: {duration: 0}}
                         const start = reading.mapToItem(island, 0, 0).x
                         const badges = island.children.filter(item => item.visible && item instanceof ActivityBadge)
                         const ends = island.children.filter(item => item.visible && item instanceof ActivityEnd)
+                        if (!island.feedback.showing && !ends.length && badges.length === 1) {
+                            const badge = badges[0]
+                            if (start - badge.x - badge.width < Style.pillLabelGap
+                                || Math.abs(badge.x - (island.width - start - reading.width)) > 1) return "false"
+                        }
                         return String(badges.length === Number(arg) && badges.every(badge =>
                             (badge.leading ? badge.x + badge.width <= start : badge.x >= start + reading.width)
                             && ends.every(end => end.x + end.width <= badge.x || badge.x + badge.width <= end.x)))
@@ -121,7 +135,14 @@ defaults: {popup: {duration: 0}}
                     widget.click("left")
                     return panel.WlrLayershell.keyboardFocus === WlrKeyboardFocus.OnDemand ? "on-demand" : "other"
                 }
+                if (op === "pointerOpen") { keys.mouseClick(widget); return "ok" }
                 if (op === "click") { widget.click(arg ?? "left"); return "ok" }
+                if (op === "elapsed") {
+                    widget.provider.base = Number(arg) * 1000
+                    return "ok"
+                }
+                if (op === "widgetWidth") return String(widget.width)
+                if (op === "islandWidth") return String(find(bar, item => item instanceof BarClock).width)
                 if (op === "width") return String(popup.width)
                 if (op === "height") return String(popup.height)
                 if (op === "bar") return widget.provider.suffix
@@ -168,8 +189,12 @@ defaults: {popup: {duration: 0}}
                     if (arg === "lit") return String(bars.filter(item => item.opacity > 0.5).length)
                     return String(Math.max(0, ...heights))
                 }
-                if (op === "timerProgress") {
+                if (op === "timerProgress" || op === "timerColor") {
                     const track = find(page, item => item instanceof ProgressTrack)
+                    if (op === "timerColor" && track) {
+                        if (Qt.colorEqual(track.fillColor, track.parent.tones.muted)) return "paused"
+                        return Qt.colorEqual(track.fillColor, track.parent.tones.accent) ? "normal" : "warm"
+                    }
                     return track ? String(track.fraction) : "missing"
                 }
                 if (op === "dateAction") {
@@ -195,6 +220,16 @@ defaults: {popup: {duration: 0}}
                     const item = widget ?? find(page, control => control.acceptedButtons === Qt.RightButton)
                     keys.mouseClick(item, item.width / 2, item.height / 2, Qt.RightButton)
                     return "ok"
+                }
+                if (op === "order") {
+                    const left = find(page, item => item instanceof PanelButton && item.label === id)
+                    const right = find(page, item => item instanceof PanelButton && item.label === arg)
+                    return String(left?.x < right?.x)
+                }
+                if (op === "fastest") {
+                    bar.findWidget("stopwatch").provider.laps = [12110, 23100, 34560]
+                    const best = find(page, item => item.text === "00:10.99")
+                    return String(best?.font.bold && !Qt.colorEqual(best.color, Style.ink))
                 }
                 if (op === "stopwatch") {
                     const watch = bar.findWidget("stopwatch").provider
@@ -263,6 +298,20 @@ defaults: {popup: {duration: 0}}
                         return String(globe.longitude - before)
                     }
                     return "ok"
+                }
+                if (op === "dateRing") {
+                    const grid = page.Window.activeFocusItem
+                    const cell = grid.children.find(item => item.selected)
+                    if (id === "hover") {
+                        const other = grid.children.find(item => item.day && item.day.getMonth() === cell.day.getMonth() && !item.selected && !item.current)
+                        keys.mouseMove(other, 5, 5)
+                    }
+                    if (id === "fill") {
+                        const hovered = grid.children.find(item => item.containsMouse && !item.selected)
+                        return String(!!hovered && find(hovered, item => item instanceof PressFace).children[0].color.a > 0)
+                    }
+                    if (id === "click") keys.mouseClick(cell)
+                    return String(find(cell, item => item instanceof PressFace).children[0].border.width)
                 }
                 if (op === "day") {
                     const grid = find(page, item => item.browse)
@@ -571,6 +620,13 @@ exec /usr/bin/date "$@"
         self.drive("right:bar.clock")
         self.assertRegex(self.drive("bar:bar.clock"), r"^\w+ at \d{1,2}:\d\d [ap]m$")
 
+        # Kiritimati crosses from one hour digit to two at 20:00 UTC.
+        minute = int(datetime(2026, 1, 1, 20, tzinfo=timezone.utc).timestamp() // 60)
+        self.drive(f"minute:bar.clock:{minute - 1}")
+        width = self.drive("widgetWidth:bar.clock")
+        self.drive(f"minute:bar.clock:{minute}")
+        self.assertEqual(self.drive("widgetWidth:bar.clock"), width)
+
     def test_island_date_reveals_copy_and_opens_time_zones_from_header(self):
         self.layout.write_text(self.layout.read_text().replace(
             "widgets: [bar.clock, timer, stopwatch, world-clock]",
@@ -598,13 +654,21 @@ exec /usr/bin/date "$@"
     def test_standalone_calendar_follows_the_selection(self):
         self.layout.write_text("islands: [{widgets: [calendar]}]\ndefaults: {popup: {duration: 0}}")
         self.wait_for(lambda: json.loads(self.ipc("status").stdout)["config"]["revision"] == 2)
-        self.drive("click:calendar")
+        self.drive("pointerOpen:calendar")
         today = self.drive("day")
+        self.assertEqual(self.drive("dateRing"), "0")
         self.assertEqual(self.drive("text:Today"), "no")
         self.assertEqual(self.drive("text:Copy time"), "no")
         self.assertEqual(self.drive("text:Time zone"), "no")
         selected = date.fromisoformat(self.drive("day:next").split(",")[0])
         self.assertEqual(selected, date.fromisoformat(today.split(",")[0]) + timedelta(days=1))
+        self.assertEqual(self.drive("dateRing:hover"), "1.5")
+        self.wait_for(lambda: self.drive("dateRing:fill") == "true")
+        self.assertEqual(self.drive("dateRing"), "1.5")
+        self.drive("day:home")
+        self.assertEqual(self.drive("dateRing:fill"), "false")
+        self.drive("day:next")
+        self.assertEqual(self.drive("dateRing:click"), "0")
         heading = selected.strftime("%A, %-d %B")
         self.assertEqual(self.drive("text:" + heading), "yes")
         self.assertEqual(self.drive("text:Today"), "yes")
@@ -678,6 +742,13 @@ islands:
 
         self.wait_for(slots)
         self.assertIsNone(slots()["left"]["current"])
+        self.drive("elapsed:stopwatch:3599")
+        self.wait_for(lambda: self.drive("activity:ready") == "yes")
+        width = self.drive("islandWidth")
+        self.drive("elapsed:stopwatch:3600")
+        self.wait_for(lambda: self.drive("bar:stopwatch") == "01:00:00")
+        self.assertEqual(self.drive("islandWidth"), width)
+        self.drive("elapsed:stopwatch:0")
         self.drive("click:bar.clock:right")
         self.drive("Start")
         self.drive("click:bar.clock:middle")
@@ -735,6 +806,7 @@ islands:
 
         self.wait_for(lambda: json.loads(self.ipc("status").stdout).get("activities"))
         idle = layout()
+        self.wait_for(lambda: self.drive("activity:hover:edge") == "clock")
         self.drive("activity:digit")
         self.wait_for(lambda: self.drive("popup") == "calendar@bar.clock")
         self.assertEqual(layout(), idle)
@@ -744,13 +816,15 @@ islands:
         self.drive("click:timer")
         self.wait_for(lambda: self.drive("activity:clear:1") == "true")
         self.assertEqual(layout()[-2:], idle[-2:])
+        self.wait_for(lambda: self.drive("activity:hover") == "clock")
+        self.wait_for(lambda: self.drive("activity:hover:badge") == "badge")
         self.assertEqual(self.drive("activity:masked"), "true")
         self.env["SWAYSOCK"] = str(next(self.home.glob("sway-ipc.*.sock")))
         subprocess.run(["swaymsg", "-q", "output HEADLESS-1 mode 230x720"], env=self.env, check=True)
         self.wait_for(lambda: layout()[-1]["x"] < 230)
         self.assertEqual(self.drive("activity:clear:1"), "true")
         self.assertEqual(self.drive("activity:masked"), "true")
-        self.drive("activity:digit")
+        self.drive("activity:digit:last")
         self.wait_for(lambda: self.drive("popup") == "calendar@bar.clock")
 
     def start_pipewire(self):
@@ -1160,13 +1234,17 @@ islands:
             samples.add(value)
             time.sleep(0.02)
         self.assertEqual(len(samples), 4)
+        self.assertEqual(self.drive("timerColor"), "warm")
         self.drive("Pause")
+        self.assertEqual(self.drive("order:Cancel:Resume"), "true")
+        self.assertEqual(self.drive("timerColor"), "paused")
         paused = progress()
         time.sleep(0.1)
         self.assertEqual(progress(), paused)
         self.drive("Resume")
         self.wait_for(lambda: progress() < paused)
         self.drive("+1 min")
+        self.assertEqual(self.drive("timerColor"), "normal")
         extended = progress()
         self.assertGreater(extended, paused)
         self.wait_for(lambda: progress() < extended)
@@ -1529,12 +1607,17 @@ islands:
         self.drive("Pause")
         self.restart()
         self.drive("click:stopwatch")
+        self.assertEqual(self.drive("order:Reset:Resume"), "true")
+        self.assertEqual(self.drive("text:Lap time"), "yes")
+        self.assertEqual(self.drive("text:Total"), "yes")
         self.assertEqual(self.drive("text:Lap 1"), "yes")
         self.drive("Resume")
         self.drive("Lap")
         self.drive("Pause")
         self.assertEqual(self.drive("text:Lap 2"), "yes")
+        self.assertEqual(self.drive("fastest"), "true")
         self.drive("Reset")
+        self.assertEqual(self.drive("text:Lap time"), "no")
         self.assertEqual(self.drive("bar:stopwatch"), "")
 
     def test_world_clock_reserves_cities_including_local_once(self):

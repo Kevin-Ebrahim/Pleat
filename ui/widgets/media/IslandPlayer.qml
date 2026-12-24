@@ -30,13 +30,20 @@ MediaPages {
                 anchors.verticalCenter: parent.verticalCenter
                 x: controlsHeader.header.primaryX(width)
                 height: Math.min(32, parent.height)
-                width: Math.min(implicitWidth, Math.max(32, controlsHeader.header.primaryRoom(queueAction)))
+                width: Math.min(implicitWidth, Math.max(Style.panelIconButtonSize, controlsHeader.header.primaryRoom(queueAction)))
                 visible: !root.showingQueue
                 onSwitched: byPointer => details.expectTrack(byPointer)
             }
             MouseArea {
+                id: closePlayer
                 anchors.fill: players
                 visible: players.visible && !players.enabled
+                hoverEnabled: true
+                PanelHint {
+                    tones: players.tones
+                    label: players.displayText
+                    requested: players.truncated && closePlayer.containsMouse && !closePlayer.pressed
+                }
                 cursorShape: Qt.PointingHandCursor
                 onClicked: root.islandPage.host.dismiss()
                 Accessible.role: Accessible.Button

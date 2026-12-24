@@ -50,7 +50,7 @@ ShellRoot {
                 10, 5, [100, UPowerDeviceState.FullyCharged], 99, 11, 10, 5
             ]
             onTriggered: {
-                if (step) console.log("RESULT", JSON.stringify([pill.paint.color, pill.paint.labelColor,
+                if (step) console.log("RESULT", JSON.stringify([pill.paint.color.toString(), pill.paint.labelColor.toString(),
                     pill.provider.iconChoices[0], popup.item.status, popup.item.accent.toString(), pill.width]))
                 if (step === readings.length) { Qt.quit(); return }
                 const sample = readings[step++]
@@ -74,7 +74,8 @@ ShellRoot {
             self.assertEqual(rows[i][3:5], ["Low battery", "#ffcd75"])
         for i in (4, 5, 7, 8, 9, 10, 12):
             self.assertEqual(rows[i][:5], ["#ef7777", "#ef7777", "󰂃", "Critical", "#ef7777"])
-        self.assertEqual(rows[11][:2], rows[0][:2])
+        self.assertEqual(rows[11][:2], ["#89a4ff", rows[0][1]])
+        self.assertEqual(rows[16][:2], rows[0][:2])
         self.assertEqual(rows[11][2:4], ["󰂄", "Charging"])
         self.assertEqual(rows[16][3], "Fully charged")
         alerts = [
@@ -387,10 +388,12 @@ fi
             return graph.cursor
         })
         console.log("RESULT", JSON.stringify(indices))
+        const expected = [Style.palette.battery_critical, Style.palette.battery_low, Style.accent]
+        console.log("RESULT", JSON.stringify([10, 20, 21].map((v, i) => Qt.colorEqual(graph.trace.colorAt(v), expected[i]))))
         Qt.quit()
     })
 """)
-        self.assertEqual(readings, [[0, 0, 1, 1, 2, 2, 3, 4]])
+        self.assertEqual(readings, [[0, 0, 1, 1, 2, 2, 3, 4], [True, True, True]])
 
     def test_level_history_scrubs_charging_samples_and_keeps_sparse_ranges_visible(self):
         readings, _ = self.run_provider("""
@@ -504,24 +507,36 @@ fi
     Window {
         visible: true
         width: 320; height: 200
+        TestCase { id: keys; when: false }
         ChoiceList {
             id: choices
-            width: parent.width
-            options: [{label: "Power saver", value: "power-saver"}]
+            width: 280
+            options: [{label: "Power saver", value: "power-saver"},
+                      {label: "Balanced for long work sessions away from a charger", value: "balanced"}]
             current: "balanced"
             busy: true
             onChosen: value => console.log("RESULT", JSON.stringify(value))
         }
         Component.onCompleted: Qt.callLater(() => {
             const row = choices.nextItemInFocusChain(true)
+            const face = row.children.find(item => item instanceof PressFace)
             row.choose()
+            keys.mousePress(row, 40, 17)
+            console.log("RESULT", JSON.stringify(face.down))
+            keys.mouseRelease(row, 40, 17)
             choices.busy = false
-            row.choose()
+            keys.mousePress(row, 40, 17)
+            console.log("RESULT", JSON.stringify([face.down, row.scale]))
+            keys.mouseRelease(row, 40, 17)
+            choices.focusCurrent()
+            const selected = row.nextItemInFocusChain(true)
+            const hint = selected.children.find(item => item instanceof PanelHint)
+            console.log("RESULT", JSON.stringify([selected.activeFocus, hint.active, row.pointed]))
             Qt.quit()
         })
     }
 """)
-        self.assertEqual(readings, ["power-saver"])
+        self.assertEqual(readings, [False, [True, 1], "power-saver", [True, True, False]])
 
     def test_missing_service_leaves_profiles_unavailable(self):
         readings, home = self.run_provider("""

@@ -350,7 +350,7 @@ Column {
             radius: 1.5
             color: root.tones.muted
             property real strength: motion.scrolling ? 0.75 : 0.3
-            Behavior on strength { NumberAnimation { duration: 120 } }
+            HoverFade on strength { enabled: root.tones.motionEnabled; duration: Style.feedbackMs }
             opacity: batchMotion.running ? contentFade.value * strength : strength
         }
     }

@@ -27,7 +27,6 @@ Item {
     readonly property Text label: timeWidget?.clockLabel ?? null
     readonly property real restingWidth: timeWidget?.width ?? 0
 
-    readonly property real needed: Math.max(40, (label?.width ?? 0) / 2 + 48 - restingWidth / 2)
     readonly property real reveal: panelActive ? host.reveal * (host.moving ? host.motion.reveal : 1) : 0
     readonly property real padding: dynamic?.surface.padding ?? 0
     readonly property real targetExtension: (host.targetWidth - restingWidth) / 2 - padding
@@ -44,6 +43,9 @@ Item {
     readonly property real labelMargin: (restingWidth - (label?.width ?? 0)) / 2
     readonly property real badgeEdge: labelMargin - Style.activityInset
     readonly property real overlap: Math.min(4, Math.floor(badgeEdge) - 2)
+    // The resting island already includes the badge padding. Reserve only the
+    // extra room needed for a 40 px end and its shortcut when the panel opens.
+    readonly property real needed: Math.max(40 - padding, outer + Style.activityShortcutSize - overlap)
     // The switcher sizes itself around the resting ends, so it cannot constrain them.
     readonly property real available: Math.max(0, (panelActive && !stackOpen && host.joined
         ? Math.min(room, openExtension) : room) - outer + overlap)
@@ -75,13 +77,17 @@ Item {
     readonly property bool keepEnds: empty ? Style.reduced && presence > 0 : host.opened || model.active.length > 0
     readonly property real closedTarget: Math.max(keepEnds ? target : 0, meter.completion.extension)
     // Keep the clock fixed. A shortcut needs only its own width on the right.
-    readonly property bool resizeEnds: !Style.reduced && animateActivities() && !(stackOpen && host.instant)
-    property real compact: closedTarget
-    property real rightCompact: keepEnds && target && !rightEnd.current ? meter.completion.extension
-        : keepEnds && target && rightEnd.shortcut
-        ? Math.max(outer + rightEnd.preferred - overlap, meter.completion.extension) : closedTarget
-    IslandResize on compact { enabled: root.resizeEnds }
-    IslandResize on rightCompact { enabled: root.resizeEnds }
+    readonly property bool resizeEnds: animateActivities() && !(stackOpen && host.instant)
+    readonly property real compact: leftResize.value
+    readonly property real rightCompact: rightResize.value
+    IslandResize { id: leftResize; motionEnabled: root.resizeEnds; destination: root.closedTarget }
+    IslandResize {
+        id: rightResize
+        motionEnabled: root.resizeEnds
+        destination: root.keepEnds && root.target && !rightEnd.current ? meter.completion.extension
+            : root.keepEnds && root.target && rightEnd.shortcut
+            ? Math.max(rightEnd.outer + rightEnd.preferred - rightEnd.overlap, meter.completion.extension) : root.closedTarget
+    }
 
     readonly property real closedExtension: compact + (meter.displayExtension - compact) * meter.progress
     readonly property real closedRightExtension: rightCompact + (meter.displayExtension - rightCompact) * meter.progress
@@ -116,6 +122,9 @@ Item {
     // margin keeps its existing overflow menu for everything else.
     readonly property bool splitBadges: !!badges[2]?.provider?.indicatorPriority
     readonly property var trailingBadges: badges.filter((_, i) => i > 0 && !(splitBadges && i === 2))
+    // Centre a lone badge and the digits together within the fixed clock surface.
+    readonly property real readingOffset: !target && !meter.showing && badges.length === 1
+        ? (Style.activityBadgeSize + Style.pillLabelGap) / 2 : 0
     readonly property alias leadingBadge: leftBadge
     readonly property alias trailingBadge: rightBadge
     readonly property alias splitBadge: lowerBadge

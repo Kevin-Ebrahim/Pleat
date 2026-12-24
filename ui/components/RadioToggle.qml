@@ -5,6 +5,7 @@ Item {
     id: root
     required property var tones
     property string icon: ""
+    property color iconColor: mark.displayedChecked ? tones.accent : tones.muted
     required property string label
     property string accessibleName: label
     property string fallback: ""
@@ -27,7 +28,7 @@ Item {
         family: root.tones.family
         icon: root.icon
         fallback: root.fallback
-        tint: mark.displayedChecked ? root.tones.accent : root.tones.muted
+        tint: root.iconColor
     }
     Text {
         x: glyph.visible ? Style.rowLabelX : Style.rowInset

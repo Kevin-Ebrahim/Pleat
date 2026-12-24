@@ -10,6 +10,7 @@ SliderTrack {
     readonly property MprisPlayer player: media.player
     readonly property real elapsed: Math.max(0, Math.min(media.duration, player?.position ?? 0))
     property real preview: -1
+    property real startFraction: 0
     property MprisPlayer origin: null
     property int trackId: -1
     readonly property bool previewing: preview >= 0 && origin === player && trackId === player?.uniqueId
@@ -22,6 +23,14 @@ SliderTrack {
     filled: true
     fraction: previewing ? preview : media.duration ? elapsed / media.duration : 0
 
+    Rectangle {
+        visible: bar.previewing && Math.abs(bar.fraction - bar.startFraction) * (bar.width - bar.thumbSize) > bar.thumbSize / 2
+        x: (bar.thumbSize - width) / 2 + bar.startFraction * (bar.width - bar.thumbSize)
+        anchors.verticalCenter: parent.verticalCenter
+        width: 2; height: bar.thumbSize; radius: 1
+        color: Qt.alpha(bar.tones.ink, 0.65)
+    }
+
     // Quickshell extrapolates locally. Only sample while playback moves the thumb.
     Timer {
         interval: bar.sampleInterval
@@ -33,6 +42,7 @@ SliderTrack {
     // Commit once, and never apply an old drag to a new track.
     onSeek: ratio => {
         if (preview < 0) {
+            startFraction = fraction
             origin = player
             trackId = origin.uniqueId
         }

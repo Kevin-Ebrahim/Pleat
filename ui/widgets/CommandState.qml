@@ -17,6 +17,7 @@ WidgetState {
     readonly property real value: preview ?? (hasValue ? reading : 0)
     property real adjustmentValue: value
     signal observed()
+    signal sliderWriteFailed(int code)
     readonly property var preview: writes.preview
     readonly property bool pending: writes.pending
     property bool stale: false
@@ -84,6 +85,7 @@ WidgetState {
     property Process action: Process {
         onExited: code => {
             root.writing = false
+            if (code !== 0 && root.writes.sent !== null) root.sliderWriteFailed(code)
             root.writes.finish(code === 0)
             if (root.writes.superseded) return
             root.failed = code !== 0

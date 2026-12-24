@@ -247,6 +247,14 @@ next fades in. Only the active workspace marker slides. Split the gap
 between adjacent targets evenly across their hit areas so the pointer
 never loses both highlights. Keep the visible spacing unchanged.
 
+Workspace previews wait 350 ms on the first hover. Moving to another
+workspace updates the open preview immediately. Keep the 150 ms entrance
+and 100 ms dismissal interruptible: returning during dismissal reverses
+from the visible frame. Allow 160 ms to cross the gap. Selecting a window
+closes the preview immediately. Keep window titles bright and the header
+quiet; add an app label only when titles repeat. The dot marks the last
+window observed in focus on that workspace.
+
 Use [Style.qml](ui/Style.qml) as a starting point. On a pointer press,
 `PressFace` shrinks the button and its contents together. A 1% change is
 hard to see on a small icon, so compact buttons and dropdown triggers

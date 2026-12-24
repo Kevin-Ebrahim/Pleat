@@ -9,7 +9,7 @@ WidgetState {
     active: !!reading
     failed: RecordingFeed.failed
     activityText: active ? Duration.clock(reading.seconds) : ""
-    suffix: activityText
+    suffix: active ? Duration.clock(reading.seconds, true) : ""
     data: ({running: active, seconds: reading?.seconds ?? 0, stopping: RecordingFeed.stopping})
     indicatorPriority: 2
     activityIndicator: Component {

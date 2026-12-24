@@ -14,6 +14,7 @@ WidgetState {
     property var laps: []
     onBaseChanged: seconds = Math.floor(base / 1000)
     active: running || base > 0
+    highlighted: running
     suffix: active ? Duration.clock(seconds, true) : ""
     activityText: active ? Duration.clock(seconds) : ""
     activityShortcut: PauseShortcut {

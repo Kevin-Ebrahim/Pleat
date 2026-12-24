@@ -117,6 +117,10 @@ Rectangle {
         opacity: previousOpacity * (1 - root.blend) + Number(root.trace === plot) * root.blend
         points: root.samples.filter(p => p[0] >= root.now - span && p[0] <= root.now)
         accent: root.accent
+        bands: [
+            {max: Style.batteryCriticalPercent, color: Style.palette.battery_critical},
+            {max: Style.batteryLowPercent, color: Style.palette.battery_low}
+        ]
         anchors.fill: parent
         visible: points.length > 1 && opacity > 0
         Rectangle {
@@ -125,7 +129,7 @@ Rectangle {
             x: (point ? plot.xPos(point) : 0) - width / 2
             y: (point ? plot.yPos(point) : 0) - height / 2
             width: 7; height: 7; radius: 4
-            color: plot.accent
+            color: point ? plot.colorAt(point[1]) : plot.accent
             border.color: root.color
         }
     }

@@ -26,6 +26,10 @@ Column {
     readonly property var points: Globe.pins(locations, project, radius)
     spacing: 10
 
+    Connections {
+        target: root.panel
+        function onAnimateChanged() { if (!root.panel.animate) spin.complete() }
+    }
     function turn(lat, lon, smooth) {
         spin.stop()
         hovered = ""

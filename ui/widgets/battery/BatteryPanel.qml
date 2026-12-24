@@ -163,7 +163,7 @@ Item {
             device: root.device
             info: root.info
             tones: root.tones
-            accent: root.accent
+            accent: root.tones.accent
         }
     }
 }

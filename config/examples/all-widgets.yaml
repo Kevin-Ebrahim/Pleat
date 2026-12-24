@@ -29,7 +29,7 @@ islands:
       feedback: [audio, brightness, night-light, weather]
   - id: examples
     position: right
-    widgets: [tally, memory]
+    widgets: [tally]
   - id: resources
     padding: 0
     position: right

@@ -49,7 +49,7 @@ Rectangle {
             color: Qt.alpha(card.tones.ink, 0.055)
         }
     }
-    border.width: ListView.view.activeFocus && ListView.isCurrentItem ? tones.focusWidth : 0
+    border.width: FocusMode.keyboard && ListView.view.activeFocus && ListView.isCurrentItem ? tones.focusWidth : 0
     border.color: tones.accent
     transform: Translate {
         id: swipeOffset
@@ -131,6 +131,8 @@ Rectangle {
                 id: stamp
                 anchors.right: parent.right
                 anchors.rightMargin: card.expandable ? 21 : 0
+                color: card.urgent ? Style.readable(Style.palette.red, card.tones) : card.tones.muted
+                font.bold: card.urgent
                 text: (card.urgent ? "Urgent · " : "") + card.age
             }
             Glyph {

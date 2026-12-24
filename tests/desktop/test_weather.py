@@ -22,7 +22,7 @@ widgets:
   weather:
     label: Johannesburg
     location: {latitude: -26.2, longitude: 28.04}
-    popup: {duration: 0}
+    popup: {duration: 0, background: ["#ff0000", "#0000ff"]}
 """)
         forecast = self.home / "forecast"
         now = int(time.time())
@@ -59,7 +59,7 @@ else
 fi
 """)
         helper.chmod(0o755)
-        self.env.update(PLEAT_EXECUTABLE=str(helper), PLEAT_SNAPSHOT=json.dumps(snapshot(layout)))
+        self.env.update(PLEAT_EXECUTABLE=str(helper), PLEAT_SNAPSHOT=json.dumps(snapshot(layout, self.env)))
         # Control the forecast clock without waiting for the next refresh.
         provider = shell / "widgets/weather/WeatherState.qml"
         provider.write_text(provider.read_text().replace("readonly property double minute:",
@@ -78,9 +78,23 @@ fi
                     keys.mouseClick(panel.contentItem, Number(x), Number(y))
                     return "ok"
                 }
+                if (action === "tints") return JSON.stringify([state.tint.toString(), page.sky.tint.toString()])
                 if (action === "rain") return String(state.rainSoon)
                 if (action === "city") return state.location?.name ?? ""
                 if (action === "focus") return slot.page.Window.activeFocusItem?.Accessible.name ?? ""
+                if (action === "wash") {
+                    const chart = slot.page.Window.activeFocusItem.parent
+                    const trace = chart.children.find(child => child instanceof Canvas)
+                    if (!trace?.available) return ""
+                    const ctx = trace.getContext("2d")
+                    const alpha = y => ctx.getImageData(Math.floor(trace.width / 2), y, 1, 1).data[3]
+                    const middle = alpha(Math.floor(trace.height / 2))
+                    return middle ? JSON.stringify([alpha(0), middle, alpha(trace.height - 1)]) : ""
+                }
+                if (action === "ring") {
+                    const input = slot.page.Window.activeFocusItem
+                    return String(input.children.find(child => child instanceof FocusRing).visible)
+                }
                 if (action === "search") return page.searching ? "open" : "closed"
                 if (action === "delete") keys.keyClick(Qt.Key_Delete)
                 if (action === "escape") keys.keyClick(Qt.Key_Escape)
@@ -151,6 +165,7 @@ fi
         self.wait_for(lambda: json.loads(self.ipc("status").stdout)["activities"]["left"]["current"] == "timer")
         click(640, 58)
         self.wait_for(lambda: probe() == "0,16")
+        self.assertEqual(json.loads(probe("tints")), ["#ffcd75", "#89a4ff"])
         height = probe("height")
         click(1170, 132)
         self.wait_for(lambda: probe() == "week")
@@ -159,7 +174,20 @@ fi
         self.wait_for(lambda: probe() == "1,16")
         click(975, 259)
         self.wait_for(lambda: probe() == "1,0")
+        self.assertEqual(probe("focus"), "Hourly forecast")
+        top, middle, bottom = json.loads(self.wait_for(lambda: probe("wash")))
+        self.assertLessEqual(max(top, bottom), 2)
+        self.assertAlmostEqual(middle, 0.12 * 255, delta=2)
+        self.assertEqual(probe("ring"), "false")
+        probe("home")
+        self.assertEqual(probe("ring"), "true")
+        click(1170, 132)
+        self.wait_for(lambda: probe() == "week")
+        click(1040, 132)
+        self.wait_for(lambda: probe() == "1,0")
+        self.assertEqual(probe("ring"), "false")
         self.assertEqual(probe("key"), "1,1")
+        self.assertEqual(probe("ring"), "true")
         probe("refresh")
         self.wait_for(lambda: probe("ready") == "true")
         self.assertEqual(probe("alert"), "false")
@@ -204,10 +232,17 @@ fi
         self.assertEqual(probe("home"), "0,23")
         probe("back")
         self.assertEqual(probe("key"), "week")
+        self.assertEqual(probe("ring"), "true")
+        click(1040, 132)
+        self.assertEqual(probe("focus"), "Hourly")
+        self.assertEqual(probe("ring"), "false")
+        self.assertEqual(probe("key"), "week")
+        self.assertEqual(probe("ring"), "true")
         probe("tab")
         probe("down")
         refresh(late)
         self.assertEqual(probe("enter"), "1,23")
+        self.assertEqual(probe("ring"), "true")
         self.assertEqual(probe("home"), "1,0")
 
         click(1040, 78)

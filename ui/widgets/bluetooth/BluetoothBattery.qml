@@ -6,7 +6,8 @@ Row {
     id: root
     required property var tones
     required property var level
-    readonly property color tint: level !== null && level < 20 ? Style.config.theme.palette.red : tones.accent
+    readonly property color tint: level === null || level > Style.batteryLowPercent ? tones.ink
+        : level <= Style.batteryCriticalPercent ? Style.palette.battery_critical : Style.palette.battery_low
     spacing: 5
     visible: level !== null
     Glyph {
@@ -19,7 +20,7 @@ Row {
     }
     Text {
         text: root.level + "%"
-        color: root.tint
+        color: root.tones.ink
         font.family: root.tones.family
         font.pixelSize: 12
     }

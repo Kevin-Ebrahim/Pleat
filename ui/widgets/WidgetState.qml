@@ -35,7 +35,10 @@ QtObject {
         return [...enabled, ...normal, symbol]
     }
     property bool highlighted: active
+    property var iconColor: null
     property var statusColor: null
+    property color feedbackColor: spec.active_color ?? Style.accent
+    property color completionColor: tones.accent
     readonly property var tones: Style.panelColors(spec)
     readonly property color tint: Style.paint(this, false, false, false).color
     readonly property string fallback: spec.fallback ?? "?"

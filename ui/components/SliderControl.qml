@@ -13,14 +13,18 @@ Item {
         (command.adjustmentValue - settings.min) / (settings.max - settings.min))) : 0
     // Choose the layout for the range, so dragging across a digit boundary
     // doesn't move the track out from under the pointer.
-    TextMetrics {
+    Text {
         id: longest
+        visible: false
+        width: root.width
+        wrapMode: Text.Wrap
+        textFormat: Text.PlainText
         font: reading.font
         readonly property real magnitude: Math.max(Math.abs(root.settings.min), Math.abs(root.settings.max))
         text: [(root.settings.min < 0 ? "-" : "") + magnitude, root.settings.unit].join(" ").trim()
     }
-    readonly property bool stacked: caption.implicitWidth + Math.max(reading.implicitWidth, longest.advanceWidth) + 10 > width
-    implicitHeight: track.y + 59
+    readonly property bool stacked: caption.implicitWidth + Math.max(reading.implicitWidth, longest.implicitWidth) + 10 > width
+    implicitHeight: endpoints.y + Math.max(19, endpoints.height + 3)
 
     Text {
         id: caption
@@ -47,7 +51,7 @@ Item {
     }
     SliderTrack {
         id: track
-        width: parent.width; y: Math.max(24, reading.y + reading.height + 6)
+        width: parent.width; y: Math.max(24, reading.y + Math.max(reading.height, longest.height) + 6)
         enabled: root.adjustable
         tones: root.tones
         label: root.settings.label ?? root.settings.field ?? ""
@@ -58,6 +62,8 @@ Item {
         onNudge: steps => root.command.nudge(steps)
     }
     Row {
+        id: endpoints
+        spacing: 8
         y: track.y + 40
         width: parent.width
         Repeater {
@@ -65,14 +71,14 @@ Item {
             Text {
                 required property string modelData
                 required property int index
-                width: track.width / 2
+                width: (track.width - endpoints.spacing) / 2
                 horizontalAlignment: index ? Text.AlignRight : Text.AlignLeft
                 text: modelData
                 textFormat: Text.PlainText
                 font.family: root.tones.family
                 font.pixelSize: 12
                 color: root.tones.muted
-                elide: Text.ElideRight
+                wrapMode: Text.Wrap
             }
         }
     }

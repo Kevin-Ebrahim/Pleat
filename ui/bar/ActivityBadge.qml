@@ -14,7 +14,8 @@ MouseArea {
     // Keep the second capture visible above the overflow count.
     readonly property bool stacked: overflow && !!provider?.indicatorPriority
     readonly property WidgetState provider: sourceWidget?.provider ?? null
-    readonly property real offset: clock.badgeEdge + (Style.activityInset - width) / 2
+    readonly property real offset: clock.readingOffset ? clock.labelMargin - clock.readingOffset
+        : clock.badgeEdge + (Style.activityInset - width) / 2
     visible: overflow || !!provider
     width: Style.activityBadgeSize
     height: split ? parent.height / 2 : stacked ? parent.height : width

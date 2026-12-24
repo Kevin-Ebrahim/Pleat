@@ -419,6 +419,11 @@ Click the waveform to open the player. Middle-click it to pause or
 resume playback. With the waveform focused, press Enter to open the
 player or Space to pause or resume. Press Escape to close the player.
 
+During playback the waveform picks up colour from the cover art. Pleat
+can load the image from the player's local file or HTTPS link. Set
+`widgets.media.active_color` or `widgets.media.popup.accent` to give the
+waveform a fixed colour.
+
 With several players open, click the app name beside the clock to switch
 players. In a narrow island, click the app icon. When only one player is
 available and the picker is hidden, clicking the name closes the island.

@@ -128,7 +128,7 @@ WidgetState {
     active: playbackState === MprisPlaybackState.Playing
     readonly property string playbackLabel: active ? "Playing"
         : playbackState === MprisPlaybackState.Paused ? "Paused" : "Stopped"
-    activityIndicator: Component { MediaWave { media: root } }
+    activityIndicator: Component { MediaWave { media: root; artUrl: root.artUrl } }
     activityShortcut: ActivityShortcut {
         label: root.displayedPlaying ? "Pause" : "Play"
         icon: root.displayedPlaying ? "󰏤" : "󰐊"

@@ -16,35 +16,42 @@ Item {
         ? clock.reveal * current.islandPage.blend : playerOpen ? clock.reveal : 0
     readonly property alias keyTarget: hit
     readonly property bool interacting: hit.enabled && (hit.containsMouse || hit.pressed || hit.activeFocus)
-    readonly property int iconSize: shortcut ? 24 : provider?.activityIndicator ? 18 : 12
+    readonly property int symbolSize: 12
+    readonly property int iconSize: shortcut ? Style.activityShortcutSize : provider?.activityIndicator ? 18 : symbolSize
+    // The pause/play hover circle includes space on both sides of the symbol.
+    readonly property real shortcutInset: shortcut instanceof PauseShortcut ? (iconSize - symbolSize) / 2 : 0
+    readonly property real outer: clock.outer - shortcutInset
+    readonly property real overlap: clock.overlap + (clock.trailingBadges.length ? 0 : shortcutInset)
     readonly property int iconWidth: !shortcut && provider?.activityIndicator && provider.activityIndicatorWidth <= clock.available
         ? provider.activityIndicatorWidth : iconSize
     readonly property int textGap: 6
     readonly property int textWidth: Math.min(88, Math.ceil(measure.advanceWidth))
     readonly property int full: measure.text ? textWidth + (shortcut ? 16 : iconWidth + textGap) : iconWidth
     // Fit an hour digit in a narrow fold before falling back to the icon.
-    readonly property bool fitTime: !shortcut && !!current?.counter
-        && clock.available >= iconWidth + textGap + Math.ceil(textWidth * 10 / 13)
+    function fitsTime(pixels) {
+        return clock.available >= iconWidth + textGap + Math.ceil(pixels * 10 / 13)
+    }
+    readonly property bool fitTime: !shortcut && !!current?.counter && fitsTime(textWidth)
     readonly property real preferred: !current ? 0
         : full <= clock.available || (shortcut && !shortcut.icon && !shortcut.fallback) ? full
         : fitTime ? Math.floor(clock.available) : iconWidth
     readonly property bool expanded: preferred > iconWidth && !!measure.text
     // A surviving wave can use the space as it opens. A new reading needs
     // its full width before it can be shown without clipping either end.
-    readonly property real room: Math.max(0, (leading ? clock.extension : clock.rightExtension) + clock.overlap - clock.outer)
+    readonly property real room: Math.max(0, (leading ? clock.extension : clock.rightExtension) + overlap - outer)
     readonly property bool stretch: !!media && !!clock.model.secondary
     readonly property real contentWidth: stretch ? Math.max(preferred, Math.min(room, clock.contentWidth)) : preferred
     readonly property real slotWidth: stretch || shortcut ? contentWidth : clock.contentWidth
     readonly property real inset: (slotWidth - contentWidth) / 2
-    readonly property real contentX: (leading ? clock.outer : 0) + inset
+    readonly property real contentX: (leading ? outer : 0) + inset
     // When the whole panel fades, bring the resting controls back with it.
     function restingOpacity(progress) {
         return 1 - Math.min(1, progress * 3) * clock.host.opacity
     }
     readonly property real fade: Math.max(0, Math.min(clock.presence, (room - slotWidth + 12) / 12,
         1 - clock.feedback.progress * 2, shortcut ? restingOpacity(clock.reveal) : 1))
-    x: leading ? clock.extension - width + clock.overlap : clock.extension + clock.restingWidth - clock.overlap
-    width: clock.outer + slotWidth
+    x: leading ? clock.extension - width + overlap : clock.extension + clock.restingWidth - overlap
+    width: outer + slotWidth
     height: clock.height
     visible: !!provider && !!clock.target && (fade > 0 || coverFold > 0)
 
@@ -62,17 +69,29 @@ Item {
             active: (end.provider as MediaState)?.displayedPlaying ?? end.provider?.active ?? false,
             tinted: end.shortcut.tinted,
             disabled: !end.shortcut.enabled
-        } : {text: end.provider?.activityText || (end.clock.host.owner === end.current
-            ? end.current?.islandPage?.panel?.activityCaption ?? "" : "")}
+        } : {
+            text: end.provider?.activityText || (end.clock.host.owner === end.current
+                ? end.current?.islandPage?.panel?.activityCaption ?? "" : ""),
+            counter: !!end.current?.counter
+        }
         restoreMode: Binding.RestoreNone
     }
+    // Give all three counters the same space across rollovers and stack switches.
+    readonly property string fullTime: face.counter && /^\d\d:\d\d$/.test(face.text) ? "00:" + face.text : ""
+    TextMetrics {
+        id: elapsed
+        font: measure.font
+        text: end.fullTime.replace(/[0-9]/g, "8")
+    }
+    readonly property string readingText: elapsed.text && fitsTime(elapsed.advanceWidth)
+        ? fullTime : face.text ?? ""
     TextMetrics {
         id: measure
         font.family: end.provider?.spec.font ?? Style.family
         font.pixelSize: end.shortcut ? 12 : 13
         font.bold: true
         text: {
-            const label = String(end.face.sample ?? end.face.text ?? "")
+            const label = String(end.face.sample ?? end.readingText)
             if (!end.shortcut && /^\d{1,3}%$/.test(label)) return "888%"
             return label.replace(/[0-9]/g, "8")
         }
@@ -130,7 +149,7 @@ Item {
 
     FocusRing {
         tones: end.provider?.tones ?? Style
-        visible: hit.enabled && hit.activeFocus
+        focused: hit.enabled && hit.activeFocus
         anchors.fill: end.shortcut ? indicator : hit
         anchors.margins: end.shortcut ? -3 : 0
         radius: height / 2
@@ -223,7 +242,7 @@ Item {
                 // Keep the measured slot stable while the panel takes over the reading.
                 readonly property string caption: end.clock.reveal > 0.5 && end.clock.host.owner === end.current
                     ? end.current?.islandPage?.panel?.activityCaption ?? "" : ""
-                text: caption || (end.face.text ?? "")
+                text: caption || end.readingText
                 textFormat: Text.PlainText
                 font: measure.font
                 width: Math.max(0, end.preferred - end.iconWidth - end.textGap)

@@ -10,6 +10,7 @@ WidgetState {
 
     symbol: playback.icon
     active: playback.muted
+    iconColor: active ? Style.warm : null
     onActionRequested: byPointer => {
         if (!playback.audio) return
         playback.toggleMute(byPointer)

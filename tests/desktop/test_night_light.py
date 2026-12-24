@@ -1,6 +1,7 @@
 """Exercise the Night Light schedule with a private display, clock and temperature."""
 
 import json
+import os
 import shutil
 import subprocess
 
@@ -20,20 +21,36 @@ class NightLightTest(SwayTest):
             "omarchy": """
 t=$(cat "$HOME/temperature")
 if [ "$3" = --status ]; then
+    if [ "$t" = null ]; then echo '{"enabled":false,"temperature":null}'; exit; fi
     if [ "$t" -lt 6000 ]; then on=true; else on=false; fi
     printf '{"enabled":%s,"temperature":%s}' "$on" "$t"
 else
     echo toggle >> "$HOME/calls"
+    if [ -p "$HOME/wake" ]; then
+        setsid timeout 4 sh -c 'cat "$HOME/wake" >/dev/null; echo updated; echo ready >&2; touch "$HOME/alive"' &
+    fi
     if [ -f "$HOME/reject-once" ]; then mv "$HOME/reject-once" "$HOME/rejected"; exit 1; fi
     [ -f "$HOME/reject" ] && exit 1
     if [ -f "$HOME/reject-four" ] && [ "$(wc -l < "$HOME/calls")" -le 4 ]; then exit 1; fi
-    if [ "$t" -lt 6000 ]; then echo 6500; else echo 4000; fi > "$HOME/temperature"
+    if [ "$t" != null ] && [ "$t" -lt 6000 ]; then echo 6500; else echo 4000; fi > "$HOME/temperature"
     if [ -f "$HOME/lost-reply" ]; then exit 1; fi
 fi
 """,
             "hyprctl": """
 echo "$3" >> "$HOME/calls"
+if [ -p "$HOME/wake" ]; then
+    echo update > "$HOME/wake"
+    unlink "$HOME/wake"
+fi
+if [ -f "$HOME/disconnect" ]; then
+    code=$(cat "$HOME/disconnect")
+    unlink "$HOME/disconnect"
+    echo null > "$HOME/temperature"
+    [ "$code" = invalid ] && { echo "Invalid temperature"; exit 0; }
+    exit "$code"
+fi
 echo "$3" > "$HOME/temperature"
+echo ok
 """,
         }.items():
             command = self.home / name
@@ -89,6 +106,39 @@ ShellRoot {
         self.assertEqual(result.returncode, 0, output)
         self.assertNotRegex(output, r"TypeError|ReferenceError|Binding loop|Unable to assign|Cannot assign")
         return [json.loads(line.split("RESULT ")[1]) for line in output.splitlines() if "RESULT " in line]
+
+    def test_service_can_log_after_the_toggle_has_exited(self):
+        # Omarchy starts Hyprsunset in the background. Wake it on the next adjustment.
+        os.mkfifo(self.home / "wake")
+        self.run_light(600, "light.trigger()", "light.setValue(3200)", "report()")
+        self.wait_for((self.home / "alive").exists)
+
+    def test_disconnect_stops_stale_writes_and_next_toggle_recovers(self):
+        (self.home / "temperature").write_text("3700")
+        (self.home / "disconnect").write_text("3")
+        self.assertEqual(self.run_light(600,
+            "light.setValue(3200)",
+            "report(); light.setValue(3000); light.adjust(1)",
+            "light.trigger()", "report()",
+        ), [["Off", 3700, False], ["On", 3700, False]])
+        self.assertEqual((self.home / "calls").read_text().splitlines(), ["3200", "toggle", "3700"])
+
+    def test_only_acknowledged_temperature_writes_release_the_next_target(self):
+        for reply in ("ok", "3", "5", "0", "invalid"):
+            with self.subTest(reply=reply):
+                (self.home / "temperature").write_text("3700")
+                (self.home / "calls").write_text("")
+                if reply != "ok":
+                    (self.home / "disconnect").write_text(reply)
+                result = self.run_light(600, """
+                    light.writingChanged.connect(() => {
+                        if (light.writing && light.writes.sent === 3200) light.setValue(3100)
+                    })
+                    light.setValue(3200)
+                """, "report()")
+                self.assertEqual((self.home / "calls").read_text().splitlines(),
+                                 ["3200", "3100"] if reply == "ok" else ["3200"])
+                self.assertEqual(result, [["On", 3100, False]] if reply == "ok" else [["Off", 3700, False]])
 
     def test_only_confirmed_state_changes_show_feedback(self):
         (self.home / "temperature").write_text("3600")

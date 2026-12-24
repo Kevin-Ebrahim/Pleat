@@ -28,11 +28,19 @@ class WidgetSweep(SwayTest):
             return result.returncode == 0 and result.stdout.lstrip().startswith("[")
 
         self.wait_for(ready)
-        for width in ("240", "320", "322", "800"):
-            for mode, count in enumerate((3, 6, 0, 1, 1000)):
+        cases = [(3, "8 threads"), (6, "128 threads"), (0, ""), (1, "1 thread"), (1000, "128 threads")]
+        for mode, (count, threads) in enumerate(cases):
+            for width in ("240", "320", "322", "800"):
                 with self.subTest(width=width, mode=mode):
                     call("display", str(mode), width).check_returncode()
-                    self.assertEqual(json.loads(call("geometry").stdout), [mode, count, []])
+                    self.assertEqual(json.loads(call("geometry").stdout), [mode, count, threads, []])
+        # Keep the controls below a wrapped reading or a changing VRAM total still.
+        for width in ("240", "272"):
+            call("display", "1", width).check_returncode()
+            call("readings", "true").check_returncode()
+            before = json.loads(call("heights").stdout)
+            call("readings", "false").check_returncode()
+            self.assertEqual(json.loads(call("heights").stdout), before)
         # Quickshell also logs host package and D-Bus warnings in this stream.
         self.assertNotRegex(
             (self.home / "test.log").read_text(),

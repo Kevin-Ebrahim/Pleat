@@ -46,7 +46,9 @@ ShellRoot {
             spec: ({id: "audio", source: "audio", interactions: {right: "action"}})
             popupOpen: false; page: null
         }
-        AudioChannel { id: row; y: 50; width: 300; channel: bar.provider.playback }
+        FocusSurface {
+            AudioChannel { id: row; y: 50; width: 300; channel: bar.provider.playback }
+        }
         function icon(control) {
             const face = control.children.find(i => i instanceof PressFace)
             return face.children.find(i => i instanceof SwapGlyph)
@@ -217,7 +219,7 @@ islands:
                 keys.mouseClick(button)
                 Qt.callLater(() => {
                     console.log("RESULT", JSON.stringify([row.channel.muted, level.y === baseline,
-                        ...icons.map(i => i.current.opacity < 1)]))
+                        Qt.colorEqual(bar.paint.color, Style.palette.yellow), ...icons.map(i => i.current.opacity < 1)]))
                     button.forceActiveFocus()
                     keys.keyClick(Qt.Key_Space)
                     Qt.callLater(() => {
@@ -227,13 +229,17 @@ islands:
                     })
                 })
 """)
-        self.assertEqual(readings, [[True, True, True, True], [False, True, 1, 1]], output)
+        self.assertEqual(readings, [[True, True, True, True, True], [False, True, 1, 1]], output)
 
     def test_volume_ring_follows_keyboard_after_pointer_adjustments(self):
         readings, output = self.run_channel("""
                 const track = row.children.find(i => i.Accessible.role === Accessible.Slider)
                 const ring = track.children.find(i => i instanceof FocusRing)
                 const report = () => console.log("RESULT", JSON.stringify([row.channel.level, ring.visible]))
+                for (const x of [221, 79]) {
+                    keys.mouseMove(track, x, 16)
+                    console.log("RESULT", JSON.stringify([row.channel.level, track.filled, track.target]))
+                }
                 keys.mouseDrag(track, 79, 16, 71, 0, Qt.LeftButton)
                 keys.mouseMove(track, 150, -10)
                 report()
@@ -248,4 +254,4 @@ islands:
                 report()
                 Qt.quit()
 """)
-        self.assertEqual(readings, [[50, False], [51, True], [56, False], [56, True], [75, False]], output)
+        self.assertEqual(readings, [[44, 18, 30], [44, 18, 10], [50, False], [51, True], [56, False], [56, True], [75, False]], output)

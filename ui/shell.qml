@@ -57,16 +57,6 @@ ShellRoot {
 
         mask: bar.input
 
-        BarLayout {
-            id: bar
-            onNavigatingChanged: if (!panel.popup.opened) panel.requestKeyboard = navigating && !panel.windowActive
-            z: 1
-            host: panel.popup
-            sideHost: side
-            islandHost: island
-            monitor: Hyprland.monitorFor(panel.screen)
-        }
-
         // Keep the focus grab while the outgoing surface folds back to its trigger.
         property PopupHost popup: side
         PopupTravel { id: travelMotion; sideHost: side; islandHost: island }
@@ -103,10 +93,22 @@ ShellRoot {
                 : surface.opacity * Math.max(0, surface.extent * 2 - 1)
             radius: surface.joined ? 0 : surface.radius
         }
-        Shadow { surface: side }
-        Shadow { surface: island }
-        Host { id: side; peer: island }
-        Host { id: island; islandSurface: true; peer: side }
+        FocusSurface {
+            BarLayout {
+                id: bar
+                onNavigatingChanged: if (!panel.popup.opened) panel.requestKeyboard = navigating && !panel.windowActive
+                z: 1
+                host: panel.popup
+                sideHost: side
+                islandHost: island
+                monitor: Hyprland.monitorFor(panel.screen)
+            }
+
+            Shadow { surface: side }
+            Shadow { surface: island }
+            Host { id: side; peer: island }
+            Host { id: island; islandSurface: true; peer: side }
+        }
         HyprlandFocusGrab {
             windows: [panel]
             active: panel.popup.opened && panel.useFocusGrab
@@ -131,7 +133,8 @@ ShellRoot {
                 const target = available ? widget : null
                 const shown = microphone
                     ? bar.islandFeedback.showStatus(target, "Mic", muted ? "Muted" : "On",
-                        (widget as AudioState)?.capture.microphoneIcon(muted))
+                        (widget as AudioState)?.capture.microphoneIcon(muted),
+                        muted ? Style.muted : Style.palette.orange)
                     : bar.islandFeedback.show(target, percent, muted)
                 return shown ? "shown" : "fallback"
             }

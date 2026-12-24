@@ -12,6 +12,7 @@ import "widgets/network"
 import "widgets/nightlight"
 import "widgets/notifications"
 import "widgets/quickaccess"
+import "widgets/resources"
 import "widgets/time"
 import "widgets/weather"
 
@@ -25,6 +26,7 @@ ShellRoot {
         property int panel: 322
     }
     readonly property bool worst: sample.mode === 1 || sample.mode === 4
+    property bool pending: false
     readonly property bool empty: sample.mode === 2
     readonly property int count: [3, 6, 0, 1, 1000][sample.mode]
     readonly property int content: sample.panel - 42
@@ -37,9 +39,11 @@ ShellRoot {
         target: "sweep"
         function geometry(): string {
             const clipped = []
+            let threads = ""
             function inspect(item, panel) {
                 if (!item.visible || !item.opacity) return
                 if (item.paintedWidth !== undefined && item.text) {
+                    if (panel === resources && /^\d+ threads?$/.test(item.text)) threads = item.text
                     const x = item.mapToItem(panel, 0, 0).x
                     const overflow = panel === viewer ? item.paintedWidth > item.width + 1 || item.lineCount > 1 : item.truncated
                     if (overflow || x < -1 || x + item.paintedWidth > panel.width + 1)
@@ -47,12 +51,15 @@ ShellRoot {
                 }
                 for (const child of item.children) inspect(child, panel)
             }
+            inspect(resources, resources)
             inspect(setting, setting)
             inspect(night, night)
             inspect(outlook, outlook)
             inspect(viewer, viewer)
-            return JSON.stringify([sample.mode, devices.results.length, clipped])
+            return JSON.stringify([sample.mode, devices.results.length, threads, clipped])
         }
+        function readings(loading: bool): void { root.pending = loading }
+        function heights(): string { return JSON.stringify([setting.height, resources.height]) }
         function display(mode: int, width: int): void {
             sample.mode = mode
             sample.panel = width
@@ -62,13 +69,55 @@ ShellRoot {
         width: root.content
         spacing: 15
     }
+    Binding {
+        target: ResourceFeed
+        property: "sample"
+        value: {
+            if (root.empty) return {}
+            const threads = sample.mode === 3 ? 1 : root.worst ? 128 : 8
+            return {
+                cpu: {model: root.worst ? "AMD Ryzen Threadripper PRO 7985WX 64-Cores" : "Intel Core Ultra 7",
+                    cores: Array.from({length: threads}, (_, i) => i === 2 ? null : i % 2 ? 100 : 0),
+                    percent: 50, temperature: root.worst ? 102 : 54, watts: root.worst ? 350 : null, mhz: 4500},
+                ram: {total: 33554432, available: 12582912, used: 20971520, reclaimable: 4194304, free: 8388608,
+                    percent: 63, swap: root.worst ? 134217728 : 0, swapTotal: root.worst ? 268435456 : 8388608},
+                gpu: {model: root.worst ? "NVIDIA H200 NVL" : "AMD Radeon RX 7600", percent: root.worst ? 100 : 0,
+                    vram: root.pending ? 1024 : root.worst ? 135168 : 0, capacity: root.worst ? 144384 : 8192, watts: 55, fan: 1200}
+            }
+        }
+    }
     PanelWindow {
         anchors { top: true; left: true }
-        implicitWidth: Math.max(560, sample.panel * 6)
-        implicitHeight: 916
+        implicitWidth: Math.min(screen.width, gallery.width + 42)
+        implicitHeight: Math.min(screen.height, 916)
         color: Style.paper
+        Flickable {
+            id: viewport
+            anchors.fill: parent
+            anchors.bottomMargin: controls.height + 16
+            clip: true
+            contentWidth: gallery.width + 42
+            contentHeight: gallery.height + 28
+            PanelScroll on contentY {}
+        }
         Row {
+            id: gallery
+            parent: viewport.contentItem
             x: 21; y: 14; spacing: 42
+            Stack {
+                id: resources
+                Repeater {
+                    model: ["cpu", "ram", "gpu"]
+                    delegate: ResourceDetails {
+                        id: details
+                        required property string modelData
+                        width: resources.width
+                        source: ResourceState {
+                            spec: ({id: details.modelData, metrics: [details.modelData], monitor: ["btop"], popup: {duration: 0}})
+                        }
+                    }
+                }
+            }
             Stack {
                 // Passive samples never invoke the user's theme or clipboard tools.
                 enabled: false
@@ -198,8 +247,8 @@ ShellRoot {
                     id: command
                     spec: ({id: "sample", slider: {label: root.worst ? "<b>Maximum</b> & minimum" : "Temperature",
                         field: "reading", min: 0, max: 10000, unit: root.worst ? "revolutions per minute" : "K",
-                        low_label: "Warmer", high_label: "Cooler"}})
-                    data: root.empty ? {} : {reading: root.worst ? 9999 : 4000}
+                        low_label: root.worst ? "Minimum fan speed" : "Warmer", high_label: root.worst ? "Maximum fan speed" : "Cooler"}})
+                    data: root.empty || root.pending ? {} : {reading: root.worst ? 9999 : 4000}
                 }
                 SliderControl { id: setting; width: parent.width; command: command; enabled: false }
                 NightLightPanel {
@@ -216,7 +265,8 @@ ShellRoot {
             Stack {
                 TimerPanel {
                     width: parent.width
-                    timer: TimerState { spec: ({id: "sample", source: "timer"}); preset: root.worst ? 359999 : 300 }
+                    timer: TimerState { id: countdown; spec: ({id: "sample", source: "timer"}) }
+                    Binding { target: countdown; property: "preset"; value: root.worst ? 359999 : 300; delayed: true }
                 }
                 StopwatchPanel {
                     width: parent.width
@@ -264,18 +314,21 @@ ShellRoot {
             }
         }
         Rectangle {
+            id: controls
             anchors.horizontalCenter: parent.horizontalCenter
             anchors.bottom: parent.bottom; anchors.bottomMargin: 8
-            width: modes.width + 8; height: 38; radius: 19; color: "#bbb"
-            Row {
+            width: modes.width + 8; height: modes.height + 8; radius: 19; color: "#bbb"
+            Grid {
                 id: modes
                 anchors.centerIn: parent
+                readonly property int buttonWidth: 98
+                columns: Math.max(1, Math.floor((viewport.width - 24) / buttonWidth))
                 Repeater {
                     model: ["Demo data", "Worst case", "Empty", "One", "1,000 rows"]
                     delegate: Rectangle {
                         required property int index
                         required property string modelData
-                        width: 98; height: 30; radius: 15
+                        width: modes.buttonWidth; height: 30; radius: 15
                         color: sample.mode === index ? "white" : "transparent"
                         Text { anchors.centerIn: parent; text: parent.modelData; font.pixelSize: 13 }
                         MouseArea { anchors.fill: parent; onClicked: sample.mode = parent.index }

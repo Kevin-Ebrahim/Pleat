@@ -225,10 +225,11 @@ exit {int(reject)}
 
     def test_battery_warning_and_missing_level(self):
         results = self.run_panel("""
-            for (const level of [0, 0.19, 0.2]) {
+            for (const level of [0, 0.1, 0.11, 0.2, 0.21]) {
                 mock.headphones.battery = level
                 const battery = find(page.item, child => child instanceof BluetoothBattery)
-                report(battery.level, Qt.colorEqual(battery.tint, Style.config.theme.palette.red))
+                report(battery.level, Qt.colorEqual(battery.tint, Style.palette.battery_critical),
+                    Qt.colorEqual(battery.tint, Style.palette.battery_low), Qt.colorEqual(battery.tint, Style.ink))
             }
             page.item.select(mock.headphones)
             mock.headphones.battery = 0.1
@@ -237,7 +238,9 @@ exit {int(reject)}
             mock.headphones.batteryAvailable = false
             report(shows("Connected"), shows("10%"))
         """)
-        self.assertEqual(results, [[0, True], [19, True], [20, False], [True], [True, False]])
+        self.assertEqual(results, [[0, True, False, False], [10, True, False, False],
+                                   [11, False, True, False], [20, False, True, False],
+                                   [21, False, False, True], [True], [True, False]])
 
     def test_rename_waits_for_bluez(self):
         results = self.run_panel("""

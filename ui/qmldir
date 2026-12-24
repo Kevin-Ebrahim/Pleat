@@ -2,6 +2,7 @@ module qs
 PleatShell 1.0 shell.qml
 MediaFold 1.0 widgets/media/MediaFold.qml
 MediaTile 1.0 widgets/media/MediaTile.qml
+MediaArtColor 1.0 widgets/media/MediaArtColor.qml
 MediaWave 1.0 widgets/media/MediaWave.qml
 IslandResize 1.0 bar/IslandResize.qml
 IslandReveal 1.0 bar/IslandReveal.qml
@@ -37,10 +38,13 @@ ChoiceList 1.0 components/ChoiceList.qml
 CopyButton 1.0 components/CopyButton.qml
 DeviceRow 1.0 components/DeviceRow.qml
 DisclosureButton 1.0 components/DisclosureButton.qml
+singleton FocusMode 1.0 components/FocusMode.qml
+FocusSurface 1.0 components/FocusSurface.qml
 FocusRing 1.0 components/FocusRing.qml
 ForgetActions 1.0 components/ForgetActions.qml
 Glyph 1.0 components/Glyph.qml
 ColorFade 1.0 components/ColorFade.qml
+ControlSlide 1.0 components/ControlSlide.qml
 HoverFade 1.0 components/HoverFade.qml
 HoverGlow 1.0 components/HoverGlow.qml
 PressFace 1.0 components/PressFace.qml
@@ -61,6 +65,7 @@ ProfileSelector 1.0 components/ProfileSelector.qml
 PanelTitle 1.0 components/PanelTitle.qml
 RadioToggle 1.0 components/RadioToggle.qml
 SearchList 1.0 components/SearchList.qml
+SegmentButton 1.0 components/SegmentButton.qml
 SegmentedControl 1.0 components/SegmentedControl.qml
 SliderInput 1.0 components/SliderInput.qml
 SliderControl 1.0 components/SliderControl.qml
@@ -163,6 +168,7 @@ ClockState 1.0 widgets/time/ClockState.qml
 ClockPanel 1.0 widgets/time/ClockPanel.qml
 MonthGrid 1.0 widgets/time/MonthGrid.qml
 PauseShortcut 1.0 widgets/time/PauseShortcut.qml
+TimeActions 1.0 widgets/time/TimeActions.qml
 TimerState 1.0 widgets/time/TimerState.qml
 TimerPanel 1.0 widgets/time/TimerPanel.qml
 singleton RecordingFeed 1.0 widgets/recording/RecordingFeed.qml
@@ -183,6 +189,7 @@ ResourcePanel 1.0 widgets/resources/ResourcePanel.qml
 ResourceDetails 1.0 widgets/resources/ResourceDetails.qml
 ResourceHistory 1.0 widgets/resources/ResourceHistory.qml
 ResourceApps 1.0 widgets/resources/ResourceApps.qml
+DayRail 1.0 components/DayRail.qml
 PercentageTrace 1.0 components/PercentageTrace.qml
 QuickAccessState 1.0 widgets/quickaccess/QuickAccessState.qml
 QuickAccessPanel 1.0 widgets/quickaccess/QuickAccessPanel.qml

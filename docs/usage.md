@@ -85,7 +85,8 @@ to follow the system time zone. Pleat saves these choices per clock.
 
 Scroll over the dates or click the arrows to change months. The heading
 shows the selected date. **Copy date** includes the year by default.
-Select another day and **Today** appears to take you back.
+When you select another day, a dot marks today's date and **Today**
+appears to take you back.
 The date grid has focus when Calendar opens. Use Left and Right to move
 by day, Up and Down to move by week, Page Up and Page Down to change
 months and Home to return to today.
@@ -99,7 +100,8 @@ the timer runs. **Cancel** clears the countdown.
 
 Start the stopwatch and click **Lap** to record a split. The first time
 in each row is the lap duration. The second is the total elapsed time.
-Pause the stopwatch to reset it.
+After two laps, Pleat highlights the fastest split. Pause the stopwatch
+to reset it.
 
 Both keep counting with their panels closed and restore their state when
 Pleat restarts. If a timer expires while Pleat is stopped, the notification
@@ -117,7 +119,7 @@ and your system zone stay pinned. Drag the other city names to reorder
 them, or focus a timeline and press Ctrl+Up or Ctrl+Down. Choose × to
 remove a city. **Undo** stays available for five seconds.
 
-The gold part of each line shows daylight. Hover over it for estimated
+The warm part of each line shows daylight. Hover over it for estimated
 sunrise and sunset. Drag anywhere on a line to preview that time across
 all cities. Left and Right move by 15 minutes, or by an hour with Shift.
 Choose **Now** or press Escape to return to live time.
@@ -135,7 +137,8 @@ coordinates, such as UTC, have no daylight estimate or map pin.
 
 Add `ai-usage` to an island, for example `widgets: [ai-usage, battery]`.
 The bar shows the lowest percentage left across the quota windows
-Codex last reported. A dash means no current reading is available.
+Codex last reported. The icon turns amber at 10% left and red when the
+quota runs out. A dash means no current reading is available.
 
 Click the Codex icon to see the last seven days in local time. Click a
 day or use Left and Right to see which models you used, how many turns
@@ -188,7 +191,8 @@ Click Bluetooth to switch the radio on or off and manage devices.
 
 Choose **Connect** beside a paired device or click its name to see details.
 With four or more devices, use the search icon to filter the list. Connected
-devices show their battery level when available. Levels below 20% appear in red.
+devices show their battery level when available. The battery icon turns
+amber at 20% and red at 10%.
 
 Choose **Pair new device** to scan for up to 20 seconds. New results
 appear at the end of the list. Choose **Stop**, open a device or leave
@@ -257,6 +261,8 @@ not guarantee internet access.
 
 Click the dials on the bar, then choose CPU, RAM or GPU. **Details** shows
 the load on each CPU thread, a memory breakdown or the available GPU sensors.
+The thermometer turns orange at 80 °C. In the RAM bar, the solid section
+shows memory in use and the lighter tint shows reclaimable memory.
 On Intel i915, **Estimated activity** measures the time the GPU spends
 outside its RC6 sleep state. A dash means a reading is unavailable.
 

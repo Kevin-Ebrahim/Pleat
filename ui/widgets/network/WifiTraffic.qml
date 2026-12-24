@@ -7,7 +7,8 @@ Rectangle {
     id: root
     required property var tones
     required property string iface
-    height: 116
+    readonly property bool narrow: width < 264
+    height: narrow ? 151 : 136
     radius: 13
     color: Qt.alpha(tones.ink, 0.065)
 
@@ -52,11 +53,17 @@ Rectangle {
     component Rate: Item {
         id: rate
         required property bool upload
-        readonly property color accent: upload ? root.tones.muted : root.tones.accent
+        readonly property color accent: upload ? Style.seriesColor(Style.palette.green, [root.tones.accent]) : root.tones.accent
         readonly property var readings: root.samples.map(point => upload ? point.up : point.down)
+        readonly property real peak: Math.max(0, ...readings)
+        function format(value) {
+            let unit = 0
+            while (unit < 3 && Number(value.toFixed(unit ? 1 : 0)) >= 1024) { value /= 1024; ++unit }
+            return value.toFixed(unit ? 1 : 0) + [" B/s", " KiB/s", " MiB/s", " GiB/s"][unit]
+        }
         width: root.width / 2 - 26
         y: 11
-        height: 94
+        height: root.height - 2 * y
         Glyph {
             y: 4
             icon: rate.upload ? "󰁝" : "󰁅"
@@ -76,13 +83,7 @@ Rectangle {
         Text {
             y: 26; height: 24; width: parent.width
             verticalAlignment: Text.AlignVCenter
-            text: {
-                if (!rate.readings.length) return "—"
-                let value = rate.readings[rate.readings.length - 1]
-                let unit = 0
-                while (unit < 3 && Number(value.toFixed(unit ? 1 : 0)) >= 1024) { value /= 1024; ++unit }
-                return value.toFixed(unit ? 1 : 0) + [" B/s", " KiB/s", " MiB/s", " GiB/s"][unit]
-            }
+            text: rate.readings.length ? rate.format(rate.readings[rate.readings.length - 1]) : "—"
             color: root.tones.ink
             font.family: root.tones.family
             font.pixelSize: 16
@@ -90,24 +91,42 @@ Rectangle {
             fontSizeMode: Text.HorizontalFit
             minimumPixelSize: 10
         }
+        Text {
+            y: 98; width: parent.width
+            text: "Peak" + (root.narrow ? "\n" : " ") + (rate.readings.length ? rate.format(rate.peak) : "—")
+            color: root.tones.muted
+            font.family: root.tones.family
+            font.pixelSize: 11
+            fontSizeMode: Text.HorizontalFit
+            minimumPixelSize: 9
+        }
         onReadingsChanged: chart.requestPaint()
         onAccentChanged: chart.requestPaint()
         Canvas {
             id: chart
             y: 55; height: 37; width: parent.width
+            readonly property real ceiling: Math.max(1024, rate.peak)
+            function xAt(i) { return i * width / Math.max(1, rate.readings.length - 1) }
+            function yAt(value) { return height - 2 - (height - 5) * value / ceiling }
+            Rectangle {
+                visible: rate.peak > 0 && rate.readings.length > 1
+                width: 6; height: 6; radius: 3
+                x: chart.xAt(rate.readings.lastIndexOf(rate.peak)) - radius
+                y: chart.yAt(rate.peak) - radius
+                color: rate.accent
+            }
             onPaint: {
                 const ctx = getContext("2d")
                 ctx.clearRect(0, 0, width, height)
                 const values = rate.readings
                 if (values.length < 2) return
-                const peak = Math.max(1024, ...values)
                 const fill = ctx.createLinearGradient(0, 0, 0, height)
                 fill.addColorStop(0, Qt.alpha(rate.accent, 0.29))
                 fill.addColorStop(1, Qt.alpha(rate.accent, 0.01))
                 ctx.beginPath()
                 for (let i = 0; i < values.length; ++i) {
-                    const x = i * width / (values.length - 1)
-                    const y = height - 2 - (height - 5) * values[i] / peak
+                    const x = xAt(i)
+                    const y = yAt(values[i])
                     if (i === 0) ctx.moveTo(0, y)
                     else ctx.lineTo(x, y)
                 }
@@ -123,6 +142,6 @@ Rectangle {
         }
     }
     Rate { x: 13; upload: false }
-    Rectangle { x: parent.width / 2; y: 16; width: 1; height: 84; color: Qt.alpha(root.tones.ink, 0.09) }
+    Rectangle { x: parent.width / 2; y: 16; width: 1; height: parent.height - 32; color: Qt.alpha(root.tones.ink, 0.09) }
     Rate { x: parent.width / 2 + 13; upload: true }
 }

@@ -143,7 +143,7 @@ Column {
             fontSizeMode: Text.HorizontalFit
             minimumPixelSize: 16
             font.bold: true
-            color: root.tones.accent
+            color: root.timer.running ? root.tones.accent : root.tones.ink
         }
         Text {
             anchors.horizontalCenter: parent.horizontalCenter
@@ -159,8 +159,9 @@ Column {
         visible: root.timer.total > 0
         width: parent.width
         height: 7
-        color: root.tones.line
-        fillColor: root.tones.accent
+        readonly property real warmth: root.timer.running ? Math.max(0, 1 - remaining / 60000) : 0
+        color: Qt.tint(root.tones.line, Qt.alpha(Style.warm, warmth * 0.18))
+        fillColor: root.timer.running ? Qt.tint(root.tones.accent, Qt.alpha(Style.warm, warmth)) : root.tones.muted
         property double now: Date.now()
         readonly property double remaining: frames.running ? root.timer.remainingAt(now) : root.timer.remaining
         value: root.timer.total ? remaining / root.timer.total : 0
@@ -172,23 +173,12 @@ Column {
             onTriggered: progress.now = Date.now()
         }
     }
-    Row {
+    TimeActions {
         visible: root.timer.total > 0
-        spacing: 8
-        PanelButton {
-            width: (root.width - 8) / 2; height: 36
-            tones: root.tones
-            label: root.timer.running ? "Pause" : "Resume"
-            primary: true
-            onActivated: root.timer.toggle()
-        }
-        PanelButton {
-            width: (root.width - 8) / 2; height: 36
-            tones: root.tones
-            label: "Cancel"
-            secondary: true
-            onActivated: root.timer.cancel()
-        }
+        width: root.width
+        counter: root.timer
+        secondaryLabel: "Cancel"
+        onSecondaryActivated: root.timer.cancel()
     }
     PanelButton {
         visible: root.timer.total > 0

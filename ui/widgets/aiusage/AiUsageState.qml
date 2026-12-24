@@ -12,6 +12,11 @@ WidgetState {
     readonly property var limits: reading?.limits ?? []
     readonly property real remaining: limits.length ? Math.min(...limits.map(w => w.left)) : -1
     suffix: remaining < 0 ? "—" : Math.round(remaining) + "%"
+    iconColor: quotaWarning(remaining)
+    function quotaWarning(left) {
+        if (left < 0 || left > 10) return null
+        return left === 0 ? Style.palette.red : Style.warm
+    }
     failed: AiUsageFeed.failed
     readonly property var reading: AiUsageFeed.reading
     data: reading ?? ({})

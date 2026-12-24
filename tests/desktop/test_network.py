@@ -486,12 +486,14 @@ esac
             traffic.sample("test-wifi: 100 0 0 0 0 0 0 0 50", 1000)
             traffic.sample("test-wifi: 2148 0 0 0 0 0 0 0 562", 3000)
             report(traffic.sampling, traffic.samples)
-            traffic.sample("test-wifi: 0 0 0 0 0 0 0 0 0", 4000)
+            traffic.sample("test-wifi: 2404 0 0 0 0 0 0 0 1074", 4000)
+            report(!!find(item => item.text === "Peak 1.0 KiB/s"), !!find(item => item.text === "Peak 512 B/s"))
+            traffic.sample("test-wifi: 0 0 0 0 0 0 0 0 0", 5000)
             report(traffic.samples.length)
             page.item.closeDetails()
             report(traffic.sampling, traffic.previous)
 """)
-        self.assertEqual(results, [[True, [{"down": 1024, "up": 256}]], [0], [False, None]])
+        self.assertEqual(results, [[True, [{"down": 1024, "up": 256}]], [True, True], [0], [False, None]])
 
     def test_scanner_released_when_loader_destroys_the_panel(self):
         results = self.run_panel("""

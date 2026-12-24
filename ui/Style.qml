@@ -9,6 +9,37 @@ QtObject {
     readonly property color muted: config.theme.muted
     readonly property color line: config.theme.line
     readonly property color accent: config.theme.accent
+    readonly property var palette: config.theme.palette
+    readonly property color warm: palette.yellow
+    readonly property color cool: seriesColor(palette.blue, [warm])
+    readonly property int batteryLowPercent: 20
+    readonly property int batteryCriticalPercent: 10
+
+    // Several themes alias their accent to a named hue. Avoid giving two
+    // series the same swatch when the palette has another one available.
+    function seriesColor(preferred, used) {
+        return [preferred, palette.blue, palette.yellow, palette.magenta, palette.green, palette.cyan]
+            .find(c => !used.some(other => Qt.colorEqual(c, other))) ?? muted
+    }
+
+    // Theme swatches work well on icons but can disappear in small text.
+    function luminance(c: color): real {
+        function linear(v) {
+            return v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4)
+        }
+        return 0.2126 * linear(c.r) + 0.7152 * linear(c.g) + 0.0722 * linear(c.b)
+    }
+
+    function readable(tint: color, tones: var): color {
+        const background = luminance(tones.paper) + 0.05
+        for (let i = 0; i < 10; ++i) {
+            const candidate = Qt.tint(tint, Qt.alpha(tones.ink, i / 10))
+            const ratio = (luminance(Qt.tint(tones.paper, candidate)) + 0.05) / background
+            if (ratio >= 4.5 || ratio <= 1 / 4.5) return candidate
+        }
+        return tones.ink
+    }
+
     readonly property real focusWidth: 1.5
     readonly property bool reduced: config.reduced
     readonly property bool motionEnabled: true
@@ -34,6 +65,7 @@ QtObject {
         return reduced ? 1 : 0.95 + 0.05 * progress
     }
 
+    readonly property int panelIconButtonSize: 32
     readonly property int popupWidth: 322
     readonly property int popupMinWidth: 240
     readonly property int popupInset: 21
@@ -60,7 +92,9 @@ QtObject {
 
     readonly property var bar: config.bar ?? ({})
     readonly property int activityBadgeSize: 18
+    readonly property int activityShortcutSize: 24
     readonly property int activityInset: activityBadgeSize + 2
+    readonly property int clockBadgeMargin: activityInset + 4
     readonly property int diameter: bar.height ?? 36
     readonly property int edge: bar.edge ?? 14
     readonly property int top: bar.top ?? 10
@@ -71,12 +105,12 @@ QtObject {
         return Math.max(0, (label.width - label.implicitWidth) / 2)
     }
 
-    function panelColors(spec) {
+    function panelColors(spec, defaultAccent = accent) {
         const options = spec.popup ?? {}
         return {
             paper: (Array.isArray(options.background) ? options.background[0] : options.background) ?? paper,
             ink: options.color ?? ink,
-            accent: options.accent ?? spec.active_color ?? accent,
+            accent: options.accent ?? spec.active_color ?? defaultAccent,
             muted: options.muted ?? muted,
             line: options.line ?? line,
             focusWidth: focusWidth,
@@ -103,7 +137,7 @@ QtObject {
 
     // Only paint can change with state. Hit targets and popup anchors never
     // depend on this result, even when multiple conditions change at once.
-    function paint(widget, hover, open, pressed) {
+    function paint(widget, hover, open, pressed, iconColor = widget?.iconColor) {
         if (!widget) return {}
         const spec = widget.spec
         const states = spec.states ?? {}
@@ -131,7 +165,8 @@ QtObject {
         // also apply to the label, including a low battery percentage.
         result.labelColor = result.color ?? spec.color ?? ink
         const lit = widget.highlighted || open || (hover && spec.popup)
-        result.color = result.color ?? (lit ? highlight : result.labelColor)
+        result.color = result.color ?? (lit ? spec.active_color ?? iconColor ?? accent
+                                            : spec.color ?? iconColor ?? ink)
         return result
     }
 }

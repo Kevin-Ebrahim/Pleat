@@ -23,25 +23,40 @@ class WorkspaceTest(SwayTest):
         strip = shell / "bar/Workspaces.qml"
         strip.write_text(strip.read_text().replace("Hyprland.workspaces.values", "monitor.list")
                          .replace("Hyprland.dispatch(", "root.monitor.dispatch("))
+        preview = shell / "bar/WorkspacePreview.qml"
+        preview.write_text(preview.read_text().replace("id: root", "id: root\n    property int testDuration: 0\n    property alias testList: list\n    property var rememberedRow: null", 1)
+                           .replace("duration: root.open && !Style.reduced ? Style.navigationMs : Style.feedbackMs",
+                                    "duration: root.testDuration || (root.open && !Style.reduced ? Style.navigationMs : Style.feedbackMs)"))
         source = shell / "shell.qml"
         source.write_text(source.read_text().replace("import QtQuick", "import QtQuick\nimport QtTest")
                           .replace("monitor: Hyprland.monitorFor(panel.screen)", "monitor: fake")
                           .replace("id: panel", """
         id: panel
         TestCase { id: pointer; when: false }
+        Component {
+            id: windowFactory
+            QtObject {
+                property string app
+                property int workspaceNumber
+                property string address: workspaceNumber.toString(16) + (app === "Firefox" ? "a" : "b")
+                property string title: fake.duplicates ? "~" : app + " " + workspaceNumber
+                property bool activated: fake.focused === app + workspaceNumber
+                property var wayland: ({appId: app.toLowerCase(), activate: () => fake.focused = app + workspaceNumber})
+            }
+        }
         QtObject {
             id: fake
             property int current: 1
             property var activeWorkspace: ({id: current})
-            property string focused: ""
+            property string focused: "Firefox1"
+            property bool duplicates: false
             property var fallbacks: []
             function dispatch(command) { fallbacks.push(command) }
             property var occupied: [1, 3, 5]
             property var list: [...occupied, 4, 8, -1].map(id => ({
                 id, monitor: id === 8 ? null : fake, urgent: id === 5,
-                toplevels: {values: id === 4 ? [] : ["Firefox", "Terminal"].map(app => ({
-                    title: app + " " + id, wayland: {appId: app.toLowerCase(), activate: () => fake.focused = app + id}
-                }))}
+                toplevels: {values: id === 4 ? [] : ["Firefox", "Terminal"].map(app =>
+                    windowFactory.createObject(fake, {app, workspaceNumber: id}))}
             }))
         }
         """).replace('target: "pleat"', """
@@ -52,6 +67,12 @@ class WorkspaceTest(SwayTest):
                 const preview = bar.children.find(item => item instanceof WorkspacePreview)
                 const markers = strip.children[0].children.filter(c => c instanceof WorkspaceChip)
                 const chip = markers.find(c => c.number === Number(arg))
+                if (op === "remember-row") preview.rememberedRow = preview.testList.itemAtIndex(0)
+                if (op === "duration") preview.testDuration = Number(arg)
+                if (op === "duplicates") fake.duplicates = arg === "true"
+                if (op === "active-window") fake.focused = arg
+                if (op === "leave") pointer.mouseMove(bar, bar.width - 10, 5)
+                if (op === "dismiss") preview.dismiss(true)
                 if (op === "current") fake.current = Number(arg)
                 if (op === "occupied") fake.occupied = JSON.parse(arg)
                 if (op === "hover") pointer.mouseMove(chip, 12, 12)
@@ -74,7 +95,12 @@ class WorkspaceTest(SwayTest):
                     urgent: markers.filter(c => c.urgent).map(c => c.number),
                     active: strip.selected?.number, selectedX: strip.selectionCenter,
                     center: strip.selected?.center, requested: strip.requested,
-                    preview: preview.open ? preview.anchor.number : 0, focused: fake.focused
+                    preview: preview.open ? preview.anchor.number : 0, focused: fake.focused,
+                    opacity: preview.opacity, visible: preview.visible, enabled: preview.enabled, inputWidth: bar.input.width,
+                    previewScale: preview.transform[0].xScale,
+                    entries: preview.entries.map(entry => ({title: entry.title, detail: entry.detail})),
+                    lastUsed: preview.anchor?.lastUsed?.address ?? "",
+                    sameRow: preview.rememberedRow === preview.testList.itemAtIndex(0)
                 })
             }
         """))
@@ -202,7 +228,64 @@ echo "Invalid dispatcher"
         self.drive("current:3")
         time.sleep(.42)
         self.assertFalse(self.drive()["preview"])
+        # Entering another chip during switch suppression still opens without re-entry.
+        self.drive("current:1")
+        self.drive("click:3")
+        self.drive("hover:1")
+        self.drive("current:3")
+        self.wait_for(lambda: self.drive()["preview"] == 1)
         self.configure("preview: none")
         self.drive("hover:5")
         time.sleep(.42)
         self.assertFalse(self.drive()["preview"])
+
+    def test_preview_reverses_dismissal_and_closes_immediately_on_selection(self):
+        # Stretch motion only in the fixture so intermediate frames are observable under load.
+        self.drive("duration:700")
+        self.drive("hover:1")
+        self.wait_for(lambda: self.drive()["opacity"] == 1)
+        self.drive("leave")
+        fading = self.wait_for(lambda: state if 0 < (state := self.drive())["opacity"] < 1 else None)
+        self.assertFalse(fading["preview"])
+        self.assertTrue(fading["enabled"])
+        self.assertGreater(fading["inputWidth"], 0)
+        resumed = self.drive("enter")
+        self.assertEqual(resumed["preview"], 1)
+        self.assertGreater(resumed["opacity"], 0)
+        self.wait_for(lambda: self.drive()["opacity"] == 1)
+        self.assertEqual(self.drive("hover:3")["opacity"], 1)
+        self.assertEqual(self.drive()["preview"], 3)
+        selected = self.drive("focus")
+        self.assertEqual(selected["focused"], "Firefox3")
+        self.assertFalse(selected["visible"])
+        self.assertEqual(selected["opacity"], 0)
+        self.assertEqual(selected["inputWidth"], 0)
+        # A hard dismissal also interrupts an entrance already in progress.
+        self.drive("hover:5")
+        self.wait_for(lambda: 0 < self.drive()["opacity"] < 1)
+        self.assertEqual(self.drive("dismiss")["opacity"], 0)
+        revision = self.drive()["revision"]
+        self.layout.write_text("islands: []\nreduced_motion: true\n")
+        self.wait_for(lambda: self.drive()["revision"] > revision)
+        self.drive("hover:1")
+        reduced = self.wait_for(lambda: state if 0 < (state := self.drive())["opacity"] < 1 else None)
+        self.assertEqual(reduced["previewScale"], 1)
+
+    def test_compact_preview_disambiguates_titles_and_remembers_focus(self):
+        self.drive("hover:1")
+        self.wait_for(lambda: self.drive()["preview"] == 1)
+        self.assertEqual(self.drive()["lastUsed"], "1a")
+        self.assertEqual([entry["detail"] for entry in self.drive()["entries"]], ["", ""])
+        self.drive("active-window:Terminal1")
+        self.wait_for(lambda: self.drive()["lastUsed"] == "1b")
+        self.drive("active-window:Firefox3")
+        self.assertEqual(self.drive()["lastUsed"], "1b")
+        self.drive("remember-row")
+        self.drive("duplicates:true")
+        entries = self.wait_for(lambda: (rows if all(row["detail"] for row in rows) else None)
+                               if (rows := self.drive()["entries"]) else None)
+        self.assertEqual([entry["title"] for entry in entries], ["~", "~"])
+        self.assertNotEqual(entries[0]["detail"], entries[1]["detail"])
+        self.assertTrue(self.drive()["sameRow"])
+        self.drive("duplicates:false")
+        self.wait_for(lambda: all(not entry["detail"] for entry in self.drive()["entries"]))

@@ -8,6 +8,7 @@ Column {
     readonly property var tones: source.tones
     readonly property var info: source.reading
     readonly property string key: source.metric
+    readonly property color metricColor: source.colors[key]
     readonly property bool ram: key === "ram"
     readonly property bool gpu: key === "gpu"
     readonly property bool hasTemperature: !ram && !info.suspended && !info.estimated && Number.isFinite(info.temperature)
@@ -26,14 +27,27 @@ Column {
         id: stat
         required property string name
         required property string value
-        width: root.width; height: 18
-        Label { text: stat.name; width: Math.max(0, output.x - 5) }
+        property string sample: ""
+        TextMetrics { id: reserve; font: output.font; text: stat.sample }
+        readonly property bool stacked: caption.implicitWidth + 5 + Math.max(reserve.advanceWidth, output.implicitWidth) > width
+        width: root.width
+        height: Math.max(18, output.y + output.height)
+        Label { id: caption; text: stat.name }
         Label {
             id: output
+            y: stat.stacked ? caption.height : 0
             text: stat.value
             color: root.tones.ink
             anchors.right: parent.right
         }
+    }
+
+    component MemoryStat: Stat {
+        required property var usedKiB
+        required property var totalKiB
+        readonly property string capacity: root.gib(totalKiB)
+        sample: capacity + " / " + capacity
+        value: Number.isFinite(totalKiB) ? root.gib(usedKiB) + " / " + capacity : "—"
     }
 
     Label {
@@ -41,7 +55,6 @@ Column {
         text: root.ram ? root.gib(root.info.total) + " RAM" : root.gpu ? root.info.model || "No GPU readings available"
             : (root.info.model ?? "Processor").replace(/\((R|TM)\)/gi, "").replace(/ CPU @ .*/, "")
         wrapMode: Text.Wrap
-        maximumLineCount: 2
     }
     Row {
         width: root.width
@@ -50,7 +63,7 @@ Column {
             visible: !root.source.combined
             font.pixelSize: 33
             font.bold: true
-            color: root.tones.accent
+            color: Style.readable(root.metricColor, root.tones)
             text: root.source.percentage(root.key)
         }
         Item {
@@ -68,7 +81,7 @@ Column {
                     choices: ["󰔏", ""]
                     fallback: "🌡"
                     size: 16
-                    tint: Style.config.theme.palette.orange
+                    tint: root.info.temperature >= 80 ? Style.palette.orange : root.tones.muted
                 }
                 Label {
                     id: degrees
@@ -107,15 +120,38 @@ Column {
             Stat { visible: Number.isFinite(root.info.watts); name: "Package power"; value: (root.info.watts ?? 0).toFixed(1) + " W" }
             Stat {
                 name: "CPU load"
-                value: Number.isFinite(cores.values[cores.hoveredIndex])
-                    ? "Thread " + (cores.hoveredIndex + 1) + " · " + cores.values[cores.hoveredIndex] + "%"
-                    : cores.values.length + " threads"
+                sample: "Thread " + cores.values.length + " · 100%"
+                value: {
+                    const index = cores.hoveredIndex
+                    if (index >= 0 && index < cores.values.length) {
+                        const load = cores.values[index]
+                        return "Thread " + (index + 1) + " · " + (Number.isFinite(load) ? load + "%" : "—")
+                    }
+                    if (!cores.values.length) return "—"
+                    return cores.values.length === 1 ? "1 thread" : cores.values.length + " threads"
+                }
             }
             Grid {
                 id: cores
-                property int hoveredIndex: -1
+                HoverHandler { id: hover }
+                readonly property int hoveredIndex: {
+                    if (!hover.hovered || !values.length) return -1
+                    // Split each gutter at its midpoint, including between wrapped rows.
+                    const pos = hover.point.position
+                    const rows = Math.ceil(values.length / columns)
+                    const column = Math.floor((pos.x + spacing / 2) * columns / (width + spacing))
+                    const row = Math.floor((pos.y + spacing / 2) * rows / (height + spacing))
+                    return row * columns + column
+                }
                 readonly property var values: root.info.cores ?? []
-                columns: Math.max(1, Math.min(values.length, Math.floor(root.width / 18)))
+                TextMetrics {
+                    id: threadNumber
+                    font.family: root.tones.family
+                    font.pixelSize: 10
+                    text: "8".repeat(String(cores.values.length).length)
+                }
+                readonly property int cell: Math.max(15, Math.ceil(threadNumber.advanceWidth))
+                columns: Math.max(1, Math.min(values.length, Math.floor((root.width + spacing) / (cell + spacing))))
                 spacing: 3
                 Repeater {
                     model: cores.values.length
@@ -143,7 +179,7 @@ Column {
                                     Rectangle {
                                         anchors.fill: parent
                                         radius: parent.radius
-                                        color: root.tones.accent
+                                        color: root.metricColor
                                         opacity: Math.max(0, Math.min(1, level.value - (9 - segment.index)))
                                     }
                                 }
@@ -152,14 +188,8 @@ Column {
                         Label {
                             width: bar.width
                             horizontalAlignment: Text.AlignHCenter
-                            font.pixelSize: 10
+                            font: threadNumber.font
                             text: String(bar.index + 1)
-                        }
-                        HoverHandler {
-                            onHoveredChanged: {
-                                if (hovered) cores.hoveredIndex = bar.index
-                                else if (cores.hoveredIndex === bar.index) cores.hoveredIndex = -1
-                            }
                         }
                     }
                 }
@@ -179,24 +209,29 @@ Column {
                         required property string modelData
                         width: (root.width - 4) * (root.info[modelData] ?? 0) / (root.info.total || 1)
                         height: 10; radius: 4
-                        color: [root.tones.accent, root.source.colors.ram, root.tones.line][index]
+                        color: [root.metricColor, Qt.alpha(root.metricColor, 0.45), root.tones.line][index]
                     }
                 }
             }
             Stat { name: "In use"; value: root.gib(root.info.used) }
             Stat { name: "Reclaimable"; value: root.gib(root.info.reclaimable) }
             Stat { name: "Free"; value: root.gib(root.info.free) }
-            Stat { name: "Swap"; value: root.gib(root.info.swap) + " / " + root.gib(root.info.swapTotal) }
+            MemoryStat {
+                name: "Swap"
+                usedKiB: root.info.swap
+                totalKiB: root.info.swapTotal
+            }
         }
     }
     Component {
         id: graphics
         Column {
             spacing: 9
-            Stat {
+            MemoryStat {
                 visible: !!root.info.capacity && Number.isFinite(root.info.vram)
                 name: "Video memory"
-                value: root.gib(root.info.vram * 1024) + " / " + root.gib(root.info.capacity * 1024)
+                usedKiB: root.info.vram * 1024
+                totalKiB: root.info.capacity * 1024
             }
             Stat { visible: Number.isFinite(root.info.watts); name: "Power"; value: root.info.watts + " W" }
             Stat { visible: Number.isFinite(root.info.fan); name: "Fan"; value: root.info.fan + " RPM" }

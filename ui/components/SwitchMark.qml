@@ -65,16 +65,15 @@ MouseArea {
             easingType: Easing.OutCubic
         }
         Rectangle {
-            x: root.displayedChecked ? 21 : 3
+            x: slide.value
             y: 3; width: 18; height: 18; radius: 9
             color: root.tones.paper
-            Behavior on x {
-                enabled: root.animate && root.tones.motionEnabled && !Style.reduced
-                NumberAnimation {
-                    duration: 165
-                    easing.type: Easing.BezierSpline
-                    easing.bezierCurve: Style.feedbackEase
-                }
+            ControlSlide {
+                id: slide
+                destination: root.displayedChecked ? 21 : 3
+                motionEnabled: root.tones.motionEnabled
+                shouldAnimate: () => root.animate
+                duration: 165
             }
         }
     }

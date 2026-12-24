@@ -66,10 +66,10 @@ named hues. Palette entries and style fields also accept `"#AARRGGBB"`
 with alpha first. For example, `"#80000000"` is half-transparent black.
 Any `background` accepts a single colour or a pair ordered top to bottom.
 
-Battery uses `battery_low` and `battery_critical` for the bar and popup.
-They follow `yellow` and `red`. If Omarchy supplies grey for either colour,
-Pleat uses its own amber or red for that warning. You can override either
-warning colour in `theme.palette` without changing other widgets.
+Battery and Bluetooth share `battery_low` and `battery_critical`. These
+follow `yellow` and `red`. If Omarchy supplies grey for either colour,
+Pleat uses its own amber or red for that warning. Override either warning
+colour in `theme.palette` to change it for both widgets.
 
 ## Bar and widgets
 

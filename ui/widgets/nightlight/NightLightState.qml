@@ -7,6 +7,7 @@ import "../.."
 CommandState {
     id: root
     animateIcon: true
+    iconColor: paused && !active ? Style.muted : null
     panel: Component { NightLightPanel { light: root } }
 
     property Preferences prefs: Preferences {}
@@ -83,6 +84,12 @@ CommandState {
     }
 
     onPreviewChanged: if (preview !== null) adjusted = true
+    onSliderWriteFailed: {
+        // Discard the rest of the drag before SliderWriter can release another target.
+        writes.clear()
+        data = {enabled: active}
+        Qt.callLater(refresh)
+    }
     onFailedChanged: if (failed) {
         if (expected !== null && !intent) retryLater()
         intent = ""

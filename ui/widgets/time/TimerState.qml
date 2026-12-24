@@ -16,6 +16,9 @@ WidgetState {
     readonly property bool running: deadline > 0
     readonly property string countdown: Duration.clock(Math.ceil(remaining / 1000), total >= 3600000)
     active: total > 0 || finished.running
+    highlighted: running || finished.running
+    iconColor: finished.running ? completionColor : null
+    completionColor: spec.active_color ?? Style.warm
     activityActive: total > 0
     activityText: countdown
     activityShortcut: PauseShortcut {

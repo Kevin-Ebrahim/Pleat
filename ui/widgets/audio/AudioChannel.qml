@@ -9,7 +9,7 @@ Item {
     required property AudioDevice channel
     readonly property bool canAdjust: !!channel.audio && !channel.requestedDevice
     readonly property string title: channel.output ? "Output" : "Input"
-    readonly property color warning: Style.config.theme.palette.yellow
+    readonly property color warning: Style.warm
     implicitHeight: 80
 
     PanelButton {
@@ -68,7 +68,7 @@ Item {
         text: "Muted"
         font.family: root.tones.family
         font.pixelSize: 10
-        color: root.warning
+        color: Style.readable(root.warning, root.tones)
     }
     Text {
         anchors.right: parent.right
@@ -95,12 +95,20 @@ Item {
         readonly property real span: width - 2 * inset
         readonly property real pitch: span / bars.count
         readonly property int hot: containsMouse ? Math.floor((mouseX - inset) / pitch) : -1
-        readonly property int filled: root.channel.level > 0 ? Math.max(1, Math.round(root.channel.level * bars.count / 100)) : 0
-        function seek(x) { root.channel.setVolume((x - inset) / span) }
+        function countFor(percent) { return percent > 0 ? Math.max(1, Math.round(percent * bars.count / 100)) : 0 }
+        function volumeAt(x) { return Math.max(0, Math.min(1, (x - inset) / span)) }
+        readonly property int filled: countFor(root.channel.level)
+        property bool preview: false
+        readonly property int target: preview && containsMouse && !pressed && enabled
+            ? countFor(Math.round(volumeAt(mouseX) * 100)) : filled
+        function seek(x) { root.channel.setVolume(volumeAt(x)) }
         onPressed: mouse => seek(mouse.x)
-        onPositionChanged: mouse => { if (pressed) seek(mouse.x) }
-        onScroll: delta => root.channel.adjust(delta / 120)
-        onNudge: steps => root.channel.adjust(steps, 1)
+        onPositionChanged: mouse => {
+            preview = !pressed
+            if (pressed) seek(mouse.x)
+        }
+        onScroll: delta => { preview = false; root.channel.adjust(delta / 120) }
+        onNudge: steps => { preview = false; root.channel.adjust(steps, 1) }
         Keys.onUpPressed: step(1, 0)
         Keys.onDownPressed: step(-1, 0)
         Accessible.description: root.channel.level + "%" + (root.channel.muted ? ", muted" : "")
@@ -115,9 +123,13 @@ Item {
                 anchors.alignWhenCentered: false
                 width: Math.min(4, track.pitch - 2); height: 7 + index * 0.35
                 radius: width / 2
-                color: index < track.filled
-                    ? (root.channel.muted ? Qt.alpha(root.tones.muted, 0.65) : root.tones.accent)
-                    : (track.containsMouse ? Qt.alpha(root.tones.ink, 0.25) : root.tones.line)
+                color: {
+                    const tint = root.channel.muted ? root.tones.muted : root.tones.accent
+                    if (index < track.filled && index < track.target)
+                        return root.channel.muted ? Qt.alpha(tint, 0.65) : tint
+                    if (index < track.filled || index < track.target) return Qt.alpha(tint, root.channel.muted ? 0.4 : 0.55)
+                    return track.containsMouse ? Qt.alpha(root.tones.ink, 0.18) : root.tones.line
+                }
                 scale: index === track.hot && root.tones.motionEnabled && !Style.reduced ? 1.22 : 1
                 Behavior on scale {
                     enabled: root.tones.motionEnabled && !Style.reduced

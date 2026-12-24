@@ -29,7 +29,7 @@ Item {
     readonly property real trackpadSpeed: skin.trackpad_speed ?? Style.config.trackpad_speed ?? 2
     property WorkspaceChip hoveredChip: null
     property int requested: 0
-    signal switching()
+    signal switching(int destination)
     width: Math.max(0, row.width - gap) + 2 * (skin.padding ?? 5)
     height: Style.diameter
 
@@ -45,7 +45,7 @@ Item {
     // Keep a burst of wheel events relative to its last destination until
     // the compositor catches up. External changes take effect immediately.
     function activate(id) {
-        switching()
+        switching(id)
         if (id === (requested || current)) return
         requested = id
         pending.restart()
@@ -67,7 +67,7 @@ Item {
         }
     }
     onCurrentChanged: {
-        switching()
+        switching(current)
         if (!requested && !pending.sent.length) return
         // Only actual dispatches can produce intermediate acknowledgements.
         const index = pending.sent.indexOf(current)

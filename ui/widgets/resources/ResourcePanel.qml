@@ -102,16 +102,21 @@ Column {
         width: parent.width
         spacing: 4
         visible: !root.settings && root.tab !== 1 && root.source.combined
+        ListHover { id: dialHover }
         Repeater {
+            id: metrics
             model: root.source.combined ? root.source.members : []
-            delegate: PanelButton {
+            delegate: SegmentButton {
                 id: option
                 required property string modelData
-                readonly property bool current: root.source.metric === modelData
+                group: metrics
+                current: root.source.metric === modelData
                 tones: root.tones
                 label: modelData.toUpperCase() + " " + value.text
                 labelOpacity: 0
-                Accessible.selected: current
+                hitMargin: dials.spacing / 2
+                hoverEnabled: dialHover.hoverEnabled
+                onActiveFocusChanged: if (activeFocus) dialHover.keyboardNavigation = true
                 width: (dials.width + dials.spacing) / root.source.members.length - dials.spacing
                 height: 90
                 radius: 13
@@ -119,8 +124,9 @@ Column {
                 onActivated: root.source.selected = modelData
                 ResourceDial {
                     motionEnabled: root.tones.motionEnabled
-                    anchors.horizontalCenter: parent.horizontalCenter
-                    y: 7
+                    anchors.centerIn: value
+                    width: Math.max(0, Math.min(implicitWidth, Math.floor(option.width) - dials.spacing))
+                    height: width
                     accent: root.source.colors[option.modelData]
                     track: root.tones.line
                     percent: ResourceFeed.sample[option.modelData]?.percent ?? null
@@ -141,7 +147,6 @@ Column {
                     font.family: root.tones.family
                     font.pixelSize: 12
                     font.bold: option.current
-                    font.underline: option.current
                     color: root.tones.ink
                     text: option.modelData.toUpperCase()
                 }

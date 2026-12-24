@@ -31,13 +31,37 @@ Item {
         Connections {
             target: root
             function onHoursChanged() { trace.requestPaint() }
-            function onTonesChanged() { trace.requestPaint() }
+        }
+        Connections {
+            target: Style
+            function onWarmChanged() { trace.requestPaint() }
+            function onCoolChanged() { trace.requestPaint() }
         }
         onPaint: {
             const ctx = getContext("2d")
             ctx.clearRect(0, 0, width, height)
-            if (root.count < 2) return
-            ctx.strokeStyle = root.tones.accent
+            if (root.count < 2 || width <= 30) return
+            const sky = ctx.createLinearGradient(0, 0, width, 0)
+            sky.addColorStop(0, "transparent")
+            for (let i = 0; i < root.count; ++i) {
+                const tint = root.hours[i].daylight ? Style.warm : Style.cool
+                sky.addColorStop(root.xAt(i) / width, Qt.alpha(tint, 0.12))
+            }
+            sky.addColorStop(1, "transparent")
+            ctx.fillStyle = sky
+            ctx.fillRect(0, 0, width, height)
+            const fade = ctx.createLinearGradient(0, 0, 0, height)
+            fade.addColorStop(0, "transparent")
+            fade.addColorStop(0.35, "white")
+            fade.addColorStop(0.65, "white")
+            fade.addColorStop(1, "transparent")
+            ctx.save()
+            ctx.globalCompositeOperation = "destination-in"
+            ctx.fillStyle = fade
+            ctx.fillRect(0, 0, width, height)
+            ctx.restore()
+
+            ctx.strokeStyle = Style.warm
             ctx.lineWidth = 2
             ctx.beginPath()
             ctx.moveTo(root.xAt(0), root.yAt(0))
@@ -46,13 +70,6 @@ Item {
                 ctx.bezierCurveTo(mid, root.yAt(i - 1), mid, root.yAt(i), root.xAt(i), root.yAt(i))
             }
             ctx.stroke()
-            const wash = ctx.createLinearGradient(0, 0, 0, height)
-            wash.addColorStop(0, Qt.alpha(root.tones.accent, 0.22))
-            wash.addColorStop(1, Qt.alpha(root.tones.accent, 0))
-            ctx.fillStyle = wash
-            ctx.lineTo(root.xAt(root.count - 1), height)
-            ctx.lineTo(root.xAt(0), height)
-            ctx.fill()
         }
     }
     Repeater {
@@ -75,7 +92,7 @@ Item {
                 height: width; radius: width / 2
                 y: root.yAt(point.index) - radius
                 border.width: point.chosen ? 2 : 1.5
-                border.color: root.tones.accent
+                border.color: Style.warm
                 color: root.tones.paper
             }
             Rectangle {
@@ -84,7 +101,7 @@ Item {
                 height: Math.max(2, (point.reading?.chance ?? 0) * 0.42)
                 y: 116 - height; radius: width / 2
                 visible: point.reading?.chance != null
-                color: root.tones.accent
+                color: Style.cool
                 opacity: point.chosen ? 1 : 0.5
             }
             Text {
@@ -110,7 +127,9 @@ Item {
         Accessible.description: root.description
         Accessible.onDecreaseAction: move(-1)
         Accessible.onIncreaseAction: move(1)
-        function move(delta) { root.inspected(Math.max(0, Math.min(root.count - 1, root.selected + delta))) }
+        function move(delta) {
+            root.inspected(Math.max(0, Math.min(root.count - 1, root.selected + delta)))
+        }
         Keys.onLeftPressed: move(-1)
         Keys.onRightPressed: move(1)
         Keys.onPressed: event => {

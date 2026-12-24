@@ -22,7 +22,7 @@ Item {
     property color focusColor: primary ? tones.ink : tones.accent
     property real hoverProgress: hovered && !glowEnabled ? 1 : 0
     HoverFade on hoverProgress { enabled: root.tones.motionEnabled && root.hoverEnabled }
-    readonly property real highlight: activeFocus ? 1 : hoverProgress
+    readonly property real highlight: ring.visible ? 1 : hoverProgress
     readonly property color hoverColor: tones.line
     property color color: {
         if (glowEnabled) return glow.fill
@@ -77,6 +77,7 @@ Item {
         }
     }
     FocusRing {
+        id: ring
         tones: root.tones
         radius: root.radius
         border.color: root.focusColor

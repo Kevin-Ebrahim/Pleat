@@ -40,9 +40,29 @@ defaults: {popup: {duration: 0}}
                 }
                 const [kind, value] = action.split(":")
                 if (kind === "text") return find(sheet, item => item.text === value) ? "yes" : "no"
+                if (kind === "colours") {
+                    const colours = slot.provider.colors
+                    const keys = ["cpu", "ram", "gpu"]
+                    return String(new Set(keys.map(k => colours[k].toString())).size === 3
+                        && keys.every(k => Qt.colorEqual(colours[k], bar.findWidget(k).paint.color)))
+                }
                 if (kind === "thread") {
                     const bar = find(sheet, item => item.index === 0 && Number.isFinite(item.load))
                     if (!bar) return "missing"
+                    if (value === "sweep") {
+                        if (bar.parent.columns === 1) return "ok"
+                        const midpoint = bar.width + bar.parent.spacing / 2
+                        for (const direction of [1, -1]) {
+                            for (let step = -4; step <= 4; ++step) {
+                                const x = midpoint + direction * step
+                                keys.mouseMove(bar, x, bar.height / 2)
+                                const prefix = step === 0 ? "Thread " : x < midpoint ? "Thread 1 ·" : "Thread 2 ·"
+                                if (!find(sheet, item => item.text?.startsWith?.(prefix)))
+                                    return "expected " + prefix + " at " + x
+                            }
+                        }
+                        return "ok"
+                    }
                     if (value === "leave") {
                         keys.mouseMove(find(sheet, item => item.text === "CPU load"))
                         return find(sheet, item => item.text?.endsWith?.(" threads")) ? "ok" : "waiting"
@@ -60,6 +80,26 @@ defaults: {popup: {duration: 0}}
                     keys.mouseClick(slot, value === "gpu" ? slot.width - 15 : 15, slot.height/2,
                                     value === "right" ? Qt.RightButton : Qt.LeftButton)
                     return "ok"
+                }
+                if (kind === "dials") {
+                    const cpu = find(sheet, item => item.modelData === "cpu")
+                    const ram = find(sheet, item => item.modelData === "ram")
+                    if (!cpu || !ram) return "missing"
+                    if (value === "gap") {
+                        keys.mouseMove(ram, -1, ram.height / 2)
+                        if (cpu.hovered || !ram.hovered) return "missed gap"
+                        keys.mouseClick(ram, -1, ram.height / 2)
+                        return "ok"
+                    }
+                    if (cpu.activeFocusOnTab || !ram.activeFocusOnTab) return "wrong tab stop"
+                    ram.forceActiveFocus()
+                    keys.keyClick(Qt.Key_Left)
+                    if (!cpu.activeFocus || !cpu.current || ram.hovered) return "left"
+                    keys.keyClick(Qt.Key_Left)
+                    const gpu = find(sheet, item => item.modelData === "gpu")
+                    if (!gpu.activeFocus || !gpu.current) return "wrap"
+                    keys.keyClick(Qt.Key_Right)
+                    return cpu.activeFocus && cpu.current ? "ok" : "right"
                 }
                 const parent = kind === "mode" ? find(sheet, item => item.modelData === "gpu") : sheet
                 const hit = find(parent, item => kind === "dial" ? item.modelData === value
@@ -88,6 +128,7 @@ defaults: {popup: {duration: 0}}
 
         launch()
         self.wait_for(lambda: data()["cpu"] and data()["cpu"]["percent"] is not None)
+        self.assertEqual(self.ipc("drive", "colours").stdout.strip(), "true")
         combined, cpu, ram, gpu = [w["resources"] for w in status()["widgets"]]
         for key, solo in zip(("cpu", "ram", "gpu"), (cpu, ram, gpu)):
             self.assertEqual(solo[key], combined[key])
@@ -95,10 +136,14 @@ defaults: {popup: {duration: 0}}
         self.assertGreater(combined["ram"]["total"], 0)
         click("bar:open")
         expect("CPU load")
-        for action in ("thread", "thread:leave"):
-            self.wait_for(lambda: self.ipc("drive", action).stdout.strip() == "ok")
-        click("dial:ram")
+        self.wait_for(lambda: self.ipc("drive", "thread").stdout.strip() == "ok")
+        click("thread:sweep")
+        click("thread:leave")
+        click("dials:gap")
         expect("Reclaimable")
+        click("dials:keys")
+        expect("CPU load")
+        click("dial:ram")
         click("tab:Apps")
         self.wait_for(lambda: self.ipc("drive", "apps").stdout.strip() == "ready")
         launcher_y = self.ipc("drive", "launcher").stdout.strip()

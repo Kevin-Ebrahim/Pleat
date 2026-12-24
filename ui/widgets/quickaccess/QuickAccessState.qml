@@ -13,6 +13,7 @@ WidgetState {
         enabled: false
     }
     active: inhibitor.enabled
+    iconColor: active ? Style.warm : null
     data: ({enabled: active})
     onActionRequested: inhibitor.enabled = !inhibitor.enabled
     panel: Component { QuickAccessPanel { access: root } }

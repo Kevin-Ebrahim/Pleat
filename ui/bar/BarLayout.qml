@@ -16,14 +16,15 @@ Item {
     readonly property color clockColor: Array.isArray(clockFill) ? clockFill[0] : clockFill
     readonly property real clockSpace: plan.dynamic && scale === 1 && clockColor.a
         ? plan.dynamic.surface.width + 2 * plan.dynamic.room : 0
-    readonly property real clockMinimum: (plan.dynamic?.surface.width ?? 0) + 2 * clock.needed
+    readonly property real clockMinimum: Math.max(clock.header.minimumWidth,
+        (plan.dynamic?.surface.width ?? 0) + 2 * clock.needed)
     readonly property Region input: Region {
-        x: preview.open ? root.x + preview.x * root.scale : root.host.x
-        y: preview.open ? preview.y * root.scale : root.host.y
-        width: preview.open ? preview.width * root.scale
+        x: preview.visible ? root.x + preview.x * root.scale : root.host.x
+        y: preview.visible ? preview.y * root.scale : root.host.y
+        width: preview.visible ? preview.width * root.scale
             : root.host.visible && (!root.host.joined || root.host.moving) && root.host.opacity > 0 ? root.host.width : 0
-        height: preview.open ? preview.height * root.scale : root.host.height
-        radius: preview.open ? 0 : root.host.radius
+        height: preview.visible ? preview.height * root.scale : root.host.height
+        radius: preview.visible ? 0 : root.host.radius
     }
     readonly property alias islandFeedback: clock.feedback
     Connections {
@@ -47,7 +48,7 @@ Item {
         for (const button of providers) {
             if (button?.visible) widths[button.spec.id] = button.width
         }
-        const minimum = (clock.label?.width ?? 0) + 2 * Style.activityInset
+        const minimum = (clock.label?.width ?? 0) + 2 * Style.clockBadgeMargin
         return Layout.arrange(Style.config.islands ?? [], widths, width, Style.bar.gap ?? 8, minimum)
     }
 
@@ -65,6 +66,7 @@ Item {
     onNavigatingChanged: if (!navigating) clock.clearActivityFocus()
     function focusIsland() {
         if (!clock.visible || !clock.keyboardTarget || host.opened) return
+        FocusMode.keyboard = true
         navigating = true
         clock.keyboardTarget.forceActiveFocus()
     }
@@ -192,6 +194,8 @@ Item {
         z: 1
         readonly property Region hitRegion: MemberRegion {
             member: clock
+            x: root.x + (clock.x - clock.triggerPadding) * root.scale
+            width: (clock.width + 2 * clock.triggerPadding) * root.scale
             regions: [
                 BadgeRegion { member: clock.leadingBadge },
                 BadgeRegion { member: clock.splitBadge },
@@ -201,6 +205,8 @@ Item {
         onKeyboardTargetChanged: if (!keyboardTarget) root.navigating = false
         onVisibleChanged: if (!visible) root.navigating = false
         timeWidget: root.findWidget("bar.clock")
+        // The compact clock owns the space reserved for badges up to the island edge.
+        readonly property real triggerPadding: target || feedback.showing ? 0 : padding
         model: activities
         host: root.islandHost
         activeHost: root.host
@@ -249,6 +255,8 @@ Item {
             required property string definition
             spec: JSON.parse(definition)
             dynamicClock: spec.id === "bar.clock" && !!root.plan.dynamic
+            clockOffset: dynamicClock ? clock.readingOffset : 0
+            clockPadding: dynamicClock ? clock.triggerPadding : 0
             twelveHour: spec.source === "world-clock"
                 && ((root.providers.find(button => button?.spec.source === "clock")?.provider as ClockState)?.twelveHour ?? false)
             visible: !!provider?.available && (spec.id === "bar.clock" || root.buttons.includes(slot))

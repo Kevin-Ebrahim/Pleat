@@ -12,6 +12,8 @@ PopupTarget {
     signal popupRequested(string id, bool immediate)
     readonly property alias clockLabel: label
     property bool dynamicClock: false
+    property real clockOffset: 0
+    property real clockPadding: 0
     readonly property bool clock: spec.source === "clock"
     readonly property bool counter: ["timer", "stopwatch", "recording"].includes(spec.source)
 
@@ -24,7 +26,7 @@ PopupTarget {
     // Keep the hit target stable when hover or pressed styles change the radius.
     readonly property real hitRadius: Math.min(pill.width / 2, pill.height / 2, spec.radius ?? pill.baseRadius)
     readonly property var leadingFace: leading.item
-    readonly property var paint: Style.paint(provider, !dynamicClock && pointer.containsMouse,
+    readonly property var paint: Style.paint(provider, pointer.containsMouse,
         popupOpen && !leadingFace?.highlighted, pointer.pressed && pointer.containsMouse)
     readonly property int cellWidth: spec.padding === undefined ? Style.diameter
         : Math.max(30, glyph.size + 2 * pillInset + spec.padding * 2)
@@ -55,7 +57,8 @@ PopupTarget {
         id: face
         visible: !backend.replacement
         anchors.fill: parent
-        anchors.leftMargin: leading.implicitWidth
+        anchors.leftMargin: leading.implicitWidth - root.clockPadding
+        anchors.rightMargin: -root.clockPadding
         down: pointer.pressed && pointer.containsMouse
         motionEnabled: root.provider?.tones.motionEnabled ?? true
         BarPill {
@@ -129,7 +132,7 @@ PopupTarget {
             elide: Text.ElideRight
             maximumLineCount: 1
             anchors.verticalCenter: parent.verticalCenter
-            x: root.clock ? (parent.width - width) / 2 : glyph.x + (root.spec.padding === undefined ? Math.max(18, glyph.size) : glyph.size)
+            x: root.clock ? (parent.width - width) / 2 + root.clockOffset : glyph.x + (root.spec.padding === undefined ? Math.max(18, glyph.size) : glyph.size)
                + (root.spec.gap ?? Style.pillLabelGap)
             font.family: root.spec.font ?? Style.family
             font.pixelSize: root.spec.font_size ?? (root.clock ? 15 : 13)
@@ -140,7 +143,8 @@ PopupTarget {
             ColorFade {
                 id: colorFade
                 motionEnabled: face.motionEnabled && !root.popupOpen
-                target: (root.counter && root.active) || root.clock ? root.paint.color ?? Style.ink : root.paint.labelColor ?? Style.ink
+                target: (root.counter && root.active) || (root.clock && (!root.dynamicClock || root.popupOpen))
+                    ? root.paint.color ?? Style.ink : root.paint.labelColor ?? Style.ink
             }
         }
     }
@@ -148,9 +152,10 @@ PopupTarget {
         id: pointer
         visible: !backend.replacement
         anchors.fill: parent
-        anchors.leftMargin: leading.implicitWidth
+        anchors.leftMargin: leading.implicitWidth - root.clockPadding
+        anchors.rightMargin: -root.clockPadding
         enabled: root.clock || root.interactive || !!root.spec.states?.hover
-        hoverEnabled: enabled && !root.dynamicClock
+        hoverEnabled: enabled
         Loader {
             active: root.clock && !root.dynamicClock && pointer.containsMouse && !root.popupOpen
             sourceComponent: ToolTip {

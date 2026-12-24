@@ -7,6 +7,7 @@ PanelSelector {
     id: players
     required property var media
     property bool island: false
+    readonly property bool truncated: source.truncated
     signal switched(bool byPointer)
     implicitWidth: source.implicitWidth + 16 + (enabled ? 19 : 0)
     enabled: players.media.players.length > 1 || !!players.media.pinned
@@ -44,12 +45,28 @@ PanelSelector {
             statusFallback: p.isPlaying ? "▶" : "Ⅱ"
         }
     }
-    contentItem: Text {
-        id: source
-        text: players.displayText
-        leftPadding: players.island ? 24 : 0
+    contentItem: Item {
+        implicitWidth: source.implicitWidth
+        implicitHeight: source.implicitHeight
+        TextMetrics { id: ellipsis; font: source.font; text: "…" }
+        Text {
+            id: source
+            anchors.fill: parent
+            visible: !players.island || !truncated || paintedWidth > Math.ceil(ellipsis.advanceWidth)
+            text: players.displayText
+            leftPadding: players.island ? 24 : 0
+            textFormat: Text.PlainText
+            verticalAlignment: Text.AlignVCenter
+            horizontalAlignment: players.island ? Text.AlignLeft : Text.AlignRight
+            rightPadding: 4
+            elide: Text.ElideRight
+            font.family: players.media.tones.family
+            font.pixelSize: 13
+            color: players.enabled ? players.media.tones.accent : players.media.tones.muted
+        }
         Glyph {
             visible: players.island
+            x: source.visible ? 0 : (parent.width - width) / 2
             anchors.verticalCenter: parent.verticalCenter
             family: players.tones.family
             icon: "app:" + (players.media.player?.desktopEntry || players.displayText.toLowerCase())
@@ -57,14 +74,11 @@ PanelSelector {
             size: 16
             tint: players.tones.accent
         }
-        textFormat: Text.PlainText
-        verticalAlignment: Text.AlignVCenter
-        horizontalAlignment: players.island ? Text.AlignLeft : Text.AlignRight
-        rightPadding: 4
-        elide: Text.ElideRight
-        font.family: players.media.tones.family
-        font.pixelSize: 13
-        color: players.enabled ? players.media.tones.accent : players.media.tones.muted
+    }
+    PanelHint {
+        tones: players.tones
+        label: players.displayText
+        requested: players.enabled && players.truncated && (players.hovered || players.visualFocus) && !players.down
     }
     Keys.onReleased: event => {
         if (event.key === Qt.Key_Return && !popup.visible) {

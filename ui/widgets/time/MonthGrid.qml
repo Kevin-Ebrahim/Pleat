@@ -28,7 +28,7 @@ Column {
         if (!pointer) focusDates()
     }
     function choose(day, pointer) {
-        grid.keyboardNavigation = !pointer
+        hover.keyboardNavigation = !pointer
         const difference = 12 * (day.getFullYear() - year) + day.getMonth() - month
         const moving = transition.running
         transition.stop()
@@ -129,6 +129,7 @@ Column {
             onWheel: event => {
                 const months = Scroll.navigationSteps(navigation, event.angleDelta.y, event.pixelDelta.y, event.phase, 64)
                 if (!months) return
+                FocusMode.keyboard = false
                 if (Scroll.precise(event.angleDelta.y, event.phase)) {
                     wheelRemainder = 0
                     root.browse(Math.sign(months), true)
@@ -139,13 +140,9 @@ Column {
             id: grid
             width: parent.width; height: parent.height
             activeFocusOnTab: true
-            property bool keyboardNavigation: false
-            onActiveFocusChanged: keyboardNavigation = activeFocus
-            HoverHandler {
-                acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
-                readonly property point cursorPosition: point.scenePosition
-                onCursorPositionChanged: grid.keyboardNavigation = false
-            }
+            readonly property bool outlined: activeFocus && FocusMode.keyboard
+            onOutlinedChanged: hover.keyboardNavigation = outlined
+            ListHover { id: hover }
             Accessible.role: Accessible.Table
             Accessible.name: Qt.formatDate(root.selected, "dddd, d MMMM yyyy")
             Keys.onLeftPressed: root.shift(-1)
@@ -186,12 +183,20 @@ Column {
                             color: colorFade.value
                             ColorFade {
                                 id: colorFade
-                                motionEnabled: root.tones.motionEnabled && !grid.keyboardNavigation && !transition.running
+                                motionEnabled: root.tones.motionEnabled && hover.hoverEnabled && !transition.running
                                 target: cell.selected ? root.tones.accent
-                                    : cell.containsMouse && !grid.keyboardNavigation ? root.tones.line : "transparent"
+                                    : cell.containsMouse && hover.hoverEnabled ? root.tones.line : "transparent"
                             }
-                            border.width: grid.activeFocus && grid.keyboardNavigation && cell.selected ? root.tones.focusWidth : 0
+                            border.width: grid.outlined && cell.selected ? root.tones.focusWidth : 0
                             border.color: root.tones.ink
+                        }
+                        Rectangle {
+                            visible: cell.current && !cell.selected
+                            anchors.horizontalCenter: parent.horizontalCenter
+                            anchors.bottom: parent.bottom
+                            anchors.bottomMargin: 3
+                            width: 4; height: 4; radius: 2
+                            color: Style.warm
                         }
                         Text {
                             anchors.centerIn: parent
@@ -199,7 +204,7 @@ Column {
                             font.family: root.tones.family
                             font.pixelSize: 13
                             font.bold: cell.current || cell.selected
-                            color: cell.selected ? root.tones.paper : cell.current ? root.tones.accent : root.tones.ink
+                            color: cell.selected ? root.tones.paper : cell.current ? Style.readable(Style.warm, root.tones) : root.tones.ink
                             opacity: cell.day.getMonth() === root.month ? 1 : 0.42
                         }
                     }

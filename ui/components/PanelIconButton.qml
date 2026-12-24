@@ -9,7 +9,7 @@ PanelButton {
     property bool pending: false
     property bool accented: false
     property real iconRotation: 0
-    width: 32; height: 32
+    width: Style.panelIconButtonSize; height: Style.panelIconButtonSize
     labelOpacity: 0
     Glyph {
         buttonIcon: true

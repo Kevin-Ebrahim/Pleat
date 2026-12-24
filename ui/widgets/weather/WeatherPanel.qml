@@ -27,7 +27,7 @@ Item {
     }
     readonly property int selected: Math.max(0, hours.findIndex(h => h.time === selectedTime))
     readonly property var reading: hours[selected]
-    readonly property var sky: reading ? weather.condition(reading.code, reading.daylight) : null
+    readonly property var sky: reading ? weather.condition(reading.code, reading.daylight, tones) : null
     readonly property bool now: day === 0 && selected === 0
     readonly property int rowHeight: 36
     readonly property int forecastHeight: 7 * rowHeight + 6 * week.spacing
@@ -191,7 +191,7 @@ Item {
                 anchors.verticalCenter: parent.verticalCenter
                 size: root.narrow ? 26 : 34
                 family: root.tones.family
-                tint: root.tones.accent
+                tint: root.sky?.tint ?? root.tones.muted
                 icon: root.sky?.icon ?? ""
                 fallback: "☁"
             }
@@ -201,7 +201,7 @@ Item {
                 anchors.verticalCenter: parent.verticalCenter
                 font.pixelSize: root.narrow ? 24 : 33
                 font.bold: true
-                color: root.tones.accent
+                color: root.tones.ink
                 text: root.reading ? root.reading.temperature + "°" : ""
             }
             Column {
@@ -264,11 +264,13 @@ Item {
                 id: row
                 required property int index
                 readonly property var forecast: root.days[index] ?? {}
-                readonly property var sky: root.weather.condition(forecast.code)
+                readonly property var current: index === 0 && !root.weather.stale ? root.weather.current?.temperature : null
+                readonly property var sky: root.weather.condition(forecast.code, true, root.tones)
                 readonly property bool chosen: root.day === index
                 width: week.width; height: root.rowHeight
                 label: ""
                 Accessible.name: [forecast.name, sky.label, forecast.low + "° to " + forecast.high + "°"].join(", ")
+                    + (Number.isFinite(current) ? ", now " + current + "°" : "")
                 Accessible.selected: chosen
                 tones: root.tones
                 activeFocusOnTab: chosen
@@ -300,7 +302,7 @@ Item {
                     anchors.verticalCenter: parent.verticalCenter
                     size: 17
                     family: root.tones.family
-                    tint: root.tones.ink
+                    tint: row.sky.tint
                     icon: row.sky.icon
                     fallback: "☁"
                 }
@@ -311,16 +313,30 @@ Item {
                 }
                 Rectangle {
                     id: track
+                    function ratio(temp) { return (temp - root.low) / (root.high - root.low) }
+                    function tint(temp) { return Qt.tint(Style.cool, Qt.alpha(Style.warm, ratio(temp))) }
+                    function position(temp) { return height / 2 + ratio(temp) * (width - height) }
                     x: root.narrow ? 105 : 121
                     width: parent.width - x - 46; height: 5; radius: 3
                     anchors.verticalCenter: parent.verticalCenter
                     color: root.tones.line
                     Rectangle {
-                        readonly property real unit: (track.width - height) / (root.high - root.low)
-                        x: (row.forecast.low - root.low) * unit
-                        width: height + (row.forecast.high - row.forecast.low) * unit
+                        x: Math.round(track.position(row.forecast.low) - height / 2)
+                        width: Math.round(track.position(row.forecast.high) + height / 2) - x
                         height: track.height; radius: track.radius
-                        color: root.tones.accent
+                        gradient: Gradient {
+                            orientation: Gradient.Horizontal
+                            GradientStop { position: 0; color: track.tint(row.forecast.low) }
+                            GradientStop { position: 1; color: track.tint(row.forecast.high) }
+                        }
+                    }
+                    Rectangle {
+                        visible: Number.isFinite(row.current)
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: 9; height: 9; radius: width / 2
+                        x: track.position(Math.max(root.low, Math.min(root.high, row.current ?? root.low))) - radius
+                        color: root.tones.ink
+                        border.width: 2; border.color: root.tones.paper
                     }
                 }
                 Label {

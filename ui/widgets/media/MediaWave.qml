@@ -5,15 +5,25 @@ import "../.."
 Item {
     id: wave
     required property WidgetState media
+    required property string artUrl
     readonly property bool moving: visible && !!media?.active && !Style.reduced && media.tones.motionEnabled
     readonly property bool wide: width > 32
     property real phase: 0
     HoverHandler { id: hover }
     readonly property color ink: inkFade.value
+    MediaArtColor {
+        id: artwork
+        cover: wave.visible && wave.media?.active && !wave.media.spec.active_color && !wave.media.spec.popup?.accent
+            ? wave.artUrl : ""
+        sourceSize: Qt.size(width, height)
+    }
+    readonly property color playingColor: artwork.tint.a && media
+        ? Style.readable(Qt.tint(media.tones.accent, Qt.alpha(artwork.tint, 0.6)), Style)
+        : media?.tones.accent ?? Style.accent
     ColorFade {
         id: inkFade
         motionEnabled: wave.media?.tones.motionEnabled ?? false
-        target: hover.hovered ? Style.ink : wave.media?.active ? wave.media.tones.accent : Style.muted
+        target: hover.hovered ? Style.ink : wave.media?.active ? wave.playingColor : Style.muted
     }
     NumberAnimation on phase {
         running: wave.moving

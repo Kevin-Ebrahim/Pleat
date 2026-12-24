@@ -12,10 +12,10 @@ WidgetState {
     readonly property int percent: Math.max(0, Math.min(100, Math.round((battery?.percentage ?? 0) * 100)))
     readonly property bool charging: battery?.state === UPowerDeviceState.Charging
     readonly property bool discharging: battery?.state === UPowerDeviceState.Discharging
-    readonly property bool critical: discharging && percent <= 10
-    readonly property bool low: discharging && percent <= 20
-    statusColor: critical ? Style.config.theme.palette.battery_critical
-                         : low ? Style.config.theme.palette.battery_low : null
+    readonly property bool critical: discharging && percent <= Style.batteryCriticalPercent
+    readonly property bool low: discharging && percent <= Style.batteryLowPercent
+    statusColor: critical ? Style.palette.battery_critical
+                         : low ? Style.palette.battery_low : null
     readonly property string status: {
         switch (battery?.state) {
         case UPowerDeviceState.Charging: return "Charging"
@@ -53,6 +53,7 @@ WidgetState {
     available: !!battery?.isPresent && !!battery?.isLaptopBattery
     active: charging
     highlighted: charging && !!spec.active_color
+    iconColor: charging ? Style.accent : null
     suffix: percent + "%"
     data: ({
         percent, status, charging, discharging, onBattery: unplugged, energy, capacity, health, watts, seconds,
