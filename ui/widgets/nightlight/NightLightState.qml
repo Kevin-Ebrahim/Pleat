@@ -84,6 +84,13 @@ CommandState {
     }
 
     onPreviewChanged: if (preview !== null) adjusted = true
+    onSliderWriteFailed: code => {
+        // hyprctl cannot reach Hyprsunset. Stop the drag and recheck before accepting another write.
+        if (code !== 3) return
+        writes.clear()
+        data = {enabled: active}
+        Qt.callLater(refresh)
+    }
     onFailedChanged: if (failed) {
         if (expected !== null && !intent) retryLater()
         intent = ""

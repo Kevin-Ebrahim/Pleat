@@ -4,7 +4,8 @@ icon: "󰖙"
 active_icon: "󰖔"
 fallback: NL
 status: [omarchy, toggle, nightlight, --status]
-action: [omarchy, toggle, nightlight]
+# Omarchy can start Hyprsunset here. Its logs must outlive the toggle's pipes.
+action: [sh, -c, "exec omarchy toggle nightlight </dev/null >/dev/null 2>&1"]
 interval: 15
 interactions:
   left: popup
