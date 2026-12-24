@@ -188,8 +188,12 @@ defaults: {popup: {duration: 0}}
                     if (arg === "lit") return String(bars.filter(item => item.opacity > 0.5).length)
                     return String(Math.max(0, ...heights))
                 }
-                if (op === "timerProgress") {
+                if (op === "timerProgress" || op === "timerColor") {
                     const track = find(page, item => item instanceof ProgressTrack)
+                    if (op === "timerColor" && track) {
+                        if (Qt.colorEqual(track.fillColor, track.parent.tones.muted)) return "paused"
+                        return Qt.colorEqual(track.fillColor, track.parent.tones.accent) ? "normal" : "warm"
+                    }
                     return track ? String(track.fraction) : "missing"
                 }
                 if (op === "dateAction") {
@@ -1207,14 +1211,17 @@ islands:
             samples.add(value)
             time.sleep(0.02)
         self.assertEqual(len(samples), 4)
+        self.assertEqual(self.drive("timerColor"), "warm")
         self.drive("Pause")
         self.assertEqual(self.drive("order:Cancel:Resume"), "true")
+        self.assertEqual(self.drive("timerColor"), "paused")
         paused = progress()
         time.sleep(0.1)
         self.assertEqual(progress(), paused)
         self.drive("Resume")
         self.wait_for(lambda: progress() < paused)
         self.drive("+1 min")
+        self.assertEqual(self.drive("timerColor"), "normal")
         extended = progress()
         self.assertGreater(extended, paused)
         self.wait_for(lambda: progress() < extended)

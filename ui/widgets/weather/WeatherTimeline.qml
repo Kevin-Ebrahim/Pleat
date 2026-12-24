@@ -26,6 +26,8 @@ Item {
     Canvas {
         id: trace
         width: parent.width; height: 74
+        readonly property color paper: root.tones.paper
+        onPaperChanged: requestPaint()
         onWidthChanged: requestPaint()
         onVisibleChanged: if (visible) requestPaint()
         Connections {
@@ -35,11 +37,29 @@ Item {
         Connections {
             target: Style
             function onWarmChanged() { trace.requestPaint() }
+            function onCoolChanged() { trace.requestPaint() }
         }
         onPaint: {
             const ctx = getContext("2d")
             ctx.clearRect(0, 0, width, height)
-            if (root.count < 2) return
+            if (root.count < 2 || width <= 30) return
+            const sky = ctx.createLinearGradient(0, 0, width, 0)
+            sky.addColorStop(0, "transparent")
+            for (let i = 0; i < root.count; ++i) {
+                const tint = root.hours[i].daylight ? Style.warm : Style.cool
+                sky.addColorStop(root.xAt(i) / width, Qt.alpha(tint, 0.12))
+            }
+            sky.addColorStop(1, "transparent")
+            ctx.fillStyle = sky
+            ctx.fillRect(0, 0, width, height)
+            const fade = ctx.createLinearGradient(0, 0, 0, height)
+            fade.addColorStop(0, paper)
+            fade.addColorStop(0.35, Qt.alpha(paper, 0))
+            fade.addColorStop(0.65, Qt.alpha(paper, 0))
+            fade.addColorStop(1, paper)
+            ctx.fillStyle = fade
+            ctx.fillRect(0, 0, width, height)
+
             ctx.strokeStyle = Style.warm
             ctx.lineWidth = 2
             ctx.beginPath()
@@ -49,13 +69,6 @@ Item {
                 ctx.bezierCurveTo(mid, root.yAt(i - 1), mid, root.yAt(i), root.xAt(i), root.yAt(i))
             }
             ctx.stroke()
-            const wash = ctx.createLinearGradient(0, 0, 0, height)
-            wash.addColorStop(0, Qt.alpha(Style.warm, 0.22))
-            wash.addColorStop(1, Qt.alpha(Style.warm, 0))
-            ctx.fillStyle = wash
-            ctx.lineTo(root.xAt(root.count - 1), height)
-            ctx.lineTo(root.xAt(0), height)
-            ctx.fill()
         }
     }
     Repeater {

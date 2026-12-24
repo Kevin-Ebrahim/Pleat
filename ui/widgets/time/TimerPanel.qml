@@ -159,8 +159,9 @@ Column {
         visible: root.timer.total > 0
         width: parent.width
         height: 7
-        color: root.tones.line
-        fillColor: root.timer.running ? root.tones.accent : root.tones.muted
+        readonly property real warmth: root.timer.running ? Math.max(0, 1 - remaining / 60000) : 0
+        color: Qt.tint(root.tones.line, Qt.alpha(Style.warm, warmth * 0.18))
+        fillColor: root.timer.running ? Qt.tint(root.tones.accent, Qt.alpha(Style.warm, warmth)) : root.tones.muted
         property double now: Date.now()
         readonly property double remaining: frames.running ? root.timer.remainingAt(now) : root.timer.remaining
         value: root.timer.total ? remaining / root.timer.total : 0

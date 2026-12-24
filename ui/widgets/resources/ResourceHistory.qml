@@ -85,15 +85,20 @@ Column {
                         maxGap: 3000
                         points: root.points.filter(p => Number.isFinite(p[strip.modelData]))
                             .map(p => [p.time, p[strip.modelData]])
-                        Rectangle {
-                            visible: root.cursor >= 0
-                            x: plot.width * (1 - (root.endTime - (root.current?.time ?? 0)) / plot.span)
-                            width: 1; height: parent.height
-                            color: root.tones.muted
+                        Item {
+                            visible: !root.paused || root.cursor >= 0
+                            x: plot.xPos([root.current?.time ?? 0])
+                            height: parent.height
+                            Rectangle {
+                                visible: root.cursor >= 0
+                                width: 1; height: parent.height
+                                color: root.tones.muted
+                            }
                             Rectangle {
                                 visible: Number.isFinite(strip.value)
-                                x: -3; y: plot.yPos([0, strip.value ?? 0]) - 3
-                                width: 7; height: 7; radius: 4
+                                width: root.paused ? 7 : 6
+                                height: width; radius: width / 2
+                                x: -radius; y: plot.yPos([0, strip.value ?? 0]) - radius
                                 color: strip.tint
                             }
                         }

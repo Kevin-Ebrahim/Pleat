@@ -73,6 +73,7 @@ widgets: {ai-usage: {popup: {duration: 0, width: 240}}}
         self.wait_for(lambda: drive("bar") == "28%")
         drive("open")
         self.wait_for(lambda: "1B" in drive())
+        self.assertIn("Avg 143M", drive())
         drive("day")
         self.wait_for(lambda: "today-model" in drive())
         self.assertIn("50%", drive())

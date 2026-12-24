@@ -12,6 +12,8 @@ Column {
     readonly property bool narrow: width < 255
     readonly property real peak: Math.max(1, ...days.map(d => d.tokens))
     readonly property real total: days.reduce((sum, d) => sum + d.tokens, 0)
+    readonly property real average: days.length ? total / days.length : 0
+    function barHeight(tokens) { return tokens ? Math.max(2, Math.round(68 * tokens / peak)) : 1 }
     property string selected: ""
     readonly property int index: selected ? days.findIndex(d => d.date === selected) : 6
     readonly property var day: days[index] ?? days[6]
@@ -94,19 +96,36 @@ Column {
         Item {
             width: root.width
             height: 43
-            Column {
-                Label { text: "Daily tokens"; font.pixelSize: 14; font.bold: true }
-                Caption { text: "Last 7 days" }
+            Label {
+                anchors.baseline: sum.baseline
+                text: "Daily tokens"
+                font.pixelSize: 14
+                font.bold: true
             }
             Label {
+                id: sum
                 anchors.right: parent.right
                 text: root.loading ? "—" : root.count(root.total)
                 font.pixelSize: root.narrow ? 19 : 23
                 font.bold: true
             }
+            Caption { anchors.top: sum.bottom; text: "Last 7 days" }
+            Caption {
+                anchors.top: sum.bottom
+                anchors.right: parent.right
+                text: root.loading ? "" : "Avg " + root.count(root.average)
+            }
         }
-        Row {
+        Item {
             width: root.width
+            height: 99
+            Rectangle {
+                visible: root.average > 0
+                width: parent.width
+                height: 1
+                y: 74 - root.barHeight(root.average)
+                color: Qt.alpha(root.tones.muted, 0.45)
+            }
             ListHover { id: chartHover }
             Repeater {
                 id: buttons
@@ -117,8 +136,9 @@ Column {
                     readonly property real tokens: root.days[index]?.tokens ?? 0
                     readonly property bool chosen: !root.loading && root.index === index
                     enabled: !!root.day
+                    x: index * width
                     width: root.width / 7
-                    height: 99
+                    height: parent.height
                     tones: root.tones
                     labelOpacity: 0
                     label: root.dateLabel(index, true) + ", " + root.tokenLabel(tokens)
@@ -131,7 +151,7 @@ Column {
                         anchors.horizontalCenter: parent.horizontalCenter
                         y: 74 - height
                         width: Math.round(button.width * 0.54)
-                        height: button.tokens ? Math.max(2, Math.round(68 * button.tokens / root.peak)) : 1
+                        height: root.barHeight(button.tokens)
                         topLeftRadius: 4
                         topRightRadius: 4
                         color: button.chosen ? root.tones.accent : Qt.alpha(root.tones.muted, 0.55)
