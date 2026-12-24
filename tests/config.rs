@@ -148,9 +148,18 @@ fn shipped_layout_works_without_omarchy() {
         night["interactions"],
         json!({"left":"popup","right":"action","scroll":"adjust"})
     );
-    let mut command = night["action"].as_array().unwrap().clone();
-    command.push(json!("--status"));
-    assert_eq!(night["status"], json!(command));
+    assert_eq!(
+        night["status"],
+        json!(["omarchy", "toggle", "nightlight", "--status"])
+    );
+    assert_eq!(
+        night["action"],
+        json!([
+            "sh",
+            "-c",
+            "exec omarchy toggle nightlight </dev/null >/dev/null 2>&1"
+        ])
+    );
 }
 
 #[test]
