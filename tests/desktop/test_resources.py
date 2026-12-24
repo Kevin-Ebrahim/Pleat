@@ -75,6 +75,26 @@ defaults: {popup: {duration: 0}}
                                     value === "right" ? Qt.RightButton : Qt.LeftButton)
                     return "ok"
                 }
+                if (kind === "dials") {
+                    const cpu = find(sheet, item => item.modelData === "cpu")
+                    const ram = find(sheet, item => item.modelData === "ram")
+                    if (!cpu || !ram) return "missing"
+                    if (value === "gap") {
+                        keys.mouseMove(ram, -1, ram.height / 2)
+                        if (cpu.hovered || !ram.hovered) return "missed gap"
+                        keys.mouseClick(ram, -1, ram.height / 2)
+                        return "ok"
+                    }
+                    if (cpu.activeFocusOnTab || !ram.activeFocusOnTab) return "wrong tab stop"
+                    ram.forceActiveFocus()
+                    keys.keyClick(Qt.Key_Left)
+                    if (!cpu.activeFocus || !cpu.current || ram.hovered) return "left"
+                    keys.keyClick(Qt.Key_Left)
+                    const gpu = find(sheet, item => item.modelData === "gpu")
+                    if (!gpu.activeFocus || !gpu.current) return "wrap"
+                    keys.keyClick(Qt.Key_Right)
+                    return cpu.activeFocus && cpu.current ? "ok" : "right"
+                }
                 const parent = kind === "mode" ? find(sheet, item => item.modelData === "gpu") : sheet
                 const hit = find(parent, item => kind === "dial" ? item.modelData === value
                     : item.label === value && (kind !== "toggle" || item.displayedChecked !== undefined))
@@ -112,8 +132,11 @@ defaults: {popup: {duration: 0}}
         self.wait_for(lambda: self.ipc("drive", "thread").stdout.strip() == "ok")
         click("thread:sweep")
         click("thread:leave")
-        click("dial:ram")
+        click("dials:gap")
         expect("Reclaimable")
+        click("dials:keys")
+        expect("CPU load")
+        click("dial:ram")
         click("tab:Apps")
         self.wait_for(lambda: self.ipc("drive", "apps").stdout.strip() == "ready")
         launcher_y = self.ipc("drive", "launcher").stdout.strip()

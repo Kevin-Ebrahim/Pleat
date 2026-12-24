@@ -94,7 +94,7 @@ ShellRoot {
         Flickable {
             id: viewport
             anchors.fill: parent
-            anchors.bottomMargin: 54
+            anchors.bottomMargin: controls.height + 16
             clip: true
             contentWidth: gallery.width + 42
             contentHeight: gallery.height + 28
@@ -314,18 +314,21 @@ ShellRoot {
             }
         }
         Rectangle {
+            id: controls
             anchors.horizontalCenter: parent.horizontalCenter
             anchors.bottom: parent.bottom; anchors.bottomMargin: 8
-            width: modes.width + 8; height: 38; radius: 19; color: "#bbb"
-            Row {
+            width: modes.width + 8; height: modes.height + 8; radius: 19; color: "#bbb"
+            Grid {
                 id: modes
                 anchors.centerIn: parent
+                readonly property int buttonWidth: 98
+                columns: Math.max(1, Math.floor((viewport.width - 24) / buttonWidth))
                 Repeater {
                     model: ["Demo data", "Worst case", "Empty", "One", "1,000 rows"]
                     delegate: Rectangle {
                         required property int index
                         required property string modelData
-                        width: 98; height: 30; radius: 15
+                        width: modes.buttonWidth; height: 30; radius: 15
                         color: sample.mode === index ? "white" : "transparent"
                         Text { anchors.centerIn: parent; text: parent.modelData; font.pixelSize: 13 }
                         MouseArea { anchors.fill: parent; onClicked: sample.mode = parent.index }

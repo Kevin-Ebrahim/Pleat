@@ -504,24 +504,36 @@ fi
     Window {
         visible: true
         width: 320; height: 200
+        TestCase { id: keys; when: false }
         ChoiceList {
             id: choices
-            width: parent.width
-            options: [{label: "Power saver", value: "power-saver"}]
+            width: 280
+            options: [{label: "Power saver", value: "power-saver"},
+                      {label: "Balanced for long work sessions away from a charger", value: "balanced"}]
             current: "balanced"
             busy: true
             onChosen: value => console.log("RESULT", JSON.stringify(value))
         }
         Component.onCompleted: Qt.callLater(() => {
             const row = choices.nextItemInFocusChain(true)
+            const face = row.children.find(item => item instanceof PressFace)
             row.choose()
+            keys.mousePress(row, 40, 17)
+            console.log("RESULT", JSON.stringify(face.down))
+            keys.mouseRelease(row, 40, 17)
             choices.busy = false
-            row.choose()
+            keys.mousePress(row, 40, 17)
+            console.log("RESULT", JSON.stringify([face.down, row.scale]))
+            keys.mouseRelease(row, 40, 17)
+            choices.focusCurrent()
+            const selected = row.nextItemInFocusChain(true)
+            const hint = selected.children.find(item => item instanceof PanelHint)
+            console.log("RESULT", JSON.stringify([selected.activeFocus, hint.active, row.pointed]))
             Qt.quit()
         })
     }
 """)
-        self.assertEqual(readings, ["power-saver"])
+        self.assertEqual(readings, [False, [True, 1], "power-saver", [True, True, False]])
 
     def test_missing_service_leaves_profiles_unavailable(self):
         readings, home = self.run_provider("""

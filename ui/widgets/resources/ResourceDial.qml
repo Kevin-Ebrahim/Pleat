@@ -9,7 +9,7 @@ Item {
     required property var percent
     required property bool motionEnabled
     property bool small: false
-    width: small ? 25 : 66
+    implicitWidth: small ? 25 : 66
     height: small ? 24 : 58
     readonly property real stroke: small ? 2.6 : 5
     readonly property real radius: width * 0.425

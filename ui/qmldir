@@ -62,6 +62,7 @@ ProfileSelector 1.0 components/ProfileSelector.qml
 PanelTitle 1.0 components/PanelTitle.qml
 RadioToggle 1.0 components/RadioToggle.qml
 SearchList 1.0 components/SearchList.qml
+SegmentButton 1.0 components/SegmentButton.qml
 SegmentedControl 1.0 components/SegmentedControl.qml
 SliderInput 1.0 components/SliderInput.qml
 SliderControl 1.0 components/SliderControl.qml
