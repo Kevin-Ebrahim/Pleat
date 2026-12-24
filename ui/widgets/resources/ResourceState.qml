@@ -28,15 +28,19 @@ WidgetState {
     readonly property string heading: members.length === 3 || (metrics.length === 1 && spec.id !== "resources") ? title : members.join(" + ").toUpperCase()
     readonly property bool canLaunch: !spec.monitor_missing
     readonly property string monitorName: spec.monitor[spec.monitor.length - 1].split("/").pop()
+    readonly property var barColors: metricColors(spec.active_color ?? Style.accent)
     readonly property var colors: {
-        const cpu = tones.accent
+        if (metrics.length === 1 && (spec.popup?.accent || spec.active_color))
+            return {[metric]: tones.accent}
+        return metricColors(tones.accent)
+    }
+    iconColor: barColors[metric]
+
+    function metricColors(cpu) {
         const ram = Style.seriesColor(Style.warm, [cpu])
         const gpu = Style.seriesColor(Style.palette.orange, [cpu, ram])
-        const result = {cpu, ram, gpu}
-        if (metrics.length === 1 && (spec.popup?.accent || spec.active_color)) result[metrics[0]] = tones.accent
-        return result
+        return {cpu, ram, gpu}
     }
-    iconColor: colors[metric]
 
     function symbolFor(key) {
         return ({cpu: "", ram: "", gpu: "󰢮"})[key] ?? ""

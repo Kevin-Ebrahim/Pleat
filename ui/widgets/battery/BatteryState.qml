@@ -52,6 +52,7 @@ WidgetState {
     onRefresh: power.refresh()
     available: !!battery?.isPresent && !!battery?.isLaptopBattery
     active: charging
+    highlighted: charging && !!spec.active_color
     iconColor: charging ? Style.accent : null
     suffix: percent + "%"
     data: ({

@@ -62,6 +62,10 @@ import Quickshell
 
 ShellRoot {
     AiUsageState { id: usage; spec: ({id: "ai-usage"}) }
+    ResourceState {
+        id: ram
+        spec: ({id: "ram", metrics: ["ram"], monitor: ["btop"], popup: {accent: "#00abcd"}})
+    }
     Component.onCompleted: Qt.callLater(() => {
         function report(left, spec = {}) {
             usage.spec = Object.assign({id: "ai-usage"}, spec)
@@ -70,6 +74,7 @@ ShellRoot {
             console.log("RESULT", JSON.stringify([paint.color.toString(), paint.labelColor.toString()]))
         }
         for (const left of [null, 11, 10, 0]) report(left)
+        console.log("RESOURCE", ram.tint.toString(), ram.colors.ram.toString())
         report(0, {color: "#abcdef"})
         report(0, {rules: [{when: {}, set: {color: "#123456"}}]})
         Qt.quit()
@@ -77,6 +82,7 @@ ShellRoot {
 }
 """)
         rows = [json.loads(line.split("RESULT ")[1]) for line in output.splitlines() if "RESULT " in line]
+        self.assertIn("RESOURCE #ffcd75 #00abcd", output)
         ink = "#cabcae"
         self.assertEqual(rows, [[ink, ink], [ink, ink], ["#ffcd75", ink], ["#ef7777", ink],
                                 ["#abcdef"] * 2, ["#123456"] * 2], output)
