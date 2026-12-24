@@ -162,25 +162,14 @@ FocusScope {
             }
         }
         FocusRing { tones: row.tones }
-        Rectangle {
+        DayRail {
             id: rail
-            x: 7; width: parent.width - 14; height: 4
+            x: 7; width: parent.width - 14
             anchors.verticalCenter: parent.verticalCenter
-            radius: 2
-            color: Qt.alpha(row.tones.ink, 0.14)
+            tones: row.tones
+            startMinute: row.light?.start ?? 0
+            endMinute: row.light?.end ?? 0
             readonly property color night: Style.seriesColor(row.tones.accent, [Style.warm])
-            Repeater {
-                model: row.light ? 3 : 0
-                delegate: Rectangle {
-                    required property int index
-                    readonly property int shift: (index - 1) * 1440
-                    x: Math.max(0, row.light.start + shift) / 1440 * rail.width
-                    width: Math.max(0, Math.min(1440, row.light.end + shift) / 1440 * rail.width - x)
-                    height: rail.height
-                    radius: 2
-                    color: Qt.alpha(Style.warm, 0.56)
-                }
-            }
             Rectangle {
                 id: marker
                 x: slide.value

@@ -181,7 +181,7 @@ Item {
     Item {
         id: editor
         y: disclosure.y + disclosure.height + 9
-        width: parent.width; height: 110
+        width: parent.width; height: 154
         opacity: disclosure.reveal
         visible: opacity > 0
         enabled: disclosure.expanded && root.light.expected === null && !root.light.intent
@@ -194,5 +194,31 @@ Item {
         }
         TimeField { y: 46; start: true }
         TimeField { y: 46; start: false; anchors.right: parent.right }
+        DayRail {
+            id: schedule
+            x: 7; y: 124; width: parent.width - 14
+            tones: root.tones
+            startMinute: root.prefs.start
+            endMinute: root.prefs.end
+            opacity: root.prefs.daily ? 1 : 0.45
+            Rectangle {
+                anchors.verticalCenter: parent.verticalCenter
+                x: root.light.plan.minute / 1440 * schedule.width - radius
+                width: 10; height: 10; radius: 5
+                color: root.tones.ink
+                border.width: 2; border.color: root.tones.paper
+            }
+            Repeater {
+                model: ["00", "06", "12", "18", "24"]
+                delegate: Label {
+                    required property int index
+                    required property string modelData
+                    x: index * schedule.width / 4 - width / 2
+                    y: 10
+                    text: modelData
+                    font.pixelSize: 11
+                }
+            }
+        }
     }
 }

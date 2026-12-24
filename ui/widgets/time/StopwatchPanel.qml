@@ -92,18 +92,33 @@ Column {
                 id: lap
                 required property int index
                 readonly property int number: root.watch.laps.length - index
+                readonly property bool best: number - 1 === root.fastest
                 readonly property real total: root.watch.laps[number - 1] ?? 0
                 width: history.width; height: 34
                 FocusRing { tones: root.tones; enabled: history.activeFocus && lap.ListView.isCurrentItem; visible: enabled }
                 Label {
-                    width: root.nameWidth
+                    width: root.nameWidth - 4
                     x: 4
                     text: "Lap " + lap.number
                     horizontalAlignment: Text.AlignLeft
                 }
+                Rectangle {
+                    x: root.nameWidth + 1
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: 5; height: 5; radius: 1
+                    rotation: 45
+                    color: root.tones.accent
+                    opacity: lap.best ? 1 : 0
+                    HoverFade on opacity { enabled: root.tones.motionEnabled }
+                }
+                ColorFade {
+                    id: splitTint
+                    motionEnabled: root.tones.motionEnabled
+                    target: lap.best ? Style.readable(root.tones.accent, root.tones) : root.tones.ink
+                }
                 Split {
-                    font.bold: lap.number - 1 === root.fastest
-                    color: font.bold ? Style.readable(root.tones.accent, root.tones) : root.tones.ink
+                    font.bold: lap.best
+                    color: splitTint.value
                     text: Duration.stopwatch(root.split(lap.number - 1))
                 }
                 Total {
