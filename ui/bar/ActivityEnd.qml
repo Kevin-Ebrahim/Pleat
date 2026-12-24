@@ -17,7 +17,7 @@ Item {
     readonly property alias keyTarget: hit
     readonly property bool interacting: hit.enabled && (hit.containsMouse || hit.pressed || hit.activeFocus)
     readonly property int symbolSize: 12
-    readonly property int iconSize: shortcut ? 24 : provider?.activityIndicator ? 18 : symbolSize
+    readonly property int iconSize: shortcut ? Style.activityShortcutSize : provider?.activityIndicator ? 18 : symbolSize
     // The pause/play hover circle includes space on both sides of the symbol.
     readonly property real shortcutInset: shortcut instanceof PauseShortcut ? (iconSize - symbolSize) / 2 : 0
     readonly property real outer: clock.outer - shortcutInset

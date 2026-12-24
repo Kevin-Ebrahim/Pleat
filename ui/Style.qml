@@ -60,6 +60,7 @@ QtObject {
 
     readonly property var bar: config.bar ?? ({})
     readonly property int activityBadgeSize: 18
+    readonly property int activityShortcutSize: 24
     readonly property int activityInset: activityBadgeSize + 2
     readonly property int clockBadgeMargin: activityInset + 4
     readonly property int diameter: bar.height ?? 36

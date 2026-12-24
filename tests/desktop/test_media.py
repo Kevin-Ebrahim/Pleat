@@ -181,6 +181,10 @@ class MediaTest(SwayTest):
                                     action === "middleClock" ? Qt.MiddleButton : Qt.RightButton)
                     return ""
                 }
+                if (action === "clockWidths") {
+                    const time = bar.findWidget("bar.clock")
+                    return JSON.stringify([time.width, time.clockLabel.width])
+                }
                 if (action === "clockCenter") {
                     const time = bar.findWidget("bar.clock")
                     return String(time.mapToItem(panel.contentItem, time.width / 2, 0).x)
@@ -410,6 +414,14 @@ class MediaTest(SwayTest):
                     return ""
                 }
                 const players = find(popup.joined ? bar : page, item => item instanceof MediaPlayerSelector)
+                if (action === "compactPlayer") {
+                    const time = bar.findWidget("bar.clock")
+                    const edge = players.mapToItem(time, players.width, 0).x
+                    if (edge > 0.5) return "overlaps clock"
+                    if (find(players.contentItem, item => item.visible && item.truncated)) return "clipped label"
+                    keys.mouseMove(players)
+                    return find(players.parent, item => item instanceof PanelHint && item.active)?.label ?? ""
+                }
                 if (action === "toggleDuration") {
                     const duration = find(page, item => item instanceof MediaDuration)
                     keys.mouseClick(duration)
@@ -845,12 +857,15 @@ widgets: {media: {popup: {duration: DURATION}}}
         self.assertIsNone(self.expect()["popup"])
         music = self.player("Music", "Paused")
         left, idle, right = self.expect(player="Music")["layout"]["islands"]
+        clock, digits = json.loads(self.drive("clockWidths"))
+        self.assertAlmostEqual(idle["width"], digits + 48, delta=0.5)
         self.drive("right")
         self.expect(playing=True)
 
         def expanded():
             groups = self.expect()["layout"]["islands"]
-            return groups if groups[1]["width"] == idle["width"] + 80 else None
+            # The controls share the space reserved for badges on the idle clock.
+            return groups if groups[1]["width"] == clock + 80 else None
 
         before = self.wait_for(expanded)
         self.assertEqual([before[0], before[2]], [left, right])
@@ -1332,6 +1347,8 @@ widgets: {media: {popup: {duration: DURATION}}}
         self.wait_for(lambda: self.drive("meter") == "Muted")
         self.drive("clock")
         self.assertEqual(self.expect()["popup"], "media")
+        self.assertEqual(self.drive("joined"), "true")
+        self.assertEqual(self.drive("compactPlayer"), "Music")
         self.assertEqual(request("audio"), "fallback")
         self.drive("clock")
         self.assertIsNone(self.expect()["popup"])
@@ -1421,7 +1438,9 @@ widgets: {media: {popup: {duration: DURATION}}}
             self.assertLess(left["x"] + left["width"], clock["x"])
             self.assertLess(clock["x"] + clock["width"], right["x"])
             self.assertAlmostEqual(clock["x"] + clock["width"] / 2, width / 2, delta=0.5)
-            self.assertAlmostEqual(clock["width"] / self.expect()["layout"]["scale"], 86 if width == 400 else 166, delta=0.5)
+            widget, digits = json.loads(self.drive("clockWidths"))
+            expected = digits + 48 if width == 400 else widget + 80
+            self.assertAlmostEqual(clock["width"] / self.expect()["layout"]["scale"], expected, delta=0.5)
             self.drive("compactWave" if width == 400 else "clock")
             self.assertEqual(self.expect()["popup"], "media")
             self.assertEqual(float(self.drive("panelTop")) == 0, width == 1280)

@@ -8,7 +8,7 @@ Loader {
     readonly property bool replacesHeading: !!page?.panel?.replacesIslandHeading
     readonly property bool paired: !!clock.model.secondary
     readonly property bool onRight: paired && clock.model.secondary?.provider === page?.widget
-    readonly property real room: Math.max(0, (width - (clock.label?.width ?? 0)) / 2 - 8)
+    readonly property real room: Math.max(0, (width - clock.restingWidth) / 2)
     readonly property var background: clock.dynamic?.surface.style.background
     sourceComponent: page?.panel?.islandHeader ?? null
     x: 12 - clock.padding

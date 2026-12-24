@@ -27,7 +27,6 @@ Item {
     readonly property Text label: timeWidget?.clockLabel ?? null
     readonly property real restingWidth: timeWidget?.width ?? 0
 
-    readonly property real needed: Math.max(40, (label?.width ?? 0) / 2 + 48 - restingWidth / 2)
     readonly property real reveal: panelActive ? host.reveal * (host.moving ? host.motion.reveal : 1) : 0
     readonly property real padding: dynamic?.surface.padding ?? 0
     readonly property real targetExtension: (host.targetWidth - restingWidth) / 2 - padding
@@ -44,6 +43,9 @@ Item {
     readonly property real labelMargin: (restingWidth - (label?.width ?? 0)) / 2
     readonly property real badgeEdge: labelMargin - Style.activityInset
     readonly property real overlap: Math.min(4, Math.floor(badgeEdge) - 2)
+    // The resting island already includes the badge padding. Reserve only the
+    // extra room needed for a 40 px end and its shortcut when the panel opens.
+    readonly property real needed: Math.max(40 - padding, outer + Style.activityShortcutSize - overlap)
     // The switcher sizes itself around the resting ends, so it cannot constrain them.
     readonly property real available: Math.max(0, (panelActive && !stackOpen && host.joined
         ? Math.min(room, openExtension) : room) - outer + overlap)
