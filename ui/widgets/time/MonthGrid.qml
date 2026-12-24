@@ -28,6 +28,7 @@ Column {
         if (!pointer) focusDates()
     }
     function choose(day, pointer) {
+        hover.keyboardNavigation = !pointer
         const difference = 12 * (day.getFullYear() - year) + day.getMonth() - month
         const moving = transition.running
         transition.stop()
@@ -139,7 +140,9 @@ Column {
             id: grid
             width: parent.width; height: parent.height
             activeFocusOnTab: true
-            readonly property bool keyboardNavigation: activeFocus && FocusMode.keyboard
+            readonly property bool outlined: activeFocus && FocusMode.keyboard
+            onOutlinedChanged: hover.keyboardNavigation = outlined
+            ListHover { id: hover }
             Accessible.role: Accessible.Table
             Accessible.name: Qt.formatDate(root.selected, "dddd, d MMMM yyyy")
             Keys.onLeftPressed: root.shift(-1)
@@ -180,11 +183,11 @@ Column {
                             color: colorFade.value
                             ColorFade {
                                 id: colorFade
-                                motionEnabled: root.tones.motionEnabled && !grid.keyboardNavigation && !transition.running
+                                motionEnabled: root.tones.motionEnabled && hover.hoverEnabled && !transition.running
                                 target: cell.selected ? root.tones.accent
-                                    : cell.containsMouse && !grid.keyboardNavigation ? root.tones.line : "transparent"
+                                    : cell.containsMouse && hover.hoverEnabled ? root.tones.line : "transparent"
                             }
-                            border.width: grid.keyboardNavigation && cell.selected ? root.tones.focusWidth : 0
+                            border.width: grid.outlined && cell.selected ? root.tones.focusWidth : 0
                             border.color: root.tones.ink
                         }
                         Rectangle {

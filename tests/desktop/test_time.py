@@ -302,7 +302,14 @@ defaults: {popup: {duration: 0}}
                 if (op === "dateRing") {
                     const grid = page.Window.activeFocusItem
                     const cell = grid.children.find(item => item.selected)
-                    if (id === "hover") keys.mouseMove(cell, 5, 5)
+                    if (id === "hover") {
+                        const other = grid.children.find(item => item.day && item.day.getMonth() === cell.day.getMonth() && !item.selected && !item.current)
+                        keys.mouseMove(other, 5, 5)
+                    }
+                    if (id === "fill") {
+                        const hovered = grid.children.find(item => item.containsMouse && !item.selected)
+                        return String(!!hovered && find(hovered, item => item instanceof PressFace).children[0].color.a > 0)
+                    }
                     if (id === "click") keys.mouseClick(cell)
                     return String(find(cell, item => item instanceof PressFace).children[0].border.width)
                 }
@@ -656,6 +663,11 @@ exec /usr/bin/date "$@"
         selected = date.fromisoformat(self.drive("day:next").split(",")[0])
         self.assertEqual(selected, date.fromisoformat(today.split(",")[0]) + timedelta(days=1))
         self.assertEqual(self.drive("dateRing:hover"), "1.5")
+        self.wait_for(lambda: self.drive("dateRing:fill") == "true")
+        self.assertEqual(self.drive("dateRing"), "1.5")
+        self.drive("day:home")
+        self.assertEqual(self.drive("dateRing:fill"), "false")
+        self.drive("day:next")
         self.assertEqual(self.drive("dateRing:click"), "0")
         heading = selected.strftime("%A, %-d %B")
         self.assertEqual(self.drive("text:" + heading), "yes")
