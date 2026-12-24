@@ -1,9 +1,11 @@
 import QtQuick
+import ".."
 
 Rectangle {
     required property var tones
     anchors.fill: parent
-    visible: enabled && parent.activeFocus
+    property bool focused: parent.activeFocus
+    visible: enabled && focused && FocusMode.keyboard
     color: "transparent"
     radius: 9
     border.width: tones.focusWidth

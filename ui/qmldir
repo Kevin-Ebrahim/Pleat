@@ -38,6 +38,8 @@ ChoiceList 1.0 components/ChoiceList.qml
 CopyButton 1.0 components/CopyButton.qml
 DeviceRow 1.0 components/DeviceRow.qml
 DisclosureButton 1.0 components/DisclosureButton.qml
+singleton FocusMode 1.0 components/FocusMode.qml
+FocusSurface 1.0 components/FocusSurface.qml
 FocusRing 1.0 components/FocusRing.qml
 ForgetActions 1.0 components/ForgetActions.qml
 Glyph 1.0 components/Glyph.qml

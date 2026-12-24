@@ -149,7 +149,7 @@ Item {
 
     FocusRing {
         tones: end.provider?.tones ?? Style
-        visible: hit.enabled && hit.activeFocus
+        focused: hit.enabled && hit.activeFocus
         anchors.fill: end.shortcut ? indicator : hit
         anchors.margins: end.shortcut ? -3 : 0
         radius: height / 2

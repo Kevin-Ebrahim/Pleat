@@ -49,7 +49,7 @@ Rectangle {
             color: Qt.alpha(card.tones.ink, 0.055)
         }
     }
-    border.width: ListView.view.activeFocus && ListView.isCurrentItem ? tones.focusWidth : 0
+    border.width: FocusMode.keyboard && ListView.view.activeFocus && ListView.isCurrentItem ? tones.focusWidth : 0
     border.color: tones.accent
     transform: Translate {
         id: swipeOffset

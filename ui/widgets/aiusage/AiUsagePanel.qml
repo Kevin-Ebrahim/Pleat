@@ -288,7 +288,7 @@ Column {
                             required property var model
                             entry: model
                             FocusRing {
-                                visible: models.activeFocus && parent.ListView.isCurrentItem
+                                focused: models.activeFocus && parent.ListView.isCurrentItem
                                 tones: root.tones
                                 radius: 3
                             }

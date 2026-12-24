@@ -430,7 +430,7 @@ Column {
                 required property int index
                 required property var modelData
                 width: list.width; height: root.rowHeight
-                readonly property bool focused: list.keyboardTarget && ListView.isCurrentItem
+                readonly property bool focused: FocusMode.keyboard && list.keyboardTarget && ListView.isCurrentItem
                 readonly property bool pointed: pointer.hovered && hover.hoverEnabled && drag.from < 0
                 HoverHandler { id: pointer; acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad }
                 Accessible.role: Accessible.ListItem

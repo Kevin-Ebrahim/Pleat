@@ -9,7 +9,12 @@ SliderInput {
     property int thumbSize: 18
     property real hoverScale: 1
     property real minimumAnimationDistance: 0
-    property bool animateSeek: filled && (!activeFocus || pointerFocus)
+    // A press elsewhere can hide the ring without changing how this track was adjusted.
+    property bool pointerSeek: false
+    property bool animateSeek: filled && (!activeFocus || pointerSeek)
+    onActiveFocusChanged: if (!activeFocus) pointerSeek = false
+    onScroll: pointerSeek = activeFocus
+    onNudge: pointerSeek = false
     property real lastX: 0
     property real dragRatio: 0
     property real dragOffset: 0
@@ -29,6 +34,7 @@ SliderInput {
         seek(dragRatio)
     }
     onPressed: mouse => {
+        pointerSeek = true
         lastX = mouse.x
         dragOffset = 0
         dragRatio = fraction

@@ -81,7 +81,7 @@ ComboBox {
     FocusRing {
         tones: root.tones
         radius: 8
-        visible: root.visualFocus && !root.down
+        focused: root.visualFocus && !root.down
     }
     contentItem: Text {
         text: root.displayText

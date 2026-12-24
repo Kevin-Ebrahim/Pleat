@@ -95,7 +95,7 @@ Column {
                 readonly property bool best: number - 1 === root.fastest
                 readonly property real total: root.watch.laps[number - 1] ?? 0
                 width: history.width; height: 34
-                FocusRing { tones: root.tones; enabled: history.activeFocus && lap.ListView.isCurrentItem; visible: enabled }
+                FocusRing { tones: root.tones; focused: history.activeFocus && lap.ListView.isCurrentItem }
                 Label {
                     width: root.nameWidth - 4
                     x: 4

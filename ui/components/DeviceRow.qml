@@ -19,7 +19,8 @@ Rectangle {
     required property var searchList
     readonly property bool hoverEnabled: searchList.hoverEnabled
     enabled: searchList.canChoose(entry)
-    readonly property bool hovered: hoverEnabled && mouse.containsMouse && !activeFocus
+    readonly property bool focused: activeFocus && FocusMode.keyboard
+    readonly property bool hovered: hoverEnabled && mouse.containsMouse && !focused
     function activated(pointer = false) { if (enabled) searchList.choose(entry, pointer) }
 
     width: ListView.view.width; height: 38
@@ -27,13 +28,13 @@ Rectangle {
     color: connectionFade.value
     ColorFade {
         id: connectionFade
-        motionEnabled: root.animateConnection && root.tones.motionEnabled && !root.activeFocus
-        target: root.activeFocus ? root.tones.line
+        motionEnabled: root.animateConnection && root.tones.motionEnabled && !root.focused
+        target: root.focused ? root.tones.line
             : root.connected ? Qt.alpha(root.tones.accent, 0.12) : "transparent"
         duration: Style.feedbackMs
         easingType: Easing.Linear
     }
-    border.width: enabled && activeFocus ? tones.focusWidth : 0
+    border.width: enabled && focused ? tones.focusWidth : 0
     border.color: tones.accent
     Accessible.name: label
     Accessible.description: status
@@ -45,7 +46,7 @@ Rectangle {
         readonly property bool down: mouse.pressed && mouse.containsMouse
         color: down ? Qt.tint(root.tones.line, Qt.alpha(root.tones.ink, 0.06)) : root.tones.line
         opacity: down || root.hovered ? 1 : 0
-        HoverFade on opacity { enabled: root.tones.motionEnabled && root.hoverEnabled && !root.activeFocus }
+        HoverFade on opacity { enabled: root.tones.motionEnabled && root.hoverEnabled && !root.focused }
     }
     Item {
         anchors.fill: parent

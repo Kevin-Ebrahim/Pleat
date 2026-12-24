@@ -82,9 +82,8 @@ fi
                 if (action === "rain") return String(state.rainSoon)
                 if (action === "city") return state.location?.name ?? ""
                 if (action === "focus") return slot.page.Window.activeFocusItem?.Accessible.name ?? ""
-                if (action === "chartRing") {
+                if (action === "ring") {
                     const input = slot.page.Window.activeFocusItem
-                    if (input?.Accessible.name !== "Hourly forecast") return "unfocused"
                     return String(input.children.find(child => child instanceof FocusRing).visible)
                 }
                 if (action === "search") return page.searching ? "open" : "closed"
@@ -166,14 +165,17 @@ fi
         self.wait_for(lambda: probe() == "1,16")
         click(975, 259)
         self.wait_for(lambda: probe() == "1,0")
-        self.assertEqual(probe("chartRing"), "false")
+        self.assertEqual(probe("focus"), "Hourly forecast")
+        self.assertEqual(probe("ring"), "false")
+        probe("home")
+        self.assertEqual(probe("ring"), "true")
         click(1170, 132)
         self.wait_for(lambda: probe() == "week")
         click(1040, 132)
         self.wait_for(lambda: probe() == "1,0")
-        self.assertEqual(probe("chartRing"), "false")
+        self.assertEqual(probe("ring"), "false")
         self.assertEqual(probe("key"), "1,1")
-        self.assertEqual(probe("chartRing"), "true")
+        self.assertEqual(probe("ring"), "true")
         probe("refresh")
         self.wait_for(lambda: probe("ready") == "true")
         self.assertEqual(probe("alert"), "false")
@@ -218,11 +220,17 @@ fi
         self.assertEqual(probe("home"), "0,23")
         probe("back")
         self.assertEqual(probe("key"), "week")
+        self.assertEqual(probe("ring"), "true")
+        click(1040, 132)
+        self.assertEqual(probe("focus"), "Hourly")
+        self.assertEqual(probe("ring"), "false")
+        self.assertEqual(probe("key"), "week")
+        self.assertEqual(probe("ring"), "true")
         probe("tab")
         probe("down")
         refresh(late)
         self.assertEqual(probe("enter"), "1,23")
-        self.assertEqual(probe("chartRing"), "true")
+        self.assertEqual(probe("ring"), "true")
         self.assertEqual(probe("home"), "1,0")
 
         click(1040, 78)

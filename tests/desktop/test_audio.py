@@ -46,7 +46,9 @@ ShellRoot {
             spec: ({id: "audio", source: "audio", interactions: {right: "action"}})
             popupOpen: false; page: null
         }
-        AudioChannel { id: row; y: 50; width: 300; channel: bar.provider.playback }
+        FocusSurface {
+            AudioChannel { id: row; y: 50; width: 300; channel: bar.provider.playback }
+        }
         function icon(control) {
             const face = control.children.find(i => i instanceof PressFace)
             return face.children.find(i => i instanceof SwapGlyph)

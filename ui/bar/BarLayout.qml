@@ -65,6 +65,7 @@ Item {
     onNavigatingChanged: if (!navigating) clock.clearActivityFocus()
     function focusIsland() {
         if (!clock.visible || !clock.keyboardTarget || host.opened) return
+        FocusMode.keyboard = true
         navigating = true
         clock.keyboardTarget.forceActiveFocus()
     }

@@ -28,7 +28,6 @@ Column {
         if (!pointer) focusDates()
     }
     function choose(day, pointer) {
-        grid.keyboardNavigation = !pointer
         const difference = 12 * (day.getFullYear() - year) + day.getMonth() - month
         const moving = transition.running
         transition.stop()
@@ -129,6 +128,7 @@ Column {
             onWheel: event => {
                 const months = Scroll.navigationSteps(navigation, event.angleDelta.y, event.pixelDelta.y, event.phase, 64)
                 if (!months) return
+                FocusMode.keyboard = false
                 if (Scroll.precise(event.angleDelta.y, event.phase)) {
                     wheelRemainder = 0
                     root.browse(Math.sign(months), true)
@@ -139,13 +139,7 @@ Column {
             id: grid
             width: parent.width; height: parent.height
             activeFocusOnTab: true
-            property bool keyboardNavigation: false
-            onActiveFocusChanged: keyboardNavigation = activeFocus
-            HoverHandler {
-                acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
-                readonly property point cursorPosition: point.scenePosition
-                onCursorPositionChanged: grid.keyboardNavigation = false
-            }
+            readonly property bool keyboardNavigation: activeFocus && FocusMode.keyboard
             Accessible.role: Accessible.Table
             Accessible.name: Qt.formatDate(root.selected, "dddd, d MMMM yyyy")
             Keys.onLeftPressed: root.shift(-1)
@@ -190,7 +184,7 @@ Column {
                                 target: cell.selected ? root.tones.accent
                                     : cell.containsMouse && !grid.keyboardNavigation ? root.tones.line : "transparent"
                             }
-                            border.width: grid.activeFocus && grid.keyboardNavigation && cell.selected ? root.tones.focusWidth : 0
+                            border.width: grid.keyboardNavigation && cell.selected ? root.tones.focusWidth : 0
                             border.color: root.tones.ink
                         }
                         Rectangle {

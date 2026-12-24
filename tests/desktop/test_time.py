@@ -135,6 +135,7 @@ defaults: {popup: {duration: 0}}
                     widget.click("left")
                     return panel.WlrLayershell.keyboardFocus === WlrKeyboardFocus.OnDemand ? "on-demand" : "other"
                 }
+                if (op === "pointerOpen") { keys.mouseClick(widget); return "ok" }
                 if (op === "click") { widget.click(arg ?? "left"); return "ok" }
                 if (op === "elapsed") {
                     widget.provider.base = Number(arg) * 1000
@@ -297,6 +298,13 @@ defaults: {popup: {duration: 0}}
                         return String(globe.longitude - before)
                     }
                     return "ok"
+                }
+                if (op === "dateRing") {
+                    const grid = page.Window.activeFocusItem
+                    const cell = grid.children.find(item => item.selected)
+                    if (id === "hover") keys.mouseMove(cell, 5, 5)
+                    if (id === "click") keys.mouseClick(cell)
+                    return String(find(cell, item => item instanceof PressFace).children[0].border.width)
                 }
                 if (op === "day") {
                     const grid = find(page, item => item.browse)
@@ -639,13 +647,16 @@ exec /usr/bin/date "$@"
     def test_standalone_calendar_follows_the_selection(self):
         self.layout.write_text("islands: [{widgets: [calendar]}]\ndefaults: {popup: {duration: 0}}")
         self.wait_for(lambda: json.loads(self.ipc("status").stdout)["config"]["revision"] == 2)
-        self.drive("click:calendar")
+        self.drive("pointerOpen:calendar")
         today = self.drive("day")
+        self.assertEqual(self.drive("dateRing"), "0")
         self.assertEqual(self.drive("text:Today"), "no")
         self.assertEqual(self.drive("text:Copy time"), "no")
         self.assertEqual(self.drive("text:Time zone"), "no")
         selected = date.fromisoformat(self.drive("day:next").split(",")[0])
         self.assertEqual(selected, date.fromisoformat(today.split(",")[0]) + timedelta(days=1))
+        self.assertEqual(self.drive("dateRing:hover"), "1.5")
+        self.assertEqual(self.drive("dateRing:click"), "0")
         heading = selected.strftime("%A, %-d %B")
         self.assertEqual(self.drive("text:" + heading), "yes")
         self.assertEqual(self.drive("text:Today"), "yes")

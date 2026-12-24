@@ -117,11 +117,9 @@ Item {
     }
     MouseArea {
         id: input
-        property bool pointerFocus: false
         anchors.fill: parent
         hoverEnabled: true
         activeFocusOnTab: true
-        onActiveFocusChanged: if (!activeFocus) pointerFocus = false
         cursorShape: root.count > 1 ? Qt.SizeHorCursor : Qt.ArrowCursor
         Accessible.role: Accessible.Slider
         Accessible.name: "Hourly forecast"
@@ -129,14 +127,12 @@ Item {
         Accessible.onDecreaseAction: move(-1)
         Accessible.onIncreaseAction: move(1)
         function move(delta) {
-            pointerFocus = false
             root.inspected(Math.max(0, Math.min(root.count - 1, root.selected + delta)))
         }
         Keys.onLeftPressed: move(-1)
         Keys.onRightPressed: move(1)
         Keys.onPressed: event => {
             if (event.key !== Qt.Key_Home && event.key !== Qt.Key_End) return
-            pointerFocus = false
             root.inspected(event.key === Qt.Key_Home ? 0 : root.count - 1)
             event.accepted = true
         }
@@ -146,11 +142,10 @@ Item {
             if (next !== root.selected) root.inspected(next)
         }
         onPressed: mouse => {
-            pointerFocus = true
             forceActiveFocus()
             inspect(mouse.x)
         }
         onPositionChanged: mouse => inspect(mouse.x)
-        FocusRing { tones: root.tones; enabled: !input.pointerFocus; anchors.margins: -3 }
+        FocusRing { tones: root.tones; anchors.margins: -3 }
     }
 }
