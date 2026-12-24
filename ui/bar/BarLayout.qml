@@ -192,7 +192,8 @@ Item {
         z: 1
         readonly property Region hitRegion: MemberRegion {
             member: clock
-            width: (clock.width + (clock.timeWidget?.clockOverhang ?? 0)) * root.scale
+            x: root.x + (clock.x - clock.triggerPadding) * root.scale
+            width: (clock.width + 2 * clock.triggerPadding) * root.scale
             regions: [
                 BadgeRegion { member: clock.leadingBadge },
                 BadgeRegion { member: clock.splitBadge },
@@ -202,6 +203,8 @@ Item {
         onKeyboardTargetChanged: if (!keyboardTarget) root.navigating = false
         onVisibleChanged: if (!visible) root.navigating = false
         timeWidget: root.findWidget("bar.clock")
+        // The compact clock owns the space reserved for badges up to the island edge.
+        readonly property real triggerPadding: target || feedback.showing ? 0 : padding
         model: activities
         host: root.islandHost
         activeHost: root.host
@@ -251,6 +254,7 @@ Item {
             spec: JSON.parse(definition)
             dynamicClock: spec.id === "bar.clock" && !!root.plan.dynamic
             clockOffset: dynamicClock ? clock.readingOffset : 0
+            clockPadding: dynamicClock ? clock.triggerPadding : 0
             twelveHour: spec.source === "world-clock"
                 && ((root.providers.find(button => button?.spec.source === "clock")?.provider as ClockState)?.twelveHour ?? false)
             visible: !!provider?.available && (spec.id === "bar.clock" || root.buttons.includes(slot))

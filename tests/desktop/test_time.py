@@ -65,8 +65,10 @@ defaults: {popup: {duration: 0}}
                     const clock = bar.findWidget("bar.clock")
                     if (id === "hover") {
                         const badge = find(bar, item => item instanceof ActivityBadge)
-                        const target = arg === "badge" ? badge : clock.clockLabel
-                        keys.mouseMove(target, target.width / 2, target.height / 2)
+                        const target = arg === "edge" ? find(bar, item => item instanceof BarClock)
+                            : arg === "badge" ? badge : clock.clockLabel
+                        const x = arg === "edge" ? target.width + target.padding - Style.pillInset - 1 : target.width / 2
+                        keys.mouseMove(target, x, target.height / 2)
                         return badge?.containsMouse && clock.paint.background !== Style.line ? "badge"
                             : !badge?.containsMouse && clock.paint.background === Style.line ? "clock" : "none"
                     }
@@ -747,6 +749,7 @@ islands:
 
         self.wait_for(lambda: json.loads(self.ipc("status").stdout).get("activities"))
         idle = layout()
+        self.wait_for(lambda: self.drive("activity:hover:edge") == "clock")
         self.drive("activity:digit")
         self.wait_for(lambda: self.drive("popup") == "calendar@bar.clock")
         self.assertEqual(layout(), idle)

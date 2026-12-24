@@ -13,7 +13,7 @@ PopupTarget {
     readonly property alias clockLabel: label
     property bool dynamicClock: false
     property real clockOffset: 0
-    readonly property real clockOverhang: dynamicClock ? Math.max(0, label.x + label.width - width) : 0
+    property real clockPadding: 0
     readonly property bool clock: spec.source === "clock"
     readonly property bool counter: ["timer", "stopwatch", "recording"].includes(spec.source)
 
@@ -57,7 +57,8 @@ PopupTarget {
         id: face
         visible: !backend.replacement
         anchors.fill: parent
-        anchors.leftMargin: leading.implicitWidth
+        anchors.leftMargin: leading.implicitWidth - root.clockPadding
+        anchors.rightMargin: -root.clockPadding
         down: pointer.pressed && pointer.containsMouse
         motionEnabled: root.provider?.tones.motionEnabled ?? true
         BarPill {
@@ -142,7 +143,8 @@ PopupTarget {
             ColorFade {
                 id: colorFade
                 motionEnabled: face.motionEnabled && !root.popupOpen
-                target: (root.counter && root.active) || root.clock ? root.paint.color ?? Style.ink : root.paint.labelColor ?? Style.ink
+                target: (root.counter && root.active) || (root.clock && (!root.dynamicClock || root.popupOpen))
+                    ? root.paint.color ?? Style.ink : root.paint.labelColor ?? Style.ink
             }
         }
     }
@@ -150,8 +152,8 @@ PopupTarget {
         id: pointer
         visible: !backend.replacement
         anchors.fill: parent
-        anchors.leftMargin: leading.implicitWidth
-        anchors.rightMargin: -root.clockOverhang
+        anchors.leftMargin: leading.implicitWidth - root.clockPadding
+        anchors.rightMargin: -root.clockPadding
         enabled: root.clock || root.interactive || !!root.spec.states?.hover
         hoverEnabled: enabled
         Loader {
