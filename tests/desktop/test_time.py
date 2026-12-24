@@ -92,8 +92,11 @@ defaults: {popup: {duration: 0}}
                         const start = reading.mapToItem(island, 0, 0).x
                         const badges = island.children.filter(item => item.visible && item instanceof ActivityBadge)
                         const ends = island.children.filter(item => item.visible && item instanceof ActivityEnd)
-                        if (!island.feedback.showing && !ends.length && badges.length === 1
-                            && Math.abs(badges[0].x - (island.width - start - reading.width)) > 1) return "false"
+                        if (!island.feedback.showing && !ends.length && badges.length === 1) {
+                            const badge = badges[0]
+                            if (start - badge.x - badge.width < Style.pillLabelGap
+                                || Math.abs(badge.x - (island.width - start - reading.width)) > 1) return "false"
+                        }
                         return String(badges.length === Number(arg) && badges.every(badge =>
                             (badge.leading ? badge.x + badge.width <= start : badge.x >= start + reading.width)
                             && ends.every(end => end.x + end.width <= badge.x || badge.x + badge.width <= end.x)))

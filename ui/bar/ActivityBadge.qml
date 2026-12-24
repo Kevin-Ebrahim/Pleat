@@ -14,7 +14,8 @@ MouseArea {
     // Keep the second capture visible above the overflow count.
     readonly property bool stacked: overflow && !!provider?.indicatorPriority
     readonly property WidgetState provider: sourceWidget?.provider ?? null
-    readonly property real offset: clock.badgeEdge + (Style.activityInset - width) / 2
+    readonly property real offset: clock.readingOffset ? clock.labelMargin - clock.readingOffset
+        : clock.badgeEdge + (Style.activityInset - width) / 2
     visible: overflow || !!provider
     width: Style.activityBadgeSize
     height: split ? parent.height / 2 : stacked ? parent.height : width
@@ -22,7 +23,7 @@ MouseArea {
     // resting clock margins. Keep badges at its outer edges.
     x: clock.feedback.showing
         ? (leading ? 2 - clock.padding : clock.width + clock.padding - width - 2)
-        : clock.extension + clock.readingOffset + (leading ? offset : clock.restingWidth - offset - width)
+        : clock.extension + (leading ? offset : clock.restingWidth - offset - width)
     y: split ? (lower ? height : 0) : (parent.height - height) / 2
     cursorShape: Qt.PointingHandCursor
     activeFocusOnTab: visible
