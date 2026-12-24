@@ -251,6 +251,10 @@ class MediaTest(SwayTest):
                     const loaded = !!find(tile, i => i instanceof Image && i.status === Image.Ready)
                     return JSON.stringify([Math.round(-pos.x), Math.round(pos.y) - Math.ceil(title.parent.height / 2), loaded, scroll.contentY])
                 }
+                if (action === "wave red tint") {
+                    const wave = find(bar, i => i instanceof MediaWave && i.visible)
+                    return String(!!wave && wave.ink.r > wave.ink.b && wave.ink.r > wave.ink.g)
+                }
                 if (action === "wavePhase") {
                     const wave = find(bar, i => i.visible && i.moving && i.phase !== undefined)
                     return wave ? String(wave.phase) : "still"
@@ -627,8 +631,10 @@ widgets: {media: {popup: {duration: DURATION}}}
 
     def test_wave_moves_only_during_visible_playback_and_keyboard_controls_are_immediate(self):
         self.dynamic_layout(duration=285)
+        (self.home / "cover.ppm").write_bytes(b"P6\n2 2\n255\n" + b"\xff\x00\x00" * 4)
         self.player("Music", "Playing")
         self.expect(playing=True)
+        self.wait_for(lambda: self.drive("wave red tint") == "true")
         self.wait_for(lambda: self.drive("wavePhase") != "still")
         phase = self.drive("wavePhase")
         self.wait_for(lambda: self.drive("wavePhase") not in ("still", phase))

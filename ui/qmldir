@@ -2,6 +2,7 @@ module qs
 PleatShell 1.0 shell.qml
 MediaFold 1.0 widgets/media/MediaFold.qml
 MediaTile 1.0 widgets/media/MediaTile.qml
+MediaArtColor 1.0 widgets/media/MediaArtColor.qml
 MediaWave 1.0 widgets/media/MediaWave.qml
 IslandResize 1.0 bar/IslandResize.qml
 IslandReveal 1.0 bar/IslandReveal.qml

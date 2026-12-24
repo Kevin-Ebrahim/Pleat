@@ -17,8 +17,8 @@ Column {
     required property var surface
     readonly property color paper: page?.joined && !customGradient ? surface ?? tones.paper : tones.paper
     readonly property bool customGradient: Array.isArray(surface)
-    readonly property color artworkPaper: !media.artUrl || current.image.status === Image.Error
-        || customGradient || paper.a < 1 ? paper : Qt.tint(paper, artwork.tint)
+    readonly property color artworkPaper: artwork.tint.a
+        ? Qt.tint(paper, Qt.alpha(artwork.tint, paper.hslLightness > 0.5 ? 0.15 : 0.3)) : paper
     // Match the scroll fades and lifted row to the surface behind them.
     function paperAt(y) {
         if (!page || !page.height || topPaper === paper) return paper
@@ -188,39 +188,11 @@ Column {
         height: 56
         visible: root.space >= height + summaryGap.height + root.summaryHeight + root.rowHeight
         // Match the tile’s URL and decode size so Qt can reuse the cached cover.
-        Canvas {
+        MediaArtColor {
             id: artwork
-            width: 12; height: 12
-            opacity: 0
-            property color tint: "transparent"
-            property string loaded: ""
-            readonly property string cover: !root.page?.joined && !root.customGradient && root.paper.a === 1
+            cover: !root.page?.joined && !root.customGradient && root.paper.a === 1
                 && current.image.status === Image.Ready ? current.image.source.toString() : ""
-            onCoverChanged: {
-                if (loaded) unloadImage(loaded)
-                loaded = cover
-                if (cover) loadImage(cover, current.image.sourceSize)
-            }
-            onImageLoaded: requestPaint()
-            onPaint: {
-                if (!cover || !isImageLoaded(cover)) return
-                const ctx = getContext("2d")
-                ctx.clearRect(0, 0, width, height)
-                ctx.drawImage(cover, 0, 0, width, height)
-                const pixels = ctx.getImageData(0, 0, width, height).data
-                let r = 0, g = 0, b = 0, alpha = 0
-                for (let i = 0; i < pixels.length; i += 4) {
-                    r += pixels[i]
-                    g += pixels[i + 1]
-                    b += pixels[i + 2]
-                    alpha += pixels[i + 3]
-                }
-                if (!alpha) { tint = "transparent"; return }
-                // Limit brightness without amplifying noise on nearly black covers.
-                const gain = 0.8 / Math.max(64 * width * height, r, g, b)
-                const strength = root.paper.hslLightness > 0.5 ? 0.15 : 0.3
-                tint = Qt.rgba(r * gain, g * gain, b * gain, strength)
-            }
+            sourceSize: current.image.sourceSize
         }
         Song {
             id: current
