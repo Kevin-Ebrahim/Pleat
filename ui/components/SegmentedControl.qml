@@ -47,11 +47,11 @@ Rectangle {
             radius: thumb.radius
             opacity: 1
             tones: root.tones
-            label: root.labels[index]
+            label: root.labels[index] ?? ""
             labelColor: root.accented && current ? root.tones.accent : root.tones.ink
             fontSize: root.compact ? 11 : width < 85 ? 12 : 13
             labelOpacity: current ? 1 : 0.8
-            Accessible.name: root.accessibleLabels[index]
+            Accessible.name: root.accessibleLabels[index] ?? label
             Accessible.role: root.compact ? Accessible.RadioButton : Accessible.PageTab
             onActivated: byPointer => {
                 if (current) return

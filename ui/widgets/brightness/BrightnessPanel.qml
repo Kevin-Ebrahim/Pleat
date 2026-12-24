@@ -65,7 +65,7 @@ Column {
         required property Backlight light
         readonly property var tones: Style.panelColors(root.stateSource.spec, light.keyboard ? Style.cool : Style.warm)
         readonly property color readingColor: Style.readable(tones.accent, tones)
-        readonly property bool stepped: light.keyboard && light.maximum <= 4
+        readonly property bool stepped: light.keyboard && light.available && light.maximum <= 4
         readonly property string title: light.keyboard ? "Keyboard" : "Display"
         readonly property string error: root.stateSource.readFailed ? "Unavailable" : light.failed ? "Set failed" : ""
         width: root.width
