@@ -26,7 +26,7 @@ PopupTarget {
     // Keep the hit target stable when hover or pressed styles change the radius.
     readonly property real hitRadius: Math.min(pill.width / 2, pill.height / 2, spec.radius ?? pill.baseRadius)
     readonly property var leadingFace: leading.item
-    readonly property var paint: Style.paint(provider, !dynamicClock && pointer.containsMouse,
+    readonly property var paint: Style.paint(provider, pointer.containsMouse,
         popupOpen && !leadingFace?.highlighted, pointer.pressed && pointer.containsMouse)
     readonly property int cellWidth: spec.padding === undefined ? Style.diameter
         : Math.max(30, glyph.size + 2 * pillInset + spec.padding * 2)
@@ -153,7 +153,7 @@ PopupTarget {
         anchors.leftMargin: leading.implicitWidth
         anchors.rightMargin: -root.clockOverhang
         enabled: root.clock || root.interactive || !!root.spec.states?.hover
-        hoverEnabled: enabled && !root.dynamicClock
+        hoverEnabled: enabled
         Loader {
             active: root.clock && !root.dynamicClock && pointer.containsMouse && !root.popupOpen
             sourceComponent: ToolTip {

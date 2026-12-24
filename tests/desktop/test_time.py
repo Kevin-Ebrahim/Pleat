@@ -63,6 +63,13 @@ defaults: {popup: {duration: 0}}
                 if (op === "completion") return find(bar, item => item.text === id + " finished") ? "yes" : "no"
                 if (op === "activity") {
                     const clock = bar.findWidget("bar.clock")
+                    if (id === "hover") {
+                        const badge = find(bar, item => item instanceof ActivityBadge)
+                        const target = arg === "badge" ? badge : clock.clockLabel
+                        keys.mouseMove(target, target.width / 2, target.height / 2)
+                        return badge?.containsMouse && clock.paint.background !== Style.line ? "badge"
+                            : !badge?.containsMouse && clock.paint.background === Style.line ? "clock" : "none"
+                    }
                     if (id === "digit") {
                         keys.mouseClick(clock.clockLabel, arg === "last" ? clock.clockLabel.width - 3 : 3, clock.clockLabel.height / 2)
                         return "ok"
@@ -749,6 +756,8 @@ islands:
         self.drive("click:timer")
         self.wait_for(lambda: self.drive("activity:clear:1") == "true")
         self.assertEqual(layout()[-2:], idle[-2:])
+        self.wait_for(lambda: self.drive("activity:hover") == "clock")
+        self.wait_for(lambda: self.drive("activity:hover:badge") == "badge")
         self.assertEqual(self.drive("activity:masked"), "true")
         self.env["SWAYSOCK"] = str(next(self.home.glob("sway-ipc.*.sock")))
         subprocess.run(["swaymsg", "-q", "output HEADLESS-1 mode 230x720"], env=self.env, check=True)
