@@ -20,7 +20,7 @@ Item {
         text: [(root.settings.min < 0 ? "-" : "") + magnitude, root.settings.unit].join(" ").trim()
     }
     readonly property bool stacked: caption.implicitWidth + Math.max(reading.implicitWidth, longest.advanceWidth) + 10 > width
-    implicitHeight: track.y + 59
+    implicitHeight: endpoints.y + Math.max(19, endpoints.height + 3)
 
     Text {
         id: caption
@@ -58,6 +58,8 @@ Item {
         onNudge: steps => root.command.nudge(steps)
     }
     Row {
+        id: endpoints
+        spacing: 8
         y: track.y + 40
         width: parent.width
         Repeater {
@@ -65,14 +67,14 @@ Item {
             Text {
                 required property string modelData
                 required property int index
-                width: track.width / 2
+                width: (track.width - endpoints.spacing) / 2
                 horizontalAlignment: index ? Text.AlignRight : Text.AlignLeft
                 text: modelData
                 textFormat: Text.PlainText
                 font.family: root.tones.family
                 font.pixelSize: 12
                 color: root.tones.muted
-                elide: Text.ElideRight
+                wrapMode: Text.Wrap
             }
         }
     }

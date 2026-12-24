@@ -26,10 +26,13 @@ Column {
         id: stat
         required property string name
         required property string value
-        width: root.width; height: 18
-        Label { text: stat.name; width: Math.max(0, output.x - 5) }
+        readonly property bool stacked: caption.implicitWidth + 5 + output.implicitWidth > width
+        width: root.width
+        height: Math.max(18, output.y + output.height)
+        Label { id: caption; text: stat.name }
         Label {
             id: output
+            y: stat.stacked ? caption.height : 0
             text: stat.value
             color: root.tones.ink
             anchors.right: parent.right
@@ -41,7 +44,6 @@ Column {
         text: root.ram ? root.gib(root.info.total) + " RAM" : root.gpu ? root.info.model || "No GPU readings available"
             : (root.info.model ?? "Processor").replace(/\((R|TM)\)/gi, "").replace(/ CPU @ .*/, "")
         wrapMode: Text.Wrap
-        maximumLineCount: 2
     }
     Row {
         width: root.width
@@ -107,9 +109,15 @@ Column {
             Stat { visible: Number.isFinite(root.info.watts); name: "Package power"; value: (root.info.watts ?? 0).toFixed(1) + " W" }
             Stat {
                 name: "CPU load"
-                value: Number.isFinite(cores.values[cores.hoveredIndex])
-                    ? "Thread " + (cores.hoveredIndex + 1) + " · " + cores.values[cores.hoveredIndex] + "%"
-                    : cores.values.length + " threads"
+                value: {
+                    const index = cores.hoveredIndex
+                    if (index >= 0 && index < cores.values.length) {
+                        const load = cores.values[index]
+                        return "Thread " + (index + 1) + " · " + (Number.isFinite(load) ? load + "%" : "—")
+                    }
+                    if (!cores.values.length) return "—"
+                    return cores.values.length === 1 ? "1 thread" : cores.values.length + " threads"
+                }
             }
             Grid {
                 id: cores
@@ -124,7 +132,14 @@ Column {
                     return row * columns + column
                 }
                 readonly property var values: root.info.cores ?? []
-                columns: Math.max(1, Math.min(values.length, Math.floor(root.width / 18)))
+                TextMetrics {
+                    id: threadNumber
+                    font.family: root.tones.family
+                    font.pixelSize: 10
+                    text: "8".repeat(String(cores.values.length).length)
+                }
+                readonly property int cell: Math.max(15, Math.ceil(threadNumber.advanceWidth))
+                columns: Math.max(1, Math.min(values.length, Math.floor((root.width + spacing) / (cell + spacing))))
                 spacing: 3
                 Repeater {
                     model: cores.values.length
@@ -161,7 +176,7 @@ Column {
                         Label {
                             width: bar.width
                             horizontalAlignment: Text.AlignHCenter
-                            font.pixelSize: 10
+                            font: threadNumber.font
                             text: String(bar.index + 1)
                         }
                     }
@@ -189,7 +204,7 @@ Column {
             Stat { name: "In use"; value: root.gib(root.info.used) }
             Stat { name: "Reclaimable"; value: root.gib(root.info.reclaimable) }
             Stat { name: "Free"; value: root.gib(root.info.free) }
-            Stat { name: "Swap"; value: root.gib(root.info.swap) + " / " + root.gib(root.info.swapTotal) }
+            Stat { name: "Swap"; value: Number.isFinite(root.info.swapTotal) ? root.gib(root.info.swap) + " / " + root.gib(root.info.swapTotal) : "—" }
         }
     }
     Component {
