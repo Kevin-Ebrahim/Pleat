@@ -22,7 +22,7 @@ MouseArea {
     // resting clock margins. Keep badges at its outer edges.
     x: clock.feedback.showing
         ? (leading ? 2 - clock.padding : clock.width + clock.padding - width - 2)
-        : clock.extension + (leading ? offset : clock.restingWidth - offset - width)
+        : clock.extension + clock.readingOffset + (leading ? offset : clock.restingWidth - offset - width)
     y: split ? (lower ? height : 0) : (parent.height - height) / 2
     cursorShape: Qt.PointingHandCursor
     activeFocusOnTab: visible

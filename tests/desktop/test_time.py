@@ -64,7 +64,7 @@ defaults: {popup: {duration: 0}}
                 if (op === "activity") {
                     const clock = bar.findWidget("bar.clock")
                     if (id === "digit") {
-                        keys.mouseClick(clock.clockLabel, 3, clock.clockLabel.height / 2)
+                        keys.mouseClick(clock.clockLabel, arg === "last" ? clock.clockLabel.width - 3 : 3, clock.clockLabel.height / 2)
                         return "ok"
                     }
                     if (id === "hold" || id === "release") {
@@ -92,6 +92,8 @@ defaults: {popup: {duration: 0}}
                         const start = reading.mapToItem(island, 0, 0).x
                         const badges = island.children.filter(item => item.visible && item instanceof ActivityBadge)
                         const ends = island.children.filter(item => item.visible && item instanceof ActivityEnd)
+                        if (!island.feedback.showing && !ends.length && badges.length === 1
+                            && Math.abs(badges[0].x - (island.width - start - reading.width)) > 1) return "false"
                         return String(badges.length === Number(arg) && badges.every(badge =>
                             (badge.leading ? badge.x + badge.width <= start : badge.x >= start + reading.width)
                             && ends.every(end => end.x + end.width <= badge.x || badge.x + badge.width <= end.x)))
@@ -750,7 +752,7 @@ islands:
         self.wait_for(lambda: layout()[-1]["x"] < 230)
         self.assertEqual(self.drive("activity:clear:1"), "true")
         self.assertEqual(self.drive("activity:masked"), "true")
-        self.drive("activity:digit")
+        self.drive("activity:digit:last")
         self.wait_for(lambda: self.drive("popup") == "calendar@bar.clock")
 
     def start_pipewire(self):

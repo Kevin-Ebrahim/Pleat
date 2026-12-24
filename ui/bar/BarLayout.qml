@@ -192,6 +192,7 @@ Item {
         z: 1
         readonly property Region hitRegion: MemberRegion {
             member: clock
+            width: (clock.width + (clock.timeWidget?.clockOverhang ?? 0)) * root.scale
             regions: [
                 BadgeRegion { member: clock.leadingBadge },
                 BadgeRegion { member: clock.splitBadge },
@@ -249,6 +250,7 @@ Item {
             required property string definition
             spec: JSON.parse(definition)
             dynamicClock: spec.id === "bar.clock" && !!root.plan.dynamic
+            clockOffset: dynamicClock ? clock.readingOffset : 0
             twelveHour: spec.source === "world-clock"
                 && ((root.providers.find(button => button?.spec.source === "clock")?.provider as ClockState)?.twelveHour ?? false)
             visible: !!provider?.available && (spec.id === "bar.clock" || root.buttons.includes(slot))

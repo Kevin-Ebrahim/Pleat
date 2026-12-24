@@ -116,6 +116,9 @@ Item {
     // margin keeps its existing overflow menu for everything else.
     readonly property bool splitBadges: !!badges[2]?.provider?.indicatorPriority
     readonly property var trailingBadges: badges.filter((_, i) => i > 0 && !(splitBadges && i === 2))
+    // Centre a lone badge and the digits together within the fixed clock surface.
+    readonly property real readingOffset: !target && !meter.showing && badges.length === 1
+        ? (labelMargin - leftBadge.offset) / 2 : 0
     readonly property alias leadingBadge: leftBadge
     readonly property alias trailingBadge: rightBadge
     readonly property alias splitBadge: lowerBadge

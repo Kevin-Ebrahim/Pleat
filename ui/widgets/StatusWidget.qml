@@ -12,6 +12,8 @@ PopupTarget {
     signal popupRequested(string id, bool immediate)
     readonly property alias clockLabel: label
     property bool dynamicClock: false
+    property real clockOffset: 0
+    readonly property real clockOverhang: dynamicClock ? Math.max(0, label.x + label.width - width) : 0
     readonly property bool clock: spec.source === "clock"
     readonly property bool counter: ["timer", "stopwatch", "recording"].includes(spec.source)
 
@@ -129,7 +131,7 @@ PopupTarget {
             elide: Text.ElideRight
             maximumLineCount: 1
             anchors.verticalCenter: parent.verticalCenter
-            x: root.clock ? (parent.width - width) / 2 : glyph.x + (root.spec.padding === undefined ? Math.max(18, glyph.size) : glyph.size)
+            x: root.clock ? (parent.width - width) / 2 + root.clockOffset : glyph.x + (root.spec.padding === undefined ? Math.max(18, glyph.size) : glyph.size)
                + (root.spec.gap ?? Style.pillLabelGap)
             font.family: root.spec.font ?? Style.family
             font.pixelSize: root.spec.font_size ?? (root.clock ? 15 : 13)
@@ -149,6 +151,7 @@ PopupTarget {
         visible: !backend.replacement
         anchors.fill: parent
         anchors.leftMargin: leading.implicitWidth
+        anchors.rightMargin: -root.clockOverhang
         enabled: root.clock || root.interactive || !!root.spec.states?.hover
         hoverEnabled: enabled && !root.dynamicClock
         Loader {
