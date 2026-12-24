@@ -30,7 +30,7 @@ MediaPages {
                 anchors.verticalCenter: parent.verticalCenter
                 x: controlsHeader.header.primaryX(width)
                 height: Math.min(32, parent.height)
-                width: Math.min(implicitWidth, Math.max(32, controlsHeader.header.primaryRoom(queueAction)))
+                width: Math.min(implicitWidth, Math.max(Style.panelIconButtonSize, controlsHeader.header.primaryRoom(queueAction)))
                 visible: !root.showingQueue
                 onSwitched: byPointer => details.expectTrack(byPointer)
             }

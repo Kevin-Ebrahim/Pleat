@@ -16,7 +16,8 @@ Item {
     readonly property color clockColor: Array.isArray(clockFill) ? clockFill[0] : clockFill
     readonly property real clockSpace: plan.dynamic && scale === 1 && clockColor.a
         ? plan.dynamic.surface.width + 2 * plan.dynamic.room : 0
-    readonly property real clockMinimum: (plan.dynamic?.surface.width ?? 0) + 2 * clock.needed
+    readonly property real clockMinimum: Math.max(clock.header.minimumWidth,
+        (plan.dynamic?.surface.width ?? 0) + 2 * clock.needed)
     readonly property Region input: Region {
         x: preview.visible ? root.x + preview.x * root.scale : root.host.x
         y: preview.visible ? preview.y * root.scale : root.host.y

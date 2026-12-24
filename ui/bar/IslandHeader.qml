@@ -11,7 +11,11 @@ Loader {
     readonly property real room: Math.max(0, (width - clock.restingWidth) / 2)
     readonly property var background: clock.dynamic?.surface.style.background
     sourceComponent: page?.panel?.islandHeader ?? null
-    x: 12 - clock.padding
+    readonly property real inset: 12
+    // Reserve the queue beside the player before the asynchronous queue read completes.
+    readonly property int controlsPerSide: paired && (clock.host.widget as MediaState)?.sonora ? 2 : 1
+    readonly property real minimumWidth: (clock.label?.width ?? 0) + 2 * (inset + controlsPerSide * Style.panelIconButtonSize)
+    x: inset - clock.padding
     width: Math.max(0, clock.width - 2 * x)
     height: clock.height
     visible: opacity > 0

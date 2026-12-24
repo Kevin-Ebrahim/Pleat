@@ -181,6 +181,11 @@ class MediaTest(SwayTest):
                                     action === "middleClock" ? Qt.MiddleButton : Qt.RightButton)
                     return ""
                 }
+                if (action === "clockEdge") {
+                    const label = bar.findWidget("bar.clock").clockLabel
+                    keys.mouseClick(label, label.width - 3, label.height / 2)
+                    return ""
+                }
                 if (action === "clockWidths") {
                     const time = bar.findWidget("bar.clock")
                     return JSON.stringify([time.width, time.clockLabel.width])
@@ -1500,6 +1505,21 @@ else:
         self.assertEqual(self.drive("toggleDuration"), "4:00")
         self.assertEqual(self.drive("escape"), "0")
 
+    def test_paired_queue_falls_back_before_it_can_cover_clock_digits(self):
+        path = self.dynamic_layout()
+        path.write_text(path.read_text().replace("duration: 0", "duration: 0, width: 240")
+                        .replace("padding: 0", "padding: 8")
+                        .replace("clock: {", 'clock: {format: "hh:mm:ss AP", font_size: 17, ')
+                        .replace("[media]", "{left: [timer], right: [media]}"))
+        self.wait_for(lambda: self.expect()["config"]["revision"] == 3)
+        self.drive("startTimer")
+        self.open_queue(island=True)
+        self.assertEqual(self.drive("escape"), "1")
+        self.wait_for(lambda: self.drive("queue visible") == "true")
+        self.assertEqual(self.drive("joined"), "false")
+        self.drive("clockEdge")
+        self.assertIsNone(self.expect()["popup"])
+
     def test_narrow_island_keeps_timer_and_player_picker_beside_queue(self):
         path = self.dynamic_layout()
         path.write_text(path.read_text().replace("duration: 0", "duration: 0, width: 240")
@@ -1509,6 +1529,7 @@ else:
         self.player("Radio", "Paused")
         self.expect(player="Radio")
         self.open_queue(island=True)
+        self.assertEqual(self.drive("joined"), "true")
         self.assertEqual(self.drive("queue first visible"), "true")
         self.assertEqual(self.drive("escape"), "1")
         self.drive("playerClick")

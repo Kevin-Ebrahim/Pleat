@@ -65,6 +65,7 @@ QtObject {
         return reduced ? 1 : 0.95 + 0.05 * progress
     }
 
+    readonly property int panelIconButtonSize: 32
     readonly property int popupWidth: 322
     readonly property int popupMinWidth: 240
     readonly property int popupInset: 21
