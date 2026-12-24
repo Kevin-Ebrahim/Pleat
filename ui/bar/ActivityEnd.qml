@@ -16,7 +16,12 @@ Item {
         ? clock.reveal * current.islandPage.blend : playerOpen ? clock.reveal : 0
     readonly property alias keyTarget: hit
     readonly property bool interacting: hit.enabled && (hit.containsMouse || hit.pressed || hit.activeFocus)
-    readonly property int iconSize: shortcut ? 24 : provider?.activityIndicator ? 18 : 12
+    readonly property int symbolSize: 12
+    readonly property int iconSize: shortcut ? 24 : provider?.activityIndicator ? 18 : symbolSize
+    // The pause/play hover circle includes space on both sides of the symbol.
+    readonly property real shortcutInset: shortcut instanceof PauseShortcut ? (iconSize - symbolSize) / 2 : 0
+    readonly property real outer: clock.outer - shortcutInset
+    readonly property real overlap: clock.overlap + (clock.trailingBadges.length ? 0 : shortcutInset)
     readonly property int iconWidth: !shortcut && provider?.activityIndicator && provider.activityIndicatorWidth <= clock.available
         ? provider.activityIndicatorWidth : iconSize
     readonly property int textGap: 6
@@ -31,20 +36,20 @@ Item {
     readonly property bool expanded: preferred > iconWidth && !!measure.text
     // A surviving wave can use the space as it opens. A new reading needs
     // its full width before it can be shown without clipping either end.
-    readonly property real room: Math.max(0, (leading ? clock.extension : clock.rightExtension) + clock.overlap - clock.outer)
+    readonly property real room: Math.max(0, (leading ? clock.extension : clock.rightExtension) + overlap - outer)
     readonly property bool stretch: !!media && !!clock.model.secondary
     readonly property real contentWidth: stretch ? Math.max(preferred, Math.min(room, clock.contentWidth)) : preferred
     readonly property real slotWidth: stretch || shortcut ? contentWidth : clock.contentWidth
     readonly property real inset: (slotWidth - contentWidth) / 2
-    readonly property real contentX: (leading ? clock.outer : 0) + inset
+    readonly property real contentX: (leading ? outer : 0) + inset
     // When the whole panel fades, bring the resting controls back with it.
     function restingOpacity(progress) {
         return 1 - Math.min(1, progress * 3) * clock.host.opacity
     }
     readonly property real fade: Math.max(0, Math.min(clock.presence, (room - slotWidth + 12) / 12,
         1 - clock.feedback.progress * 2, shortcut ? restingOpacity(clock.reveal) : 1))
-    x: leading ? clock.extension - width + clock.overlap : clock.extension + clock.restingWidth - clock.overlap
-    width: clock.outer + slotWidth
+    x: leading ? clock.extension - width + overlap : clock.extension + clock.restingWidth - overlap
+    width: outer + slotWidth
     height: clock.height
     visible: !!provider && !!clock.target && (fade > 0 || coverFold > 0)
 

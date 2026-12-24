@@ -79,7 +79,7 @@ Item {
     property real compact: closedTarget
     property real rightCompact: keepEnds && target && !rightEnd.current ? meter.completion.extension
         : keepEnds && target && rightEnd.shortcut
-        ? Math.max(outer + rightEnd.preferred - overlap, meter.completion.extension) : closedTarget
+        ? Math.max(rightEnd.width - rightEnd.overlap, meter.completion.extension) : closedTarget
     IslandResize on compact { enabled: root.resizeEnds }
     IslandResize on rightCompact { enabled: root.resizeEnds }
 
