@@ -24,4 +24,10 @@ slider:
   low_label: Warmer
   high_label: Cooler
   colors: ["#f09354", "#ffce8e", "#d3e4ff"]
-  set: [hyprctl, hyprsunset, temperature, "{value}"]
+  # hyprctl can exit successfully with an empty or rejected reply.
+  set:
+    - sh
+    - -c
+    - 'reply=$(hyprctl hyprsunset temperature "$1") || exit $?; test "$reply" = ok'
+    - hyprsunset
+    - "{value}"

@@ -43,11 +43,14 @@ if [ -p "$HOME/wake" ]; then
     unlink "$HOME/wake"
 fi
 if [ -f "$HOME/disconnect" ]; then
+    code=$(cat "$HOME/disconnect")
     unlink "$HOME/disconnect"
     echo null > "$HOME/temperature"
-    exit 3
+    [ "$code" = invalid ] && { echo "Invalid temperature"; exit 0; }
+    exit "$code"
 fi
 echo "$3" > "$HOME/temperature"
+echo ok
 """,
         }.items():
             command = self.home / name
@@ -112,13 +115,30 @@ ShellRoot {
 
     def test_disconnect_stops_stale_writes_and_next_toggle_recovers(self):
         (self.home / "temperature").write_text("3700")
-        (self.home / "disconnect").touch()
+        (self.home / "disconnect").write_text("3")
         self.assertEqual(self.run_light(600,
             "light.setValue(3200)",
             "report(); light.setValue(3000); light.adjust(1)",
             "light.trigger()", "report()",
         ), [["Off", 3700, False], ["On", 3700, False]])
         self.assertEqual((self.home / "calls").read_text().splitlines(), ["3200", "toggle", "3700"])
+
+    def test_only_acknowledged_temperature_writes_release_the_next_target(self):
+        for reply in ("ok", "3", "5", "0", "invalid"):
+            with self.subTest(reply=reply):
+                (self.home / "temperature").write_text("3700")
+                (self.home / "calls").write_text("")
+                if reply != "ok":
+                    (self.home / "disconnect").write_text(reply)
+                result = self.run_light(600, """
+                    light.writingChanged.connect(() => {
+                        if (light.writing && light.writes.sent === 3200) light.setValue(3100)
+                    })
+                    light.setValue(3200)
+                """, "report()")
+                self.assertEqual((self.home / "calls").read_text().splitlines(),
+                                 ["3200", "3100"] if reply == "ok" else ["3200"])
+                self.assertEqual(result, [["On", 3100, False]] if reply == "ok" else [["Off", 3700, False]])
 
     def test_only_confirmed_state_changes_show_feedback(self):
         (self.home / "temperature").write_text("3600")
