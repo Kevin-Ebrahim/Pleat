@@ -190,6 +190,7 @@ NavigablePanel {
         RadioToggle {
             tones: root.tones
             label: "Keep awake"
+            iconColor: checked ? root.access.spec.popup?.accent ?? root.access.tint : tones.muted
             icon: "󰅶"; fallback: "☕"
             checked: root.access.active
             busy: false

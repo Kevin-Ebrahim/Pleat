@@ -6,6 +6,7 @@ import Quickshell.Io
 WidgetState {
     id: root
     labelSample: "100%"
+    feedbackColor: spec.active_color ?? Style.warm
     readonly property Backlight display: Backlight {
         keyboard: false
         onRefresh: root.refresh()

@@ -8,6 +8,8 @@ WidgetState {
     readonly property MicrophoneFeed feed: MicrophoneFeed {}
     readonly property var single: feed.inputs.length === 1 ? feed.inputs[0] : null
     active: feed.inputs.length > 0
+    highlighted: active && !feed.muted
+    iconColor: feed.muted ? Style.muted : null
     symbol: feed.muted ? "󰍭" : "󰍬"
     data: ({running: active, muted: feed.muted, inputs: feed.inputs.length})
     indicatorPriority: 1

@@ -131,7 +131,8 @@ ShellRoot {
                 const target = available ? widget : null
                 const shown = microphone
                     ? bar.islandFeedback.showStatus(target, "Mic", muted ? "Muted" : "On",
-                        (widget as AudioState)?.capture.microphoneIcon(muted))
+                        (widget as AudioState)?.capture.microphoneIcon(muted),
+                        muted ? Style.muted : Style.palette.orange)
                     : bar.islandFeedback.show(target, percent, muted)
                 return shown ? "shown" : "fallback"
             }

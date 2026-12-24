@@ -9,7 +9,7 @@ Item {
     required property AudioDevice channel
     readonly property bool canAdjust: !!channel.audio && !channel.requestedDevice
     readonly property string title: channel.output ? "Output" : "Input"
-    readonly property color warning: Style.config.theme.palette.yellow
+    readonly property color warning: Style.warm
     implicitHeight: 80
 
     PanelButton {
@@ -68,7 +68,7 @@ Item {
         text: "Muted"
         font.family: root.tones.family
         font.pixelSize: 10
-        color: root.warning
+        color: Style.readable(root.warning, root.tones)
     }
     Text {
         anchors.right: parent.right

@@ -50,7 +50,7 @@ ShellRoot {
                 10, 5, [100, UPowerDeviceState.FullyCharged], 99, 11, 10, 5
             ]
             onTriggered: {
-                if (step) console.log("RESULT", JSON.stringify([pill.paint.color, pill.paint.labelColor,
+                if (step) console.log("RESULT", JSON.stringify([pill.paint.color.toString(), pill.paint.labelColor.toString(),
                     pill.provider.iconChoices[0], popup.item.status, popup.item.accent.toString(), pill.width]))
                 if (step === readings.length) { Qt.quit(); return }
                 const sample = readings[step++]
@@ -74,7 +74,8 @@ ShellRoot {
             self.assertEqual(rows[i][3:5], ["Low battery", "#ffcd75"])
         for i in (4, 5, 7, 8, 9, 10, 12):
             self.assertEqual(rows[i][:5], ["#ef7777", "#ef7777", "󰂃", "Critical", "#ef7777"])
-        self.assertEqual(rows[11][:2], rows[0][:2])
+        self.assertEqual(rows[11][:2], ["#89a4ff", rows[0][1]])
+        self.assertEqual(rows[16][:2], rows[0][:2])
         self.assertEqual(rows[11][2:4], ["󰂄", "Charging"])
         self.assertEqual(rows[16][3], "Fully charged")
         alerts = [

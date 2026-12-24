@@ -63,6 +63,8 @@ Column {
     component Channel: Column {
         id: row
         required property Backlight light
+        readonly property var tones: Style.panelColors(root.stateSource.spec, light.keyboard ? Style.cool : Style.warm)
+        readonly property color readingColor: Style.readable(tones.accent, tones)
         readonly property bool stepped: light.keyboard && light.maximum <= 4
         readonly property string title: light.keyboard ? "Keyboard" : "Display"
         readonly property string error: root.stateSource.readFailed ? "Unavailable" : light.failed ? "Set failed" : ""
@@ -78,22 +80,23 @@ Column {
                 anchors.verticalCenter: parent.verticalCenter
                 icon: root.stateSource.symbol
                 fallback: "D"
-                family: root.tones.family
-                tint: root.tones.ink
+                family: row.tones.family
+                tint: row.tones.accent
             }
             PanelIconButton {
                 x: -7; anchors.verticalCenter: parent.verticalCenter
                 visible: row.light.keyboard
-                tones: root.tones
+                tones: row.tones
                 icon: "󰌌"; fallback: "K"
+                accented: row.light.value > 0
                 label: !row.light.keyboard ? "" : row.light.value ? "Turn keyboard light off" : "Restore keyboard light"
                 onActivated: row.light.toggle()
             }
             Text {
                 anchors.verticalCenter: parent.verticalCenter
                 x: 27; width: parent.width - x - (reading.visible ? reading.width : 0)
-                color: root.tones.ink
-                font.family: root.tones.family
+                color: row.tones.ink
+                font.family: row.tones.family
                 font.pixelSize: 14
                 elide: Text.ElideRight
                 text: row.title
@@ -103,7 +106,8 @@ Column {
                 anchors.right: parent.right
                 visible: !row.stepped || !!row.error
                 enabled: !row.stepped
-                tones: root.tones
+                tones: row.tones
+                tint: row.readingColor
                 title: row.title
                 percent: row.light.percent
                 error: row.error
@@ -115,7 +119,7 @@ Column {
             id: slider
             visible: !row.stepped
             width: parent.width
-            tones: root.tones
+            tones: row.tones
             label: row.title
             filled: true
             fineControl: true
@@ -147,16 +151,16 @@ Column {
                     x: (slider.width - width) * ratio
                     label: !scaleBar.coarse && index === 0 ? "Min" : !scaleBar.coarse && index === 4 ? "Max"
                         : Math.round(ratio * 100) + "%"
-                    tones: root.tones
+                    tones: row.tones
                     Accessible.selected: level === row.light.value
                     fontSize: width < 32 && label.length > 3 ? 11 : 12
-                    labelColor: Accessible.selected ? tones.accent : tones.muted
+                    labelColor: Accessible.selected ? row.readingColor : tones.muted
                     Accessible.name: "Display " + label
                     Rectangle {
                         anchors.horizontalCenter: parent.horizontalCenter
                         y: -5
                         width: 2; height: 4; radius: 1
-                        color: preset.Accessible.selected ? root.tones.accent : Qt.alpha(root.tones.ink, 0.23)
+                        color: preset.Accessible.selected ? row.tones.accent : Qt.alpha(row.tones.ink, 0.23)
                     }
                     onActivated: byPointer => {
                         scaleBar.animate = byPointer
@@ -169,7 +173,7 @@ Column {
         SegmentedControl {
             visible: row.stepped
             width: parent.width
-            tones: root.tones
+            tones: row.tones
             labels: !row.stepped ? [] : row.light.maximum === 1 ? ["Off", "On"] : row.light.maximum === 2 ? ["Off", "Low", "High"]
                 : row.light.maximum === 3 ? ["Off", "Low", "Mid", "High"] : ["Off", "1", "2", "3", "4"]
             selectedIndex: row.stepped ? row.light.value : 0

@@ -305,6 +305,7 @@ Column {
                 required property var modelData
                 width: root.width
                 height: period.implicitHeight
+                readonly property var warning: root.usage.quotaWarning(modelData.left)
                 Label {
                     id: period
                     text: limit.modelData.minutes === 10080 ? "Weekly" : limit.modelData.minutes === 300 ? "5-hour"
@@ -319,7 +320,7 @@ Column {
                     height: 5
                     value: limit.modelData.left / 100
                     color: root.tones.line
-                    fillColor: limit.modelData.left === root.usage.remaining ? root.tones.accent : root.tones.ink
+                    fillColor: limit.warning ?? (limit.modelData.left === root.usage.remaining ? root.tones.accent : root.tones.ink)
                 }
                 Label {
                     id: percent
@@ -327,6 +328,7 @@ Column {
                     anchors.right: parent.right
                     anchors.rightMargin: root.narrow ? 60 : 80
                     horizontalAlignment: Text.AlignRight
+                    color: limit.warning ? Style.readable(limit.warning, root.tones) : root.tones.ink
                     text: Math.round(limit.modelData.left) + "%"
                     font.bold: true
                 }

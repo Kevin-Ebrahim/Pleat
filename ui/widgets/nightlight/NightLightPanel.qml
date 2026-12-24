@@ -9,10 +9,11 @@ Item {
     readonly property var prefs: light.prefs
     readonly property bool pausing: light.intent === "pause"
     readonly property var preview: pausing ? false : light.intent === "toggle" ? (light.expected ?? !light.active) : null
+    readonly property bool displayedPaused: pausing || (light.paused && preview === null)
     readonly property bool displayedOn: preview ?? light.active
     readonly property string status: {
         if (light.failed) return "Unavailable"
-        if (pausing || (light.paused && preview === null)) {
+        if (displayedPaused) {
             const until = pausing ? light.plan.pauseEnd(light.pauseMinutes) : prefs.pauseUntil
             return "Paused until " + Qt.formatTime(new Date(until), "HH:mm")
         }
@@ -27,6 +28,8 @@ Item {
         id: power
         tones: root.tones
         icon: root.light.icon
+        iconColor: root.displayedPaused ? Qt.tint(tones.muted, Qt.alpha(tones.accent, 0.45))
+                                        : root.displayedOn ? tones.accent : tones.muted
         fallback: root.light.fallback
         label: root.width < 246 ? root.status.replace(" until ", " → ") : root.status
         accessibleName: root.status

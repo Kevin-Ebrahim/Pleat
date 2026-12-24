@@ -53,6 +53,34 @@ ShellRoot {
         self.assertEqual(len(before), 5)
         self.assertEqual(before, after)
 
+    @unittest.skipUnless(shutil.which("qs"), "requires Quickshell")
+    def test_widget_tints_respect_user_colours(self):
+        self.file.write_text("theme: {source: custom}\nislands: []")
+        output = self.render("""
+import QtQuick
+import Quickshell
+
+ShellRoot {
+    AiUsageState { id: usage; spec: ({id: "ai-usage"}) }
+    Component.onCompleted: Qt.callLater(() => {
+        function report(left, spec = {}) {
+            usage.spec = Object.assign({id: "ai-usage"}, spec)
+            AiUsageFeed.reading = {limits: left === null ? [] : [{left: 50}, {left}]}
+            const paint = Style.paint(usage, false, false, false)
+            console.log("RESULT", JSON.stringify([paint.color.toString(), paint.labelColor.toString()]))
+        }
+        for (const left of [null, 11, 10, 0]) report(left)
+        report(0, {color: "#abcdef"})
+        report(0, {rules: [{when: {}, set: {color: "#123456"}}]})
+        Qt.quit()
+    })
+}
+""")
+        rows = [json.loads(line.split("RESULT ")[1]) for line in output.splitlines() if "RESULT " in line]
+        ink = "#cabcae"
+        self.assertEqual(rows, [[ink, ink], [ink, ink], ["#ffcd75", ink], ["#ef7777", ink],
+                                ["#abcdef"] * 2, ["#123456"] * 2], output)
+
     def render(self, source):
         shell = shutil.copytree(ROOT / "ui", self.root / "ui")
         (shell / "shell.qml").write_text(source)

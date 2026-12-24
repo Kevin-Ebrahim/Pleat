@@ -65,8 +65,8 @@ IslandReveal {
         return configured(widget) && widget.available && clock.meterRoom >= extension
     }
 
-    function showStatus(widget, label, value, icon = "") {
-        return show(widget, 0, false, {label, value, icon, widget})
+    function showStatus(widget, label, value, icon = "", tint = null) {
+        return show(widget, 0, false, {label, value, icon, widget, tint})
     }
 
     function show(widget, percent, silent, message = null) {
@@ -159,7 +159,8 @@ IslandReveal {
                 fallback: info.sourceWidget?.fallback ?? ""
                 family: info.sourceWidget?.spec.font ?? root.family
                 size: 16
-                tint: info.sourceWidget?.spec.active_color ?? Style.accent
+                tint: root.displayed?.tint ?? (root.muted ? root.provider?.spec.active_color ?? Style.warm
+                                                          : info.sourceWidget?.feedbackColor ?? Style.accent)
             }
             Label {
                 id: caption
@@ -182,7 +183,7 @@ IslandReveal {
             height: 5
             color: Qt.alpha(root.ink, 0.2)
             value: root.fillLevel / 100
-            fillColor: root.provider?.spec.active_color ?? Style.accent
+            fillColor: root.provider?.feedbackColor ?? Style.accent
         }
     }
 }

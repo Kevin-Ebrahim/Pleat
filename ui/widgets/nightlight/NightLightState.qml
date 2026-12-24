@@ -7,6 +7,7 @@ import "../.."
 CommandState {
     id: root
     animateIcon: true
+    iconColor: paused && !active ? Style.muted : null
     panel: Component { NightLightPanel { light: root } }
 
     property Preferences prefs: Preferences {}
