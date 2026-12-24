@@ -31,13 +31,16 @@ Item {
         Connections {
             target: root
             function onHoursChanged() { trace.requestPaint() }
-            function onTonesChanged() { trace.requestPaint() }
+        }
+        Connections {
+            target: Style
+            function onWarmChanged() { trace.requestPaint() }
         }
         onPaint: {
             const ctx = getContext("2d")
             ctx.clearRect(0, 0, width, height)
             if (root.count < 2) return
-            ctx.strokeStyle = root.tones.accent
+            ctx.strokeStyle = Style.warm
             ctx.lineWidth = 2
             ctx.beginPath()
             ctx.moveTo(root.xAt(0), root.yAt(0))
@@ -47,8 +50,8 @@ Item {
             }
             ctx.stroke()
             const wash = ctx.createLinearGradient(0, 0, 0, height)
-            wash.addColorStop(0, Qt.alpha(root.tones.accent, 0.22))
-            wash.addColorStop(1, Qt.alpha(root.tones.accent, 0))
+            wash.addColorStop(0, Qt.alpha(Style.warm, 0.22))
+            wash.addColorStop(1, Qt.alpha(Style.warm, 0))
             ctx.fillStyle = wash
             ctx.lineTo(root.xAt(root.count - 1), height)
             ctx.lineTo(root.xAt(0), height)
@@ -75,7 +78,7 @@ Item {
                 height: width; radius: width / 2
                 y: root.yAt(point.index) - radius
                 border.width: point.chosen ? 2 : 1.5
-                border.color: root.tones.accent
+                border.color: Style.warm
                 color: root.tones.paper
             }
             Rectangle {
@@ -84,7 +87,7 @@ Item {
                 height: Math.max(2, (point.reading?.chance ?? 0) * 0.42)
                 y: 116 - height; radius: width / 2
                 visible: point.reading?.chance != null
-                color: root.tones.accent
+                color: Style.cool
                 opacity: point.chosen ? 1 : 0.5
             }
             Text {

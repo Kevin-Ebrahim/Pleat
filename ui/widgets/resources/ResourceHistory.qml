@@ -68,7 +68,7 @@ Column {
                         }
                         Label {
                             anchors.right: parent.right
-                            color: strip.tint
+                            color: Style.readable(strip.tint, root.tones)
                             font.bold: true
                             font.pixelSize: 14
                             text: Number.isFinite(strip.value) ? strip.value + "%" : "—"

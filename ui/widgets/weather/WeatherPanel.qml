@@ -27,7 +27,7 @@ Item {
     }
     readonly property int selected: Math.max(0, hours.findIndex(h => h.time === selectedTime))
     readonly property var reading: hours[selected]
-    readonly property var sky: reading ? weather.condition(reading.code, reading.daylight) : null
+    readonly property var sky: reading ? weather.condition(reading.code, reading.daylight, tones) : null
     readonly property bool now: day === 0 && selected === 0
     readonly property int rowHeight: 36
     readonly property int forecastHeight: 7 * rowHeight + 6 * week.spacing
@@ -191,7 +191,7 @@ Item {
                 anchors.verticalCenter: parent.verticalCenter
                 size: root.narrow ? 26 : 34
                 family: root.tones.family
-                tint: root.tones.accent
+                tint: root.sky?.tint ?? root.tones.muted
                 icon: root.sky?.icon ?? ""
                 fallback: "☁"
             }
@@ -201,7 +201,7 @@ Item {
                 anchors.verticalCenter: parent.verticalCenter
                 font.pixelSize: root.narrow ? 24 : 33
                 font.bold: true
-                color: root.tones.accent
+                color: root.tones.ink
                 text: root.reading ? root.reading.temperature + "°" : ""
             }
             Column {
@@ -264,7 +264,7 @@ Item {
                 id: row
                 required property int index
                 readonly property var forecast: root.days[index] ?? {}
-                readonly property var sky: root.weather.condition(forecast.code)
+                readonly property var sky: root.weather.condition(forecast.code, true, root.tones)
                 readonly property bool chosen: root.day === index
                 width: week.width; height: root.rowHeight
                 label: ""
@@ -300,7 +300,7 @@ Item {
                     anchors.verticalCenter: parent.verticalCenter
                     size: 17
                     family: root.tones.family
-                    tint: root.tones.ink
+                    tint: row.sky.tint
                     icon: row.sky.icon
                     fallback: "☁"
                 }
@@ -320,7 +320,7 @@ Item {
                         x: (row.forecast.low - root.low) * unit
                         width: height + (row.forecast.high - row.forecast.low) * unit
                         height: track.height; radius: track.radius
-                        color: root.tones.accent
+                        color: Style.warm
                     }
                 }
                 Label {

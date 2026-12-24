@@ -168,7 +168,7 @@ FocusScope {
             anchors.verticalCenter: parent.verticalCenter
             radius: 2
             color: Qt.alpha(row.tones.ink, 0.14)
-            readonly property color sunlight: "#ffbc77"
+            readonly property color night: Style.seriesColor(row.tones.accent, [Style.warm])
             Repeater {
                 model: row.light ? 3 : 0
                 delegate: Rectangle {
@@ -178,7 +178,7 @@ FocusScope {
                     width: Math.max(0, Math.min(1440, row.light.end + shift) / 1440 * rail.width - x)
                     height: rail.height
                     radius: 2
-                    color: Qt.alpha(rail.sunlight, 0.56)
+                    color: Qt.alpha(Style.warm, 0.56)
                 }
             }
             Rectangle {
@@ -186,7 +186,7 @@ FocusScope {
                 x: slide.value
                 anchors.verticalCenter: parent.verticalCenter
                 width: 14; height: 14; radius: 7
-                color: row.daylight ? rail.sunlight : row.tones.accent
+                color: row.daylight ? Style.warm : rail.night
                 border.width: 2; border.color: row.tones.paper
                 Rectangle {
                     visible: !!row.light && !row.daylight

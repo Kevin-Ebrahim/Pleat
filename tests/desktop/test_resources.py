@@ -40,6 +40,12 @@ defaults: {popup: {duration: 0}}
                 }
                 const [kind, value] = action.split(":")
                 if (kind === "text") return find(sheet, item => item.text === value) ? "yes" : "no"
+                if (kind === "colours") {
+                    const colours = slot.provider.colors
+                    const keys = ["cpu", "ram", "gpu"]
+                    return String(new Set(keys.map(k => colours[k].toString())).size === 3
+                        && keys.every(k => Qt.colorEqual(colours[k], bar.findWidget(k).paint.color)))
+                }
                 if (kind === "thread") {
                     const bar = find(sheet, item => item.index === 0 && Number.isFinite(item.load))
                     if (!bar) return "missing"
@@ -122,6 +128,7 @@ defaults: {popup: {duration: 0}}
 
         launch()
         self.wait_for(lambda: data()["cpu"] and data()["cpu"]["percent"] is not None)
+        self.assertEqual(self.ipc("drive", "colours").stdout.strip(), "true")
         combined, cpu, ram, gpu = [w["resources"] for w in status()["widgets"]]
         for key, solo in zip(("cpu", "ram", "gpu"), (cpu, ram, gpu)):
             self.assertEqual(solo[key], combined[key])

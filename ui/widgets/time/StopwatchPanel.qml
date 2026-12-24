@@ -9,6 +9,19 @@ Column {
     readonly property var tones: watch.tones
     spacing: 14
 
+    // The saved values are cumulative. Compare splits once per lap, at
+    // the same precision as the displayed times.
+    function split(index) {
+        return watch.laps[index] - (watch.laps[index - 1] ?? 0)
+    }
+    readonly property int fastest: {
+        if (watch.laps.length < 2) return -1
+        let best = 0
+        for (let i = 1; i < watch.laps.length; ++i)
+            if (Math.floor(split(i) / 10) < Math.floor(split(best) / 10)) best = i
+        return best
+    }
+
     Text {
         id: reading
         width: parent.width
@@ -19,7 +32,7 @@ Column {
         fontSizeMode: Text.HorizontalFit
         minimumPixelSize: 19
         font.bold: true
-        color: root.watch.active ? root.tones.accent : root.tones.ink
+        color: root.watch.running ? root.tones.accent : root.tones.ink
         property double sample: 0
         text: Duration.stopwatch(root.watch.running ? sample : root.watch.base)
         Timer {
@@ -92,7 +105,9 @@ Column {
             }
             Label {
                 x: lap.nameWidth + 8
-                text: Duration.stopwatch(lap.total - (root.watch.laps[lap.number - 2] ?? 0))
+                font.bold: lap.number - 1 === root.fastest
+                color: font.bold ? Style.readable(root.tones.accent, root.tones) : root.tones.ink
+                text: Duration.stopwatch(root.split(lap.number - 1))
             }
             Label {
                 anchors.right: parent.right; anchors.rightMargin: 4

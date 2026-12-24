@@ -59,7 +59,7 @@ else
 fi
 """)
         helper.chmod(0o755)
-        self.env.update(PLEAT_EXECUTABLE=str(helper), PLEAT_SNAPSHOT=json.dumps(snapshot(layout)))
+        self.env.update(PLEAT_EXECUTABLE=str(helper), PLEAT_SNAPSHOT=json.dumps(snapshot(layout, self.env)))
         # Control the forecast clock without waiting for the next refresh.
         provider = shell / "widgets/weather/WeatherState.qml"
         provider.write_text(provider.read_text().replace("readonly property double minute:",
@@ -78,6 +78,7 @@ fi
                     keys.mouseClick(panel.contentItem, Number(x), Number(y))
                     return "ok"
                 }
+                if (action === "tints") return JSON.stringify([state.tint.toString(), page.sky.tint.toString()])
                 if (action === "rain") return String(state.rainSoon)
                 if (action === "city") return state.location?.name ?? ""
                 if (action === "focus") return slot.page.Window.activeFocusItem?.Accessible.name ?? ""
@@ -151,6 +152,7 @@ fi
         self.wait_for(lambda: json.loads(self.ipc("status").stdout)["activities"]["left"]["current"] == "timer")
         click(640, 58)
         self.wait_for(lambda: probe() == "0,16")
+        self.assertEqual(json.loads(probe("tints")), ["#ffcd75", "#89a4ff"])
         height = probe("height")
         click(1170, 132)
         self.wait_for(lambda: probe() == "week")

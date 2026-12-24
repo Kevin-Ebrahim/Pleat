@@ -28,7 +28,15 @@ WidgetState {
     readonly property string heading: members.length === 3 || (metrics.length === 1 && spec.id !== "resources") ? title : members.join(" + ").toUpperCase()
     readonly property bool canLaunch: !spec.monitor_missing
     readonly property string monitorName: spec.monitor[spec.monitor.length - 1].split("/").pop()
-    readonly property var colors: ({cpu: tones.accent, ram: Style.config.theme.palette.blue, gpu: Style.config.theme.palette.orange})
+    readonly property var colors: {
+        const cpu = tones.accent
+        const ram = Style.seriesColor(Style.warm, [cpu])
+        const gpu = Style.seriesColor(Style.palette.orange, [cpu, ram])
+        const result = {cpu, ram, gpu}
+        if (metrics.length === 1 && (spec.popup?.accent || spec.active_color)) result[metrics[0]] = tones.accent
+        return result
+    }
+    iconColor: colors[metric]
 
     function symbolFor(key) {
         return ({cpu: "", ram: "", gpu: "󰢮"})[key] ?? ""

@@ -193,13 +193,21 @@ Column {
                             border.width: grid.activeFocus && grid.keyboardNavigation && cell.selected ? root.tones.focusWidth : 0
                             border.color: root.tones.ink
                         }
+                        Rectangle {
+                            visible: cell.current && !cell.selected
+                            anchors.horizontalCenter: parent.horizontalCenter
+                            anchors.bottom: parent.bottom
+                            anchors.bottomMargin: 3
+                            width: 4; height: 4; radius: 2
+                            color: Style.warm
+                        }
                         Text {
                             anchors.centerIn: parent
                             text: cell.day.getDate()
                             font.family: root.tones.family
                             font.pixelSize: 13
                             font.bold: cell.current || cell.selected
-                            color: cell.selected ? root.tones.paper : cell.current ? root.tones.accent : root.tones.ink
+                            color: cell.selected ? root.tones.paper : cell.current ? Style.readable(Style.warm, root.tones) : root.tones.ink
                             opacity: cell.day.getMonth() === root.month ? 1 : 0.42
                         }
                     }

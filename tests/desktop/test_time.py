@@ -216,6 +216,11 @@ defaults: {popup: {duration: 0}}
                     keys.mouseClick(item, item.width / 2, item.height / 2, Qt.RightButton)
                     return "ok"
                 }
+                if (op === "fastest") {
+                    bar.findWidget("stopwatch").provider.laps = [12110, 23100, 34560]
+                    const best = find(page, item => item.text === "00:10.99")
+                    return String(best?.font.bold && !Qt.colorEqual(best.color, Style.ink))
+                }
                 if (op === "stopwatch") {
                     const watch = bar.findWidget("stopwatch").provider
                     const digits = find(page, i => typeof i.text === "string" && /^[0-9:]+[.][0-9]{2}$/.test(i.text))
@@ -1571,6 +1576,7 @@ islands:
         self.drive("Lap")
         self.drive("Pause")
         self.assertEqual(self.drive("text:Lap 2"), "yes")
+        self.assertEqual(self.drive("fastest"), "true")
         self.drive("Reset")
         self.assertEqual(self.drive("bar:stopwatch"), "")
 

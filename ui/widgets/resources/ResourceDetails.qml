@@ -8,6 +8,7 @@ Column {
     readonly property var tones: source.tones
     readonly property var info: source.reading
     readonly property string key: source.metric
+    readonly property color metricColor: source.colors[key]
     readonly property bool ram: key === "ram"
     readonly property bool gpu: key === "gpu"
     readonly property bool hasTemperature: !ram && !info.suspended && !info.estimated && Number.isFinite(info.temperature)
@@ -62,7 +63,7 @@ Column {
             visible: !root.source.combined
             font.pixelSize: 33
             font.bold: true
-            color: root.tones.accent
+            color: Style.readable(root.metricColor, root.tones)
             text: root.source.percentage(root.key)
         }
         Item {
@@ -80,7 +81,7 @@ Column {
                     choices: ["󰔏", ""]
                     fallback: "🌡"
                     size: 16
-                    tint: Style.config.theme.palette.orange
+                    tint: root.info.temperature >= 80 ? Style.palette.orange : root.tones.muted
                 }
                 Label {
                     id: degrees
@@ -178,7 +179,7 @@ Column {
                                     Rectangle {
                                         anchors.fill: parent
                                         radius: parent.radius
-                                        color: root.tones.accent
+                                        color: root.metricColor
                                         opacity: Math.max(0, Math.min(1, level.value - (9 - segment.index)))
                                     }
                                 }
@@ -208,7 +209,7 @@ Column {
                         required property string modelData
                         width: (root.width - 4) * (root.info[modelData] ?? 0) / (root.info.total || 1)
                         height: 10; radius: 4
-                        color: [root.tones.accent, root.source.colors.ram, root.tones.line][index]
+                        color: [root.metricColor, Qt.alpha(root.metricColor, 0.45), root.tones.line][index]
                     }
                 }
             }

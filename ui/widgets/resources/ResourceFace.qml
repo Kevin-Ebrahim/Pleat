@@ -16,7 +16,8 @@ Row {
             readonly property bool combined: modelData.length > 1
             readonly property string key: modelData[0]
             readonly property bool selected: root.popupOpen && modelData.includes(root.source.metric)
-            readonly property var paint: Style.paint(root.source, containsMouse, selected, pressed && containsMouse)
+            readonly property var paint: Style.paint(root.source, containsMouse, selected,
+                pressed && containsMouse, root.source.colors[key])
             readonly property string summary: modelData.map(k => k.toUpperCase() + " " + root.source.percentage(k)).join(", ")
             height: Style.diameter
             readonly property int trailing: root.spec.padding ?? Style.pillLabelPadding

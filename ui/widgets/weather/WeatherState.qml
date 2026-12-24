@@ -81,20 +81,23 @@ WidgetState {
     readonly property bool rainSoon: !!forecast?.rain_at && !stale && forecast.rain_at > minute * 60
     property double notifiedUntil: 0
     alertActive: rainSoon
-    symbol: current ? condition(current.code, current.daylight).icon : "󰖐"
+    readonly property var sky: current ? condition(current.code, current.daylight) : null
+    symbol: sky?.icon ?? "󰖐"
+    iconColor: stale ? Style.muted : sky?.tint ?? null
+    completionColor: spec.active_color ?? Style.cool
     suffix: current ? current.temperature + "°" : "–°"
     data: ({temperature: current?.temperature, code: current?.code, rainSoon, stale})
     panel: Component { WeatherPanel { weather: root } }
 
-    function condition(code, day = true) {
-        if (code === 0) return day ? {icon:"󰖙", label:"Sunny"} : {icon:"󰖔", label:"Clear"}
-        if (code <= 2) return {icon:day ? "󰖕" : "󰼱", label:"Partly cloudy"}
-        if (code === 3) return {icon:"󰖐", label:"Overcast"}
-        if (code <= 48) return {icon:"󰖑", label:"Fog"}
-        if (code >= 95) return {icon:"󰖓", label:"Thunderstorms"}
-        if (code >= 85 || (code >= 71 && code <= 77)) return {icon:"󰖘", label:"Snow"}
-        if ([56,57,66,67].includes(code)) return {icon:"󰙿", label:"Freezing rain"}
-        return {icon:"󰖗", label:code < 60 ? "Drizzle" : code >= 80 ? "Showers" : "Rain"}
+    function condition(code, day = true, tones = Style) {
+        if (code === 0) return day ? {icon:"󰖙", label:"Sunny", tint:Style.warm} : {icon:"󰖔", label:"Clear", tint:Style.cool}
+        if (code <= 2) return {icon:day ? "󰖕" : "󰼱", label:"Partly cloudy", tint:day ? Style.warm : Style.cool}
+        if (code === 3) return {icon:"󰖐", label:"Overcast", tint:tones.muted}
+        if (code <= 48) return {icon:"󰖑", label:"Fog", tint:tones.muted}
+        if (code >= 95) return {icon:"󰖓", label:"Thunderstorms", tint:Style.palette.magenta}
+        if (code >= 85 || (code >= 71 && code <= 77)) return {icon:"󰖘", label:"Snow", tint:Style.palette.cyan}
+        if ([56,57,66,67].includes(code)) return {icon:"󰙿", label:"Freezing rain", tint:Style.cool}
+        return {icon:"󰖗", tint:Style.cool, label:code < 60 ? "Drizzle" : code >= 80 ? "Showers" : "Rain"}
     }
 
     property SystemClock clock: SystemClock { precision: SystemClock.Minutes }

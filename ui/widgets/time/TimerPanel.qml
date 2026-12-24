@@ -143,7 +143,7 @@ Column {
             fontSizeMode: Text.HorizontalFit
             minimumPixelSize: 16
             font.bold: true
-            color: root.tones.accent
+            color: root.timer.running ? root.tones.accent : root.tones.ink
         }
         Text {
             anchors.horizontalCenter: parent.horizontalCenter
@@ -160,7 +160,7 @@ Column {
         width: parent.width
         height: 7
         color: root.tones.line
-        fillColor: root.tones.accent
+        fillColor: root.timer.running ? root.tones.accent : root.tones.muted
         property double now: Date.now()
         readonly property double remaining: frames.running ? root.timer.remainingAt(now) : root.timer.remaining
         value: root.timer.total ? remaining / root.timer.total : 0

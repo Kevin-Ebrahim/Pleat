@@ -52,7 +52,7 @@ Rectangle {
     component Rate: Item {
         id: rate
         required property bool upload
-        readonly property color accent: upload ? root.tones.muted : root.tones.accent
+        readonly property color accent: upload ? Style.seriesColor(Style.palette.green, [root.tones.accent]) : root.tones.accent
         readonly property var readings: root.samples.map(point => upload ? point.up : point.down)
         width: root.width / 2 - 26
         y: 11

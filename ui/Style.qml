@@ -11,9 +11,16 @@ QtObject {
     readonly property color accent: config.theme.accent
     readonly property var palette: config.theme.palette
     readonly property color warm: palette.yellow
-    readonly property color cool: palette.blue
+    readonly property color cool: seriesColor(palette.blue, [warm])
     readonly property int batteryLowPercent: 20
     readonly property int batteryCriticalPercent: 10
+
+    // Several themes alias their accent to a named hue. Avoid giving two
+    // series the same swatch when the palette has another one available.
+    function seriesColor(preferred, used) {
+        return [preferred, palette.blue, palette.yellow, palette.magenta, palette.green, palette.cyan]
+            .find(c => !used.some(other => Qt.colorEqual(c, other))) ?? muted
+    }
 
     // Theme swatches work well on icons but can disappear in small text.
     function luminance(c: color): real {
@@ -129,7 +136,7 @@ QtObject {
 
     // Only paint can change with state. Hit targets and popup anchors never
     // depend on this result, even when multiple conditions change at once.
-    function paint(widget, hover, open, pressed) {
+    function paint(widget, hover, open, pressed, iconColor = widget?.iconColor) {
         if (!widget) return {}
         const spec = widget.spec
         const states = spec.states ?? {}
@@ -157,8 +164,8 @@ QtObject {
         // also apply to the label, including a low battery percentage.
         result.labelColor = result.color ?? spec.color ?? ink
         const lit = widget.highlighted || open || (hover && spec.popup)
-        result.color = result.color ?? (lit ? spec.active_color ?? widget.iconColor ?? accent
-                                            : spec.color ?? widget.iconColor ?? ink)
+        result.color = result.color ?? (lit ? spec.active_color ?? iconColor ?? accent
+                                            : spec.color ?? iconColor ?? ink)
         return result
     }
 }
