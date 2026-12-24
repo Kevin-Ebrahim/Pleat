@@ -457,7 +457,7 @@ class MediaTest(SwayTest):
                     keys.keyClick(Qt.Key_Space)
                     return players.popup.visible ? "" : "missing"
                 }
-                if (action === "focus Radio") {
+                if (action === "nextPlayer") {
                     keys.keyClick(Qt.Key_Down)
                     return players.model[players.highlightedIndex]?.player?.identity ?? "missing"
                 }
@@ -1505,20 +1505,52 @@ else:
         self.assertEqual(self.drive("toggleDuration"), "4:00")
         self.assertEqual(self.drive("escape"), "0")
 
-    def test_paired_queue_falls_back_before_it_can_cover_clock_digits(self):
+    def narrow_paired_layout(self):
         path = self.dynamic_layout()
         path.write_text(path.read_text().replace("duration: 0", "duration: 0, width: 240")
                         .replace("padding: 0", "padding: 8")
                         .replace("clock: {", 'clock: {format: "hh:mm:ss AP", font_size: 17, ')
                         .replace("[media]", "{left: [timer], right: [media]}"))
         self.wait_for(lambda: self.expect()["config"]["revision"] == 3)
-        self.drive("startTimer")
+
+    def test_paired_queue_falls_back_before_it_can_cover_clock_digits(self):
+        self.narrow_paired_layout()
         self.open_queue(island=True)
+        self.drive("queue scroll")
+        position = self.drive("queue position")
+        self.drive("startTimer")
+        self.wait_for(lambda: self.expect()["activities"]["right"]["current"] == "timer")
+        self.assertEqual(self.drive("queue position"), position)
+        self.drive("queue delete")
+        self.assertEqual(self.drive("queue state"), '[11,"Track 0",false,""]')
+        self.drive("expireTimer")
+        self.wait_for(lambda: self.expect()["activities"]["right"]["current"] is None)
+        self.assertIn("Undo", json.loads(self.drive("queue labels")))
+        self.drive("queue undo")
+        self.assertEqual(self.drive("queue state"), '[12,"Track 0",true,""]')
+        self.assertFalse((self.home / "edit").exists())
         self.assertEqual(self.drive("escape"), "1")
+        self.drive("startTimer")
         self.wait_for(lambda: self.drive("queue visible") == "true")
         self.assertEqual(self.drive("joined"), "false")
         self.drive("clockEdge")
         self.assertIsNone(self.expect()["popup"])
+
+    def test_paired_player_keeps_selector_focus_when_sonora_is_selected(self):
+        self.narrow_paired_layout()
+        self.drive("startTimer")
+        self.player("Radio", "Playing")
+        self.expect(player="Radio")
+        self.player("sonora", "Paused")
+        self.expect(players=2)
+        self.drive("clock")
+        self.drive("players")
+        for _ in range(2):
+            if self.drive("nextPlayer") == "sonora":
+                break
+        self.drive("confirm")
+        self.expect(player="sonora")
+        self.assertEqual(self.drive("focusedPlayer"), "selector")
 
     def test_narrow_island_keeps_timer_and_player_picker_beside_queue(self):
         path = self.dynamic_layout()
@@ -1867,7 +1899,7 @@ else:
         self.expect(player="Music", players=2)
         self.drive("open")
         self.drive("players")
-        self.assertEqual(self.drive("focus Radio"), "Radio")
+        self.assertEqual(self.drive("nextPlayer"), "Radio")
         self.drive("Next track")
         self.expect(title="Another Longer Song.wav")
         self.drive("caption Another Longer Song.wav")

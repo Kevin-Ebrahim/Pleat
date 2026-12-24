@@ -7,6 +7,7 @@ QtObject {
     required property bool usingShortcut
     property var groups: [[]]
     readonly property var members: groups[0].concat(groups[1] ?? [])
+    readonly property bool canPair: groups.length === 1 ? members.length > 1 : groups.every(group => group.length > 0)
     readonly property var active: members.filter(item => item?.provider?.available
         && item.provider.activityActive && !item.failed)
         .sort((a, b) => b.provider.activityPriority - a.provider.activityPriority)

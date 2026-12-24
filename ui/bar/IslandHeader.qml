@@ -12,8 +12,8 @@ Loader {
     readonly property var background: clock.dynamic?.surface.style.background
     sourceComponent: page?.panel?.islandHeader ?? null
     readonly property real inset: 12
-    // Reserve the queue beside the player before the asynchronous queue read completes.
-    readonly property int controlsPerSide: paired && (clock.host.widget as MediaState)?.sonora ? 2 : 1
+    // Changing activities or players must not replace the open panel and lose its queue or focus.
+    readonly property int controlsPerSide: clock.model.canPair && clock.host.widget instanceof MediaState ? 2 : 1
     readonly property real minimumWidth: (clock.label?.width ?? 0) + 2 * (inset + controlsPerSide * Style.panelIconButtonSize)
     x: inset - clock.padding
     width: Math.max(0, clock.width - 2 * x)
