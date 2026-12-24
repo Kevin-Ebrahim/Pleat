@@ -418,6 +418,7 @@ class MediaTest(SwayTest):
                     return ""
                 }
                 const players = find(popup.joined ? bar : page, item => item instanceof MediaPlayerSelector)
+                if (action === "headerReady") return String(bar.islandFeedback.clock.header.enabled && !!players?.visible)
                 if (action === "compactPlayer") {
                     const time = bar.findWidget("bar.clock")
                     const edge = players.mapToItem(time, players.width, 0).x
@@ -1354,6 +1355,7 @@ widgets: {media: {popup: {duration: DURATION}}}
         self.drive("clock")
         self.assertEqual(self.expect()["popup"], "media")
         self.assertEqual(self.drive("joined"), "true")
+        self.wait_for(lambda: self.drive("headerReady") == "true")
         self.assertEqual(self.drive("compactPlayer"), "Music")
         self.assertEqual(request("audio"), "fallback")
         self.drive("clock")
