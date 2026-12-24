@@ -234,6 +234,10 @@ islands:
                 const track = row.children.find(i => i.Accessible.role === Accessible.Slider)
                 const ring = track.children.find(i => i instanceof FocusRing)
                 const report = () => console.log("RESULT", JSON.stringify([row.channel.level, ring.visible]))
+                for (const x of [221, 79]) {
+                    keys.mouseMove(track, x, 16)
+                    console.log("RESULT", JSON.stringify([row.channel.level, track.filled, track.target]))
+                }
                 keys.mouseDrag(track, 79, 16, 71, 0, Qt.LeftButton)
                 keys.mouseMove(track, 150, -10)
                 report()
@@ -248,4 +252,4 @@ islands:
                 report()
                 Qt.quit()
 """)
-        self.assertEqual(readings, [[50, False], [51, True], [56, False], [56, True], [75, False]], output)
+        self.assertEqual(readings, [[44, 18, 30], [44, 18, 10], [50, False], [51, True], [56, False], [56, True], [75, False]], output)

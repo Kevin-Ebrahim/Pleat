@@ -75,13 +75,30 @@ Column {
 
         Item {
             width: parent.width; height: 30
-            Glyph {
+            Item {
                 visible: !row.light.keyboard
                 anchors.verticalCenter: parent.verticalCenter
-                icon: root.stateSource.symbol
-                fallback: "D"
-                family: row.tones.family
-                tint: row.tones.accent
+                width: 18; height: 18
+                Rectangle {
+                    anchors.centerIn: parent
+                    width: 8; height: 8; radius: 4
+                    color: row.tones.accent
+                }
+                Repeater {
+                    model: row.light.keyboard ? 0 : 8
+                    delegate: Item {
+                        required property int index
+                        anchors.fill: parent
+                        rotation: index * 45
+                        Rectangle {
+                            anchors.horizontalCenter: parent.horizontalCenter
+                            anchors.bottom: parent.verticalCenter
+                            anchors.bottomMargin: 5.5
+                            width: 1.5; height: 1.5 + 2 * slider.fraction; radius: 0.75
+                            color: row.tones.accent
+                        }
+                    }
+                }
             }
             PanelIconButton {
                 x: -7; anchors.verticalCenter: parent.verticalCenter
