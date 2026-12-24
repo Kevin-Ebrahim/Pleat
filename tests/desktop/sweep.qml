@@ -26,6 +26,7 @@ ShellRoot {
         property int panel: 322
     }
     readonly property bool worst: sample.mode === 1 || sample.mode === 4
+    property bool pending: false
     readonly property bool empty: sample.mode === 2
     readonly property int count: [3, 6, 0, 1, 1000][sample.mode]
     readonly property int content: sample.panel - 42
@@ -57,6 +58,8 @@ ShellRoot {
             inspect(viewer, viewer)
             return JSON.stringify([sample.mode, devices.results.length, threads, clipped])
         }
+        function readings(loading: bool): void { root.pending = loading }
+        function heights(): string { return JSON.stringify([setting.height, resources.height]) }
         function display(mode: int, width: int): void {
             sample.mode = mode
             sample.panel = width
@@ -79,7 +82,7 @@ ShellRoot {
                 ram: {total: 33554432, available: 12582912, used: 20971520, reclaimable: 4194304, free: 8388608,
                     percent: 63, swap: root.worst ? 134217728 : 0, swapTotal: root.worst ? 268435456 : 8388608},
                 gpu: {model: root.worst ? "NVIDIA H200 NVL" : "AMD Radeon RX 7600", percent: root.worst ? 100 : 0,
-                    vram: root.worst ? 135168 : 0, capacity: root.worst ? 144384 : 8192, watts: 55, fan: 1200}
+                    vram: root.pending ? 1024 : root.worst ? 135168 : 0, capacity: root.worst ? 144384 : 8192, watts: 55, fan: 1200}
             }
         }
     }
@@ -245,7 +248,7 @@ ShellRoot {
                     spec: ({id: "sample", slider: {label: root.worst ? "<b>Maximum</b> & minimum" : "Temperature",
                         field: "reading", min: 0, max: 10000, unit: root.worst ? "revolutions per minute" : "K",
                         low_label: root.worst ? "Minimum fan speed" : "Warmer", high_label: root.worst ? "Maximum fan speed" : "Cooler"}})
-                    data: root.empty ? {} : {reading: root.worst ? 9999 : 4000}
+                    data: root.empty || root.pending ? {} : {reading: root.worst ? 9999 : 4000}
                 }
                 SliderControl { id: setting; width: parent.width; command: command; enabled: false }
                 NightLightPanel {

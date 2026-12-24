@@ -13,13 +13,17 @@ Item {
         (command.adjustmentValue - settings.min) / (settings.max - settings.min))) : 0
     // Choose the layout for the range, so dragging across a digit boundary
     // doesn't move the track out from under the pointer.
-    TextMetrics {
+    Text {
         id: longest
+        visible: false
+        width: root.width
+        wrapMode: Text.Wrap
+        textFormat: Text.PlainText
         font: reading.font
         readonly property real magnitude: Math.max(Math.abs(root.settings.min), Math.abs(root.settings.max))
         text: [(root.settings.min < 0 ? "-" : "") + magnitude, root.settings.unit].join(" ").trim()
     }
-    readonly property bool stacked: caption.implicitWidth + Math.max(reading.implicitWidth, longest.advanceWidth) + 10 > width
+    readonly property bool stacked: caption.implicitWidth + Math.max(reading.implicitWidth, longest.implicitWidth) + 10 > width
     implicitHeight: endpoints.y + Math.max(19, endpoints.height + 3)
 
     Text {
@@ -47,7 +51,7 @@ Item {
     }
     SliderTrack {
         id: track
-        width: parent.width; y: Math.max(24, reading.y + reading.height + 6)
+        width: parent.width; y: Math.max(24, reading.y + Math.max(reading.height, longest.height) + 6)
         enabled: root.adjustable
         tones: root.tones
         label: root.settings.label ?? root.settings.field ?? ""

@@ -136,6 +136,12 @@ defaults: {popup: {duration: 0}}
                     return panel.WlrLayershell.keyboardFocus === WlrKeyboardFocus.OnDemand ? "on-demand" : "other"
                 }
                 if (op === "click") { widget.click(arg ?? "left"); return "ok" }
+                if (op === "elapsed") {
+                    widget.provider.base = Number(arg) * 1000
+                    return "ok"
+                }
+                if (op === "widgetWidth") return String(widget.width)
+                if (op === "islandWidth") return String(find(bar, item => item instanceof BarClock).width)
                 if (op === "width") return String(popup.width)
                 if (op === "height") return String(popup.height)
                 if (op === "bar") return widget.provider.suffix
@@ -585,6 +591,13 @@ exec /usr/bin/date "$@"
         self.drive("right:bar.clock")
         self.assertRegex(self.drive("bar:bar.clock"), r"^\w+ at \d{1,2}:\d\d [ap]m$")
 
+        # Kiritimati crosses from one hour digit to two at 20:00 UTC.
+        minute = int(datetime(2026, 1, 1, 20, tzinfo=timezone.utc).timestamp() // 60)
+        self.drive(f"minute:bar.clock:{minute - 1}")
+        width = self.drive("widgetWidth:bar.clock")
+        self.drive(f"minute:bar.clock:{minute}")
+        self.assertEqual(self.drive("widgetWidth:bar.clock"), width)
+
     def test_island_date_reveals_copy_and_opens_time_zones_from_header(self):
         self.layout.write_text(self.layout.read_text().replace(
             "widgets: [bar.clock, timer, stopwatch, world-clock]",
@@ -692,6 +705,13 @@ islands:
 
         self.wait_for(slots)
         self.assertIsNone(slots()["left"]["current"])
+        self.drive("elapsed:stopwatch:3599")
+        self.wait_for(lambda: self.drive("activity:ready") == "yes")
+        width = self.drive("islandWidth")
+        self.drive("elapsed:stopwatch:3600")
+        self.wait_for(lambda: self.drive("bar:stopwatch") == "01:00:00")
+        self.assertEqual(self.drive("islandWidth"), width)
+        self.drive("elapsed:stopwatch:0")
         self.drive("click:bar.clock:right")
         self.drive("Start")
         self.drive("click:bar.clock:middle")

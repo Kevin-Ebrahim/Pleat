@@ -26,7 +26,9 @@ Column {
         id: stat
         required property string name
         required property string value
-        readonly property bool stacked: caption.implicitWidth + 5 + output.implicitWidth > width
+        property string sample: ""
+        TextMetrics { id: reserve; font: output.font; text: stat.sample }
+        readonly property bool stacked: caption.implicitWidth + 5 + Math.max(reserve.advanceWidth, output.implicitWidth) > width
         width: root.width
         height: Math.max(18, output.y + output.height)
         Label { id: caption; text: stat.name }
@@ -37,6 +39,14 @@ Column {
             color: root.tones.ink
             anchors.right: parent.right
         }
+    }
+
+    component MemoryStat: Stat {
+        required property var usedKiB
+        required property var totalKiB
+        readonly property string capacity: root.gib(totalKiB)
+        sample: capacity + " / " + capacity
+        value: Number.isFinite(totalKiB) ? root.gib(usedKiB) + " / " + capacity : "—"
     }
 
     Label {
@@ -109,6 +119,7 @@ Column {
             Stat { visible: Number.isFinite(root.info.watts); name: "Package power"; value: (root.info.watts ?? 0).toFixed(1) + " W" }
             Stat {
                 name: "CPU load"
+                sample: "Thread " + cores.values.length + " · 100%"
                 value: {
                     const index = cores.hoveredIndex
                     if (index >= 0 && index < cores.values.length) {
@@ -204,17 +215,22 @@ Column {
             Stat { name: "In use"; value: root.gib(root.info.used) }
             Stat { name: "Reclaimable"; value: root.gib(root.info.reclaimable) }
             Stat { name: "Free"; value: root.gib(root.info.free) }
-            Stat { name: "Swap"; value: Number.isFinite(root.info.swapTotal) ? root.gib(root.info.swap) + " / " + root.gib(root.info.swapTotal) : "—" }
+            MemoryStat {
+                name: "Swap"
+                usedKiB: root.info.swap
+                totalKiB: root.info.swapTotal
+            }
         }
     }
     Component {
         id: graphics
         Column {
             spacing: 9
-            Stat {
+            MemoryStat {
                 visible: !!root.info.capacity && Number.isFinite(root.info.vram)
                 name: "Video memory"
-                value: root.gib(root.info.vram * 1024) + " / " + root.gib(root.info.capacity * 1024)
+                usedKiB: root.info.vram * 1024
+                totalKiB: root.info.capacity * 1024
             }
             Stat { visible: Number.isFinite(root.info.watts); name: "Power"; value: root.info.watts + " W" }
             Stat { visible: Number.isFinite(root.info.fan); name: "Fan"; value: root.info.fan + " RPM" }

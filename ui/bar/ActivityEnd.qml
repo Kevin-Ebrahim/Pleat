@@ -28,8 +28,10 @@ Item {
     readonly property int textWidth: Math.min(88, Math.ceil(measure.advanceWidth))
     readonly property int full: measure.text ? textWidth + (shortcut ? 16 : iconWidth + textGap) : iconWidth
     // Fit an hour digit in a narrow fold before falling back to the icon.
-    readonly property bool fitTime: !shortcut && !!current?.counter
-        && clock.available >= iconWidth + textGap + Math.ceil(textWidth * 10 / 13)
+    function fitsTime(pixels) {
+        return clock.available >= iconWidth + textGap + Math.ceil(pixels * 10 / 13)
+    }
+    readonly property bool fitTime: !shortcut && !!current?.counter && fitsTime(textWidth)
     readonly property real preferred: !current ? 0
         : full <= clock.available || (shortcut && !shortcut.icon && !shortcut.fallback) ? full
         : fitTime ? Math.floor(clock.available) : iconWidth
@@ -67,17 +69,28 @@ Item {
             active: (end.provider as MediaState)?.displayedPlaying ?? end.provider?.active ?? false,
             tinted: end.shortcut.tinted,
             disabled: !end.shortcut.enabled
-        } : {text: end.provider?.activityText || (end.clock.host.owner === end.current
-            ? end.current?.islandPage?.panel?.activityCaption ?? "" : "")}
+        } : {
+            text: end.provider?.activityText || (end.clock.host.owner === end.current
+                ? end.current?.islandPage?.panel?.activityCaption ?? "" : ""),
+            elapsed: end.current?.counter ? end.provider?.suffix : ""
+        }
         restoreMode: Binding.RestoreNone
     }
+    // Use the bar's hour field from the start, unless only the short reading fits.
+    TextMetrics {
+        id: elapsed
+        font: measure.font
+        text: String(end.face.elapsed ?? "").replace(/[0-9]/g, "8")
+    }
+    readonly property string readingText: elapsed.text && fitsTime(elapsed.advanceWidth)
+        ? face.elapsed : face.text ?? ""
     TextMetrics {
         id: measure
         font.family: end.provider?.spec.font ?? Style.family
         font.pixelSize: end.shortcut ? 12 : 13
         font.bold: true
         text: {
-            const label = String(end.face.sample ?? end.face.text ?? "")
+            const label = String(end.face.sample ?? end.readingText)
             if (!end.shortcut && /^\d{1,3}%$/.test(label)) return "888%"
             return label.replace(/[0-9]/g, "8")
         }
@@ -228,7 +241,7 @@ Item {
                 // Keep the measured slot stable while the panel takes over the reading.
                 readonly property string caption: end.clock.reveal > 0.5 && end.clock.host.owner === end.current
                     ? end.current?.islandPage?.panel?.activityCaption ?? "" : ""
-                text: caption || (end.face.text ?? "")
+                text: caption || end.readingText
                 textFormat: Text.PlainText
                 font: measure.font
                 width: Math.max(0, end.preferred - end.iconWidth - end.textGap)

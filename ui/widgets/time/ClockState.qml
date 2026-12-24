@@ -20,6 +20,10 @@ WidgetState {
     property ZonedTime reading: ZonedTime { zone: root.zone; instant: root.clock.date }
     readonly property date today: reading.day
     suffix: reading.format(format)
+    // Measure two digits without changing the configured clock or its literals.
+    readonly property string padded: format.replace(/'(?:[^']|'')*'|h+|H+|m+|s+/g,
+        token => token.length === 1 ? token + token : token)
+    labelSample: !calendar && padded !== format ? reading.format(padded).replace(/[0-9]/g, "8") : ""
     data: ({date: reading.ready ? Qt.formatDate(today, dateFormat) : "—", time: calendar ? Qt.formatTime(today, "HH:mm") : suffix})
     compactPanel: panel
     panel: Component {
