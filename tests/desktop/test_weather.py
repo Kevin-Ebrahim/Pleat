@@ -22,7 +22,7 @@ widgets:
   weather:
     label: Johannesburg
     location: {latitude: -26.2, longitude: 28.04}
-    popup: {duration: 0}
+    popup: {duration: 0, background: ["#ff0000", "#0000ff"]}
 """)
         forecast = self.home / "forecast"
         now = int(time.time())
@@ -82,6 +82,15 @@ fi
                 if (action === "rain") return String(state.rainSoon)
                 if (action === "city") return state.location?.name ?? ""
                 if (action === "focus") return slot.page.Window.activeFocusItem?.Accessible.name ?? ""
+                if (action === "wash") {
+                    const chart = slot.page.Window.activeFocusItem.parent
+                    const trace = chart.children.find(child => child instanceof Canvas)
+                    if (!trace?.available) return ""
+                    const ctx = trace.getContext("2d")
+                    const alpha = y => ctx.getImageData(Math.floor(trace.width / 2), y, 1, 1).data[3]
+                    const middle = alpha(Math.floor(trace.height / 2))
+                    return middle ? JSON.stringify([alpha(0), middle, alpha(trace.height - 1)]) : ""
+                }
                 if (action === "ring") {
                     const input = slot.page.Window.activeFocusItem
                     return String(input.children.find(child => child instanceof FocusRing).visible)
@@ -166,6 +175,9 @@ fi
         click(975, 259)
         self.wait_for(lambda: probe() == "1,0")
         self.assertEqual(probe("focus"), "Hourly forecast")
+        top, middle, bottom = json.loads(self.wait_for(lambda: probe("wash")))
+        self.assertLessEqual(max(top, bottom), 2)
+        self.assertAlmostEqual(middle, 0.12 * 255, delta=2)
         self.assertEqual(probe("ring"), "false")
         probe("home")
         self.assertEqual(probe("ring"), "true")

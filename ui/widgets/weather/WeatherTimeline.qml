@@ -26,8 +26,6 @@ Item {
     Canvas {
         id: trace
         width: parent.width; height: 74
-        readonly property color paper: root.tones.paper
-        onPaperChanged: requestPaint()
         onWidthChanged: requestPaint()
         onVisibleChanged: if (visible) requestPaint()
         Connections {
@@ -53,12 +51,15 @@ Item {
             ctx.fillStyle = sky
             ctx.fillRect(0, 0, width, height)
             const fade = ctx.createLinearGradient(0, 0, 0, height)
-            fade.addColorStop(0, paper)
-            fade.addColorStop(0.35, Qt.alpha(paper, 0))
-            fade.addColorStop(0.65, Qt.alpha(paper, 0))
-            fade.addColorStop(1, paper)
+            fade.addColorStop(0, "transparent")
+            fade.addColorStop(0.35, "white")
+            fade.addColorStop(0.65, "white")
+            fade.addColorStop(1, "transparent")
+            ctx.save()
+            ctx.globalCompositeOperation = "destination-in"
             ctx.fillStyle = fade
             ctx.fillRect(0, 0, width, height)
+            ctx.restore()
 
             ctx.strokeStyle = Style.warm
             ctx.lineWidth = 2
