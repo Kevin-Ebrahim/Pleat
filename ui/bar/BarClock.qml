@@ -84,7 +84,7 @@ Item {
         motionEnabled: root.resizeEnds
         destination: root.keepEnds && root.target && !rightEnd.current ? meter.completion.extension
             : root.keepEnds && root.target && rightEnd.shortcut
-            ? Math.max(rightEnd.width - rightEnd.overlap, meter.completion.extension) : root.closedTarget
+            ? Math.max(rightEnd.outer + rightEnd.preferred - rightEnd.overlap, meter.completion.extension) : root.closedTarget
     }
 
     readonly property real closedExtension: compact + (meter.displayExtension - compact) * meter.progress

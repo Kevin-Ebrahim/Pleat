@@ -72,18 +72,19 @@ Item {
         } : {
             text: end.provider?.activityText || (end.clock.host.owner === end.current
                 ? end.current?.islandPage?.panel?.activityCaption ?? "" : ""),
-            elapsed: end.current?.counter ? end.provider?.suffix : ""
+            counter: !!end.current?.counter
         }
         restoreMode: Binding.RestoreNone
     }
-    // Use the bar's hour field from the start, unless only the short reading fits.
+    // Give all three counters the same space across rollovers and stack switches.
+    readonly property string fullTime: face.counter && /^\d\d:\d\d$/.test(face.text) ? "00:" + face.text : ""
     TextMetrics {
         id: elapsed
         font: measure.font
-        text: String(end.face.elapsed ?? "").replace(/[0-9]/g, "8")
+        text: end.fullTime.replace(/[0-9]/g, "8")
     }
     readonly property string readingText: elapsed.text && fitsTime(elapsed.advanceWidth)
-        ? face.elapsed : face.text ?? ""
+        ? fullTime : face.text ?? ""
     TextMetrics {
         id: measure
         font.family: end.provider?.spec.font ?? Style.family
