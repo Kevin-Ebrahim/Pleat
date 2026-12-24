@@ -9,7 +9,7 @@ SliderInput {
     property int thumbSize: 18
     property real hoverScale: 1
     property real minimumAnimationDistance: 0
-    property bool animateSeek: filled
+    property bool animateSeek: filled && (!activeFocus || pointerFocus)
     property real lastX: 0
     property real dragRatio: 0
     property real dragOffset: 0
@@ -54,7 +54,7 @@ SliderInput {
     Rectangle {
         id: thumb
         visible: track.enabled
-        x: (parent.width - width) * track.fraction
+        x: slide.value
         anchors.verticalCenter: parent.verticalCenter
         width: track.thumbSize; height: width; radius: width / 2
         border.width: 2; border.color: track.tones.paper
@@ -64,17 +64,13 @@ SliderInput {
             enabled: track.tones.motionEnabled && !Style.reduced
             NumberAnimation { duration: track.pressed ? Style.pressMs : Style.feedbackMs; easing.type: Easing.OutCubic }
         }
-        Behavior on x {
-            enabled: track.animateSeek && track.tones.motionEnabled && track.visible && !track.pressed && !Style.reduced
-            onTargetValueChanged: {
-                glide.duration = Math.abs(targetValue - thumb.x) < track.minimumAnimationDistance
-                    ? 0 : track.fineControl ? 160 : 120
-            }
-            NumberAnimation {
-                id: glide
-                easing.type: Easing.BezierSpline
-                easing.bezierCurve: Style.feedbackEase
-            }
+        ControlSlide {
+            id: slide
+            destination: (track.width - track.thumbSize) * track.fraction
+            motionEnabled: track.tones.motionEnabled
+            shouldAnimate: (start, end) => track.animateSeek && track.visible && !track.pressed
+                && Math.abs(end - start) >= track.minimumAnimationDistance
+            duration: track.fineControl ? 160 : 120
         }
     }
 }

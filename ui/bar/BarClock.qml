@@ -75,13 +75,17 @@ Item {
     readonly property bool keepEnds: empty ? Style.reduced && presence > 0 : host.opened || model.active.length > 0
     readonly property real closedTarget: Math.max(keepEnds ? target : 0, meter.completion.extension)
     // Keep the clock fixed. A shortcut needs only its own width on the right.
-    readonly property bool resizeEnds: !Style.reduced && animateActivities() && !(stackOpen && host.instant)
-    property real compact: closedTarget
-    property real rightCompact: keepEnds && target && !rightEnd.current ? meter.completion.extension
-        : keepEnds && target && rightEnd.shortcut
-        ? Math.max(rightEnd.width - rightEnd.overlap, meter.completion.extension) : closedTarget
-    IslandResize on compact { enabled: root.resizeEnds }
-    IslandResize on rightCompact { enabled: root.resizeEnds }
+    readonly property bool resizeEnds: animateActivities() && !(stackOpen && host.instant)
+    readonly property real compact: leftResize.value
+    readonly property real rightCompact: rightResize.value
+    IslandResize { id: leftResize; motionEnabled: root.resizeEnds; destination: root.closedTarget }
+    IslandResize {
+        id: rightResize
+        motionEnabled: root.resizeEnds
+        destination: root.keepEnds && root.target && !rightEnd.current ? meter.completion.extension
+            : root.keepEnds && root.target && rightEnd.shortcut
+            ? Math.max(rightEnd.width - rightEnd.overlap, meter.completion.extension) : root.closedTarget
+    }
 
     readonly property real closedExtension: compact + (meter.displayExtension - compact) * meter.progress
     readonly property real closedRightExtension: rightCompact + (meter.displayExtension - rightCompact) * meter.progress

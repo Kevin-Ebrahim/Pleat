@@ -491,10 +491,11 @@ class MediaTest(SwayTest):
                 if (!item) return "missing"
                 if (!item.enabled || !item.visible) return "disabled"
                 if (action === "seekRing") return String(item.children.find(i => i instanceof FocusRing).visible)
-                if (action === "seekMotion" || action === "seekSettled") {
+                if (action === "seekMotion" || action === "seekSettled" || action === "seekFocused") {
                     const span = item.width - item.thumbSize
                     const handle = item.children.find(child => child.width === item.thumbSize)
                     if (action === "seekSettled") return String(Math.abs(handle.x - item.fraction * span) < 0.001)
+                    if (action === "seekFocused") item.forceActiveFocus()
                     const start = handle.x
                     item.seek((start + 0.5) / span)
                     const small = handle.x - start
@@ -1250,6 +1251,8 @@ widgets: {media: {popup: {duration: DURATION}}}
         self.assertAlmostEqual(small, 0.5)
         self.assertAlmostEqual(large, small)
         self.wait_for(lambda: self.drive("seekSettled") == "true")
+        _, focused = json.loads(self.drive("seekFocused"))
+        self.assertAlmostEqual(focused, 20)
 
     def test_keyboard_player_chooser_keeps_navigation_local_to_the_fold(self):
         self.dynamic_layout()

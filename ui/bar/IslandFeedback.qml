@@ -48,9 +48,11 @@ IslandReveal {
     readonly property real badgeSpace: clock.model.active.length ? Style.activityInset : 0
     readonly property real preferredWidth: 2 * badgeSpace
         + (status ? Math.max(148, contentWidth + 42) : Math.max(240, clockWidth + 176))
-    property real displayExtension: extension
-    IslandResize on displayExtension {
-        enabled: root.animate && !Style.reduced && root.progress > 0
+    readonly property real displayExtension: resize.value
+    IslandResize {
+        id: resize
+        destination: root.extension
+        motionEnabled: root.animate && root.progress > 0
     }
     readonly property real swap: status ? fade : 0
     showing: expiry.running && accepts(provider)

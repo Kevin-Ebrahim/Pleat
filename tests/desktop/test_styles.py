@@ -23,8 +23,7 @@ islands: [{widgets: [audio]}]
 bar:
   workspaces: {font: Adwaita Sans, font_size: 22, letter_spacing: 3}
 """)
-        shell = shutil.copytree(ROOT / "ui", self.root / "ui")
-        (shell / "shell.qml").write_text("""
+        output = self.render("""
 import QtQuick
 import Quickshell
 
@@ -49,12 +48,55 @@ ShellRoot {
     }
 }
 """)
+        before, after = [json.loads(line.split("POSITIONS ")[1])
+                         for line in output.splitlines() if "POSITIONS " in line]
+        self.assertEqual(len(before), 5)
+        self.assertEqual(before, after)
+
+    def render(self, source):
+        shell = shutil.copytree(ROOT / "ui", self.root / "ui")
+        (shell / "shell.qml").write_text(source)
         env = dict(HOME=str(self.root), XDG_RUNTIME_DIR=str(self.root), QT_QPA_PLATFORM="offscreen",
                    PATH=os.environ["PATH"], LANG="C.UTF-8", PLEAT_SNAPSHOT=json.dumps(snapshot(self.file)))
         result = subprocess.run(["qs", "-n", "-p", shell], env=env, capture_output=True, text=True, timeout=6)
         output = result.stdout + result.stderr
         self.assertEqual(result.returncode, 0, output)
-        before, after = [json.loads(line.split("POSITIONS ")[1])
-                         for line in output.splitlines() if "POSITIONS " in line]
-        self.assertEqual(len(before), 5)
-        self.assertEqual(before, after)
+        return output
+
+    @unittest.skipUnless(shutil.which("qs"), "requires Quickshell")
+    def test_motion_can_stop_without_waiting_for_another_update(self):
+        self.file.write_text("islands: []")
+        output = self.render("""
+import QtQuick
+import Quickshell
+
+ShellRoot {
+    Window {
+        visible: true
+        width: 300; height: 100
+        ResourceLevel { id: level; targetValue: 0; motionEnabled: true }
+        IslandReveal { id: island; showing: false }
+        SegmentedControl {
+            id: tabs
+            width: 206
+            tones: Style.panelColors({popup: {duration: island.animate ? 150 : 0}})
+            labels: ["One", "Two"]
+            selectedIndex: 0
+            onChosen: index => selectedIndex = index
+        }
+        Component.onCompleted: Qt.callLater(check)
+        function check() {
+            const button = tabs.children.find(item => item.label === "Two")
+            const indicator = tabs.children.find(item => item.width === button.width && !item.label)
+            island.showing = true
+            button.activated(true)
+            console.log("START", JSON.stringify([level.value, island.progress, indicator.x]))
+            island.animate = false
+            console.log("STOP", JSON.stringify([island.progress, island.fade, indicator.x]))
+            Qt.quit()
+        }
+    }
+}
+""")
+        self.assertIn("START [0,0,3]", output)
+        self.assertIn("STOP [1,1,103]", output)

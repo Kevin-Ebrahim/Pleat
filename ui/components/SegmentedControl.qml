@@ -21,19 +21,17 @@ Rectangle {
 
     Rectangle {
         id: thumb
-        x: root.inset + root.indicatorPosition * root.stepWidth
+        x: slide.value
         y: (root.height - height) / 2
         width: root.stepWidth - (root.compact ? 2 : 0)
         height: root.compact ? 23 : 28
         radius: root.compact ? 6 : 8
         color: root.accented ? Qt.alpha(root.tones.accent, 0.20) : Qt.alpha(root.tones.ink, 0.105)
-        Behavior on x {
-            enabled: !root.compact && root.animateSelection && root.tones.motionEnabled && !Style.reduced
-            NumberAnimation {
-                duration: Style.navigationMs
-                easing.type: Easing.BezierSpline
-                easing.bezierCurve: Style.feedbackEase
-            }
+        ControlSlide {
+            id: slide
+            destination: root.inset + root.indicatorPosition * root.stepWidth
+            motionEnabled: root.tones.motionEnabled
+            shouldAnimate: () => !root.compact && root.animateSelection
         }
     }
     // Leave focus outside the group alone. When it is inside, follow even

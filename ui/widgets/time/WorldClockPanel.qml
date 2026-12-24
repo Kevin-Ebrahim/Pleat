@@ -27,6 +27,7 @@ Item {
     implicitHeight: searching ? picker.implicitHeight : !catalog ? loading.height
         : list.implicitHeight + (mapView.implicitHeight - list.implicitHeight) * reveal
 
+    onAnimateChanged: if (!animate) morph.complete()
     function showGlobe(open, pointer) {
         morph.stop()
         globe = open
@@ -59,13 +60,13 @@ Item {
         }
     }
     function resetTime(pointer) {
-        returning = pointer && animate
+        returning = pointer
         preview = -1
+        returning = false
         if (globe) mapView.view.forceActiveFocus()
         else forceActiveFocus()
     }
     function seek(minute) {
-        returning = false
         preview = Math.max(live - 2880, Math.min(live + 2880, minute))
     }
     function shift(event, direction) {

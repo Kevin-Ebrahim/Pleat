@@ -182,7 +182,8 @@ FocusScope {
                 }
             }
             Rectangle {
-                x: row.minute / 1440 * rail.width - width / 2
+                id: marker
+                x: slide.value
                 anchors.verticalCenter: parent.verticalCenter
                 width: 14; height: 14; radius: 7
                 color: row.daylight ? rail.sunlight : row.tones.accent
@@ -192,9 +193,12 @@ FocusScope {
                     x: 6; y: 1; width: 8; height: 8; radius: 4
                     color: row.tones.paper
                 }
-                Behavior on x {
-                    enabled: row.panel.returning
-                    NumberAnimation { duration: 200; easing.type: Easing.OutCubic }
+                ControlSlide {
+                    id: slide
+                    destination: row.minute / 1440 * rail.width - marker.width / 2
+                    motionEnabled: row.tones.motionEnabled
+                    shouldAnimate: () => row.panel.returning
+                    duration: Style.collapseMs
                 }
             }
         }
