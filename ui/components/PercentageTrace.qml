@@ -7,6 +7,20 @@ Canvas {
     required property real now
     required property real maxGap
     required property var points
+    // Ordered from the lowest upper bound to the highest.
+    property var bands: []
+    function colorAt(value) {
+        return bands.find(band => value <= band.max)?.color ?? accent
+    }
+    function stroke(ctx) {
+        if (!bands.length) return accent
+        const gradient = ctx.createLinearGradient(0, yPos([0, 0]), 0, yPos([0, 100]))
+        for (const band of bands) {
+            gradient.addColorStop(band.max / 100, band.color)
+            gradient.addColorStop((band.max + 0.1) / 100, colorAt(band.max + 0.1))
+        }
+        return gradient
+    }
     function xPos(point) {
         return (1 - (now - point[0]) / span) * width
     }
@@ -15,6 +29,7 @@ Canvas {
     }
     onPointsChanged: if (visible) requestPaint()
     onAccentChanged: if (visible) requestPaint()
+    onBandsChanged: if (visible) requestPaint()
     onVisibleChanged: if (visible) requestPaint()
     onPaint: {
         const ctx = getContext("2d")
@@ -26,7 +41,7 @@ Canvas {
         const fill = ctx.createLinearGradient(0, 0, 0, height)
         fill.addColorStop(0, Qt.alpha(accent, 0.32))
         fill.addColorStop(1, Qt.alpha(accent, 0.02))
-        ctx.strokeStyle = accent
+        ctx.strokeStyle = stroke(ctx)
         ctx.lineWidth = 1.6
         ctx.lineJoin = "round"
         // Leave breaks in the trace when the machine was asleep.
@@ -40,7 +55,7 @@ Canvas {
                 ctx.lineTo(xPos(points[i]), yPos(points[i]))
             }
             if (i === start) {
-                ctx.fillStyle = accent
+                ctx.fillStyle = colorAt(points[i][1])
                 ctx.fillRect(first - 1, yPos(points[i]) - 1, 2, 2)
                 continue
             }

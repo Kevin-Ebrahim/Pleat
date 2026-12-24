@@ -127,8 +127,8 @@ Item {
                     const tint = root.channel.muted ? root.tones.muted : root.tones.accent
                     if (index < track.filled && index < track.target)
                         return root.channel.muted ? Qt.alpha(tint, 0.65) : tint
-                    if (index < track.filled || index < track.target) return Qt.alpha(tint, 0.4)
-                    return track.containsMouse ? Qt.alpha(root.tones.ink, 0.25) : root.tones.line
+                    if (index < track.filled || index < track.target) return Qt.alpha(tint, root.channel.muted ? 0.4 : 0.55)
+                    return track.containsMouse ? Qt.alpha(root.tones.ink, 0.18) : root.tones.line
                 }
                 scale: index === track.hot && root.tones.motionEnabled && !Style.reduced ? 1.22 : 1
                 Behavior on scale {

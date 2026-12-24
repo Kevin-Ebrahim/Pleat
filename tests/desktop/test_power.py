@@ -388,10 +388,12 @@ fi
             return graph.cursor
         })
         console.log("RESULT", JSON.stringify(indices))
+        const expected = [Style.palette.battery_critical, Style.palette.battery_low, Style.accent]
+        console.log("RESULT", JSON.stringify([10, 20, 21].map((v, i) => Qt.colorEqual(graph.trace.colorAt(v), expected[i]))))
         Qt.quit()
     })
 """)
-        self.assertEqual(readings, [[0, 0, 1, 1, 2, 2, 3, 4]])
+        self.assertEqual(readings, [[0, 0, 1, 1, 2, 2, 3, 4], [True, True, True]])
 
     def test_level_history_scrubs_charging_samples_and_keeps_sparse_ranges_visible(self):
         readings, _ = self.run_provider("""
