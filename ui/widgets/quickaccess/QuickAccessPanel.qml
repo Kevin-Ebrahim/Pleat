@@ -270,7 +270,7 @@ NavigablePanel {
                     width: row.sample && tail.room >= summary.width + tail.spacing + 50 ? 50 : 0
                     height: 29
                     entry: visible ? row.sample : null
-                    fullSize: row.index === 3
+                    fullSize: row.index === 0 || row.index === 3
                     showDuration: false
                     tones: root.tones
                 }
@@ -344,6 +344,7 @@ NavigablePanel {
                         QuickPreview {
                             tones: root.tones
                             entry: tile.modelData
+                            fullSize: !tile.modelData.video
                             Rectangle {
                                 anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
                                 opacity: root.access.copied === tile.modelData.value ? 1 : 0

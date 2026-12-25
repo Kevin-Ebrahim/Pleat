@@ -105,8 +105,8 @@ islands: [{widgets: [quick-access]}]
                 if (name === "escape") { keys.keyClick(Qt.Key_Escape); return "ok" }
                 function find(item) {
                     if (!item?.visible || !item.enabled) return null
-                    if (name === "select-loaded" && item instanceof QuickPreview && !item.large
-                            && item.entry?.label === "wall-1" && !item.loading) return item
+                    if (item instanceof QuickPreview && !item.large && !item.loading && !item.failed
+                            && name === "select-loaded:" + item.entry?.label) return item
                     if (name === "poster" && item instanceof QuickPreview && item.entry?.video) return item
                     if (item instanceof PanelButton && item.label.startsWith(name)) return item
                     if (item instanceof SwitchMark && name === "awake") return item
@@ -121,10 +121,12 @@ islands: [{widgets: [quick-access]}]
                 if (name === "wall-2") return String(target.mapToItem(sheet, 0, 0).x)
                 keys.mouseClick(target, target.width / 2, target.height / 2,
                                 right ? Qt.RightButton : Qt.LeftButton)
-                if (name === "select-loaded") {
+                if (name.startsWith("select-loaded:")) {
                     // A decoded thumbnail must be usable immediately without another image load.
+                    const preview = sheet.page.item.children.find(item => item instanceof QuickPreview && item.large)
+                    if (!preview || preview.entry.label !== target.entry.label || preview.loading || preview.failed) return "loading"
                     name = "Set wallpaper"
-                    return find(sheet) ? "ready" : "loading"
+                    return !sheet.page.item.wallpapers || find(sheet) ? "ready" : "loading"
                 }
                 return "ok"
             }
@@ -137,6 +139,10 @@ islands: [{widgets: [quick-access]}]
 
         def click(name):
             self.wait_for(lambda: drive(name) == "ok")
+
+        def select_loaded(label):
+            selected = self.wait_for(lambda: (state := drive("select-loaded:" + label)) != "waiting" and state)
+            self.assertEqual(selected, "ready")
 
         def paste(mime):
             return subprocess.check_output(["wl-paste", "-n", "-t", mime], env=self.env, timeout=3)
@@ -157,7 +163,7 @@ islands: [{widgets: [quick-access]}]
         click("right:Screenshot #1")
         self.wait_for(lambda: drive("copied") == str(pictures / "Screenshot #1.webp"))
         self.assertEqual(paste("image/webp"), demo.read_bytes())
-        click("Screenshot #1")
+        select_loaded("Screenshot #1")
         check_folder(pictures)
         click("Next")
         check_folder(nested)
@@ -225,8 +231,7 @@ islands: [{widgets: [quick-access]}]
         self.wait_for(lambda: json.loads(drive("strip-state"))[0] == 0)
         self.assertEqual(json.loads(drive("strip-state"))[2], "wall-4")
         before = self.wait_for(lambda: (x := drive("wall-2")) != "waiting" and x)
-        selected = self.wait_for(lambda: (state := drive("select-loaded")) != "waiting" and state)
-        self.assertEqual(selected, "ready")
+        select_loaded("wall-1")
         self.assertEqual(drive("wall-2"), before)
         click("b #2")
         click("Set wallpaper")

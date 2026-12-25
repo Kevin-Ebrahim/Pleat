@@ -74,10 +74,16 @@ Rectangle {
         anchors.fill: parent
         QuickImage {
             id: still
-            anchors.fill: parent
+            anchors.centerIn: parent
+            anchors.alignWhenCentered: false
+            // Scale from the decoded dimensions. Scaling a rounded fit can leave a gap at the edge.
+            readonly property bool crop: !root.large && fullSize
+            width: crop ? implicitWidth : parent.width
+            height: crop ? implicitHeight : parent.height
+            scale: crop && width > 0 && height > 0
+                ? Math.max(parent.width / width, parent.height / height) : 1
             entry: root.entry
             fullSize: root.fullSize
-            crop: !root.large
             videoPoster: root.poster?.image ?? ""
             retainWhileLoading: root.large && !root.entry?.video
         }

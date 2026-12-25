@@ -6,13 +6,10 @@ import "../.."
 Image {
     required property var entry
     property bool fullSize: true
-    property bool crop: false
     property string videoPoster: ""
     asynchronous: true
     source: !entry ? "" : entry.video ? videoPoster
         : StatePath.fileUrl(entry.value) + (entry.revision ? "#" + entry.revision : "")
     sourceSize: fullSize ? Qt.size(640, 640) : Qt.size(300, 300)
     fillMode: fullSize ? Image.PreserveAspectFit : Image.PreserveAspectCrop
-    scale: crop && fullSize && paintedWidth > 0 && paintedHeight > 0
-        ? Math.max(width / paintedWidth, height / paintedHeight) : 1
 }
