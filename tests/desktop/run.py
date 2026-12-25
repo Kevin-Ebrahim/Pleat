@@ -77,9 +77,7 @@ def main():
         tests = tests[index::total]
     if not tests:
         raise SystemExit("Desktop verification requires a nonempty run.")
-    # Leave a CPU for the desktop on larger machines.
-    cpus = len(os.sched_getaffinity(0))
-    count = os.getenv("PLEAT_TEST_WORKERS", str(min(7, cpus - 1 if cpus > 4 else cpus)))
+    count = os.getenv("PLEAT_TEST_WORKERS", "4")
     if not count.isdecimal() or int(count) < 1:
         raise SystemExit("PLEAT_TEST_WORKERS must be positive.")
     workers = min(int(count), len(tests))

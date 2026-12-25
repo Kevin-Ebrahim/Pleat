@@ -185,8 +185,7 @@ Run it as a regular user. It packs tracked files from the working tree,
 so stage new resources before running the check.
 
 The script extracts the archive in a temporary directory and runs the
-headless desktop tests against that copy. It uses up to seven workers
-and leaves one CPU free on machines with more than four available CPUs.
+headless desktop tests against that copy with four workers by default.
 To run one test at a time, use `PLEAT_TEST_WORKERS=1 scripts/verify`.
 A successful run leaves the archive and SHA-256 checksum in `target/dist/`.
 
