@@ -1,13 +1,19 @@
 use anyhow::{Context, Result, ensure};
+use rustix::{
+    event::{PollFd, PollFlags, poll},
+    fd::OwnedFd,
+    fs::inotify::{self, CreateFlags, ReadFlags, WatchFlags},
+};
 use serde::Serialize;
 use std::{
     env, fs,
     io::{self, Write},
+    mem::MaybeUninit,
     os::unix::{fs::MetadataExt, process::CommandExt},
     path::{Path, PathBuf},
     process::Command,
     thread,
-    time::{Duration, UNIX_EPOCH},
+    time::{Duration, Instant, UNIX_EPOCH},
 };
 
 #[derive(Serialize)]
@@ -73,10 +79,74 @@ fn dimensions(args: &[u8]) -> Option<String> {
     region
 }
 
+const MARKER: &str = "omarchy-screenrecord-pid";
+const TICK: Duration = Duration::from_millis(500);
+
+// Watch the directory before the first sample. Omarchy creates and deletes the
+// marker, so a watch on the file would not survive a second recording.
+fn watch(dir: &Path) -> io::Result<OwnedFd> {
+    let fd = inotify::init(CreateFlags::NONBLOCK | CreateFlags::CLOEXEC)?;
+    inotify::add_watch(
+        &fd,
+        dir,
+        WatchFlags::CREATE
+            | WatchFlags::ATTRIB
+            | WatchFlags::CLOSE_WRITE
+            | WatchFlags::DELETE
+            | WatchFlags::MOVE
+            | WatchFlags::MOVE_SELF,
+    )?;
+    Ok(fd)
+}
+
+fn marker_changed(fd: &OwnedFd) -> io::Result<bool> {
+    let mut buf = [MaybeUninit::uninit(); 4096];
+    let mut events = inotify::Reader::new(fd, &mut buf);
+    let mut changed = false;
+    loop {
+        let event = events.next()?;
+        if event
+            .events()
+            .intersects(ReadFlags::IGNORED | ReadFlags::MOVE_SELF)
+        {
+            return Err(io::Error::other("recording directory watch lost"));
+        }
+        changed |= event.events().contains(ReadFlags::QUEUE_OVERFLOW)
+            || event
+                .file_name()
+                .is_some_and(|name| name.to_bytes() == MARKER.as_bytes());
+        if events.is_buffer_empty() {
+            return Ok(changed);
+        }
+    }
+}
+
+// Unrelated runtime files must neither trigger a sample nor postpone the next
+// tick. A closed output pipe should end the feed even while the bar is idle.
+fn wait(fd: &OwnedFd, timeout: Duration) -> io::Result<bool> {
+    let stdout = io::stdout();
+    let mut fds = [
+        PollFd::new(fd, PollFlags::IN),
+        PollFd::new(&stdout, PollFlags::empty()),
+    ];
+    let deadline = Instant::now() + timeout;
+    while let Some(left) = deadline.checked_duration_since(Instant::now()) {
+        if poll(&mut fds, Some(&left.try_into().unwrap()))? == 0 {
+            break;
+        }
+        if !fds[1].revents().is_empty() {
+            return Ok(false);
+        }
+        if marker_changed(fd)? {
+            break;
+        }
+    }
+    Ok(true)
+}
+
 pub fn run(stop: Option<&str>) -> Result<()> {
-    let marker =
-        PathBuf::from(env::var_os("XDG_RUNTIME_DIR").context("missing runtime directory")?)
-            .join("omarchy-screenrecord-pid");
+    let dir = PathBuf::from(env::var_os("XDG_RUNTIME_DIR").context("missing runtime directory")?);
+    let marker = dir.join(MARKER);
     if let Some(session) = stop {
         ensure!(
             current(&marker).is_some_and(|r| r.session == session),
@@ -88,6 +158,7 @@ pub fn run(stop: Option<&str>) -> Result<()> {
             .into());
     }
 
+    let mut watcher = watch(&dir).ok();
     loop {
         let sample = current(&marker);
         if let Err(error) = writeln!(io::stdout().lock(), "{}", serde_json::to_string(&sample)?) {
@@ -96,13 +167,43 @@ pub fn run(stop: Option<&str>) -> Result<()> {
             }
             return Err(error.into());
         }
-        thread::sleep(Duration::from_millis(500));
+        if let Some(fd) = &watcher {
+            // Keep checking a published PID even if it is incomplete or the recorder exits.
+            let timeout = if sample.is_some() || marker.exists() {
+                TICK
+            } else {
+                Duration::from_secs(30)
+            };
+            match wait(fd, timeout) {
+                Ok(true) => continue,
+                Ok(false) => return Ok(()),
+                Err(_) => watcher = None,
+            }
+        }
+        // Preserve polling on systems where a watch cannot be used.
+        thread::sleep(TICK);
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn watch_follows_marker_creation_replacement_and_removal() {
+        let dir = tempfile::tempdir().unwrap();
+        let marker = dir.path().join(MARKER);
+        let other = dir.path().join("unrelated");
+        let fd = watch(dir.path()).unwrap();
+        fs::write(&other, "1").unwrap();
+        assert!(!marker_changed(&fd).unwrap());
+        fs::write(&marker, "2").unwrap();
+        assert!(marker_changed(&fd).unwrap());
+        fs::rename(other, &marker).unwrap();
+        assert!(marker_changed(&fd).unwrap());
+        fs::remove_file(marker).unwrap();
+        assert!(marker_changed(&fd).unwrap());
+    }
 
     #[test]
     fn uses_output_size_before_capture_geometry() {
