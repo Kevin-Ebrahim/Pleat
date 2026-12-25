@@ -3,6 +3,14 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 unset PLEAT_PROFILE
+
+# Linked worktrees share a machine. Keep one build from starving another run's desktop.
+exec 9<"$(git rev-parse --git-common-dir)"
+if ! flock --nonblock 9; then
+    echo "Waiting for another Pleat verification to finish..." >&2
+    flock 9
+fi
+
 python3 scripts/check-color-fades.py
 
 # Test the checkout launcher against the binary this run builds.
