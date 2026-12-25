@@ -1,6 +1,6 @@
 //! Reuse summaries only within a login. Persist only display aggregates, never rollout paths,
 //! turn IDs, message contents or the parser state needed to continue a turn.
-use super::{Sessions, Summary};
+use super::{Revision, Sessions, Summary};
 use jiff::{Timestamp, tz::TimeZone};
 use std::{
     collections::HashMap,
@@ -16,7 +16,6 @@ pub(super) struct Cache {
     path: PathBuf,
     scope: String,
     previous: HashMap<String, Summary>,
-    current: HashMap<String, PathBuf>,
 }
 
 impl Cache {
@@ -38,7 +37,12 @@ impl Cache {
         let previous = path
             .symlink_metadata()
             .ok()
-            .filter(|m| m.is_file() && m.len() <= MAX_BYTES as u64)
+            .filter(|m| {
+                m.is_file()
+                    && m.mode() & 0o077 == 0
+                    && m.uid() == info.uid()
+                    && m.len() <= MAX_BYTES as u64
+            })
             .and_then(|_| fs::read(&path).ok())
             .and_then(|bytes| serde_json::from_slice(&bytes).ok())
             .unwrap_or_default();
@@ -46,41 +50,40 @@ impl Cache {
             path,
             scope,
             previous,
-            current: HashMap::new(),
         })
     }
 
-    fn key(&self, m: &fs::Metadata) -> String {
+    fn key(&self, revision: Revision) -> String {
+        let Revision {
+            identity: (dev, ino),
+            len,
+            modified: (mtime, mnsec),
+            changed: (ctime, cnsec),
+        } = revision;
         format!(
-            "{}:{}:{}:{}:{}:{}:{}:{}",
-            self.scope,
-            m.dev(),
-            m.ino(),
-            m.len(),
-            m.mtime(),
-            m.mtime_nsec(),
-            m.ctime(),
-            m.ctime_nsec()
+            "{}:{dev}:{ino}:{len}:{mtime}:{mnsec}:{ctime}:{cnsec}",
+            self.scope
         )
     }
 
-    pub(super) fn restore(&mut self, path: &Path, m: &fs::Metadata) -> Option<Summary> {
-        let key = self.key(m);
-        let summary = self.previous.remove(&key)?;
-        // A matching timestamp alone doesn't establish that this log is readable.
+    pub(super) fn restore(&mut self, path: &Path, revision: Revision) -> Option<Summary> {
+        let summary = self.previous.remove(&self.key(revision))?;
+        // A damaged number can still be valid JSON. Check it against the model totals.
+        for day in summary.days.values() {
+            let tokens: u128 = day.models.values().map(|m| u128::from(m.tokens)).sum();
+            if day.cached > day.input || tokens != u128::from(day.input) + u128::from(day.output) {
+                return None;
+            }
+        }
         let file = fs::File::open(path).ok()?;
-        (self.key(&file.metadata().ok()?) == key).then_some(summary)
-    }
-
-    pub(super) fn remember(&mut self, m: &fs::Metadata, path: &Path) {
-        self.current.insert(self.key(m), path.to_owned());
+        (Revision::from(&file.metadata().ok()?) == revision).then_some(summary)
     }
 
     pub(super) fn save(self, sessions: &Sessions) -> io::Result<()> {
-        let current: HashMap<_, _> = self
-            .current
-            .into_iter()
-            .map(|(key, path)| (key, &sessions[&path].summary))
+        let current: HashMap<_, _> = sessions
+            .values()
+            .filter(|s| s.offset != 0 && s.offset == s.revision.len)
+            .map(|s| (self.key(s.revision), &s.summary))
             .collect();
         // Bound serialization as well as the file, even if a model name is huge.
         let mut bytes = vec![0; MAX_BYTES];

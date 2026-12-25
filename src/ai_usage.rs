@@ -27,6 +27,7 @@ struct Day {
     input: u64,
     cached: u64,
     output: u64,
+    #[serde(skip)]
     sessions: usize,
     models: BTreeMap<String, Model>,
 }
@@ -64,9 +65,28 @@ impl Day {
     }
 }
 
+#[derive(Clone, Copy, Default, PartialEq)]
+struct Revision {
+    identity: (u64, u64),
+    len: u64,
+    modified: (i64, i64),
+    changed: (i64, i64),
+}
+
+impl From<&fs::Metadata> for Revision {
+    fn from(m: &fs::Metadata) -> Self {
+        Self {
+            identity: (m.dev(), m.ino()),
+            len: m.len(),
+            modified: (m.mtime(), m.mtime_nsec()),
+            changed: (m.ctime(), m.ctime_nsec()),
+        }
+    }
+}
+
 #[derive(Default)]
 struct Session {
-    inode: u64,
+    revision: Revision,
     offset: u64,
     previous: Tokens,
     awaiting_task: bool,
@@ -190,22 +210,23 @@ impl Session {
     fn update(
         &mut self,
         file: &Path,
-        meta: &fs::Metadata,
+        revision: Revision,
         zone: &TimeZone,
         first: Date,
     ) -> io::Result<()> {
-        // A restored total has no turn context. Replay that file once if it grows.
-        if self.inode != meta.ino()
-            || meta.len() < self.offset
-            || (self.restored && meta.len() != self.offset)
+        // Only a live parser has the turn context to continue an append.
+        // A same-length edit also needs replay, even if the inode survived.
+        if revision != self.revision
+            && (self.restored
+                || revision.identity != self.revision.identity
+                || revision.len <= self.revision.len
+                || revision.len < self.offset)
         {
-            *self = Self {
-                inode: meta.ino(),
-                ..Self::default()
-            };
+            *self = Self::default();
         }
+        self.revision = revision;
         self.summary.days.retain(|date, _| *date >= first);
-        if meta.len() == self.offset {
+        if revision.len == self.offset {
             return Ok(());
         }
         let mut reader = BufReader::new(fs::File::open(file)?);
@@ -283,22 +304,18 @@ fn sample(
             if meta.mtime() < now.as_second() - 8 * 86400 {
                 return Ok(());
             }
+            let revision = Revision::from(&meta);
             let mut session = sessions.remove(&path).unwrap_or_default();
-            if let Some(summary) = cache.as_mut().and_then(|c| c.restore(&path, &meta)) {
+            if let Some(summary) = cache.as_mut().and_then(|c| c.restore(&path, revision)) {
                 session = Session {
-                    inode: meta.ino(),
-                    offset: meta.len(),
+                    revision,
+                    offset: revision.len,
                     restored: true,
                     summary,
                     ..Session::default()
                 };
-            } else if session.update(&path, &meta, zone, first).is_err() {
+            } else if session.update(&path, revision, zone, first).is_err() {
                 partial = true;
-            }
-            if let Some(c) = cache.as_mut()
-                && session.offset == meta.len()
-            {
-                c.remember(&meta, &path);
             }
             next.insert(path, session);
             Ok(())
@@ -497,6 +514,10 @@ mod tests {
         assert!(!bytes.contains("private") && !bytes.contains("secret"));
         fs::write(&cache_file, "{").unwrap();
         assert_eq!(start(&TimeZone::UTC).0, cold);
+        let flipped = bytes.replace("\"input\":20", "\"input\":90");
+        assert_ne!(flipped, bytes);
+        fs::write(&cache_file, flipped).unwrap();
+        assert_eq!(start(&TimeZone::UTC).0, cold);
         let (warm, mut sessions) = start(&TimeZone::UTC);
         assert_eq!(warm, cold);
         assert!(sessions[&path].restored);
@@ -508,6 +529,16 @@ mod tests {
         let (changed, sessions) = start(&TimeZone::UTC);
         assert!(!sessions[&path].restored);
         assert_eq!(updated, changed);
+        // A log can be rewritten without changing its length.
+        let (_, mut live) = start(&TimeZone::UTC);
+        let replacement = format!("{turn}\n{}\n{}\n", count(at, 20, 2), count(at, 60, 4));
+        assert_eq!(file.metadata().unwrap().len(), replacement.len() as u64);
+        fs::write(&path, replacement).unwrap();
+        // Force a distinct timestamp even on filesystems with coarse clocks.
+        file.set_modified(std::time::UNIX_EPOCH + Duration::from_secs(now.as_second() as u64))
+            .unwrap();
+        let rewritten = sample(home.path(), &mut live, now, &TimeZone::UTC, None);
+        assert_eq!(rewritten["days"][6]["tokens"], 64);
         assert!(!start(&TimeZone::get("Africa/Johannesburg").unwrap()).1[&path].restored);
         fs::remove_file(path).unwrap();
         assert_eq!(start(&TimeZone::UTC).0["days"][6]["tokens"], 0);
