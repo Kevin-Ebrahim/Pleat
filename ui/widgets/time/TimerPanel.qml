@@ -163,13 +163,24 @@ Column {
         color: Qt.tint(root.tones.line, Qt.alpha(Style.warm, warmth * 0.18))
         fillColor: root.timer.running ? Qt.tint(root.tones.accent, Qt.alpha(Style.warm, warmth)) : root.tones.muted
         property double now: Date.now()
-        readonly property double remaining: frames.running ? root.timer.remainingAt(now) : root.timer.remaining
+        readonly property bool animate: visible && root.timer.running && root.tones.motionEnabled && !Style.reduced
+        onAnimateChanged: if (animate) now = Date.now()
+        readonly property double remaining: animate
+            ? Math.min(root.timer.remaining, root.timer.remainingAt(now)) : root.timer.remaining
         value: root.timer.total ? remaining / root.timer.total : 0
 
+        Timer {
+            id: sampler
+            // Sample every eighth of a pixel. Keep the last minute's colour fade smooth.
+            interval: Math.min(root.timer.remaining <= 60000 ? 125 : 500,
+                               root.timer.total / (8 * Math.max(1, progress.width)))
+            readonly property bool continuous: interval <= 16
+            repeat: true
+            running: progress.animate && !continuous
+            onTriggered: progress.now = Date.now()
+        }
         FrameAnimation {
-            id: frames
-            running: progress.visible && root.timer.running && root.tones.motionEnabled && !Style.reduced
-            onRunningChanged: if (running) progress.now = Date.now()
+            running: progress.animate && sampler.continuous
             onTriggered: progress.now = Date.now()
         }
     }

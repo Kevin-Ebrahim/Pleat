@@ -75,7 +75,7 @@ function circle(ctx, x, y, radius) {
     ctx.fill()
 }
 
-function draw(ctx, size, radius, colors, map, project, instant, points, saved, selected, hovered) {
+function draw(ctx, size, radius, colors, map, project, instant, points) {
     ctx.clearRect(0, 0, size, size)
     ctx.save()
     ctx.translate(size / 2, size / 2)
@@ -124,6 +124,13 @@ function draw(ctx, size, radius, colors, map, project, instant, points, saved, s
         ctx.fillStyle = Qt.alpha(colors.ink, 0.68)
         circle(ctx, p.x, p.y, 1.5)
     }
+    ctx.restore()
+}
+
+function drawHighlights(ctx, size, colors, points, saved, selected, hovered) {
+    ctx.clearRect(0, 0, size, size)
+    ctx.save()
+    ctx.translate(size / 2, size / 2)
     // Paint each halo once, with the hovered pin above its neighbours.
     const highlights = saved.filter(id => id !== selected && id !== hovered)
     if (selected && selected !== hovered) highlights.push(selected)
