@@ -462,6 +462,12 @@ echo '{"enabled":true}'
         self.wait_for(lambda: self.status()["widgets"][0]["active"] is False)
         self.assertFalse(self.status()["widgets"][0]["failed"])
 
+        # The watch must follow the replacement and pick up its next in-place edit.
+        helper.write_text(helper.read_text().replace("false", "true"))
+        self.expect(4, ["lamp"], False)
+        self.wait_for(lambda: self.status()["widgets"][0]["active"])
+        self.assertEqual((self.home / "calls").read_text().splitlines(), ["true", "false", "true"])
+
     def test_missing_package_recovers_and_executes_its_own_status_command(self):
         self.layout.write_text("islands: [{widgets: [lamp]}]\nwidgets: {lamp: {use: light}}")
         self.expect(1, ["audio", "network"], False, "no definition")
