@@ -7,7 +7,7 @@ use serde_json::{Value, json};
 use std::{
     collections::{BTreeMap, HashMap},
     env, fs,
-    io::{self, BufRead, BufReader, Seek, SeekFrom, Write},
+    io::{self, BufRead, BufReader, Read, Seek, SeekFrom, Write},
     os::unix::fs::MetadataExt,
     path::{Path, PathBuf},
     thread,
@@ -85,19 +85,6 @@ struct Summary {
 
 impl Session {
     fn record(&mut self, line: &[u8], zone: &TimeZone, first: Date) {
-        // Skip large message and tool payloads before allocating a JSON tree.
-        let prefix = String::from_utf8_lossy(&line[..line.len().min(256)]);
-        if ![
-            "token_count",
-            "turn_context",
-            "session_meta",
-            "task_started",
-        ]
-        .iter()
-        .any(|kind| prefix.contains(kind))
-        {
-            return;
-        }
         let Ok(row) = serde_json::from_slice::<Value>(line) else {
             return;
         };
@@ -226,15 +213,37 @@ impl Session {
         let mut line = Vec::new();
         loop {
             line.clear();
-            let n = reader.read_until(b'\n', &mut line)?;
-            // Leave a partially written event for the next poll.
-            if !line.ends_with(b"\n") {
-                break;
+            let mut n = reader.by_ref().take(256).read_until(b'\n', &mut line)?;
+            let prefix = String::from_utf8_lossy(&line);
+            let relevant = [
+                "token_count",
+                "turn_context",
+                "session_meta",
+                "task_started",
+            ]
+            .iter()
+            .any(|kind| prefix.contains(kind));
+
+            // Discard large tool and message payloads one buffer at a time.
+            while !line.ends_with(b"\n") {
+                if !relevant {
+                    line.clear();
+                }
+                let read = reader
+                    .by_ref()
+                    .take(8 * 1024)
+                    .read_until(b'\n', &mut line)?;
+                if read == 0 {
+                    // Leave a partially written event for the next poll.
+                    return Ok(());
+                }
+                n += read;
             }
-            self.record(&line, zone, first);
+            if relevant {
+                self.record(&line, zone, first);
+            }
             self.offset += n as u64;
         }
-        Ok(())
     }
 }
 
@@ -441,7 +450,9 @@ mod tests {
         let mut row = count(at, 30, 2);
         row["payload"]["rate_limits"] = json!({"limit_id":"codex","primary":{
             "window_minutes":10080,"used_percent":37.0,"resets_at":now.as_second()+60}});
-        writeln!(f, "bad line\n{row}").unwrap();
+        let message = json!({"type":"message","text":"x".repeat(20_000)});
+        row["payload"]["padding"] = json!("y".repeat(20_000));
+        writeln!(f, "bad line\n{message}\n{row}").unwrap();
         write!(f, "{}", count(at, 50, 5)).unwrap();
         let mut sessions = Sessions::new();
         let mut read = |time| sample(home.path(), &mut sessions, time, &TimeZone::UTC, None);
