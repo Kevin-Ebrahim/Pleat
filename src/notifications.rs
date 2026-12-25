@@ -10,6 +10,8 @@ use std::{
     time::{SystemTime, UNIX_EPOCH},
 };
 
+const PANEL_LIMIT: usize = 20;
+
 pub fn print_feed(metadata: bool) -> Result<ExitCode> {
     let dir = env::home_dir()
         .context("Missing home directory")?
@@ -91,17 +93,14 @@ fn feed(dir: &Path, now: f64, metadata: bool) -> Result<Value> {
     // on dismissal. Empty files from a later installation can coexist.
     if !modern {
         for (path, live) in [(dir.to_owned(), true), (dir.join("history"), false)] {
-            let entries = match fs::read_dir(path) {
+            let entries = match fs::read_dir(&path) {
                 Err(e) if e.kind() == io::ErrorKind::NotFound => continue,
                 result => result?,
             };
+            let mut candidates = Vec::new();
             for entry in entries {
-                let path = entry?.path();
-                let Some(key) = path
-                    .file_name()
-                    .and_then(|s| s.to_str())
-                    .and_then(|s| s.strip_suffix(".json"))
-                else {
+                let name = entry?.file_name();
+                let Some(key) = name.to_str().and_then(|s| s.strip_suffix(".json")) else {
                     continue;
                 };
                 let Some((time, id)) = key.split_once('-') else {
@@ -110,12 +109,21 @@ fn feed(dir: &Path, now: f64, metadata: bool) -> Result<Value> {
                 let (Ok(time), Ok(_)) = (time.parse::<u64>(), id.parse::<u32>()) else {
                     continue;
                 };
-                if let Ok(Some(row)) = read(&path)
-                    && row.is_object()
-                {
-                    rows.push(project(&row, key, time, live, metadata));
-                }
+                candidates.push((time, key.to_owned()));
             }
+            // Keys are unique within a directory. No older entry can displace
+            // its twenty valid neighbours, even after merging live and history.
+            candidates.sort_by_key(|(time, _)| std::cmp::Reverse(*time));
+            rows.extend(
+                candidates
+                    .into_iter()
+                    .filter_map(|(time, key)| {
+                        let row = read(&path.join(format!("{key}.json"))).ok()??;
+                        row.is_object()
+                            .then(|| project(&row, &key, time, live, metadata))
+                    })
+                    .take(PANEL_LIMIT),
+            );
         }
     }
     rows.sort_by_key(|r| std::cmp::Reverse(r["time"].as_u64()));
@@ -123,7 +131,7 @@ fn feed(dir: &Path, now: f64, metadata: bool) -> Result<Value> {
     rows.retain(|r| seen.insert(r["key"].as_str().unwrap().to_owned()));
     // A sticky popup can outlive the twenty newest messages.
     let has_live = rows.iter().any(|row| row["live"] == true);
-    rows.truncate(20);
+    rows.truncate(PANEL_LIMIT);
     let mut result = json!({"items": rows, "hasLive": has_live});
     if expiry.is_finite() {
         result["expiresAt"] = json!((expiry * 1000.).ceil() as u64);
@@ -187,6 +195,31 @@ mod tests {
         assert_eq!(rows.len(), 20);
         assert_eq!(rows[0]["key"], "21");
         assert_eq!(rows[19]["key"], "2");
+    }
+
+    #[test]
+    fn legacy_panel_fills_past_invalid_files_and_keeps_older_live_state() {
+        let home = tempfile::tempdir().unwrap();
+        let dir = home.path();
+        let history = dir.join("history");
+        fs::create_dir(&history).unwrap();
+        for time in 2..=22 {
+            fs::write(history.join(format!("{time}-1.json")), "{}").unwrap();
+        }
+        fs::write(history.join("24-1.json"), "{").unwrap();
+        fs::write(history.join("23-1.json"), "[]").unwrap();
+        fs::write(dir.join("1-1.json"), "{}").unwrap();
+        let data = feed(dir, 100000., true).unwrap();
+        let rows = data["items"].as_array().unwrap();
+        assert_eq!(rows.len(), 20);
+        assert_eq!(rows[19]["key"], "3-1");
+        assert!(rows.iter().all(|row| row["live"] == false));
+        assert_eq!(data["hasLive"], true);
+
+        fs::write(dir.join("22-1.json"), r#"{"summary":"Live"}"#).unwrap();
+        let data = feed(dir, 100000., false).unwrap();
+        assert_eq!(data["items"][0]["summary"], "Live");
+        assert_eq!(data["items"][19]["key"], "3-1");
     }
 
     #[test]
