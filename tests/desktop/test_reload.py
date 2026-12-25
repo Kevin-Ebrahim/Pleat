@@ -439,17 +439,20 @@ selection:
         self.expect(6, ["timer"], False)
         self.assertEqual(self.status()["widgets"][0]["icon"], "C")
 
-    def test_replacing_a_package_helper_refreshes_the_running_provider(self):
+    def test_missing_package_recovers_and_refreshes_its_helper_and_manifest(self):
+        self.layout.write_text("islands: [{widgets: [lamp]}]\nwidgets: {lamp: {use: light}}")
+        self.expect(1, ["audio", "network"], False, "no definition")
         package = self.home / "widgets/light"
         package.mkdir(parents=True)
-        (package / "widget.yaml").write_text('icon: L\naction: ["true"]\nstatus: [./read]\ninterval: 86400')
+        manifest = package / "widget.yaml"
+        manifest.write_text('icon: L\naction: ["true"]\nstatus: [./read]\ninterval: 86400\n')
+        self.expect(1, ["audio", "network"], False, "expected an executable")
         helper = package / "read"
         helper.write_text("""#!/bin/sh
 echo true >> "$HOME/calls"
 echo '{"enabled":true}'
 """)
         helper.chmod(0o755)
-        self.layout.write_text("islands: [{widgets: [lamp]}]\nwidgets: {lamp: {use: light}}")
         self.expect(2, ["lamp"], False)
         self.wait_for(lambda: self.status()["widgets"][0]["active"])
 
@@ -462,25 +465,10 @@ echo '{"enabled":true}'
         self.wait_for(lambda: self.status()["widgets"][0]["active"] is False)
         self.assertFalse(self.status()["widgets"][0]["failed"])
 
-    def test_missing_package_recovers_and_executes_its_own_status_command(self):
-        self.layout.write_text("islands: [{widgets: [lamp]}]\nwidgets: {lamp: {use: light}}")
-        self.expect(1, ["audio", "network"], False, "no definition")
-        package = self.home / "widgets/light"
-        package.mkdir(parents=True)
-        manifest = package / "widget.yaml"
-        manifest.write_text('icon: L\naction: ["true"]\nstatus: [./read]\n')
-        self.expect(1, ["audio", "network"], False, "expected an executable")
-        helper = package / "read"
-        helper.write_text("""#!/bin/sh
-echo '{"enabled":true}'
-""")
-        helper.chmod(0o755)
-        self.expect(2, ["lamp"], False)
-        self.wait_for(lambda: self.status()["widgets"][0]["active"])
         manifest.write_text("icon: [")
-        self.expect(2, ["lamp"], False, "widget.yaml")
+        self.expect(3, ["lamp"], False, "widget.yaml")
         manifest.write_text('icon: B\naction: ["true"]\n')
-        self.expect(3, ["lamp"], False)
+        self.expect(4, ["lamp"], False)
 
     def test_reordering_and_styling_do_not_restart_a_provider(self):
         widget = self.home / "widgets/reading.yaml"
@@ -502,19 +490,6 @@ status: [sh, -c, 'echo probe >> "$HOME/calls" && echo ''{"enabled":true}''']
         self.expect(4, ["audio", "reading"], False)
         self.wait_for(lambda: "replacement" in calls.read_text())
         self.assertEqual(calls.read_text().splitlines(), ["probe", "replacement"])
-
-    def test_night_light_status_without_temperature(self):
-        self.layout.write_text("""
-islands: [{widgets: [night-light]}]
-widgets:
-  night-light:
-    status: [echo, '{"enabled":true}']
-""")
-        self.expect(2, ["night-light"], False)
-        self.wait_for(lambda: self.status()["widgets"][0]["active"])
-        widget = self.status()["widgets"][0]
-        self.assertFalse(widget["failed"])
-        self.assertNotIn("value", widget)
 
     def test_empty_definition_keeps_open_panel_and_reading(self):
         widget = self.home / "widgets/reader.yaml"
@@ -554,6 +529,13 @@ widgets:
         self.assertEqual(self.status()["widgets"][0]["value"], 4000)
         self.layout.write_text(original)
         self.expect(2, ["night-light"], False)
+
+        self.layout.write_text(original.replace(',"temperature":4000', ''))
+        self.expect(3, ["night-light"], False)
+        self.wait_for(lambda: self.status()["widgets"][0]["active"])
+        widget = self.status()["widgets"][0]
+        self.assertFalse(widget["failed"])
+        self.assertNotIn("value", widget)
 
     def test_failed_slider_write_preserves_the_newest_preview(self):
         self.check_slider_write()

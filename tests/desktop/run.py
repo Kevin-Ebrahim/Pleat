@@ -1,5 +1,6 @@
 """Require complete desktop coverage in CI and release builds."""
 
+import argparse
 import io
 import os
 import sys
@@ -61,9 +62,19 @@ def report_timings(elapsed, timings):
 
 
 def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--shard", nargs=2, type=int, metavar=("INDEX", "COUNT"),
+                        help="run one zero-based partition of the desktop suite")
+    args = parser.parse_args()
     start = time.monotonic()
     suite = unittest.defaultTestLoader.discover(str(Path(__file__).resolve().parents[1]))
     tests = list(cases(suite))
+    if args.shard:
+        index, total = args.shard
+        if not 0 <= index < total:
+            parser.error("expected 0 <= INDEX < COUNT")
+        print(f"Desktop shard {index + 1}/{total} of {len(tests)} tests", flush=True)
+        tests = tests[index::total]
     if not tests:
         raise SystemExit("Desktop verification requires a nonempty run.")
     count = os.getenv("PLEAT_TEST_WORKERS", "4")

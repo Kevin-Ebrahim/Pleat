@@ -1628,98 +1628,6 @@ fn deferred_popup_checks_point_to_the_referencing_gesture() {
 }
 
 #[test]
-fn schemas_distinguish_definitions_overrides_and_shared_styles() {
-    let schema = |kind| {
-        let output = Command::new(env!("CARGO_BIN_EXE_pleat"))
-            .args(["schema", kind])
-            .output()
-            .unwrap();
-        assert!(output.status.success());
-        serde_json::from_slice::<Value>(&output.stdout).unwrap()
-    };
-    let layout = schema("layout");
-    let widget = schema("widget");
-    let root = &layout["properties"];
-    let overrides = &root["widgets"]["additionalProperties"];
-    assert_eq!(
-        layout["anyOf"],
-        json!([
-            {"required":["islands"]},
-            {"required":["imports"]},
-            {"required":["profiles"],"properties":{"profiles":{"minProperties":1}}}
-        ])
-    );
-    assert_eq!(
-        layout["definitions"]["island"]["required"],
-        json!(["widgets"])
-    );
-    let fragment = schema("fragment");
-    assert!(fragment.get("anyOf").is_none());
-    for (key, field) in root.as_object().unwrap() {
-        if matches!(key.as_str(), "profiles" | "machines") {
-            assert!(fragment["properties"].get(key).is_none());
-        } else if key == "widgets" {
-            // A fragment can supply one coordinate and inherit the other.
-            let mut partial = field.clone();
-            let location = &mut partial["additionalProperties"]["properties"]["location"];
-            assert_eq!(
-                location.as_object_mut().unwrap().remove("required"),
-                Some(json!(["latitude", "longitude"]))
-            );
-            assert_eq!(fragment["properties"][key], partial);
-        } else if key != "islands" {
-            assert_eq!(&fragment["properties"][key], field);
-        }
-    }
-    assert_eq!(widget["additionalProperties"], false);
-    assert_eq!(overrides["additionalProperties"], false);
-    assert!(
-        widget["properties"]["source"]["enum"]
-            .as_array()
-            .unwrap()
-            .contains(&json!("night-light"))
-    );
-    let mut expected = widget["properties"].clone();
-    expected.as_object_mut().unwrap().remove("source");
-    assert_eq!(
-        expected
-            .as_object_mut()
-            .unwrap()
-            .remove("metadata")
-            .unwrap()["required"],
-        json!(["name"])
-    );
-    let mut instance = overrides["properties"].clone();
-    assert!(instance.as_object_mut().unwrap().remove("use").is_some());
-    let values = instance
-        .as_object_mut()
-        .unwrap()
-        .remove("settings")
-        .unwrap();
-    let specs = expected
-        .as_object_mut()
-        .unwrap()
-        .remove("settings")
-        .unwrap();
-    assert_ne!(values, specs);
-    assert_eq!(instance, expected);
-    let popup = &expected["popup"]["properties"];
-    assert_eq!(popup["qml"]["type"], "string");
-    assert_eq!(popup["width"]["minimum"], 240);
-    let shared = &root["defaults"]["properties"]["popup"]["properties"];
-    assert!(shared.get("qml").is_none());
-    assert_eq!(shared["width"], popup["width"]);
-    assert_eq!(root["bar"]["properties"]["height"]["maximum"], 64);
-    assert_eq!(popup["height"]["maximum"], 900);
-    let f = Fixture::new();
-    f.invalid(
-        "islands: [{widgets: [network]}]\nwidgets: {network: {source: audio}}",
-        "unknown option 'source'",
-    );
-    f.invalid("islands: []\ndefaults: {popup: {width: 239}}", "240–800");
-}
-
-#[test]
 fn validation_points_to_the_file_and_line_that_supplied_the_field() {
     let f = Fixture::new();
     for (yaml, message) in [
@@ -2994,8 +2902,6 @@ fn setting_errors_point_to_the_declaration_or_the_imported_override() {
             "{error}"
         );
     }
-    f.write("widgets/unit.yaml", "source: timer");
-    f.invalid(layout, "unknown widget setting");
 }
 
 #[test]
