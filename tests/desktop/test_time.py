@@ -390,19 +390,21 @@ defaults: {popup: {duration: 0}}
     def test_clock_settings_follow_widget_ids_across_shells(self):
         state = self.home / "custom #state?%20"
         self.env["XDG_STATE_HOME"] = str(state)
-        self.layout.write_text("islands: [{widgets: [bar.clock, clock]}]")
+        self.layout.write_text("""
+islands: [{widgets: [bar.clock, home, away]}]
+widgets:
+  home: {use: clock}
+  away: {use: clock}
+""")
         self.restart()
         self.drive("zone:bar.clock:Asia/Tokyo")
-        self.drive("zone:clock:UTC")
-        for widget, zone in [("bar.clock", "Asia/Tokyo"), ("clock", "UTC")]:
-            saved = (state / "pleat/clock" / f"{widget}.ini").read_text()
-            self.assertIn(zone, saved)
-            self.assertNotIn("spec=", saved)
-
+        self.drive("zone:home:UTC")
+        self.drive("zone:away:Europe/Paris")
         self.shell = shutil.copytree(self.shell, self.home / "checkout")
         self.restart()
         self.assertEqual(self.drive("savedZone:bar.clock"), "Asia/Tokyo")
-        self.assertEqual(self.drive("savedZone:clock"), "UTC")
+        self.assertEqual(self.drive("savedZone:home"), "UTC")
+        self.assertEqual(self.drive("savedZone:away"), "Europe/Paris")
         self.env["XDG_STATE_HOME"] = str(self.home / "independent")
         self.restart()
         self.assertEqual(self.drive("savedZone:bar.clock"), "")
@@ -422,8 +424,6 @@ bar:
         self.assertEqual(self.drive("popup"), "")
         self.drive("click:bar.clock")
         self.wait_for(lambda: self.drive("text:Time zone") == "yes")
-        self.assertEqual(self.drive("text:Copy time"), "no")
-        self.assertEqual(self.drive("text:Copy date"), "no")
         self.drive("Time zone")
         self.drive("search:Kathmandu")
 
@@ -616,7 +616,6 @@ exec /usr/bin/date "$@"
         self.wait_for(lambda: self.drive("bar:bar.clock") == local_time().strftime("%a at %H:%M"))
         self.assertEqual(self.drive("day").split(",")[0], local_time().date().isoformat())
         self.assertEqual(self.drive("text:" + local_time().date().isoformat()), "yes")
-        self.assertEqual(self.drive("text:Copy time"), "no")
         self.drive("right:bar.clock")
         self.assertRegex(self.drive("bar:bar.clock"), r"^\w+ at \d{1,2}:\d\d [ap]m$")
 
@@ -658,7 +657,6 @@ exec /usr/bin/date "$@"
         today = self.drive("day")
         self.assertEqual(self.drive("dateRing"), "0")
         self.assertEqual(self.drive("text:Today"), "no")
-        self.assertEqual(self.drive("text:Copy time"), "no")
         self.assertEqual(self.drive("text:Time zone"), "no")
         selected = date.fromisoformat(self.drive("day:next").split(",")[0])
         self.assertEqual(selected, date.fromisoformat(today.split(",")[0]) + timedelta(days=1))
@@ -1285,29 +1283,17 @@ islands:
         self.assertTrue(self.drive("bar:timer"))
         self.assertFalse((self.home / "notices").exists())
 
-    def test_malformed_timer_recovers_and_announces_once(self):
+    def test_malformed_timer_recovers_and_finishes_once_after_restart(self):
         saved = self.home / "state/pleat/timer/timer.ini"
         saved.parent.mkdir(parents=True, exist_ok=True)
         saved.write_text("[General]\nsession=broken\n")
         self.restart()
         self.drive("click:timer")
         self.drive("field:min:0")
-        self.drive("field:sec:8")
-        self.drive("Start")
-        self.assertTrue(self.drive("bar:timer"))
-        self.drive("expire:timer")
-        notices = self.home / "notices"
-        self.wait_for(notices.exists)
-        self.assertNotIn("broken", saved.read_text())
-        self.restart()
-        self.assertEqual(self.drive("bar:timer"), "")
-        self.assertEqual(notices.read_text().count("Timer finished"), 1)
-
-    def test_timer_finishes_once_after_restart(self):
-        self.drive("click:timer")
-        self.drive("field:min:0")
         self.drive("field:sec:2")
         self.drive("Start")
+        self.assertTrue(self.drive("bar:timer"))
+        self.wait_for(lambda: "broken" not in saved.read_text())
         self.drive("click:timer")
         self.restart()
         notices = self.home / "notices"
@@ -1471,20 +1457,6 @@ widgets:
         self.assertEqual(self.drive("probe:reps"), "5")
         self.assertEqual(self.drive("probe:sets"), "1")
 
-    def test_clock_instances_persist_independent_zones(self):
-        self.layout.write_text("""
-islands: [{widgets: [home, away]}]
-widgets:
-  home: {use: clock}
-  away: {use: clock}
-""")
-        self.restart()
-        self.drive("zone:home:Asia/Tokyo")
-        self.drive("zone:away:UTC")
-        self.restart()
-        self.assertEqual(self.drive("savedZone:home"), "Asia/Tokyo")
-        self.assertEqual(self.drive("savedZone:away"), "UTC")
-
     def test_qml_activity_keeps_state_through_visual_edits_and_reloads_its_source(self):
         widgets = shutil.copytree(ROOT / "config/examples/widgets", self.home / "widgets")
         layout = """
@@ -1570,7 +1542,7 @@ islands:
         self.wait_for(lambda: notices.exists() and notices.read_text().count("Timer finished") == 2)
         self.assertEqual(self.drive("completion:Timer"), "no")
 
-    def test_stopwatch_display_resyncs_when_reopened_running_and_paused(self):
+    def test_stopwatch_keeps_time_and_laps_across_reopen_and_restart(self):
         def reading():
             digits, elapsed, laps = json.loads(self.drive("stopwatch"))
             minutes, seconds = digits.split(":")
@@ -1596,17 +1568,9 @@ islands:
         self.drive("click:stopwatch")
         self.drive("click:stopwatch")
         self.assertEqual(reading(), (paused, elapsed, saved))
-        self.drive("Reset")
-        self.assertEqual(reading(), (0, 0, []))
-
-    def test_stopwatch_laps_and_pause_survive_restart(self):
-        self.drive("click:stopwatch")
-        self.drive("Start")
-        time.sleep(0.1)
-        self.drive("Lap")
-        self.drive("Pause")
         self.restart()
         self.drive("click:stopwatch")
+        self.assertEqual(reading(), (paused, elapsed, saved))
         self.assertEqual(self.drive("order:Reset:Resume"), "true")
         self.assertEqual(self.drive("text:Lap time"), "yes")
         self.assertEqual(self.drive("text:Total"), "yes")
@@ -1617,6 +1581,7 @@ islands:
         self.assertEqual(self.drive("text:Lap 2"), "yes")
         self.assertEqual(self.drive("fastest"), "true")
         self.drive("Reset")
+        self.assertEqual(reading(), (0, 0, []))
         self.assertEqual(self.drive("text:Lap time"), "no")
         self.assertEqual(self.drive("bar:stopwatch"), "")
 

@@ -91,7 +91,7 @@ ShellRoot {
         property var actions: [
 """ + ",\n".join("() => { " + step + " }" for step in steps) + """
         ]
-        interval: 120; running: true; repeat: true
+        interval: 16; running: true; repeat: true
         onTriggered: {
             if (light.busy || light.probe.running) return
             if (index >= actions.length) Qt.quit()
