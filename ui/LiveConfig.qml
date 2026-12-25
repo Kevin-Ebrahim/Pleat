@@ -208,10 +208,11 @@ QtObject {
         delegate: FileView {
             required property string modelData
             path: modelData
+            // The validator reads the layout. Watches also cover binary helpers and images.
+            preload: false
             printErrors: false
             watchChanges: true
             onFileChanged: {
-                reload()
                 // The name is published after the palette directory swap. The
                 // new colors are complete, and the old file watch is obsolete.
                 if (modelData.endsWith("/omarchy/current/theme.name")) {
