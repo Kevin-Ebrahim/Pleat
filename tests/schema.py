@@ -76,6 +76,23 @@ class Conformance(unittest.TestCase):
         self.check("fragment", {"bar": {"background": ["red"]}}, False)
         self.check("fragment", {"defaults": {"popup": {"qml": "Panel.qml"}}}, False)
         self.check("widget", {"source": "audio"}, True)
+        self.check("widget", {"source": "night-light"}, True, runtime=False)
+        self.check("widget", {"source": "audio", "unknown": True}, False)
+        self.check("fragment", {"widgets": {"audio": {"unknown": True}}}, False)
+        self.check("fragment", {"profiles": {"desk": "base.yaml"}}, False)
+        self.check("fragment", {"machines": {"host": "desk"}}, False)
+        for width, height, valid in [(240, 900, True), (239, 900, False), (240, 901, False)]:
+            popup = {"popup": {"width": width, "height": height}}
+            self.check("layout", {"islands": [SYSTEM], "defaults": popup}, valid)
+            self.check("widget", {"source": "audio", **popup}, valid)
+
+        # Only a fragment can inherit the other half of a location.
+        partial = {"widgets": {"weather": {"location": {"latitude": -26.2}}}}
+        self.check("layout", {"islands": [{"widgets": ["weather"]}], **partial}, False)
+        self.check("fragment", partial, True, base={
+            "islands": [{"widgets": ["weather"]}],
+            "widgets": {"weather": {"location": {"latitude": 0, "longitude": 28.04}}},
+        })
         for metrics, valid in ((["cpu", "gpu"], True), (["disk"], False), ([], False), (["ram", "ram"], False)):
             self.check("widget", {"source": "resources", "metrics": metrics}, valid)
         self.check("widget", {"source": "typo"}, False)
