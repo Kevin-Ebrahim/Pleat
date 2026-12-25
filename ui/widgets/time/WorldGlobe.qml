@@ -88,18 +88,31 @@ Column {
         readonly property double instant: root.panel.instant
         readonly property var pins: root.points
         readonly property var saved: root.panel.order
-        readonly property string selected: root.selected
-        readonly property string hovered: root.hovered
         readonly property var tones: root.tones
         onInstantChanged: requestPaint()
         onPinsChanged: requestPaint()
-        onSavedChanged: requestPaint()
-        onSelectedChanged: requestPaint()
-        onHoveredChanged: requestPaint()
         onTonesChanged: requestPaint()
         onVisibleChanged: if (visible) requestPaint()
         onPaint: Globe.draw(getContext("2d"), width, root.radius, tones, root.terrain, root.project,
-                            instant, pins, saved, selected, hovered)
+                            instant, pins)
+
+        // Hover changes the markers without repainting the terrain or daylight.
+        Canvas {
+            anchors.fill: parent
+            antialiasing: true
+            readonly property var pins: disk.pins
+            readonly property var saved: disk.saved
+            readonly property string selected: root.selected
+            readonly property string hovered: root.hovered
+            readonly property var tones: disk.tones
+            onPinsChanged: requestPaint()
+            onSavedChanged: requestPaint()
+            onSelectedChanged: requestPaint()
+            onHoveredChanged: requestPaint()
+            onTonesChanged: requestPaint()
+            onVisibleChanged: if (visible) requestPaint()
+            onPaint: Globe.drawHighlights(getContext("2d"), width, tones, pins, saved, selected, hovered)
+        }
         MouseArea {
             id: drag
             anchors.fill: parent
