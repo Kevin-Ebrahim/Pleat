@@ -5,10 +5,10 @@ import shutil
 import subprocess
 
 from .pleat_cli import ROOT, snapshot
-from .sway import SwayTest
+from .sway import OffscreenTest
 
 
-class PanelScrollTest(SwayTest):
+class PanelScrollTest(OffscreenTest):
     def test_lists_and_menus_follow_page_speed_and_live_changes(self):
         layout = self.home / "pleat.yaml"
         layout.write_text("trackpad_speed: 3\nislands: [{widgets: [audio]}]")

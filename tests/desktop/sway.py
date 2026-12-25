@@ -1,4 +1,4 @@
-"""Run Quickshell against a private headless Sway display."""
+"""Run isolated Quickshell fixtures offscreen or on a private Sway display."""
 
 import os
 import shutil
@@ -11,8 +11,19 @@ from pathlib import Path
 from .pleat_cli import ROOT
 
 
-@unittest.skipUnless(shutil.which("qs") and shutil.which("sway"), "requires Quickshell and Sway")
-class SwayTest(unittest.TestCase):
+@unittest.skipUnless(shutil.which("qs"), "requires Quickshell")
+class OffscreenTest(unittest.TestCase):
+    def setUp(self):
+        self.home = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.env = {
+            "PATH": os.environ["PATH"], "HOME": str(self.home), "LANG": "C.UTF-8",
+            "XDG_RUNTIME_DIR": str(self.home),
+            "QT_QUICK_BACKEND": "software", "QT_QPA_PLATFORM": "offscreen",
+        }
+
+
+@unittest.skipUnless(shutil.which("sway"), "requires Sway")
+class SwayTest(OffscreenTest):
     def start(self, *args):
         process = subprocess.Popen(args, cwd=ROOT, env=self.env, stdout=self.log, stderr=self.log)
         self.addCleanup(process.wait, 5)
@@ -34,13 +45,9 @@ class SwayTest(unittest.TestCase):
         self.fail(f"Timed out waiting for {predicate}\n{(self.home / 'test.log').read_text()}")
 
     def setUp(self):
-        self.home = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        super().setUp()
         self.log = self.enterContext((self.home / "test.log").open("w"))
-        self.env = {
-            "PATH": os.environ["PATH"], "HOME": str(self.home), "LANG": "C.UTF-8",
-            "XDG_RUNTIME_DIR": str(self.home), "WLR_BACKENDS": "headless",
-            "WLR_RENDERER": "pixman", "QT_QUICK_BACKEND": "software", "QT_QPA_PLATFORM": "wayland",
-        }
+        self.env.update(WLR_BACKENDS="headless", WLR_RENDERER="pixman", QT_QPA_PLATFORM="wayland")
         sway = self.home / "sway.conf"
         sway.write_text("output HEADLESS-1 mode 1280x720\nxwayland disable\n")
         self.start("sway", "-c", sway)
