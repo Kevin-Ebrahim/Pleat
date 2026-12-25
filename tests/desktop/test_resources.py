@@ -14,8 +14,15 @@ class ResourceTest(SwayTest):
 islands: [{widgets: [resources, cpu, ram, gpu]}]
 defaults: {popup: {duration: 0}}
 """)
-        self.env.update(PATH=f"{self.home}:{self.env['PATH']}", PLEAT_EXECUTABLE=str(ROOT / "pleat"),
-                        OMARCHY_PATH=str(self.home))
+        # Each link resolves only while its real ranking process is alive.
+        reader = self.home / "reader"
+        reader.write_text("""#!/bin/sh
+if [ "$2" = --apps ]; then ln -sfn "/proc/$$" "$HOME/rank-$3"; fi
+exec "$PLEAT_BIN" "$@"
+""")
+        reader.chmod(0o755)
+        self.env.update(PATH=f"{self.home}:{self.env['PATH']}", PLEAT_EXECUTABLE=str(reader),
+                        PLEAT_BIN=str(ROOT / "pleat"), OMARCHY_PATH=str(self.home))
         launcher = self.home / "omarchy-launch-tui"
         launcher.write_text('#!/bin/sh\necho "$1" >> "$HOME/launched"\n')
         launcher.chmod(0o755)
@@ -110,6 +117,9 @@ defaults: {popup: {duration: 0}}
             }
         """))
 
+        def polling():
+            return {link.name for link in self.home.glob("rank-*") if link.exists()}
+
         def launch():
             self.host = self.start("qs", "-n", "-p", ui)
             self.wait_for(lambda: self.ipc("status").returncode == 0)
@@ -152,9 +162,11 @@ defaults: {popup: {duration: 0}}
                              ("ram", "Resident memory by app")):
             click("dial:" + key)
             expect(heading)
+            self.wait_for(lambda: polling() == {"rank-" + key})
             self.assertEqual(self.ipc("drive", "launcher").stdout.strip(), launcher_y)
         self.assertEqual(self.ipc("drive", "apps").stdout.strip(), "ready")
         click("tab:History")
+        self.wait_for(lambda: not polling())
         click("range:5 minutes")
         self.assertEqual(self.ipc("drive", "icon:Pause").stdout.strip(), "󰏤")
         click("pause:Pause")

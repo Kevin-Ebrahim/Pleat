@@ -272,9 +272,10 @@ to follow new readings. Pleat keeps this history in memory until it exits.
 
 **Apps** lists the top three apps for the selected resource. Expand the
 list to see up to ten. Pleat groups processes by name. It takes an initial
-reading for each dial when the panel opens, refreshes the lists while
-**Apps** is visible and discards them when the panel closes. GPU rankings
-require per-process engine times from the driver.
+reading for each dial when the panel opens and refreshes only the list
+you can see. When you switch dials, the last reading stays visible
+until the next one arrives. Closing the panel clears the lists. GPU
+rankings require per-process engine times from the driver.
 
 Open the gear and choose **Solo** to give a resource its own percentage
 on the bar. Choose **Group** for two or more resources to share dials.

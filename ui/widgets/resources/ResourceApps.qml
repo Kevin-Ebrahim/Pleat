@@ -15,7 +15,7 @@ Column {
     onVisibleChanged: if (!visible) expanded = false
     spacing: 11
 
-    // Prime each dial once on panel open. Only poll while Apps is visible.
+    // Prime each dial once on panel open, then poll only the visible list.
     // A new reader needs two samples, so keep the last complete list meanwhile.
     Instantiator {
         model: root.source.metrics
@@ -23,7 +23,8 @@ Column {
             id: reader
             required property string modelData
             command: [ResourceFeed.executable, "resource-feed", "--apps", modelData]
-            running: root.source.members.includes(modelData) && (root.visible || !root.samples[modelData])
+            running: root.source.members.includes(modelData)
+                && (!root.samples[modelData] || (root.visible && root.metric === modelData))
             stdout: SplitParser {
                 onRead: data => {
                     if (!data.trim()) return
