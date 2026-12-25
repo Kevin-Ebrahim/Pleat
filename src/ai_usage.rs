@@ -97,10 +97,17 @@ struct Session {
     summary: Summary,
 }
 
+#[derive(Serialize, Deserialize)]
+struct QuotaWindow {
+    minutes: u64,
+    reset: i64,
+    left: f64,
+}
+
 #[derive(Default, Serialize, Deserialize)]
 struct Summary {
     days: BTreeMap<Date, Day>,
-    limits: Option<(Timestamp, Vec<Value>)>,
+    limits: Option<(Timestamp, Vec<QuotaWindow>)>,
 }
 
 impl Session {
@@ -149,7 +156,11 @@ impl Session {
                     let minutes = w["window_minutes"].as_u64()?;
                     let reset = w["resets_at"].as_i64()?;
                     let left = (100.0 - w["used_percent"].as_f64()?).clamp(0., 100.);
-                    Some(json!({"minutes":minutes,"reset":reset,"left":left}))
+                    Some(QuotaWindow {
+                        minutes,
+                        reset,
+                        left,
+                    })
                 })
                 .collect();
             if !windows.is_empty() {
@@ -343,11 +354,7 @@ fn sample(
     let limits: Vec<_> = latest
         .into_iter()
         .flat_map(|(_, windows)| windows)
-        .filter(|w| {
-            w["reset"]
-                .as_i64()
-                .is_some_and(|reset| reset > now.as_second())
-        })
+        .filter(|w| w.reset > now.as_second())
         .collect();
     json!({"days":days,"limits":limits,"partial":partial,"observed":latest.map(|(at,_)|at.as_second())})
 }
@@ -485,6 +492,58 @@ mod tests {
         assert_eq!(moved["days"][6]["sessions"], 1);
         assert_eq!(moved["days"][6]["tokens"], 55);
         assert_eq!(moved["limits"], json!([]));
+    }
+
+    #[test]
+    fn damaged_quota_cache_falls_back_to_the_log() {
+        use std::os::unix::fs::PermissionsExt;
+        let home = tempfile::tempdir().unwrap();
+        let dir = home.path().join("sessions");
+        fs::create_dir(&dir).unwrap();
+        fs::set_permissions(home.path(), fs::Permissions::from_mode(0o700)).unwrap();
+        let at = "2026-01-01T23:00:00Z";
+        let now: Timestamp = at.parse().unwrap();
+        let mut row = count(at, 20, 2);
+        row["payload"]["rate_limits"] = json!({"primary":{
+            "window_minutes":300,"used_percent":10.0,"resets_at":now.as_second()+60}});
+        fs::write(dir.join("active.jsonl"), format!("{row}\n")).unwrap();
+        let restart = || {
+            let mut sessions = Sessions::new();
+            let mut cache = cache::Cache::open(home.path(), now, &TimeZone::UTC).unwrap();
+            let data = sample(
+                home.path(),
+                &mut sessions,
+                now,
+                &TimeZone::UTC,
+                Some(&mut cache),
+            );
+            cache.save(&sessions).unwrap();
+            data
+        };
+        let expected = restart();
+        assert_eq!(expected["limits"][0]["left"], 90.);
+        let path = home.path().join("pleat-ai-usage-v1.json");
+        let original = fs::read_to_string(&path).unwrap();
+        let (checksum, original): (String, Value) = serde_json::from_str(&original).unwrap();
+        for (field, value, intact) in [
+            ("left", json!(19), false),
+            ("left", json!(190), true),
+            ("left", Value::Null, true),
+            ("minutes", json!(0), true),
+            ("reset", json!(-1), true),
+        ] {
+            let mut data = original.clone();
+            let summary = data.as_object_mut().unwrap().values_mut().next().unwrap();
+            summary["limits"][1][0][field] = value;
+            let payload = serde_json::to_vec(&data).unwrap();
+            let digest = if intact {
+                pleat::sha256_hex(&payload)
+            } else {
+                checksum.clone()
+            };
+            fs::write(&path, serde_json::to_vec(&(digest, &data)).unwrap()).unwrap();
+            assert_eq!(restart(), expected);
+        }
     }
 
     #[test]

@@ -2,6 +2,7 @@
 //! turn IDs, message contents or the parser state needed to continue a turn.
 use super::{Revision, Sessions, Summary};
 use jiff::{Timestamp, tz::TimeZone};
+use serde_json::value::RawValue;
 use std::{
     collections::HashMap,
     fs, io,
@@ -44,7 +45,14 @@ impl Cache {
                     && m.len() <= MAX_BYTES as u64
             })
             .and_then(|_| fs::read(&path).ok())
-            .and_then(|bytes| serde_json::from_slice(&bytes).ok())
+            .and_then(|bytes| {
+                // A changed quota can still look valid. Check the original bytes before parsing.
+                let (checksum, data): (&str, &RawValue) = serde_json::from_slice(&bytes).ok()?;
+                if pleat::sha256_hex(data.get().as_bytes()) != checksum {
+                    return None;
+                }
+                serde_json::from_str(data.get()).ok()
+            })
             .unwrap_or_default();
         Some(Self {
             path,
@@ -68,7 +76,14 @@ impl Cache {
 
     pub(super) fn restore(&mut self, path: &Path, revision: Revision) -> Option<Summary> {
         let summary = self.previous.remove(&self.key(revision))?;
-        // A damaged number can still be valid JSON. Check it against the model totals.
+        if let Some((_, windows)) = &summary.limits
+            && (!(1..=2).contains(&windows.len())
+                || windows
+                    .iter()
+                    .any(|w| w.minutes == 0 || w.reset <= 0 || !(0.0..=100.0).contains(&w.left)))
+        {
+            return None;
+        }
         for day in summary.days.values() {
             let tokens: u128 = day.models.values().map(|m| u128::from(m.tokens)).sum();
             if day.cached > day.input || tokens != u128::from(day.input) + u128::from(day.output) {
@@ -90,8 +105,15 @@ impl Cache {
         let mut remaining = &mut bytes[..];
         serde_json::to_writer(&mut remaining, &current)?;
         let len = MAX_BYTES - remaining.len();
+        let data = &bytes[..len];
+        let checksum = pleat::sha256_hex(data);
         let mut tmp = tempfile::NamedTempFile::new_in(self.path.parent().unwrap())?;
-        tmp.write_all(&bytes[..len])?;
+        write!(tmp, r#"["{checksum}","#)?;
+        tmp.write_all(data)?;
+        tmp.write_all(b"]")?;
+        if tmp.as_file().metadata()?.len() > MAX_BYTES as u64 {
+            return Ok(());
+        }
         tmp.persist(self.path)?;
         Ok(())
     }
