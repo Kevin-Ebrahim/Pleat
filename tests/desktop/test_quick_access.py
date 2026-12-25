@@ -115,16 +115,32 @@ islands: [{widgets: [quick-access]}]
                         if (hit) return hit
                     }
                 }
+                function decodedEdge(item) {
+                    if (item instanceof QuickImage && item.status === Image.Ready)
+                        return Math.max(item.implicitWidth, item.implicitHeight)
+                    return Math.max(0, ...item.children.map(decodedEdge))
+                }
+                function viewer() {
+                    return sheet.page.item.children.find(item => item instanceof QuickPreview && item.large)
+                }
+                if (name === "sharp") {
+                    const image = viewer()
+                    const edge = image?.visible && !image.loading && !image.failed && decodedEdge(image)
+                    return edge > 300 && edge <= 640 ? "ready" : "waiting"
+                }
                 const target = name === "bar" || name === "right" ? slot : find(panel.popup.currentPage?.item)
                 if (!target || (target !== slot && (sheet?.progress !== 1 || panel.popup.fold !== 1))) return "waiting"
+                if (name.startsWith("select-loaded:") && !sheet.page.item.wallpapers && decodedEdge(target) > 300)
+                    return "oversized thumbnail"
                 if (name === "poster") return target.player ? "player" : target.poster?.duration ?? ""
                 if (name === "wall-2") return String(target.mapToItem(sheet, 0, 0).x)
                 keys.mouseClick(target, target.width / 2, target.height / 2,
                                 right ? Qt.RightButton : Qt.LeftButton)
                 if (name.startsWith("select-loaded:")) {
-                    // A decoded thumbnail must be usable immediately without another image load.
-                    const preview = sheet.page.item.children.find(item => item instanceof QuickPreview && item.large)
-                    if (!preview || preview.entry.label !== target.entry.label || preview.loading || preview.failed) return "loading"
+                    // Have pixels ready for the first frame of the transition.
+                    const preview = viewer()
+                    if (!preview || preview.entry.label !== target.entry.label || preview.failed
+                            || !decodedEdge(preview)) return "loading"
                     name = "Set wallpaper"
                     return !sheet.page.item.wallpapers || find(sheet) ? "ready" : "loading"
                 }
@@ -164,6 +180,7 @@ islands: [{widgets: [quick-access]}]
         self.wait_for(lambda: drive("copied") == str(pictures / "Screenshot #1.webp"))
         self.assertEqual(paste("image/webp"), demo.read_bytes())
         select_loaded("Screenshot #1")
+        self.wait_for(lambda: drive("sharp") == "ready")
         check_folder(pictures)
         click("Next")
         check_folder(nested)

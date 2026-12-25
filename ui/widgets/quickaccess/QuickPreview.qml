@@ -10,6 +10,7 @@ Rectangle {
     property bool large: false
     property bool showDuration: !large
     property bool fullSize: large
+    property bool thumbnailWhileLoading: false
     property bool playable: large && !!entry?.video
     readonly property url file: entry ? StatePath.fileUrl(entry.value) : ""
     readonly property string posterKey: entry?.video ? QuickPosters.key(entry) : ""
@@ -72,27 +73,32 @@ Rectangle {
     Item {
         parent: root.software ? root : mask.contentItem
         anchors.fill: parent
-        QuickImage {
-            id: still
+        component Frame: QuickImage {
             anchors.centerIn: parent
             anchors.alignWhenCentered: false
-            // Scale from the decoded dimensions. Scaling a rounded fit can leave a gap at the edge.
-            readonly property bool crop: !root.large && fullSize
-            width: crop ? implicitWidth : parent.width
-            height: crop ? implicitHeight : parent.height
-            scale: crop && width > 0 && height > 0
-                ? Math.max(parent.width / width, parent.height / height) : 1
+            scale: {
+                if (!width || !height) return 1
+                const xScale = parent.width / width
+                const yScale = parent.height / height
+                return root.large ? Math.min(xScale, yScale) : Math.max(xScale, yScale)
+            }
+        }
+        // Reuse the grid tile until the selected screenshot is sharp.
+        Frame {
+            entry: root.thumbnailWhileLoading && still.status === Image.Loading ? root.entry : null
+            fullSize: false
+        }
+        Frame {
+            id: still
             entry: root.entry
             fullSize: root.fullSize
             videoPoster: root.poster?.image ?? ""
-            retainWhileLoading: root.large && !root.entry?.video
+            retainWhileLoading: root.large && !root.thumbnailWhileLoading && !root.entry?.video
         }
-        Image {
+        Frame {
             id: previous
-            anchors.fill: parent
-            sourceSize: still.sourceSize
-            fillMode: still.fillMode
-            asynchronous: true
+            entry: null
+            source: ""
             NumberAnimation on opacity {
                 id: fade
                 running: false
