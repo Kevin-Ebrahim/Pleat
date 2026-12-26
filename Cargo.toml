@@ -28,3 +28,6 @@ unsafe_code = "forbid"
 dbg_macro = "deny"
 todo = "deny"
 unimplemented = "deny"
+
+[profile.dev]
+debug = "line-tables-only"
