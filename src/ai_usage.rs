@@ -1,6 +1,8 @@
 //! Incremental, read-only Codex rollout accounting. Never send session text to the shell.
+mod cache;
+
 use jiff::{Span, Timestamp, civil::Date, tz::TimeZone};
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::{
     collections::{BTreeMap, HashMap},
@@ -20,16 +22,17 @@ struct Tokens {
     output_tokens: u64,
 }
 
-#[derive(Default)]
+#[derive(Default, Serialize, Deserialize)]
 struct Day {
     input: u64,
     cached: u64,
     output: u64,
+    #[serde(skip)]
     sessions: usize,
     models: BTreeMap<String, Model>,
 }
 
-#[derive(Default)]
+#[derive(Default, Serialize, Deserialize)]
 struct Model {
     turns: usize,
     tokens: u64,
@@ -62,17 +65,49 @@ impl Day {
     }
 }
 
+#[derive(Clone, Copy, Default, PartialEq)]
+struct Revision {
+    identity: (u64, u64),
+    len: u64,
+    modified: (i64, i64),
+    changed: (i64, i64),
+}
+
+impl From<&fs::Metadata> for Revision {
+    fn from(m: &fs::Metadata) -> Self {
+        Self {
+            identity: (m.dev(), m.ino()),
+            len: m.len(),
+            modified: (m.mtime(), m.mtime_nsec()),
+            changed: (m.ctime(), m.ctime_nsec()),
+        }
+    }
+}
+
 #[derive(Default)]
 struct Session {
-    inode: u64,
+    revision: Revision,
     offset: u64,
     previous: Tokens,
     awaiting_task: bool,
     model: String,
     turn: String,
     counted: Option<(Date, String)>,
+    restored: bool,
+    summary: Summary,
+}
+
+#[derive(Serialize, Deserialize)]
+struct QuotaWindow {
+    minutes: u64,
+    reset: i64,
+    left: f64,
+}
+
+#[derive(Default, Serialize, Deserialize)]
+struct Summary {
     days: BTreeMap<Date, Day>,
-    limits: Option<(Timestamp, Vec<Value>)>,
+    limits: Option<(Timestamp, Vec<QuotaWindow>)>,
 }
 
 impl Session {
@@ -121,11 +156,15 @@ impl Session {
                     let minutes = w["window_minutes"].as_u64()?;
                     let reset = w["resets_at"].as_i64()?;
                     let left = (100.0 - w["used_percent"].as_f64()?).clamp(0., 100.);
-                    Some(json!({"minutes":minutes,"reset":reset,"left":left}))
+                    Some(QuotaWindow {
+                        minutes,
+                        reset,
+                        left,
+                    })
                 })
                 .collect();
             if !windows.is_empty() {
-                self.limits = Some((at, windows));
+                self.summary.limits = Some((at, windows));
             }
         }
         let Ok(next) = Tokens::deserialize(&p["info"]["total_token_usage"]) else {
@@ -158,7 +197,7 @@ impl Session {
         if date < first || (input == 0 && output == 0) {
             return;
         }
-        let day = self.days.entry(date).or_default();
+        let day = self.summary.days.entry(date).or_default();
         day.input += input;
         day.output += output;
         day.cached += cached.min(input);
@@ -182,18 +221,23 @@ impl Session {
     fn update(
         &mut self,
         file: &Path,
-        meta: &fs::Metadata,
+        revision: Revision,
         zone: &TimeZone,
         first: Date,
     ) -> io::Result<()> {
-        if self.inode != meta.ino() || meta.len() < self.offset {
-            *self = Self {
-                inode: meta.ino(),
-                ..Self::default()
-            };
+        // Only a live parser has the turn context to continue an append.
+        // A same-length edit also needs replay, even if the inode survived.
+        if revision != self.revision
+            && (self.restored
+                || revision.identity != self.revision.identity
+                || revision.len <= self.revision.len
+                || revision.len < self.offset)
+        {
+            *self = Self::default();
         }
-        self.days.retain(|date, _| *date >= first);
-        if meta.len() == self.offset {
+        self.revision = revision;
+        self.summary.days.retain(|date, _| *date >= first);
+        if revision.len == self.offset {
             return Ok(());
         }
         let mut reader = BufReader::new(fs::File::open(file)?);
@@ -254,7 +298,13 @@ fn visit(
     Ok(())
 }
 
-fn sample(home: &Path, sessions: &mut Sessions, now: Timestamp, zone: &TimeZone) -> Value {
+fn sample(
+    home: &Path,
+    sessions: &mut Sessions,
+    now: Timestamp,
+    zone: &TimeZone,
+    mut cache: Option<&mut cache::Cache>,
+) -> Value {
     let today = now.to_zoned(zone.clone()).date();
     let first = today.checked_sub(Span::new().days(6)).unwrap();
     let mut next = Sessions::new();
@@ -265,8 +315,17 @@ fn sample(home: &Path, sessions: &mut Sessions, now: Timestamp, zone: &TimeZone)
             if meta.mtime() < now.as_second() - 8 * 86400 {
                 return Ok(());
             }
+            let revision = Revision::from(&meta);
             let mut session = sessions.remove(&path).unwrap_or_default();
-            if session.update(&path, &meta, zone, first).is_err() {
+            if let Some(summary) = cache.as_mut().and_then(|c| c.restore(&path, revision)) {
+                session = Session {
+                    revision,
+                    offset: revision.len,
+                    restored: true,
+                    summary,
+                    ..Session::default()
+                };
+            } else if session.update(&path, revision, zone, first).is_err() {
                 partial = true;
             }
             next.insert(path, session);
@@ -282,7 +341,7 @@ fn sample(home: &Path, sessions: &mut Sessions, now: Timestamp, zone: &TimeZone)
         let date = first.checked_add(Span::new().days(i)).unwrap();
         let mut day = Day::default();
         for s in sessions.values() {
-            if let Some(usage) = s.days.get(&date) {
+            if let Some(usage) = s.summary.days.get(&date) {
                 day.merge(usage);
             }
         }
@@ -290,16 +349,12 @@ fn sample(home: &Path, sessions: &mut Sessions, now: Timestamp, zone: &TimeZone)
     }
     let latest = sessions
         .values()
-        .filter_map(|s| s.limits.as_ref())
+        .filter_map(|s| s.summary.limits.as_ref())
         .max_by_key(|(at, _)| *at);
     let limits: Vec<_> = latest
         .into_iter()
         .flat_map(|(_, windows)| windows)
-        .filter(|w| {
-            w["reset"]
-                .as_i64()
-                .is_some_and(|reset| reset > now.as_second())
-        })
+        .filter(|w| w.reset > now.as_second())
         .collect();
     json!({"days":days,"limits":limits,"partial":partial,"observed":latest.map(|(at,_)|at.as_second())})
 }
@@ -312,8 +367,16 @@ pub fn stream() -> io::Result<()> {
         .ok_or_else(|| io::Error::other("No Codex home"))?;
     let mut sessions = Sessions::new();
     let zone = TimeZone::system();
+    let mut runtime = env::var_os("XDG_RUNTIME_DIR");
     loop {
-        let data = sample(&home, &mut sessions, Timestamp::now(), &zone);
+        let now = Timestamp::now();
+        let mut cache = runtime
+            .take()
+            .and_then(|dir| cache::Cache::open(Path::new(&dir), now, &zone));
+        let data = sample(&home, &mut sessions, now, &zone, cache.as_mut());
+        if let Some(cache) = cache {
+            let _ = cache.save(&sessions);
+        }
         writeln!(io::stdout().lock(), "{data}")?;
         thread::sleep(Duration::from_secs(30));
     }
@@ -342,6 +405,7 @@ mod tests {
                 &mut sessions,
                 at.parse().unwrap(),
                 &TimeZone::UTC,
+                None,
             )["days"][6]
                 .clone()
         };
@@ -389,11 +453,11 @@ mod tests {
         record(count("2026-12-16T21:55:00Z", 10200, 2020));
         record(json!({"type":"turn_context","payload":{"turn_id":"b","model":"large"}}));
         record(count("2026-12-16T22:02:00Z", 10240, 2030));
-        let day = &s.days[&first];
+        let day = &s.summary.days[&first];
         assert_eq!((day.input, day.cached, day.output), (200, 100, 20));
         assert_eq!(day.models["small"].turns, 1);
         assert_eq!(
-            s.days[&first.tomorrow().unwrap()].models["large"].tokens,
+            s.summary.days[&first.tomorrow().unwrap()].models["large"].tokens,
             50
         );
     }
@@ -415,7 +479,7 @@ mod tests {
         writeln!(f, "bad line\n{message}\n{row}").unwrap();
         write!(f, "{}", count(at, 50, 5)).unwrap();
         let mut sessions = Sessions::new();
-        let mut read = |time| sample(home.path(), &mut sessions, time, &TimeZone::UTC);
+        let mut read = |time| sample(home.path(), &mut sessions, time, &TimeZone::UTC, None);
         let initial = read(now);
         assert_eq!(initial["days"][6]["tokens"], 32);
         assert_eq!(initial["limits"][0]["left"], 63.);
@@ -428,5 +492,114 @@ mod tests {
         assert_eq!(moved["days"][6]["sessions"], 1);
         assert_eq!(moved["days"][6]["tokens"], 55);
         assert_eq!(moved["limits"], json!([]));
+    }
+
+    #[test]
+    fn damaged_quota_cache_falls_back_to_the_log() {
+        use std::os::unix::fs::PermissionsExt;
+        let home = tempfile::tempdir().unwrap();
+        let dir = home.path().join("sessions");
+        fs::create_dir(&dir).unwrap();
+        fs::set_permissions(home.path(), fs::Permissions::from_mode(0o700)).unwrap();
+        let at = "2026-01-01T23:00:00Z";
+        let now: Timestamp = at.parse().unwrap();
+        let mut row = count(at, 20, 2);
+        row["payload"]["rate_limits"] = json!({"primary":{
+            "window_minutes":300,"used_percent":10.0,"resets_at":now.as_second()+60}});
+        fs::write(dir.join("active.jsonl"), format!("{row}\n")).unwrap();
+        let restart = || {
+            let mut sessions = Sessions::new();
+            let mut cache = cache::Cache::open(home.path(), now, &TimeZone::UTC).unwrap();
+            let data = sample(
+                home.path(),
+                &mut sessions,
+                now,
+                &TimeZone::UTC,
+                Some(&mut cache),
+            );
+            cache.save(&sessions).unwrap();
+            data
+        };
+        let expected = restart();
+        assert_eq!(expected["limits"][0]["left"], 90.);
+        let path = home.path().join("pleat-ai-usage-v1.json");
+        let original = fs::read_to_string(&path).unwrap();
+        let (checksum, original): (String, Value) = serde_json::from_str(&original).unwrap();
+        for (field, value, intact) in [
+            ("left", json!(19), false),
+            ("left", json!(190), true),
+            ("left", Value::Null, true),
+            ("minutes", json!(0), true),
+            ("reset", json!(-1), true),
+        ] {
+            let mut data = original.clone();
+            let summary = data.as_object_mut().unwrap().values_mut().next().unwrap();
+            summary["limits"][1][0][field] = value;
+            let payload = serde_json::to_vec(&data).unwrap();
+            let digest = if intact {
+                pleat::sha256_hex(&payload)
+            } else {
+                checksum.clone()
+            };
+            fs::write(&path, serde_json::to_vec(&(digest, &data)).unwrap()).unwrap();
+            assert_eq!(restart(), expected);
+        }
+    }
+
+    #[test]
+    fn restart_reuses_unchanged_totals_then_replays_a_resumed_turn() {
+        use std::os::unix::fs::PermissionsExt;
+        let home = tempfile::tempdir().unwrap();
+        let dir = home.path().join("sessions");
+        fs::create_dir(&dir).unwrap();
+        let runtime = tempfile::tempdir().unwrap();
+        fs::set_permissions(runtime.path(), fs::Permissions::from_mode(0o700)).unwrap();
+        let at = "2026-01-01T23:00:00Z";
+        let now: Timestamp = at.parse().unwrap();
+        let path = dir.join("private.jsonl");
+        let mut file = fs::File::create(&path).unwrap();
+        let turn = json!({"type":"turn_context","payload":{"turn_id":"secret","model":"small"}});
+        writeln!(file, "{turn}\n{}", count(at, 20, 2)).unwrap();
+        let start = |zone: &TimeZone| {
+            let mut sessions = Sessions::new();
+            let mut cache = cache::Cache::open(runtime.path(), now, zone).unwrap();
+            let data = sample(home.path(), &mut sessions, now, zone, Some(&mut cache));
+            cache.save(&sessions).unwrap();
+            (data, sessions)
+        };
+        let (cold, _) = start(&TimeZone::UTC);
+        let cache_file = runtime.path().join("pleat-ai-usage-v1.json");
+        let bytes = fs::read_to_string(&cache_file).unwrap();
+        assert!(!bytes.contains("private") && !bytes.contains("secret"));
+        fs::write(&cache_file, "{").unwrap();
+        assert_eq!(start(&TimeZone::UTC).0, cold);
+        let flipped = bytes.replace("\"input\":20", "\"input\":90");
+        assert_ne!(flipped, bytes);
+        fs::write(&cache_file, flipped).unwrap();
+        assert_eq!(start(&TimeZone::UTC).0, cold);
+        let (warm, mut sessions) = start(&TimeZone::UTC);
+        assert_eq!(warm, cold);
+        assert!(sessions[&path].restored);
+        writeln!(file, "{}", count(at, 40, 4)).unwrap();
+        let updated = sample(home.path(), &mut sessions, now, &TimeZone::UTC, None);
+        assert_eq!(updated["days"][6]["tokens"], 44);
+        assert_eq!(updated["days"][6]["turns"], 1);
+        assert_eq!(updated["days"][6]["models"][0]["name"], "small");
+        let (changed, sessions) = start(&TimeZone::UTC);
+        assert!(!sessions[&path].restored);
+        assert_eq!(updated, changed);
+        // A log can be rewritten without changing its length.
+        let (_, mut live) = start(&TimeZone::UTC);
+        let replacement = format!("{turn}\n{}\n{}\n", count(at, 20, 2), count(at, 60, 4));
+        assert_eq!(file.metadata().unwrap().len(), replacement.len() as u64);
+        fs::write(&path, replacement).unwrap();
+        // Force a distinct timestamp even on filesystems with coarse clocks.
+        file.set_modified(std::time::UNIX_EPOCH + Duration::from_secs(now.as_second() as u64))
+            .unwrap();
+        let rewritten = sample(home.path(), &mut live, now, &TimeZone::UTC, None);
+        assert_eq!(rewritten["days"][6]["tokens"], 64);
+        assert!(!start(&TimeZone::get("Africa/Johannesburg").unwrap()).1[&path].restored);
+        fs::remove_file(path).unwrap();
+        assert_eq!(start(&TimeZone::UTC).0["days"][6]["tokens"], 0);
     }
 }
