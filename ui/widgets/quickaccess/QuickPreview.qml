@@ -83,8 +83,11 @@ Rectangle {
                 return root.large ? Math.min(xScale, yScale) : Math.max(xScale, yScale)
             }
         }
-        // Reuse the grid tile until the selected screenshot is sharp.
+        // A keyboard jump can land outside both the grid and the strip.
+        // Keep the last frame until the new thumbnail or full image is ready.
         Frame {
+            id: thumbnail
+            retainWhileLoading: true
             entry: root.thumbnailWhileLoading && still.status === Image.Loading ? root.entry : null
             fullSize: false
         }
@@ -93,7 +96,8 @@ Rectangle {
             entry: root.entry
             fullSize: root.fullSize
             videoPoster: root.poster?.image ?? ""
-            retainWhileLoading: root.large && !root.thumbnailWhileLoading && !root.entry?.video
+            visible: thumbnail.status !== Image.Ready
+            retainWhileLoading: root.large && !root.entry?.video
         }
         Frame {
             id: previous

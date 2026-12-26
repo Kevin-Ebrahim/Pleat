@@ -1,6 +1,7 @@
 """Drive Quick Access on a private desktop with local media and fake Omarchy setters."""
 
 import json
+import os
 import shutil
 import subprocess
 from urllib.parse import unquote, urlsplit
@@ -65,6 +66,13 @@ islands: [{widgets: [quick-access]}]
         for path in (pictures / "Screenshot #1.webp", pictures / "other.webp", nested / "City.webp",
                      walls / "a.webp", walls / "b #2.webp"):
             shutil.copyfile(demo, path)
+        # Put the last capture outside both the grid and the viewer strip.
+        os.utime(nested / "City.webp", (100, 100))
+        old = nested / "Old 0.webp"
+        shutil.copyfile(demo, old)
+        os.utime(old, (1, 1))
+        for index in range(1, 7):
+            (nested / f"Old {index}.webp").symlink_to(old)
         for index in range(5):
             (walls / f"wall-{index}.webp").symlink_to(demo)
         (current / "background").symlink_to(walls / "a.webp")
@@ -116,13 +124,21 @@ islands: [{widgets: [quick-access]}]
                     }
                 }
                 function decodedEdge(item) {
-                    if (item instanceof QuickImage && item.status === Image.Ready)
+                    if (item instanceof QuickImage && (item.status === Image.Ready
+                            || (item.status === Image.Loading && item.retainWhileLoading)))
                         return Math.max(item.implicitWidth, item.implicitHeight)
                     return Math.max(0, ...item.children.map(decodedEdge))
                 }
                 function viewer() {
                     return sheet.page.item.children.find(item => item instanceof QuickPreview && item.large)
                 }
+                if (name === "wrap") {
+                    // Check the first frame synchronously, before the decoder can finish.
+                    sheet.page.item.stepBy(-1)
+                    const image = viewer()
+                    return decodedEdge(image) ? image.entry.label : "blank"
+                }
+                if (name === "return") { keys.keyClick(Qt.Key_Right); return "ok" }
                 if (name === "sharp") {
                     const image = viewer()
                     const edge = image?.visible && !image.loading && !image.failed && decodedEdge(image)
@@ -172,7 +188,7 @@ islands: [{widgets: [quick-access]}]
 
         click("right")
         click("bar")
-        self.wait_for(lambda: json.loads(drive("state")) == [True, True, 2, "dawn", 0])
+        self.wait_for(lambda: json.loads(drive("state")) == [True, True, 9, "dawn", 0])
         click("awake")
         self.assertFalse(json.loads(drive("state"))[0])
         click("Screenshots")
@@ -180,6 +196,10 @@ islands: [{widgets: [quick-access]}]
         self.wait_for(lambda: drive("copied") == str(pictures / "Screenshot #1.webp"))
         self.assertEqual(paste("image/webp"), demo.read_bytes())
         select_loaded("Screenshot #1")
+        self.wait_for(lambda: drive("sharp") == "ready")
+        self.assertEqual(drive("wrap"), "Old 0")
+        self.wait_for(lambda: drive("sharp") == "ready")
+        click("return")
         self.wait_for(lambda: drive("sharp") == "ready")
         check_folder(pictures)
         click("Next")
@@ -190,7 +210,7 @@ islands: [{widgets: [quick-access]}]
         # A late index refresh must not change the target of Copy or Back.
         shutil.copyfile(demo, nested / "New capture.webp")
         click("refresh")
-        self.wait_for(lambda: json.loads(drive("state"))[2] == 3)
+        self.wait_for(lambda: json.loads(drive("state"))[2] == 10)
         click("shortcut")
         self.wait_for(lambda: drive("copied") == str(pictures / "Screenshot #1.webp"))
         click("escape")
