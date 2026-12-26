@@ -74,13 +74,21 @@ Rectangle {
         parent: root.software ? root : mask.contentItem
         anchors.fill: parent
         component Frame: QuickImage {
+            id: frame
             anchors.centerIn: parent
             anchors.alignWhenCentered: false
-            scale: {
+            readonly property real factor: {
                 if (!width || !height) return 1
                 const xScale = parent.width / width
                 const yScale = parent.height / height
                 return root.large ? Math.min(xScale, yScale) : Math.max(xScale, yScale)
+            }
+            // A very thin image can fit between two pixel centres in the viewer.
+            transform: Scale {
+                origin.x: frame.width / 2
+                origin.y: frame.height / 2
+                xScale: Math.max(frame.factor, 1 / Math.max(1, frame.width))
+                yScale: Math.max(frame.factor, 1 / Math.max(1, frame.height))
             }
         }
         // A keyboard jump can land outside both the grid and the strip.

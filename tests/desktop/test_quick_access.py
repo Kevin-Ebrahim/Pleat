@@ -71,8 +71,12 @@ islands: [{widgets: [quick-access]}]
         old = nested / "Old 0.webp"
         shutil.copyfile(demo, old)
         os.utime(old, (1, 1))
-        for index in range(1, 7):
+        for index in range(1, 6):
             (nested / f"Old {index}.webp").symlink_to(old)
+        thin = nested / "Thin.png"
+        subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "color=size=1x2200,format=rgb24",
+                        "-frames:v", "1", "-threads", "1", thin], check=True, timeout=5)
+        os.utime(thin, (2, 2))
         for index in range(5):
             (walls / f"wall-{index}.webp").symlink_to(demo)
         (current / "background").symlink_to(walls / "a.webp")
@@ -113,6 +117,9 @@ islands: [{widgets: [quick-access]}]
                 if (name === "escape") { keys.keyClick(Qt.Key_Escape); return "ok" }
                 function find(item) {
                     if (!item?.visible || !item.enabled) return null
+                    if (name === "thin" && item instanceof QuickImage && item.entry?.label === "Thin"
+                            && item.status === Image.Ready && item.implicitWidth > 0 && item.implicitHeight > 0)
+                        return item
                     if (item instanceof QuickPreview && !item.large && !item.loading && !item.failed
                             && name === "select-loaded:" + item.entry?.label) return item
                     if (name === "poster" && item instanceof QuickPreview && item.entry?.video) return item
@@ -144,6 +151,14 @@ islands: [{widgets: [quick-access]}]
                     const edge = image?.visible && !image.loading && !image.failed && decodedEdge(image)
                     return edge > 300 && edge <= 640 ? "ready" : "waiting"
                 }
+                if (name === "thin") {
+                    const area = sheet.page.item instanceof QuickViewer ? viewer() : sheet.page.item
+                    if (!area || area.loading) return "waiting"
+                    const image = find(area)
+                    if (!image) return "waiting"
+                    const rect = image.mapToItem(image.parent, 0, 0, image.width, image.height)
+                    return JSON.stringify([Math.min(rect.width, rect.height), image.implicitWidth * image.implicitHeight])
+                }
                 const target = name === "bar" || name === "right" ? slot : find(panel.popup.currentPage?.item)
                 if (!target || (target !== slot && (sheet?.progress !== 1 || panel.popup.fold !== 1))) return "waiting"
                 if (name.startsWith("select-loaded:") && !sheet.page.item.wallpapers && decodedEdge(target) > 300)
@@ -172,6 +187,11 @@ islands: [{widgets: [quick-access]}]
         def click(name):
             self.wait_for(lambda: drive(name) == "ok")
 
+        def check_thin():
+            short_edge, pixels = self.wait_for(lambda: (size := drive("thin")) != "waiting" and json.loads(size))
+            self.assertGreaterEqual(short_edge, 0.99)
+            self.assertLessEqual(pixels, 300 * 300)
+
         def select_loaded(label):
             selected = self.wait_for(lambda: (state := drive("select-loaded:" + label)) != "waiting" and state)
             self.assertEqual(selected, "ready")
@@ -192,6 +212,7 @@ islands: [{widgets: [quick-access]}]
         click("awake")
         self.assertFalse(json.loads(drive("state"))[0])
         click("Screenshots")
+        check_thin()
         click("right:Screenshot #1")
         self.wait_for(lambda: drive("copied") == str(pictures / "Screenshot #1.webp"))
         self.assertEqual(paste("image/webp"), demo.read_bytes())
@@ -206,6 +227,10 @@ islands: [{widgets: [quick-access]}]
         check_folder(nested)
         click("Copy")
         self.wait_for(lambda: drive("copied") == str(nested / "City.webp"))
+        click("Next")
+        check_thin()
+        click("Previous")
+        self.wait_for(lambda: drive("sharp") == "ready")
         click("Previous")
         # A late index refresh must not change the target of Copy or Back.
         shutil.copyfile(demo, nested / "New capture.webp")
