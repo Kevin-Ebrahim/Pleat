@@ -5,10 +5,10 @@ import shutil
 import subprocess
 
 from .pleat_cli import DEFAULTS, ROOT, snapshot
-from .sway import SwayTest
+from .sway import OffscreenTest
 
 
-class ColorFadeTest(SwayTest):
+class ColorFadeTest(OffscreenTest):
     def test_gradient_reversal_on_light_and_dark_surfaces(self):
         shell = shutil.copytree(ROOT / "ui", self.home / "ui")
         (shell / "shell.qml").write_text("""

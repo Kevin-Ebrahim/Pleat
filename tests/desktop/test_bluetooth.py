@@ -1,4 +1,4 @@
-"""Drive the Bluetooth panel in headless Sway with simulated BlueZ devices."""
+"""Drive the Bluetooth panel offscreen with simulated BlueZ devices."""
 
 import json
 import shutil
@@ -6,10 +6,10 @@ import subprocess
 from pathlib import Path
 
 from .pleat_cli import DEFAULTS, ROOT, snapshot
-from .sway import SwayTest
+from .sway import OffscreenTest
 
 
-class BluetoothTest(SwayTest):
+class BluetoothTest(OffscreenTest):
     def run_panel(self, scenario, after="", *, setup="", reject=False, rfkill=None, next_rfkill=None, delay=None):
         if delay is None:
             delay = 250 if after else 0
