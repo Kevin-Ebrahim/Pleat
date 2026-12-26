@@ -10,6 +10,7 @@ Rectangle {
     property bool large: false
     property bool showDuration: !large
     property bool fullSize: large
+    property bool thumbnailWhileLoading: false
     property bool playable: large && !!entry?.video
     readonly property url file: entry ? StatePath.fileUrl(entry.value) : ""
     readonly property string posterKey: entry?.video ? QuickPosters.key(entry) : ""
@@ -72,21 +73,44 @@ Rectangle {
     Item {
         parent: root.software ? root : mask.contentItem
         anchors.fill: parent
-        QuickImage {
+        component Frame: QuickImage {
+            id: frame
+            anchors.centerIn: parent
+            anchors.alignWhenCentered: false
+            readonly property real factor: {
+                if (!width || !height) return 1
+                const xScale = parent.width / width
+                const yScale = parent.height / height
+                return root.large ? Math.min(xScale, yScale) : Math.max(xScale, yScale)
+            }
+            // A very thin image can fit between two pixel centres in the viewer.
+            transform: Scale {
+                origin.x: frame.width / 2
+                origin.y: frame.height / 2
+                xScale: Math.max(frame.factor, 1 / Math.max(1, frame.width))
+                yScale: Math.max(frame.factor, 1 / Math.max(1, frame.height))
+            }
+        }
+        // A keyboard jump can land outside both the grid and the strip.
+        // Keep the last frame until the new thumbnail or full image is ready.
+        Frame {
+            id: thumbnail
+            retainWhileLoading: true
+            entry: root.thumbnailWhileLoading && still.status === Image.Loading ? root.entry : null
+            fullSize: false
+        }
+        Frame {
             id: still
-            anchors.fill: parent
             entry: root.entry
             fullSize: root.fullSize
-            crop: !root.large
             videoPoster: root.poster?.image ?? ""
+            visible: thumbnail.status !== Image.Ready
             retainWhileLoading: root.large && !root.entry?.video
         }
-        Image {
+        Frame {
             id: previous
-            anchors.fill: parent
-            sourceSize: still.sourceSize
-            fillMode: still.fillMode
-            asynchronous: true
+            entry: null
+            source: ""
             NumberAnimation on opacity {
                 id: fade
                 running: false
