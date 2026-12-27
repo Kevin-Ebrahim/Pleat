@@ -11,6 +11,9 @@ if ! flock --nonblock 9; then
     flock 9
 fi
 
+# Only the waiting parent should hold the lock. Build helpers can outlive this run.
+(
+exec 9<&-
 python3 scripts/check-color-fades.py
 
 # Test the checkout launcher against the binary this run builds.
@@ -64,3 +67,4 @@ PLEAT_TEST_ROOT="$stage/pleat" python3 -B tests/desktop/run.py
 mkdir -p target/dist
 mv "$stage/$archive" "$stage/$archive.sha256" target/dist/
 echo "Verified target/dist/$archive"
+)
