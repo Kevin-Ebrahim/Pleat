@@ -1,5 +1,8 @@
 # Configure the bar
 
+These commands use the installed copy. For a portable copy or checkout,
+[adjust the command and example paths](installation.md#which-copy-am-i-running).
+
 ## Choose the file
 
 Pleat uses the first match at startup.
@@ -8,28 +11,30 @@ Pleat uses the first match at startup.
 2. `$XDG_CONFIG_HOME/pleat/pleat.yaml`, usually `~/.config/pleat/pleat.yaml`.
 3. The [bundled layout](../config/pleat.yaml).
 
-Run `./pleat edit` to open your personal layout in `$VISUAL`, `$EDITOR`
+Run `pleat edit` to open your personal layout in `$VISUAL`, `$EDITOR`
 or `vi`, in that order. Pleat copies the bundled layout on the first edit.
-Use `./pleat init` to create the file without opening an editor and print
+Use `pleat init` to create the file without opening an editor and print
 its path. Both commands preserve an existing file.
 
 A bar using the bundled layout picks up your first edit automatically.
 A bar started with `--config` keeps using that file until you restart it.
 Pleat watches the selected file, its imports, placed widgets and activity
 definitions, local assets and the current Omarchy palette.
-`./pleat reload` asks it to check that same layout again. Use
-`./pleat check --config config/examples/split.yaml` to check another file without
-applying it. Add `--json` to inspect resolved settings and watched paths.
+`pleat reload` asks it to check that same layout again.
 
-Run `./pleat status` to see the file, profile and revision the bar accepted.
-Use `./pleat status --json` for the full state. Piping `status` also gives
+To check a file without applying it, run
+`pleat check --config ~/.local/lib/pleat/config/examples/split.yaml`.
+Add `--json` to inspect resolved settings and watched paths.
+
+Run `pleat status` to see the file, profile and revision the bar accepted.
+Use `pleat status --json` for the full state. Piping `status` also gives
 you JSON.
 
-`./pleat reload` waits for the bar to finish checking. If the file watcher
+`pleat reload` waits for the bar to finish checking. If the file watcher
 already applied your edit, the command reports the current revision. A
 rejected edit leaves the previous revision running. Pleat writes the
 reason to stderr. The exit code still reports whether the request reached
-the bar. Use `./pleat check` to test validity in a script.
+the bar. Use `pleat check` to test validity in a script.
 
 ## Split a layout across files
 
@@ -37,8 +42,8 @@ Try the [modular layout](../config/examples/modular.yaml) in a fresh
 directory without changing your running bar.
 
 ```sh
-./pleat init --modular --config demo/pleat.yaml
-./pleat check --config demo/pleat.yaml
+pleat init --modular --config demo/pleat.yaml
+pleat check --config demo/pleat.yaml
 ```
 
 The starter puts widget placement in `parts/bar.yaml` and colours and
@@ -141,16 +146,16 @@ only Night Light and Audio on the right. Compare them without changing
 your running bar.
 
 ```sh
-./pleat check --config config/examples/profiles.yaml --profile base
-./pleat check --config config/examples/profiles.yaml --profile laptop
-./pleat check --config config/examples/profiles.yaml --profile focus
+pleat check --config ~/.local/lib/pleat/config/examples/profiles.yaml --profile base
+pleat check --config ~/.local/lib/pleat/config/examples/profiles.yaml --profile laptop
+pleat check --config ~/.local/lib/pleat/config/examples/profiles.yaml --profile focus
 ```
 
 Use `--profile` with `run`, `start`, `check` or `widgets`. It takes precedence
 over `PLEAT_PROFILE`, then the hostname match. `base` skips the profile.
 An explicit choice lasts for that launch, including reloads. With automatic
 selection, editing `machines` switches the running bar on save. After a
-hostname change, run `./pleat reload`.
+hostname change, run `pleat reload`.
 
 Declare `profiles` and `machines` only in the main file. Use lowercase
 letters, digits and internal hyphens for profile names. Pleat reserves
@@ -175,13 +180,12 @@ seconds as a number, match `750.5` instead of `12:30.5`.
 
 ## Get completions in your editor
 
-Export the JSON schemas from the copy of Pleat you run. From a checkout,
-use `./pleat`. For an installed copy, use `pleat`.
+Export the JSON schemas from the copy of Pleat you run.
 
 ```sh
-./pleat schema layout > layout.schema.json
-./pleat schema fragment > fragment.schema.json
-./pleat schema widget > widget.schema.json
+pleat schema layout > layout.schema.json
+pleat schema fragment > fragment.schema.json
+pleat schema widget > widget.schema.json
 ```
 
 Save the files beside `pleat.yaml`. If your editor uses the YAML language
@@ -198,28 +202,32 @@ In `widgets/tally/widget.yaml`, use `# yaml-language-server: $schema=../../widge
 The widget schema offers `source` in the definition. The layout schema leaves
 it out of widget overrides. For [custom settings](widgets.md#configure-a-widgets-settings),
 the widget schema checks the declarations. The layout schema accepts scalar
-values. Run `./pleat check` to match each value to its widget's declaration.
+values. Run `pleat check` to match each value to its widget's declaration.
 
 The same check catches missing panels and unsupported actions.
 Regenerate the schema files after upgrading Pleat.
 
 ## Preview a layout
 
-Stop the running bar with `./pleat stop` before trying another layout.
+Stop the running bar with `pleat stop` before trying another layout.
 Run one of these commands in the foreground. Press Ctrl+C to finish,
-then run `./pleat start` to return to your personal layout.
+then run `pleat start` to return to your personal layout.
 
 | Layout | Command |
 | --- | --- |
-| Split controls | `./pleat --config config/examples/split.yaml` |
-| Top notch | `./pleat --config config/examples/notch.yaml` |
-| Individual pills | `./pleat --config config/examples/pills.yaml` |
-| Dynamic island | `./pleat --config config/examples/dynamic-island.yaml` |
-| Clock and time tools | `./pleat --config config/examples/time.yaml` |
+| Split controls | `pleat --config ~/.local/lib/pleat/config/examples/split.yaml` |
+| Top notch | `pleat --config ~/.local/lib/pleat/config/examples/notch.yaml` |
+| Individual pills | `pleat --config ~/.local/lib/pleat/config/examples/pills.yaml` |
+| Dynamic island | `pleat --config ~/.local/lib/pleat/config/examples/dynamic-island.yaml` |
+| Clock and time tools | `pleat --config ~/.local/lib/pleat/config/examples/time.yaml` |
+| Weather in Johannesburg | `pleat --config ~/.local/lib/pleat/config/examples/weather.yaml` |
 
-All five examples include [Night Light](installation.md#outside-omarchy).
+For a portable copy or checkout, run the command from its directory.
+For example, use `./pleat --config config/examples/dynamic-island.yaml`.
+
 To customise an example, copy it to a new file and pass that path with
-`--config`. Save your changes to see them on the bar.
+`--config`. Save your changes to see them on the bar. An update replaces
+the installed examples.
 
 ## Saved widget settings
 
@@ -230,7 +238,7 @@ bar clock's choices separately from `clock/clock.ini`. The
 [queue swipe hint](#replay-the-queue-swipe-hint) applies to all media widgets.
 
 To try a layout with fresh settings, run
-`XDG_STATE_HOME="$(mktemp -d)" ./pleat --config config/examples/time.yaml`.
+`XDG_STATE_HOME="$(mktemp -d)" pleat --config ~/.local/lib/pleat/config/examples/time.yaml`.
 
 On first launch, Pleat imports saved preferences from
 `quickshell/by-shell/` under the same state directory. It keeps the most
@@ -273,7 +281,7 @@ meets the top edge. Try `shape: notch` with `bar.top` set to `0`. See
 The bar reserves 54 logical pixels by default. Opening a panel keeps the
 same reservation. On narrow screens Pleat shifts the centre group, then
 reduces gaps and finally scales the row. Unavailable widgets and empty
-islands take no space. Check `layout` in `./pleat status --json` for bounds and
+islands take no space. Check `layout` in `pleat status --json` for bounds and
 scale. Moving a widget keeps its open panel and current reading.
 
 ## Show activities around the clock
@@ -415,12 +423,12 @@ dynamic:
     right: [media]
 ```
 
-Use each ID once. You can omit either side. Run `./pleat status --json` and
+Use each ID once. You can omit either side. Run `pleat status --json` and
 look under `activities` for each side's widget, the shortcut and any
 waiting IDs.
 
-Run `./pleat widgets` to see which activities appear to the left or right
-of the clock. In `./pleat widgets --json`, an activity without a bar button
+Run `pleat widgets` to see which activities appear to the left or right
+of the clock. In `pleat widgets --json`, an activity without a bar button
 has `"activity": true` and `"placed": false`.
 
 Keep `bar.clock` alone in a centre island. Both `capsule` and `notch` work.
@@ -477,8 +485,7 @@ Leave out `feedback` to disable these popups.
 
 #### Keep Omarchy’s hardware keys
 
-With Omarchy Shell running, run `pleat integration enable omarchy-osd`
-once. From a checkout, use `./pleat integration enable omarchy-osd`.
+While Omarchy Shell is running, run `pleat integration enable omarchy-osd`.
 If you enabled the plugin with an older version of Pleat, run the same
 command to upgrade it, then run `omarchy-restart-shell` once. Omarchy
 can keep the old plugin in memory after a rescan.
@@ -671,8 +678,7 @@ Once you choose or configure a location, Pleat sends its coordinates to
 For rain notices, add the widget ID to the clock island's
 `dynamic.feedback` list. Leave the weather button in its own island.
 The [weather example](../config/examples/weather.yaml) shows both.
-Run `./pleat --config config/examples/weather.yaml` from the checkout
-to try it with Johannesburg.
+To try it with Johannesburg, [preview the weather layout](#preview-a-layout).
 
 When it's dry and the next half hour includes at least 0.1 mm of rain
 in a 15-minute interval, Pleat shows a notice under the clock for six
@@ -728,9 +734,9 @@ Keep the existing entries under that key. The `widgets` list inside an
 island controls placement. An override alone won't put Audio on the bar.
 
 To [write a new widget](widgets.md), save its definition in a `widgets/`
-directory beside your layout. Run `./pleat widgets` to see where widgets
-appear in the layout. Use `./pleat widget show <id>` with the definition ID
-to find its file, or `./pleat widgets --json` for all catalogue paths.
+directory beside your layout. Run `pleat widgets` to see where widgets
+appear in the layout. Use `pleat widget show <id>` with the definition ID
+to find its file, or `pleat widgets --json` for all catalogue paths.
 
 Set `reduced_motion: true` at the top level to fade panels in place.
 See [Use the bar](usage.md) for clicks, scrolling and keyboard controls.
@@ -858,9 +864,9 @@ grep '^swipeSeen=' "$hints"
 sed -i 's/^swipeSeen=true$/swipeSeen=false/' "$hints"
 ```
 
-Restart with `pleat start` or `./pleat start`. Open an editable Sonora
-queue with at least one upcoming track. The hint needs animations enabled
-and a swipe direction set to `remove`.
+Restart the same copy. Open an editable Sonora queue with at least
+one upcoming track. The hint needs animations enabled and a swipe
+direction set to `remove`.
 
 ### Adjust brightness
 
@@ -910,7 +916,7 @@ adds a fixed-width percentage beside the bar icon.
 
 ## Recover from an edit
 
-If `./pleat status` shows an error, check the file it names. Fix the
+If `pleat status` shows an error, check the file it names. Fix the
 setting or restore the missing file and save. A failed edit leaves the
 revision unchanged. If just one widget dims, check its status command and
 [expected response](widgets.md#read-status).

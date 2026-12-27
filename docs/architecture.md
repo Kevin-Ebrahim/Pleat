@@ -204,6 +204,12 @@ before GitHub can publish the archive.
 
 ## Publish a release
 
+The guides on `main` describe the current checkout. When a change needs
+a newer build, mention it in the README's version note and link to the
+last release's README on GitHub. Before tagging, point that link at the
+new tag and remove the note about features the release now includes.
+The archive ships the README, guides and examples from the same commit.
+
 Set the version in `Cargo.toml` and update `Cargo.lock` before tagging.
 A stable tag such as `v0.1.0` must match the output of `./pleat --version`.
 When you push the tag, GitHub Actions verifies the build and publishes the

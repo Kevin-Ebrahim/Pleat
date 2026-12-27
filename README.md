@@ -18,6 +18,12 @@ edit the layout in YAML. Pleat applies your changes when you save.
 
 [Quick start](#quick-start) · [Using the bar](#using-the-bar) · [Customisation](#customise-the-bar) · [Troubleshooting](#troubleshooting) · [Guides](#guides) · [Development](#development)
 
+> The guides on `main` follow development. If you downloaded v0.3.0,
+> use the [v0.3.0 guides](https://github.com/Kevin-Ebrahim/Pleat/tree/v0.3.0#readme)
+> or the README in your archive. [Build from source](docs/installation.md#build-from-source)
+> to try Quick Access, Codex usage, the widget skill and the recording,
+> microphone and camera indicators.
+
 ## Quick start
 
 Pleat runs on one screen in a Hyprland session. Install Quickshell 0.3.2
@@ -25,11 +31,10 @@ and Qt 6.9 or newer. Make sure `qs` is on your `PATH`.
 
 ### Run the portable version
 
-Download `pleat-linux-x86_64.tar.gz` from [GitHub Releases](https://github.com/Kevin-Ebrahim/Pleat/releases).
-If no release is available, follow the [source build instructions](docs/installation.md#build-from-source).
-
-For the archive, [verify the checksum](docs/installation.md#use-a-linux-x86_64-archive)
-and run these commands in the download folder.
+Download `pleat-linux-x86_64.tar.gz` and its `.sha256` file from the
+[latest release](https://github.com/Kevin-Ebrahim/Pleat/releases/latest).
+[Verify the checksum](docs/installation.md#use-a-linux-x86_64-archive),
+then run these commands in the download folder.
 
 ```sh
 tar -xzf pleat-linux-x86_64.tar.gz
@@ -56,9 +61,9 @@ The installer adds `pleat` to `~/.local/bin`. It leaves your existing bar
 and login settings alone. To start Pleat at login, add `pleat start` to
 your Hyprland autostart commands.
 
-> Each copy controls its own bar. Use `pleat stop` for the installed copy
-> and `./pleat stop` for the one you started from a folder or checkout.
-> The examples below use `pleat`. Substitute `./pleat` if you skipped installation.
+Each copy controls its own bar. The guides use `pleat` for the installed
+copy. For a portable copy or checkout, run `./pleat` from its folder
+and [use the local examples](docs/installation.md#which-copy-am-i-running).
 
 ## Using the bar
 
@@ -109,16 +114,18 @@ Run `pleat widgets` to list placed and available widgets.
 You can also [preview a layout](docs/configuration.md#preview-a-layout)
 with [split controls](config/examples/split.yaml), a [notch](config/examples/notch.yaml)
 or [individual pills](config/examples/pills.yaml) without changing your file.
-Try the [dynamic island](config/examples/dynamic-island.yaml) and click the waveform to open playback controls.
+In the dynamic island example, play some music and click the waveform
+beside the clock to open playback controls.
 
 Pleat follows your Omarchy theme when available. You can also
 [set your own colours and fonts](docs/styling.md#colours).
 
 ### Build a widget with Codex
 
-If you [installed Pleat for your account](#install-for-your-account), run
-`pleat skill install`. Start a new Codex session in a folder where you keep
-your widgets and try this prompt.
+If `pleat --help` doesn't list `skill`, [build from source](docs/installation.md#build-from-source)
+and [install that copy](#install-for-your-account) first.
+Run `pleat skill install`, start a new Codex session in your widget folder
+and try this prompt.
 
 > $pleat-widget Make me a GitHub widget that shows my open pull requests and lets me open them from a popup.
 

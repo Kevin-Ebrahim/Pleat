@@ -21,26 +21,46 @@ cd pleat
 ./pleat start
 ```
 
-The portable copy uses the bundled layout until you create a personal one.
-Run `./pleat edit` to customise it or `./pleat stop` to quit. Keep `pleat`,
-`ui/` and `config/` together if you move the folder.
+The archive includes the README, guides in `docs/` and examples in
+`config/examples/` for that release.
+
+Run `./pleat edit` to customise the layout or `./pleat stop` to quit.
+Keep `pleat`, `ui/` and `config/` together if you move the folder.
 
 ## Install for your account
 
 Stop the portable bar with `./pleat stop` if it's running. Then run
-`./pleat install` inside the extracted folder. You can delete the extracted
-folder once installation succeeds.
+`./pleat install` inside the extracted folder. The installer copies the
+examples along with the bar. Keep the extracted folder if you want to
+read the guides offline.
 
 Pleat copies the executable, UI and default settings to `~/.local/lib/pleat/`.
 It links `~/.local/bin/pleat` to `~/.local/lib/pleat/pleat`. If your shell can't find
 `pleat`, add `~/.local/bin` to your `PATH` or run `~/.local/bin/pleat start`.
 
-Use `pleat` in place of `./pleat` throughout the guides. Run `pleat start`
-to launch the installed bar. Only the copy you launched can control that bar.
+Run `pleat start` to launch the installed bar.
 
-### Widget authoring skill
+## Which copy am I running?
 
-Run `pleat skill install` to link the installed copy of
+Run `pleat status` to check the installed bar. To check a portable copy
+or checkout, run `./pleat status` from its directory. Each copy controls
+its own bar, but all copies share your personal layout by default.
+
+The guides use the installed commands and paths. For a portable copy or
+checkout, make both substitutions from the directory containing `pleat`.
+
+| | Installed | Portable or checkout |
+| --- | --- | --- |
+| Command | `pleat` | `./pleat` |
+| Examples | `~/.local/lib/pleat/config/examples/` | `config/examples/` |
+
+Use the examples from the copy you're running. A checkout can report
+the same version as a release even when it includes newer commands or widgets.
+Run `pleat --help` to see the commands and `pleat widgets` to list widgets.
+
+## Widget authoring skill
+
+If `pleat --help` lists `skill`, run `pleat skill install` to link
 [`pleat-widget`](../config/skills/pleat-widget/SKILL.md) into
 `~/.agents/skills/pleat-widget`. Pleat leaves any existing file or
 unrelated link there alone. Start a new Codex session to use the skill.
@@ -48,7 +68,7 @@ unrelated link there alone. Start a new Codex session to use the skill.
 The link follows Pleat updates. Both `pleat skill remove` and
 `pleat uninstall` remove the link and leave your widget sources in place.
 
-For a portable copy or checkout, point your agent at
+For a portable copy or checkout that includes the skill, point your agent at
 `config/skills/pleat-widget/SKILL.md` and tell it which `./pleat` to run.
 
 ## Updates and removal
@@ -64,7 +84,9 @@ pleat start
 `pleat update` checks GitHub for a newer stable release and verifies the
 archive against its SHA-256 digest. It uses `tar` to unpack the update and
 checks your layout with the new executable before replacing the old copy.
-You can also download a newer release and run `./pleat install` again.
+To try changes on `main`, [build from source](#build-from-source).
+Stop the installed bar before running `./pleat install` again from a
+checkout or a downloaded archive.
 
 To remove the installed copy, run `pleat stop` and then `pleat uninstall`.
 Your [personal layout and widgets](configuration.md#choose-the-file) stay

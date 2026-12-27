@@ -330,15 +330,15 @@ at startup. It leaves your Hyprsunset configuration alone. See the
 
 ## Start and stop Pleat
 
-Use these commands from the checkout or extracted directory you launched
-the bar from. For an installed copy, replace `./pleat` with `pleat`.
+Use the [copy you launched](installation.md#which-copy-am-i-running).
+For a portable copy or checkout, run `./pleat` from its directory.
 
 | Command | Effect |
 | --- | --- |
-| `./pleat start` | Start the bar in the background. |
-| `./pleat` | Run in the foreground to see logs. Press Ctrl+C to quit. |
-| `./pleat status` | Show the active file, accepted revision and last error. |
-| `./pleat reload` | Check the active file again. |
-| `./pleat stop` | Stop the bar started from this directory. |
+| `pleat start` | Start the bar in the background. |
+| `pleat` | Run in the foreground to see logs. Press Ctrl+C to quit. |
+| `pleat status` | Show the active file, accepted revision and last error. |
+| `pleat reload` | Check the active file again. |
+| `pleat stop` | Stop this copy of the bar. |
 
 To use a different file, [restart with another layout](configuration.md#preview-a-layout).

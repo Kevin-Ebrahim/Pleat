@@ -8,8 +8,8 @@ start the preview. Press Enter at the preview prompt to keep the files and
 try them later.
 
 To skip the prompts, pass the directory and template directly. These
-commands create the same note, check it and start a preview. Use `./pleat`
-in place of `pleat` when running from a checkout.
+commands create the same note, check it and start a preview. For a
+portable copy or checkout, [adjust the command and example paths](installation.md#which-copy-am-i-running).
 
 ```sh
 pleat widget new reading-note --template popup
@@ -76,26 +76,27 @@ errors or missing programs on `PATH`. Review scripts and QML before using
 
 ### Try settings without editing YAML
 
-From the checkout, try Tally. Middle-click the counter to add five reps.
+Copy Tally into a fresh directory so you can edit it during the preview.
+Middle-click the counter to add five reps.
 
 ```sh
-./pleat widget check config/examples/widgets/tally --set increment=5
-./pleat widget preview config/examples/widgets/tally --set increment=5 --set unit=rep
+cp -R ~/.local/lib/pleat/config/examples/widgets/tally ./tally
+pleat widget check ./tally --set increment=5
+pleat widget preview ./tally --set increment=5 --set unit=rep
 ```
 
 Repeat `--set` for each setting. Pleat checks every value in order. If you
 repeat a key, the last value wins. Quote arguments that contain spaces,
 such as `--set message="Read one page"`.
 
-The preview checks the arguments again on each save. Lower the maximum
-increment to 4 and the preview keeps the last accepted revision. Restore
-the maximum and save to recover. The overrides expire when you exit.
-They never change the YAML or your regular bar.
+Lower the maximum increment in `tally/widget.yaml` to 4 and save.
+The preview checks the arguments again and keeps the last accepted
+revision. Restore the maximum and save to recover. The overrides expire
+when you exit. They never change the YAML or your regular bar.
 
 ## Install and update widgets
 
-Install the note from the starter above. From a checkout, use `./pleat`
-in place of `pleat`.
+Install the note from the starter above.
 
 ```sh
 pleat widget install ./reading-note --dry-run
@@ -205,12 +206,12 @@ Each row shows the instance ID, its definition and where it appears.
 For a popup, look for the widget and gesture that open it. The catalogue
 also lists unplaced instances and available local and bundled definitions.
 
-Try the two counters from a checkout.
+Inspect the two counters in the bundled example.
 
 ```sh
-./pleat widgets --config config/examples/instances.yaml
-./pleat widget show tally --config config/examples/instances.yaml
-./pleat widget show reps --config config/examples/instances.yaml
+pleat widgets --config ~/.local/lib/pleat/config/examples/instances.yaml
+pleat widget show tally --config ~/.local/lib/pleat/config/examples/instances.yaml
+pleat widget show reps --config ~/.local/lib/pleat/config/examples/instances.yaml
 ```
 
 `tally` is the definition. Its detail view lists the allowed settings and
@@ -242,10 +243,10 @@ fallback: R
 action: [notify-send, "Time to read"]
 ```
 
-Run `./pleat widgets` with the same `--config` path as the bar. Look for
+Run `pleat widgets` with the same `--config` path as the bar. Look for
 `reading` under the available widgets. Add `reading` to an island's
 `widgets` list and save. To inspect the resolved settings and file paths,
-run `./pleat widgets --json`. Neither command runs the widget.
+run `pleat widgets --json`. Neither command runs the widget.
 
 A local definition replaces a bundled file with the same ID. A broken
 unplaced definition appears in the listing and makes the command exit
@@ -286,8 +287,8 @@ controls. The bundled widgets open them on left-click. Set
 
 Share the original source folder or publish it as a Git repository.
 The [Tally package](../config/examples/widgets/tally) contains two files.
-From a checkout, run `./pleat widget install config/examples/widgets/tally`
-to install the counter and its panel.
+If you [copied Tally](#try-settings-without-editing-yaml), run
+`pleat widget install ./tally` to install the counter and its panel.
 
 ```text
 widgets/
@@ -389,14 +390,7 @@ display. Omit a setting to use its default. A profile can override just
 one value or use `reset: [widgets.reps.settings.increment]` to go back
 to the default.
 
-From a checkout, inspect the example without starting another bar.
-
-```sh
-./pleat widgets --config config/examples/instances.yaml
-./pleat widget show tally --config config/examples/instances.yaml
-./pleat widget show reps --config config/examples/instances.yaml
-```
-
+[Inspect the counters](#inspect-a-widget) without starting another bar.
 The catalogue puts `sets` to the left of the clock and `reps` to the right.
 `widget show tally` lists the settings and their defaults. Run `widget show reps`
 to see where the example sets `increment` to `2` and `unit` to `rep`.
@@ -404,9 +398,17 @@ to see where the example sets `increment` to `2` and `unit` to `rep`.
 For scripts, add `--json` to `widgets`. Each entry lists declarations in
 `setting_definitions` and the values the widget receives in `settings.settings`.
 
-[Preview the layout](configuration.md#preview-a-layout) with
-`./pleat --config config/examples/instances.yaml`. Click a counter to
-open its panel or middle-click to add directly. Change `increment: 2`
+To [preview the layout](configuration.md#preview-a-layout), stop the bar
+and copy the examples to a fresh directory. Keep `instances.yaml` and
+its `widgets/` directory together.
+
+```sh
+cp -R ~/.local/lib/pleat/config/examples ./demo-counters
+pleat --config demo-counters/instances.yaml
+```
+
+Click a counter to open its panel or middle-click to add directly.
+In `demo-counters/instances.yaml`, change `increment: 2`
 to `increment: 3` and save. The button changes to **Add 3** and both
 counts stay intact. Restarting the bar or editing Tally's QML resets them.
 
@@ -426,7 +428,7 @@ setting a `type` and a `default`. You can add a `label` and `description`.
 | `choice` | One key from the required `options` map. Give each key a display label. |
 
 Pleat checks defaults even when the layout supplies a value. Run
-`./pleat check` with your layout to catch misspelled keys, wrong types
+`pleat check` with your layout to catch misspelled keys, wrong types
 and values outside the allowed range. A failed reload keeps the last
 working settings.
 
@@ -464,11 +466,12 @@ Use a whole number between 1 and 86400.
 
 A status check times out after three seconds. An action has five seconds.
 If the probe fails, Pleat dims the widget and stops using stale readings
-for adjustments. Check `./pleat status` for the failing ID.
+for adjustments. Run `pleat status --json` and look for
+`"failed": true` in the `widgets` list. The `id` identifies the widget.
 
 ## Add an island activity
 
-Run `./pleat --config config/examples/custom-activities.yaml` to try
+Run `pleat --config ~/.local/lib/pleat/config/examples/custom-activities.yaml` to try
 [Memory](../config/examples/widgets/memory.yaml) and
 [Tally](../config/examples/widgets/tally/Tally.qml). Click Tally to open its
 controls or middle-click it to add a mark. Middle-click the time and
@@ -500,7 +503,7 @@ the icon. A missing or empty reading also leaves the icon in place.
 Pleat shows `completion` when two consecutive successful checks go from
 true to false. If stopping early looks the same as finishing, omit
 `completion`. A failed check hides the activity and breaks the sequence.
-Look under `activities.failed` in `./pleat status` for failed IDs.
+Look under `activities.failed` in `pleat status --json` for failed IDs.
 
 The right button opens the panel by default. To run a command there,
 set `action: [backup, pause]` on the widget and `shortcut: Pause` under
@@ -620,8 +623,8 @@ icons. Omarchy's icons take precedence over Qt's system lookup.
 Pleat tries the layout override before the definition. If an active icon
 is missing, it tries the normal icon. A built-in widget can show its live
 symbol. The final fallback is `fallback` text or `?`. Compare
-`settings.icons` in `./pleat widgets --json` with `icon` in `./pleat status`
-to see which choice the bar displays.
+`settings.icons` in `pleat widgets --json` with the `icon` field
+for that widget in `pleat status --json` to see what the bar displays.
 
 ## Custom panels
 

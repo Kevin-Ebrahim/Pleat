@@ -34,7 +34,7 @@ widgets:
         set: {color: warning}
 ```
 
-Use `./pleat widgets --json` to inspect resolved settings. See
+Use `pleat widgets --json` to inspect resolved settings. See
 [configuration](configuration.md#choose-the-file) to select another file.
 
 ## Inheritance
