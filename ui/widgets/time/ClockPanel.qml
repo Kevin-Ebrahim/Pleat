@@ -221,6 +221,8 @@ Column {
         width: parent.width
         active: root.source.calendar && root.ready
         visible: active && !root.searching
+        // A late time-zone lookup can finish after the opening focus request.
+        onLoaded: if (root.islandPage?.host.focus) root.focusDates()
         sourceComponent: MonthGrid {
             tones: root.tones
             today: root.display.today
