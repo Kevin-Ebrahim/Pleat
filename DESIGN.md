@@ -322,7 +322,7 @@ Play changes to Pause or the stopwatch gains an hour digit.
 | Cramped | Try a 240 px popup with a long device name | Keep the action and units readable. Shorten the name and let a hint reveal it. |
 | Sluggish | Disable motion, then repeat the action quickly | If the delay remains, look for a late response to input or a wait on the device. |
 | Jumpy | Replay the interaction slowly and pause at the handoff | Check whether the label, icon or target moves when its neighbour changes. |
-| Polished only with demo data | Try empty, single and crowded states in the [widget gallery](tests/desktop/sweep.qml) | Does each state still offer a sensible next action? |
+| Polished only with demo data | Try empty, single and crowded states in the checkout's widget gallery (`tests/desktop/sweep.qml`) | Does each state still offer a sensible next action? |
 
 When two versions work equally well, keep the one that asks less of the
 person using it. Reuse the [shared controls](ui/components) so what they

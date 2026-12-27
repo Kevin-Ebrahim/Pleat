@@ -47,7 +47,7 @@ cargo build --release --locked
 
 # Pack tracked resources and the executable, excluding the checkout wrapper.
 archive="pleat-linux-$(uname -m).tar.gz"
-git ls-files -z -- ui config docs README.md PRODUCT.md AGENTS.md LICENSE |
+git ls-files -z -- ui config docs README.md PRODUCT.md DESIGN.md AGENTS.md LICENSE |
     tar -czf "$stage/$archive" --transform='s,^,pleat/,' --null -T - -C target/release pleat
 
 # Exercise the exact files a user gets, from outside the checkout.
@@ -57,6 +57,7 @@ git ls-files -z -- ui config docs README.md PRODUCT.md AGENTS.md LICENSE |
     sha256sum --check "$archive.sha256"
     tar -xzf "$archive"
     export HOME="$PWD/home" XDG_CONFIG_HOME="$PWD/home/.config" XDG_STATE_HOME="$PWD/home/.local/state"
+    python3 "$OLDPWD/scripts/check-docs.py" pleat
     result=$(pleat/pleat check)
     [[ $result == *"$PWD/pleat/config/pleat.yaml"* ]] || { echo "Unexpected default layout: $result" >&2; exit 1; }
     pleat/pleat widgets

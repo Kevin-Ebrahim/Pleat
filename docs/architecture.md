@@ -195,8 +195,12 @@ The desktop tests use the following tools.
 | Microphone and camera | PipeWire with audio tools, WirePlumber and GStreamer with the PipeWire plugin and `videotestsrc` |
 | Quick Access | FFmpeg, `wl-clipboard`, Qt image formats and Qt Multimedia with its FFmpeg backend |
 
-The script extracts the archive in a temporary directory and runs the
-headless desktop tests against that copy with four workers by default.
+The script extracts the archive in a temporary directory. It checks
+local links, example paths and complete YAML examples against that copy.
+After building, run `python3 scripts/check-docs.py` for just the
+documentation checks in the checkout.
+
+The headless desktop tests run against the archive with four workers by default.
 To run one test at a time, use `PLEAT_TEST_WORKERS=1 scripts/verify`.
 A successful run leaves the archive and SHA-256 checksum in `target/dist/`.
 
