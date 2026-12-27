@@ -43,9 +43,8 @@ NumberAnimation {
             return {fold: 1 - (1 - fold) * Math.pow(1 - t, 2),
                     span: 1 - (1 - span) * Math.pow(1 - t, 6)}
         }
-        function ease(u) { return u * u * (3 - 2 * u) }
-        return {fold: fold * (1 - ease(Math.min(1, t / 0.84))),
-                span: span * (1 - ease(Math.max(0, (t - 0.28) / 0.72)))}
+        return {fold: fold * (1 - Style.smoothStep(t, 0, 0.84)),
+                span: span * (1 - Style.smoothStep(t, 0.28, 1))}
     }
 
     function reverseIsland(opening, fold, speed) {

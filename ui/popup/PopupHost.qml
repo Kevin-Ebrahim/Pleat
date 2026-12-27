@@ -172,7 +172,8 @@ Surface {
         // The request survives reloads even when both modes currently use the same panel.
         page.nativeRequested = !!request.native
         if (unchanged) return false
-        const switching = !!peer?.opened || (moving && !opened)
+        // A closing peer still owns the visible surface until the fold ends.
+        const switching = !opened && (moving || (peer?.visible && (peer.opened || peer.extent > 0)))
         instant = !!request.immediate || target.spec.popup.duration === 0
         const previousOrigin = origin
         const changingPage = owner !== target || trigger !== island
@@ -251,11 +252,15 @@ Surface {
     readonly property real foldTiming: speed * Math.sqrt(travel)
     readonly property int openMs: Math.round((joined ? Style.islandOpenMs : Style.popupOpenMs) * foldTiming)
     readonly property int closeMs: Math.round((joined ? Style.islandCloseMs : Style.popupCloseMs) * foldTiming)
-    states: State {
-        name: "open"
-        when: root.opened && !Style.reduced
-        PropertyChanges { root.fold: 1; root.dock: 1 }
-    }
+    states: [
+        State {
+            name: "open"
+            when: root.opened && !Style.reduced
+            PropertyChanges { root.fold: 1; root.dock: 1 }
+        },
+        // Stop an in-flight close once travel has captured its frame.
+        State { name: "handoff"; when: root.moving && !root.opened }
+    ]
     transitions: [
         Transition {
             to: "open"

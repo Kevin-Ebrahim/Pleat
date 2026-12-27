@@ -63,11 +63,17 @@ class MediaTest(SwayTest):
                     const frame = host => [host.x, host.y, host.width, host.height]
                     const shared = () => island.visible && side.visible && side.painted && !island.painted
                         && JSON.stringify(frame(side)) === JSON.stringify(frame(island))
-                    if (["early", "earlySide", "momentum", "anchor"].includes(mode)) {
-                        const from = mode === "early" || mode === "anchor" ? island : side
+                    if (["early", "earlySide", "momentum", "anchor", "closing", "closingSide"].includes(mode)) {
+                        const from = ["early", "anchor", "closing"].includes(mode) ? island : side
+                        const closing = mode.startsWith("closing")
+                        if (closing) (from === island ? bar.findWidget("bar.clock") : button).click("left")
                         if (from === island) clock()
                         else button.click("left", true)
-                        for (let i = 0; i < 120 && from.fold < 0.68; ++i) keys.wait(5)
+                        if (closing) {
+                            for (let i = 0; i < 100 && from.extent > 0.95; ++i) keys.wait(5)
+                        } else {
+                            for (let i = 0; i < 120 && from.fold < 0.68; ++i) keys.wait(5)
+                        }
                         if (mode === "anchor") {
                             // The body starts closing before the clock gives up its width.
                             const [,, width, height] = frame(island)
@@ -251,8 +257,9 @@ class MediaTest(SwayTest):
                     const narrow = popup.currentPage.width
                     const pages = [button.islandPage, popup.currentPage]
                     const steady = pages.every(page => page.scale === 1 && page.opacity > 0 && page.opacity < 0.25)
+                    const interactive = pages.some(page => page.enabled)
                     keys.mouseClick(bar, bar.width / 2, bar.height / 2)
-                    return JSON.stringify([outgoing, narrow, popup.currentPage.width, steady])
+                    return JSON.stringify([outgoing, narrow, popup.currentPage.width, steady, interactive])
                 }
                 if (action === "panelCenter") return String(popup.x + popup.width / 2)
                 if (action === "panelTop") return String(popup.y - bar.height)
@@ -1104,7 +1111,7 @@ widgets: {media: {popup: {duration: DURATION}}}
         self.dynamic_layout(duration=600)
         self.player("Music", "Playing")
         self.expect(playing=True)
-        for mode in ("early", "earlySide", "momentum", "anchor"):
+        for mode in ("early", "earlySide", "momentum", "anchor", "closing", "closingSide"):
             with self.subTest(mode=mode):
                 result = self.drive("interrupt " + mode)
                 self.assertTrue(result.startswith("["), result)
@@ -1156,8 +1163,9 @@ widgets: {media: {popup: {duration: DURATION}}}
         self.drive("clock")
         self.wait_for(lambda: self.drive("unfolded") == "true")
         self.assertEqual(json.loads(self.drive("geometry")), [360, 318])
-        outgoing, narrow, restored, steady = json.loads(self.drive("reverse"))
+        outgoing, narrow, restored, steady, interactive = json.loads(self.drive("reverse"))
         self.assertEqual([outgoing, narrow, restored], [318, 198, 318])
+        self.assertFalse(interactive, "Faint pages must not accept input")
         self.assertTrue(steady, "Both pages should fade at their natural scale through the midpoint")
         self.wait_for(lambda: self.drive("switched") == "true")
         self.assertEqual(json.loads(self.drive("geometry")), [360, 318])
