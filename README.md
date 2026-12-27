@@ -21,8 +21,8 @@ edit the layout in YAML. Pleat applies your changes when you save.
 > The guides on `main` follow development. If you downloaded v0.3.0,
 > use the [v0.3.0 guides](https://github.com/Kevin-Ebrahim/Pleat/tree/v0.3.0#readme)
 > or the README in your archive. [Build from source](docs/installation.md#build-from-source)
-> to try Quick Access, Codex usage, the widget skill and the recording,
-> microphone and camera indicators.
+> for Quick Access, Codex usage, the widget skill and the dynamic island's
+> new options (`recording`, `microphone`, `camera` and `neighbors: push`).
 
 ## Quick start
 
@@ -122,10 +122,10 @@ Pleat follows your Omarchy theme when available. You can also
 
 ### Build a widget with Codex
 
-If `pleat --help` doesn't list `skill`, [build from source](docs/installation.md#build-from-source)
-and [install that copy](#install-for-your-account) first.
-Run `pleat skill install`, start a new Codex session in your widget folder
-and try this prompt.
+If `pleat --help` doesn't list `skill`,
+[build and install the development version](docs/installation.md#build-from-source)
+first. Run `pleat skill install`, start a new Codex session in your
+widget folder and try this prompt.
 
 > $pleat-widget Make me a GitHub widget that shows my open pull requests and lets me open them from a popup.
 

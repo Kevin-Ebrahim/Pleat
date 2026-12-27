@@ -286,7 +286,8 @@ scale. Moving a widget keeps its open panel and current reading.
 
 ## Show activities around the clock
 
-Try the [dynamic island example](../config/examples/dynamic-island.yaml).
+Try the [dynamic island layout that came with your copy](#preview-a-layout)
+or start with the clock, player and timers below.
 Each activity uses a widget ID. You can leave its regular button off the
 bar or keep both. The button and the activity share one widget. You can
 also [add your own activity](widgets.md#add-an-island-activity) in YAML or QML.
@@ -305,7 +306,7 @@ islands:
     padding: 0
     widgets: [bar.clock]
     dynamic:
-      activities: [recording, microphone, camera, media, timer, stopwatch]
+      activities: [media, timer, stopwatch]
 ```
 
 Click the time for Calendar, middle-click for Timer or right-click for
@@ -313,13 +314,17 @@ Stopwatch. All three bindings work independently of the activities.
 The dynamic clock skips the date tooltip. The plain clock keeps it.
 
 The first activity appears to the left of the clock. Click it to open
-its panel. The button on the right runs a shortcut without opening the
-panel. The clock stays centred as the island grows or shrinks.
+its panel. If the activity has a shortcut, it appears on the right.
+The clock stays centred as the island grows or shrinks.
+
+Run `pleat widgets` to see which indicators your copy includes. The
+[full example](../config/examples/dynamic-island.yaml) also shows how
+to add `recording`, `microphone` and `camera` to the list.
 
 | Activity | Left | Right |
 | --- | --- | --- |
 | Screen recording | Red dot and elapsed time | Stop recording |
-| Microphone | Mic and input waveform | Mute or unmute |
+| Microphone | Mic and input waveform | Mute or unmute one mic, or manage several |
 | Camera | Green video camera | None |
 | Media | Waveform | Pause or play |
 | Timer | Countdown | Pause or resume |

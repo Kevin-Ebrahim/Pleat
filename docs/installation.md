@@ -29,10 +29,11 @@ Keep `pleat`, `ui/` and `config/` together if you move the folder.
 
 ## Install for your account
 
-Stop the portable bar with `./pleat stop` if it's running. Then run
-`./pleat install` inside the extracted folder. The installer copies the
-examples along with the bar. Keep the extracted folder if you want to
-read the guides offline.
+Stop the portable bar with `./pleat stop` if it's running. If you're
+replacing a running installation, stop it with `pleat stop` too.
+Run `./pleat install` inside the extracted folder or checkout. The
+installer copies the examples along with the bar. Keep the extracted
+folder if you want to read the guides offline.
 
 Pleat copies the executable, UI and default settings to `~/.local/lib/pleat/`.
 It links `~/.local/bin/pleat` to `~/.local/lib/pleat/pleat`. If your shell can't find
@@ -137,5 +138,6 @@ cargo build --release --locked --target-dir target
 The checkout launcher runs `target/release/pleat`. Rebuild after changing
 Rust code. YAML and QML edits need no build.
 
-Run `./pleat start` from the repository root. You can now
-[use the bar](../README.md#using-the-bar) or [install it for your account](#install-for-your-account).
+Stop any installed bar with `pleat stop`. From the repository root,
+run `./pleat start` to [try the checkout](../README.md#using-the-bar)
+or `./pleat install` to [install it for your account](#install-for-your-account).
