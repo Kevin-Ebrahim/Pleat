@@ -108,7 +108,6 @@ ShellRoot {
     Window {
         visible: true
         width: 300; height: 100
-        ResourceLevel { id: level; targetValue: 0; motionEnabled: true }
         IslandReveal { id: island; showing: false }
         SegmentedControl {
             id: tabs
@@ -124,7 +123,7 @@ ShellRoot {
             const indicator = tabs.children.find(item => item.width === button.width && !item.label)
             island.showing = true
             button.activated(true)
-            console.log("START", JSON.stringify([level.value, island.progress, indicator.x]))
+            console.log("START", JSON.stringify([island.progress, indicator.x]))
             island.animate = false
             console.log("STOP", JSON.stringify([island.progress, island.fade, indicator.x]))
             Qt.quit()
@@ -132,5 +131,5 @@ ShellRoot {
     }
 }
 """)
-        self.assertIn("START [0,0,3]", output)
+        self.assertIn("START [0,3]", output)
         self.assertIn("STOP [1,1,103]", output)

@@ -1688,7 +1688,7 @@ else:
         path.write_text(path.read_text().replace("show_label: true", "queue: {" + settings + "}"))
         self.wait_for(lambda: self.expect()["config"]["revision"] == 2)
 
-    def test_queue_right_swipe_plays_next_unless_already_first(self):
+    def test_queue_play_next_preserves_scrolled_rows(self):
         self.open_queue()
         self.drive("queue swipe 100")
         self.assertFalse((self.home / "edit").exists())
@@ -1696,9 +1696,8 @@ else:
         self.wait_for(lambda: self.drive("queue state") == '[12,"Track 2",true,""]')
         self.assertEqual((self.home / "edit").read_text(), "move id-2 0")
 
-    def test_queue_play_next_preserves_scrolled_rows(self):
-        self.open_queue()
         self.drive("queue scroll")
+        self.assertEqual(self.drive("queue position"), '["id-3","id-5"]')
         self.drive("queue swipe 100 2")
         self.wait_for(lambda: self.drive("queue state") == '[12,"Track 5",true,""]')
         self.assertEqual(self.drive("queue position"), '["id-3","id-5"]')

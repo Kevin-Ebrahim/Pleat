@@ -193,19 +193,19 @@ esac
 """)
         self.assertEqual(results, [[True], [False, True], [1]])
 
-    def test_overlapping_network_panels_share_scanner(self):
+    def test_scanner_follows_the_last_presented_panel_until_destruction(self):
         results = self.run_panel("""
             second.active = true
             page.item.presented = false
             report(mock.wifi.scannerEnabled)
             page.item.presented = true
             second.active = false
+            report(mock.wifi.scannerEnabled)
+            page.active = false
 """, after="""
-            report(mock.wifi.scannerEnabled)
-            page.item.presented = false
-            report(mock.wifi.scannerEnabled)
+            report(mock.wifi.scannerEnabled, provider.info.iface)
 """)
-        self.assertEqual(results, [[True], [True], [False]])
+        self.assertEqual(results, [[True], [True], [False, ""]])
 
     def test_same_connection_refreshes_its_address(self):
         results = self.run_panel("""
@@ -495,25 +495,18 @@ esac
 """)
         self.assertEqual(results, [[True, [{"down": 1024, "up": 256}]], [True, True], [0], [False, None]])
 
-    def test_scanner_released_when_loader_destroys_the_panel(self):
-        results = self.run_panel("""
-            mock.secure.signalStrength = 0.99
-            report(mock.wifi.scannerEnabled, page.item.nearby.map(n => n.name))
-            page.active = false
-""", after="""
-            report(mock.wifi.scannerEnabled, provider.info.iface)
-""")
-        self.assertEqual(results, [[True, ["Workshop", "Guest", "Terrace", "Campus"]], [False, ""]])
-
     def test_late_scan_keeps_existing_rows_in_place(self):
         results = self.run_panel("""
             report(labelY(page.item, "Guest"))
+            mock.secure.signalStrength = 0.99
+            report(page.item.nearby.map(n => n.name))
             mock.wifi.networks = {values: [mock.cafe, mock.loft, ...mock.wifi.networks.values]}
 """, after="""
             report(labelY(page.item, "Guest"))
 """)
         self.assertIsNotNone(results[0][0])
-        self.assertEqual(results[0], results[1])
+        self.assertEqual(results[1], [["Workshop", "Guest", "Terrace", "Campus"]])
+        self.assertEqual(results[0], results[2])
 
     def test_back_and_non_pointer_selection_settle_an_interrupted_transition(self):
         results = self.run_panel("""

@@ -14,15 +14,18 @@ permissions:
   contents: read
 
 jobs:
-  verify:
+  build:
     runs-on: ubuntu-latest
     container: ghcr.io/archlinux/archlinux:base-devel
     timeout-minutes: 25
+    outputs:
+      started: ${{ steps.setup.outputs.started }}
     steps:
-      - name: Install build and desktop tools
+      - name: Install build tools
+        id: setup
         run: |
-          echo "VERIFY_START=$(date +%s)" >> "$GITHUB_ENV"
-          pacman -Syu --noconfirm --needed git rustup cmake python python-fastjsonschema python-gobject dbus qt6-declarative qt6-imageformats qt6-multimedia-ffmpeg ffmpeg quickshell pipewire-audio gst-plugin-pipewire gst-plugins-base-libs wireplumber sway wtype grim wl-clipboard ttf-dejavu adwaita-fonts
+          echo "started=$(date +%s)" >> "$GITHUB_OUTPUT"
+          pacman -Syu --noconfirm --needed git rustup cmake python python-fastjsonschema qt6-declarative qt6-multimedia-ffmpeg quickshell
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
@@ -37,17 +40,12 @@ jobs:
             target/debug
             target/release
           key: cargo-arch-${{ runner.arch }}-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock', 'Cargo.toml') }}
-      - name: Verify as an unprivileged desktop user
+      - name: Verify Rust, schemas, QML and the release package
         shell: bash
         run: |
           set -eo pipefail
           chown -R pleat "$GITHUB_WORKSPACE" /home/pleat
-          # Arch's Sway requests CAP_SYS_NICE. Headless tests can run without
-          # it, so use a copy without file capabilities in this container.
-          install -Dm755 /usr/bin/sway /home/pleat/bin/sway
-          runuser -u pleat -- env HOME=/home/pleat PATH="/home/pleat/bin:$PATH" \
-            PLEAT_TEST_SUMMARY=/home/pleat/desktop.md \
-            scripts/verify 2>&1 | tee verify.log
+          runuser -u pleat -- env HOME=/home/pleat scripts/verify --package-only 2>&1 | tee verify.log
       - name: Keep only dependencies in the Rust cache
         if: steps.rust-cache.outcome == 'success' && steps.rust-cache.outputs.cache-hit != 'true'
         run: |
@@ -68,19 +66,62 @@ jobs:
             exit 1
           }
       - uses: actions/upload-artifact@v7
-        if: startsWith(github.ref, 'refs/tags/v')
         with:
           name: linux-x86_64
           path: target/dist/pleat-linux-x86_64.tar.gz*
           if-no-files-found: error
+
+  verify:
+    needs: build
+    runs-on: ubuntu-latest
+    container: ghcr.io/archlinux/archlinux:base-devel
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
+    steps:
+      - name: Install desktop tools
+        run: |
+          pacman -Syu --noconfirm --needed git python python-gobject dbus qt6-declarative qt6-imageformats qt6-multimedia-ffmpeg ffmpeg quickshell pipewire-audio gst-plugin-pipewire gst-plugins-base-libs wireplumber sway wtype grim wl-clipboard ttf-dejavu adwaita-fonts
+          useradd --create-home pleat
+          # Arch's Sway requests CAP_SYS_NICE. Use a copy without file capabilities.
+          install -Dm755 /usr/bin/sway /home/pleat/bin/sway
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          name: linux-x86_64
+          path: /home/pleat
+      - name: Test the unpacked release on a private desktop
+        shell: bash
+        run: |
+          set -eo pipefail
+          chown -R pleat /home/pleat
+          cd /home/pleat
+          runuser -u pleat -- sha256sum --check pleat-linux-x86_64.tar.gz.sha256
+          runuser -u pleat -- tar -xzf pleat-linux-x86_64.tar.gz
+          cd "$GITHUB_WORKSPACE"
+          runuser -u pleat -- env HOME=/home/pleat PATH="/home/pleat/bin:$PATH" \
+            PLEAT_TEST_ROOT=/home/pleat/pleat PLEAT_TEST_WORKERS=4 \
+            PLEAT_TEST_SUMMARY=/home/pleat/desktop.md \
+            python3 -B tests/desktop/run.py --shard ${{ strategy.job-index }} ${{ strategy.job-total }} 2>&1 | tee verify.log
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: desktop-log-${{ matrix.shard }}
+          path: verify.log
       - name: Report verification time
-        if: always() && env.VERIFY_START != ''
+        if: always()
+        env:
+          VERIFY_START: ${{ needs.build.outputs.started }}
         run: |
           elapsed=$(( $(date +%s) - VERIFY_START ))
           if [ "$elapsed" -gt 360 ]; then
             echo "::warning::Verification took ${elapsed}s (budget 360s)"
           fi
-          echo "Verification took ${elapsed}s." >> "$GITHUB_STEP_SUMMARY"
+          echo "Verification through this shard took ${elapsed}s." >> "$GITHUB_STEP_SUMMARY"
           if [ -f /home/pleat/desktop.md ]; then
             runuser -u pleat -- cat /home/pleat/desktop.md >> "$GITHUB_STEP_SUMMARY"
           fi
