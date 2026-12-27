@@ -17,10 +17,12 @@ The dynamic island can show a music waveform on one side of the clock
 and a countdown on the other. Edit the layout in YAML and see your
 changes when you save.
 
-<a href="docs/images/pleat-demo.mp4" title="Watch the demo at 60 fps"><picture>
-  <source media="(prefers-reduced-motion: reduce)" srcset="docs/images/pleat-demo-still.webp">
-  <img src="docs/images/pleat-demo.webp" width="100%" alt="Switching tracks in Pleat, rotating the world clock globe and playing the screen recording in Quick Access">
-</picture></a>
+<p>
+  <a href="docs/images/pleat-demo.mp4" title="Watch the demo at 60 fps"><picture>
+    <source media="(prefers-reduced-motion: reduce)" srcset="docs/images/pleat-demo-still.webp">
+    <img src="docs/images/pleat-demo.webp" width="100%" alt="Switching tracks in Pleat, rotating the world clock globe and playing the screen recording in Quick Access">
+  </picture></a>
+</p>
 
 [Quick start](#quick-start) · [Layouts](#layouts) · [Using Pleat](#using-pleat) · [Customisation](#customisation) · [Widgets](#building-widgets) · [Documentation](#documentation) · [Development](#development)
 
