@@ -146,7 +146,8 @@ class MediaTest(SwayTest):
                     button.click("left", true)
                     for (let i = 0; i < 30 && side.viewport.opacity < 0.05; ++i) keys.wait(5)
                     function frame() {
-                        return [side.x, side.y, side.width, side.height]
+                        return [side.x, side.y, side.width, side.height,
+                                side.viewport.opacity, island.viewport.opacity]
                     }
                     const before = frame()
                     const aligned = island.x === side.x && island.y === side.y
@@ -248,8 +249,10 @@ class MediaTest(SwayTest):
                     popup.transfer = 0.5
                     const outgoing = button.islandPage.width
                     const narrow = popup.currentPage.width
+                    const pages = [button.islandPage, popup.currentPage]
+                    const steady = pages.every(page => page.scale === 1 && page.opacity > 0 && page.opacity < 0.25)
                     keys.mouseClick(bar, bar.width / 2, bar.height / 2)
-                    return JSON.stringify([outgoing, narrow, popup.currentPage.width])
+                    return JSON.stringify([outgoing, narrow, popup.currentPage.width, steady])
                 }
                 if (action === "panelCenter") return String(popup.x + popup.width / 2)
                 if (action === "panelTop") return String(popup.y - bar.height)
@@ -1153,7 +1156,9 @@ widgets: {media: {popup: {duration: DURATION}}}
         self.drive("clock")
         self.wait_for(lambda: self.drive("unfolded") == "true")
         self.assertEqual(json.loads(self.drive("geometry")), [360, 318])
-        self.assertEqual(json.loads(self.drive("reverse")), [318, 198, 318])
+        outgoing, narrow, restored, steady = json.loads(self.drive("reverse"))
+        self.assertEqual([outgoing, narrow, restored], [318, 198, 318])
+        self.assertTrue(steady, "Both pages should fade at their natural scale through the midpoint")
         self.wait_for(lambda: self.drive("switched") == "true")
         self.assertEqual(json.loads(self.drive("geometry")), [360, 318])
         self.drive("middleClock")

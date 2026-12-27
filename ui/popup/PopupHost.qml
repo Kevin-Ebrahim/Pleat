@@ -110,9 +110,8 @@ Surface {
     NumberAnimation {
         id: exchange
         target: root; property: "transfer"; to: 1
-        duration: Style.popupSwitchMs
         easing.type: Easing.BezierSpline
-        easing.bezierCurve: Style.layoutEase
+        easing.bezierCurve: Style.popupSwitchEase
     }
 
     // Drop an island page before changing its anchor or owner. Otherwise
@@ -147,7 +146,6 @@ Surface {
             transfer = 1
         }
         setPage(target, island, switchLayout)
-        if (transfer < 1) exchange.start()
     }
 
     function showing(target, source, island, native = false) {
@@ -176,9 +174,15 @@ Surface {
         if (unchanged) return false
         const switching = !!peer?.opened || (moving && !opened)
         instant = !!request.immediate || target.spec.popup.duration === 0
-        if (owner !== target || trigger !== island) select(target, island)
+        const previousOrigin = origin
+        const changingPage = owner !== target || trigger !== island
+        if (changingPage) select(target, island)
         pinned = !!request.pin
         anchor = source
+        if (changingPage && transfer < 1) {
+            exchange.duration = Style.popupSwitchMs(previousOrigin, origin)
+            exchange.start()
+        }
         if (!opened) travel = 1 - fold
         if (switching && !instant && !Style.reduced) motion.begin(peer, root)
         else if (!opened) reversal.redirect(true)
@@ -303,7 +307,7 @@ Surface {
             : (parent.width - width) / 2
         y: initial ? root.headerInset + root.motion.mix(initial.y, 0)
             : root.joined ? 0 : (parent.height - height) / 2
-        opacity: root.moving ? root.pageBlend * root.pageBlend
+        opacity: root.moving ? Style.popupSwitchOpacity(root.pageBlend)
                : root.joined ? Style.popupContentOpacity(root.reveal, true)
                : root.islandSurface || Style.reduced ? Math.max(0, (root.extent - 0.38) / 0.62)
                : Style.popupContentOpacity(root.extent)
@@ -312,7 +316,7 @@ Surface {
             // Fit both axes during a fold. Internal page resizes keep their own layout.
             if (!initial) return root.joined ? 1 : Math.min(root.width / Math.max(1, root.fullWidth),
                                                           root.height / Math.max(1, root.fullHeight))
-            const target = root.motion.destination === root ? 1 : Math.min(initial.scale, Style.popupScale(0))
+            const target = root.motion.destination === root ? 1 : Math.min(initial.scale, Style.popupTravelScale)
             return root.motion.mix(initial.scale, target)
         }
         visible: opacity > 0

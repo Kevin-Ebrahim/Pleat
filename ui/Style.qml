@@ -61,7 +61,8 @@ QtObject {
     readonly property var popupFoldEase: [0.34, 0.1, 0.28, 1, 1, 1]
     readonly property var popupDockEase: [0.22, 0.75, 0.26, 1, 1, 1]
     readonly property var popupReturnEase: [0.38, 0.24, 0.72, 1, 1, 1]
-    readonly property int popupSwitchMs: 200
+    readonly property var popupSwitchEase: reduced ? layoutEase : [0.28, 0.48, 0.24, 1, 1, 1]
+    readonly property real popupTravelScale: 0.95
     readonly property int islandOpenMs: 290
     readonly property int islandCloseMs: 220
     readonly property var islandFoldEase: [0.26, 0.5, 0.26, 1, 1, 1]
@@ -79,16 +80,32 @@ QtObject {
         return 1 - Math.pow(1 - reveal, 3)
     }
 
-    function popupScale(progress) {
-        return reduced ? 1 : 0.95 + 0.05 * progress
+    // Short moves respond quickly. A full crossing stays under the opening time.
+    function popupSwitchMs(from, to) {
+        return reduced ? 200 : 158 + Math.round(Math.min(108, Math.abs(to - from) * 0.18))
+    }
+
+    function smoothStep(value, start, end) {
+        const t = Math.max(0, Math.min(1, (value - start) / (end - start)))
+        return t * t * (3 - 2 * t)
+    }
+
+    readonly property real switchFadeStart: 0.37
+    readonly property real switchFadeEnd: 0.96
+    function popupSwitchOpacity(blend) {
+        return smoothStep(blend, switchFadeStart, switchFadeEnd)
+    }
+
+    // Invert smoothstep when a switch picks up a partially folded popup.
+    function popupSwitchBlend(opacity) {
+        if (opacity <= 0 || opacity >= 1) return opacity
+        const t = 0.5 + Math.sin(Math.asin(2 * opacity - 1) / 3)
+        return switchFadeStart + t * (switchFadeEnd - switchFadeStart)
     }
 
     // Tie the fade to the visible fold so it reverses with the panel.
     function popupContentOpacity(fold, joined = false) {
-        const start = joined ? 0.44 : 0.17
-        const end = joined ? 0.81 : 0.83
-        const t = Math.max(0, Math.min(1, (fold - start) / (end - start)))
-        return t * t * (3 - 2 * t)
+        return joined ? smoothStep(fold, 0.44, 0.81) : smoothStep(fold, 0.17, 0.83)
     }
 
     readonly property int panelIconButtonSize: 32
