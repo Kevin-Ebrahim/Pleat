@@ -289,7 +289,8 @@ Surface {
             : root.joined ? 0 : (parent.height - height) / 2
         opacity: root.moving ? root.pageBlend * root.pageBlend
                : root.joined ? Math.max(0, (root.reveal - 0.62) / 0.38)
-               : Math.max(0, (root.extent - 0.38) / 0.62)
+               : root.islandSurface || Style.reduced ? Math.max(0, (root.extent - 0.38) / 0.62)
+               : Style.popupContentOpacity(root.extent)
         transformOrigin: !root.moving ? Item.Center : root.joined ? Item.Top : Item.TopRight
         scale: {
             // Fit both axes during a fold. Internal page resizes keep their own layout.

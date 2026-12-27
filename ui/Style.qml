@@ -66,6 +66,12 @@ QtObject {
         return reduced ? 1 : 0.95 + 0.05 * progress
     }
 
+    // Tie the fade to the visible fold so it reverses with the panel.
+    function popupContentOpacity(fold) {
+        const t = Math.max(0, Math.min(1, (fold - 0.17) / (0.83 - 0.17)))
+        return t * t * (3 - 2 * t)
+    }
+
     readonly property int panelIconButtonSize: 32
     readonly property int popupWidth: 322
     readonly property int popupMinWidth: 240
