@@ -1,5 +1,10 @@
 # Write a widget
 
+- **Get started** · [Templates](#try-a-starter) · [Validation](#check-a-widget-before-running-it) · [Preview settings](#try-settings-without-editing-yaml) · [Codex](#compare-designs-with-codex)
+- **Manage widgets** · [Install and update](#install-and-update-widgets) · [Inspect](#inspect-a-widget) · [Share](#share-a-widget-folder) · [Remove](#check-a-change-or-remove-a-widget)
+- **Define a widget** · [YAML](#add-a-definition) · [Multiple instances](#use-one-definition-more-than-once) · [Settings](#configure-a-widgets-settings) · [Status](#read-status) · [Icons](#choose-icons)
+- **Add controls** · [Island activities](#add-an-island-activity) · [Clicks and scrolling](#bind-clicks-and-scrolling) · [Numbers](#adjust-a-number) · [Choices](#offer-a-choice) · [Custom panels](#custom-panels)
+
 ## Try a starter
 
 Run `pleat widget new` in a terminal where you want to create the widget.

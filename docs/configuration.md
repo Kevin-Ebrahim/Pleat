@@ -3,6 +3,11 @@
 These commands use the installed copy. For a portable copy or checkout,
 [adjust the command and example paths](installation.md#which-copy-am-i-running).
 
+- **Layouts** · [Choose a file](#choose-the-file) · [Preview a layout](#preview-a-layout) · [Arrange the bar](#arrange-the-bar) · [Recover from an edit](#recover-from-an-edit)
+- **Files and profiles** · [Imports](#split-a-layout-across-files) · [Profiles](#share-a-layout-across-machines) · [YAML values](#write-yaml-values) · [Editor completions](#get-completions-in-your-editor)
+- **Dynamic island** · [Set up activities](#show-activities-around-the-clock) · [Switch activities](#switch-activities) · [Player](#open-the-player) · [Volume and brightness](#show-volume-brightness-and-night-light)
+- **Widgets** · [Workspaces](#workspaces) · [Clock and timers](#clock-and-time-tools) · [Weather](#weather) · [Resources](#resource-monitors) · [Overrides](#widget-definitions-and-overrides) · [Saved settings](#saved-widget-settings)
+
 ## Choose the file
 
 Pleat uses the first match at startup.

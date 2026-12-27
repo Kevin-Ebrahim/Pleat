@@ -6,6 +6,11 @@ To close a panel, click the highlighted icon again or press Escape while
 the panel has focus. Most panels also have a close button. On Hyprland
 you can click outside the panel.
 
+- **Desktop** · [Workspaces](#workspaces) · [Quick Access](#quick-access) · [System tray](#system-tray) · [Start and stop Pleat](#start-and-stop-pleat)
+- **Time** · [Clock and calendar](#clock-and-calendar) · [Timer and stopwatch](#timer-and-stopwatch) · [World clock](#world-clock) · [Weather](#weather)
+- **Devices** · [Audio](#audio) · [Bluetooth](#bluetooth) · [Network](#network) · [Night Light](#night-light)
+- **Usage** · [Resources](#resource-monitors) · [Battery and power](#battery-and-power-profiles) · [Codex](#codex-usage)
+
 ## Workspaces
 
 Click a marker or scroll over the strip to switch workspaces. Scrolling
