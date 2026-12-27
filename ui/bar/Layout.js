@@ -23,8 +23,7 @@ function arrange(islands, widths, available, spacing, minimumClockWidth) {
     }
 
     // Give up space between groups before shrinking controls on a narrow screen.
-    // With a dynamic clock, each half must fit independently. Reserve the
-    // resting clock only, so an activity can never move neighbouring groups.
+    // Size each half around the resting clock. Opening a panel never rescales the bar.
     const pivot = dynamic ? lanes.center.indexOf(dynamic.surface) : -1
     const before = lanes.center.slice(0, Math.max(0, pivot))
     let gap = spacing
@@ -38,6 +37,11 @@ function arrange(islands, widths, available, spacing, minimumClockWidth) {
         for (const side of sides) fit(free, span(side, 0), side.length)
         const longest = Math.max(...sides.map(side => span(side, gap) + (side.length ? gap : 0)))
         required = dynamic.surface.width + 2 * longest
+        // Centre islands are packed against the clock. Only an open panel
+        // may borrow the slack between the centre and the two outer lanes.
+        const spare = Math.max(0, (available - required) / 2)
+        dynamic.room = lanes.center.length === 1 ? spare : 0
+        dynamic.panelRoom = dynamic.neighbors === "push" ? spare : dynamic.room
     } else {
         const gaps = Math.max(0, surfaces.length - 1)
         fit(available, total, gaps)
@@ -49,11 +53,13 @@ function arrange(islands, widths, available, spacing, minimumClockWidth) {
         return lane.reduce((sum, group) => sum + group.width, Math.max(0, lane.length - 1) * space)
     }
     function place(lane, x) {
-        for (const group of lane) {
+        for (let i = 0; i < lane.length; ++i) {
+            const group = lane[i]
             group.x = x
+            group.side = lane === lanes.center && dynamic?.neighbors === "push" ? Math.sign(i - pivot) : 0
             let offset = x + group.padding
             for (const id of group.members) {
-                items[id] = offset
+                items[id] = {x: offset, side: group.side}
                 offset += widths[id] + (group.style.gap ?? 0)
             }
             x += group.width + gap
@@ -69,18 +75,5 @@ function arrange(islands, widths, available, spacing, minimumClockWidth) {
     place(lanes.center, dynamic ? (width - dynamic.surface.width) / 2 - span(before) - (before.length ? gap : 0)
                                : Math.max(start, Math.min(end, Math.round((width - center) / 2))))
     place(lanes.right, right)
-    // Measure the free space on each side, without feeding the animated
-    // width back into placement or changing the scale of the row.
-    if (dynamic) {
-        const clock = dynamic.surface
-        let leftRoom = clock.x
-        let rightRoom = width - clock.x - clock.width
-        for (const group of surfaces) {
-            if (group === clock) continue
-            if (group.x < clock.x) leftRoom = Math.min(leftRoom, clock.x - group.x - group.width - gap)
-            else rightRoom = Math.min(rightRoom, group.x - clock.x - clock.width - gap)
-        }
-        dynamic.room = Math.max(0, Math.min(leftRoom, rightRoom))
-    }
     return { surfaces, items, scale, gap, dynamic }
 }

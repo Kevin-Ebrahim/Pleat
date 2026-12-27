@@ -15,7 +15,7 @@ Item {
     readonly property var clockFill: plan.dynamic?.surface.style.background ?? Style.paper
     readonly property color clockColor: Array.isArray(clockFill) ? clockFill[0] : clockFill
     readonly property real clockSpace: plan.dynamic && scale === 1 && clockColor.a
-        ? plan.dynamic.surface.width + 2 * plan.dynamic.room : 0
+        ? plan.dynamic.surface.width + 2 * clock.panelRoom : 0
     readonly property real clockMinimum: Math.max(clock.header.minimumWidth,
         (plan.dynamic?.surface.width ?? 0) + 2 * clock.needed)
     readonly property Region input: Region {
@@ -50,6 +50,12 @@ Item {
         }
         const minimum = (clock.label?.width ?? 0) + 2 * Style.clockBadgeMargin
         return Layout.arrange(Style.config.islands ?? [], widths, width, Style.bar.gap ?? 8, minimum)
+    }
+
+    // Surfaces, hit regions and popup anchors follow the same visible edge.
+    function position(entry) {
+        if (!entry?.side) return entry?.x ?? 0
+        return entry.x + (entry.side < 0 ? -clock.extension : clock.rightExtension)
     }
 
     function describe() {
@@ -156,6 +162,7 @@ Item {
             bar: root
             required property int index
             group: root.plan.surfaces[index] ?? {}
+            origin: root.position(group)
             readonly property bool dynamic: group.id === root.plan.dynamic?.surface.id
             extension: dynamic ? clock.extension : 0
             rightExtension: dynamic ? clock.rightExtension : 0
@@ -178,7 +185,7 @@ Item {
         readonly property Region hitRegion: MemberRegion { member: workspaces }
         monitor: root.monitor
         visible: root.plan.items["bar.workspaces"] !== undefined
-        x: root.plan.items["bar.workspaces"] ?? 0
+        x: root.position(root.plan.items["bar.workspaces"])
         y: Style.top
     }
 
@@ -215,7 +222,7 @@ Item {
         onOverflowRequested: immediate => overflowStack.toggle(immediate)
         onStackRequested: (leading, immediate) => (leading ? leftStack : rightStack).toggle(immediate)
         visible: !!dynamic && !!timeWidget
-        x: (root.plan.items["bar.clock"] ?? 0) - extension
+        x: root.position(root.plan.items["bar.clock"]) - extension
         y: Style.top
     }
 
@@ -265,7 +272,7 @@ Item {
                 inset: slot.pillInset
                 radius: slot.hitRadius * root.scale
             }
-            x: root.plan.items[spec.id] ?? 0
+            x: root.position(root.plan.items[spec.id])
             y: Style.top
             popupOpen: root.host.opened && root.host.anchor === slot && (!dynamicClock || root.host.owner === slot)
             page: BarPage { target: slot; host: root.sideHost }

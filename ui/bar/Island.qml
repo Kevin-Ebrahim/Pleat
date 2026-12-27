@@ -15,7 +15,8 @@ Surface {
     property real passiveDrop: 0
     readonly property bool notch: group.shape === "notch"
     readonly property bool transparent: color.a === 0 && bottomColor.a === 0
-    x: (group.x ?? 0) - extension
+    property real origin: group.x ?? 0
+    x: origin - extension
     y: notch ? 0 : Style.top
     width: (group.width ?? 0) + extension + rightExtension
     height: Style.top + Style.diameter - y + drop + passiveDrop

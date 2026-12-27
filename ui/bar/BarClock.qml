@@ -34,10 +34,11 @@ Item {
         ? (host.fullWidth - restingWidth) / 2 - padding : targetExtension
     // During page switches the meter must fit both the current and destination widths.
     readonly property real meterRoom: panelActive && host.joined && host.opened
-        ? Math.min(room, openExtension, targetExtension) : room
+        ? Math.min(panelRoom, openExtension, targetExtension) : room
     readonly property alias feedback: meter
     readonly property bool usingShortcut: !!rightEnd.shortcut && rightEnd.interacting
     readonly property real room: dynamic?.room ?? 0
+    readonly property real panelRoom: Style.reduced ? room : dynamic?.panelRoom ?? 0
     readonly property real outer: Math.max(8, 14 - padding)
     // Both the readings and the badges start from the text, independent of island padding.
     readonly property real labelMargin: (restingWidth - (label?.width ?? 0)) / 2
@@ -48,7 +49,7 @@ Item {
     readonly property real needed: Math.max(40 - padding, outer + Style.activityShortcutSize - overlap)
     // The switcher sizes itself around the resting ends, so it cannot constrain them.
     readonly property real available: Math.max(0, (panelActive && !stackOpen && host.joined
-        ? Math.min(room, openExtension) : room) - outer + overlap)
+        ? Math.min(panelRoom, openExtension) : room) - outer + overlap)
     // Keep only the visual of the last activity. Selection and hit targets
     // follow the live model, including a restart during the fade.
     function animateActivities() {
@@ -94,7 +95,9 @@ Item {
     // Widen the clock before the panel unfolds below it.
     readonly property real span: 1 - Math.pow(1 - reveal, 3)
     function extensionFor(closed) {
-        return Math.min(room, Math.max(0, closed + (openExtension - closed) * span))
+        // A reading or meter can outlive the panel that made space for it.
+        const resting = Math.min(room, closed)
+        return Math.min(panelRoom, Math.max(0, resting + (openExtension - resting) * span))
     }
     readonly property real extension: extensionFor(closedExtension)
     readonly property real rightExtension: extensionFor(closedRightExtension)

@@ -135,6 +135,10 @@ defaults: {popup: {duration: 0}}
                     widget.click("left")
                     return panel.WlrLayershell.keyboardFocus === WlrKeyboardFocus.OnDemand ? "on-demand" : "other"
                 }
+                if (op === "barAt") {
+                    keys.mouseClick(panel.contentItem, Number(id), Style.top + Style.diameter / 2)
+                    return "ok"
+                }
                 if (op === "pointerOpen") { keys.mouseClick(widget); return "ok" }
                 if (op === "click") { widget.click(arg ?? "left"); return "ok" }
                 if (op === "elapsed") {
@@ -826,6 +830,59 @@ islands:
         self.assertEqual(self.drive("activity:masked"), "true")
         self.drive("activity:digit:last")
         self.wait_for(lambda: self.drive("popup") == "calendar@bar.clock")
+
+    def test_clock_pushes_only_center_neighbors_for_an_open_panel(self):
+        source = """
+defaults: {popup: {duration: 0}}
+bar: {clock: {interactions: {left: "popup:calendar"}}}
+islands:
+  - {position: left, widgets: [bar.workspaces]}
+  - {position: center, widgets: [world-clock]}
+  - {position: center, widgets: [timer]}
+  - position: center
+    widgets: [bar.clock]
+    dynamic: {activities: [stopwatch], neighbors: push}
+  - {position: center, widgets: [calendar]}
+"""
+
+        def layout():
+            return json.loads(self.ipc("status").stdout)["layout"]["islands"]
+
+        self.layout.write_text(source.replace("neighbors: push", "neighbors: fixed"))
+        self.wait_for(lambda: len(layout()) == 5)
+        idle = layout()
+        self.drive("activity:digit")
+        self.assertEqual(self.drive("popup"), "calendar@bar.clock")
+        self.assertEqual(layout(), idle)
+        self.drive("activity:digit")
+
+        self.layout.write_text(source)
+        self.wait_for(lambda: json.loads(self.ipc("status").stdout)["config"]["revision"] == 3)
+        self.drive("elapsed:stopwatch:75")
+        self.wait_for(lambda: self.drive("activity:clear:1") == "true")
+        self.assertEqual(layout(), idle)
+
+        self.drive("activity:digit")
+        opened = layout()
+        self.assertEqual(opened[0], idle[0])
+        growth = (opened[3]["width"] - idle[3]["width"]) / 2
+        self.assertGreater(growth, 0)
+        for i in (1, 2, 3, 4):
+            self.assertAlmostEqual(opened[i]["x"], idle[i]["x"] + (growth if i == 4 else -growth))
+        # Click the painted neighbor. It must travel back with its popup anchor.
+        self.drive("barAt:" + str(opened[2]["x"] + opened[2]["width"] / 2))
+        self.assertEqual(self.drive("popup"), "timer@timer")
+        self.assertEqual(layout(), idle)
+        self.drive("click:timer")
+
+        # The resting bar still fits here, but a joined panel would cover a widget.
+        self.env["SWAYSOCK"] = str(next(self.home.glob("sway-ipc.*.sock")))
+        subprocess.run(["swaymsg", "-q", "output HEADLESS-1 mode 410x720"], env=self.env, check=True)
+        self.wait_for(lambda: layout()[-1]["x"] < 410)
+        narrow = layout()
+        self.drive("activity:digit")
+        self.assertEqual(self.drive("popup"), "calendar@bar.clock")
+        self.assertEqual(layout(), narrow)
 
     def start_pipewire(self):
         self.env["DBUS_SESSION_BUS_ADDRESS"] = "unix:path=" + str(self.home / "bus")

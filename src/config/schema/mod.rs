@@ -401,6 +401,7 @@ const DYNAMIC: Section = section(
     &[
         ("mode", Choices(&["compact"])),
         ("appearance", Choices(&["joined"])),
+        ("neighbors", Choices(&["fixed", "push"])),
         ("activities", Activities),
         ("feedback", Members(FEEDBACK)),
         ("feedback_ms", Integer(1, 60000)),
