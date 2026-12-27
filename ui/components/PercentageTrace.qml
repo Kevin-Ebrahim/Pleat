@@ -27,14 +27,28 @@ Canvas {
     function yPos(point) {
         return height - 3 - point[1] / 100 * (height - 6)
     }
-    onPointsChanged: if (visible) requestPaint()
-    onAccentChanged: if (visible) requestPaint()
-    onBandsChanged: if (visible) requestPaint()
-    onVisibleChanged: if (visible) requestPaint()
+    // Reuse the canvas when returning to an unchanged history range.
+    readonly property color gridColor: Qt.alpha(tones.ink, 0.1)
+    property bool dirty: true
+    function invalidate() {
+        dirty = true
+        if (visible) requestPaint()
+    }
+    onWidthChanged: invalidate()
+    onHeightChanged: invalidate()
+    onGridColorChanged: invalidate()
+    onSpanChanged: invalidate()
+    onNowChanged: invalidate()
+    onMaxGapChanged: invalidate()
+    onPointsChanged: invalidate()
+    onAccentChanged: invalidate()
+    onBandsChanged: invalidate()
+    onVisibleChanged: if (visible && dirty) requestPaint()
     onPaint: {
+        dirty = false
         const ctx = getContext("2d")
         ctx.clearRect(0, 0, width, height)
-        ctx.fillStyle = Qt.alpha(tones.ink, 0.1)
+        ctx.fillStyle = gridColor
         for (let y of [3, height / 2, height - 3])
             for (let x = 0; x < width; x += 6) ctx.fillRect(x, y, 3, 1)
 

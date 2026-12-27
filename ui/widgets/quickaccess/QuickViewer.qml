@@ -79,6 +79,7 @@ Column {
         tones: root.tones
         entry: root.entry
         large: true
+        thumbnailWhileLoading: !root.wallpapers && !root.entry?.video
         playable: !root.wallpapers && !!entry?.video
     }
     ListView {
@@ -115,7 +116,7 @@ Column {
                 anchors.fill: parent
                 anchors.margins: 2
                 entry: thumb.modelData
-                fullSize: true
+                fullSize: root.wallpapers
                 tones: root.tones
             }
             Rectangle {

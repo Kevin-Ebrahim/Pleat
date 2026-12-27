@@ -152,6 +152,10 @@ sessions. A turn that uses tokens on two days counts once on each day.
 Work on other machines can affect your quota without appearing in the
 chart. Pleat doesn't sign in or send your session data anywhere.
 
+When you restart Pleat during the same login, it can reuse daily totals
+and quota windows from unchanged logs. The private cache at
+`$XDG_RUNTIME_DIR/pleat-ai-usage-v1.json` contains no messages.
+
 ## Weather
 
 Click the weather icon, then **Choose city**. Type a city name and
