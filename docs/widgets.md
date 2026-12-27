@@ -94,6 +94,21 @@ The preview checks the arguments again and keeps the last accepted
 revision. Restore the maximum and save to recover. The overrides expire
 when you exit. They never change the YAML or your regular bar.
 
+### Compare designs with Codex
+
+With the [Pleat widget skill](installation.md#widget-authoring-skill),
+you can try several designs in one preview. Start a new Codex session
+in your widget folder and describe what you want to compare.
+
+> $pleat-widget Prototype a bus departures popup. Let me switch between
+> a list ordered by departure time, a view grouped by route and a view
+> showing only my usual stops. Use the same sample departures in each.
+
+Review the scripts and QML before running the preview. Try each layout
+with the same task, such as finding the next bus home. Once you've chosen
+a design, ask Codex to keep it and remove the picker. You can then
+[check the widget](#check-a-widget-before-running-it) and install it.
+
 ## Install and update widgets
 
 Install the note from the starter above.

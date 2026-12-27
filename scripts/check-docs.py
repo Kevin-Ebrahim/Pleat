@@ -42,6 +42,11 @@ def check_examples(path, text, examples):
         language, yaml = match.groups()
         if language != "yaml":
             continue
+        # The README adds an island to the user's first copy of the bundled layout.
+        if path == root / "README.md" and yaml.lstrip().startswith("- "):
+            layout = (root / "config/pleat.yaml").read_text()
+            start = layout.index("islands:\n") + len("islands:\n")
+            yaml = layout[:start] + yaml + layout[start:]
         # Partial overrides need the reader's own layout. Check complete examples only.
         if re.search(r"^(islands|imports):", yaml, re.M):
             command = ["check", "--profile", "base", "--config"]

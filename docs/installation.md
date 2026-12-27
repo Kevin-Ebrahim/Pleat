@@ -139,5 +139,5 @@ The checkout launcher runs `target/release/pleat`. Rebuild after changing
 Rust code. YAML and QML edits need no build.
 
 Stop any installed bar with `pleat stop`. From the repository root,
-run `./pleat start` to [try the checkout](../README.md#using-the-bar)
+run `./pleat start` to [try the checkout](../README.md#using-pleat)
 or `./pleat install` to [install it for your account](#install-for-your-account).

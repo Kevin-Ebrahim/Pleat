@@ -35,5 +35,5 @@ The [architecture notes](docs/architecture.md) explain this choice.
 We want a graphical editor that previews the same settings people write
 in YAML. A shared control centre could reuse widget providers.
 An update command should preview compatibility problems and support
-rollback. These are plans. The [user guides](README.md#guides) cover
+rollback. These are plans. The [user guides](README.md#documentation) cover
 what works today.
