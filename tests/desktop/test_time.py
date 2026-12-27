@@ -397,14 +397,17 @@ widgets:
   away: {use: clock}
 """)
         self.restart()
-        self.drive("zone:bar.clock:Asia/Tokyo")
-        self.drive("zone:home:UTC")
-        self.drive("zone:away:Europe/Paris")
+        zones = [("bar.clock", "Asia/Tokyo"), ("home", "UTC"), ("away", "Europe/Paris")]
+        for widget, zone in zones:
+            self.drive(f"zone:{widget}:{zone}")
+            saved = (state / "pleat/clock" / f"{widget}.ini").read_text()
+            self.assertIn(zone, saved)
+            self.assertNotIn("spec=", saved)
+
         self.shell = shutil.copytree(self.shell, self.home / "checkout")
         self.restart()
-        self.assertEqual(self.drive("savedZone:bar.clock"), "Asia/Tokyo")
-        self.assertEqual(self.drive("savedZone:home"), "UTC")
-        self.assertEqual(self.drive("savedZone:away"), "Europe/Paris")
+        for widget, zone in zones:
+            self.assertEqual(self.drive(f"savedZone:{widget}"), zone)
         self.env["XDG_STATE_HOME"] = str(self.home / "independent")
         self.restart()
         self.assertEqual(self.drive("savedZone:bar.clock"), "")

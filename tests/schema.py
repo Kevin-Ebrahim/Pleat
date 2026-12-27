@@ -40,6 +40,7 @@ class Conformance(unittest.TestCase):
                 layout = {"imports": ["base.yaml", "fragment.yaml"], **(completion or {})}
             elif kind == "widget":
                 (root / "widgets").mkdir()
+                (root / "widgets/Panel.qml").write_text("import QtQuick\nItem {}\n")
                 (root / "widgets/example.yaml").write_text(json.dumps(document))
                 layout = {"islands": [{"widgets": ["example"]}]}
             path = root / "pleat.yaml"
@@ -75,6 +76,8 @@ class Conformance(unittest.TestCase):
         self.check("fragment", {"widgets": {"unplaced": {"size": False}}}, False)
         self.check("fragment", {"bar": {"background": ["red"]}}, False)
         self.check("fragment", {"defaults": {"popup": {"qml": "Panel.qml"}}}, False)
+        self.check("widget", {"icon": "L", "popup": {"qml": "Panel.qml"}}, True)
+        self.check("widget", {"icon": "L", "popup": {"qml": False}}, False)
         self.check("widget", {"source": "audio"}, True)
         self.check("widget", {"source": "night-light"}, True, runtime=False)
         self.check("widget", {"source": "audio", "unknown": True}, False)
