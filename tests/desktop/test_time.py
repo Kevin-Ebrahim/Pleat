@@ -1711,14 +1711,17 @@ islands:
         slow.chmod(0o755)
         self.env.update(PLEAT_EXECUTABLE=str(slow), REAL_PLEAT=str(ROOT / "pleat"))
         self.restart()
+        self.drive("zone:bar.clock:America/New_York")
         self.drive("click:world-clock")
         try:
             self.wait_for(lambda: (self.home / "loading").exists())
             height = self.drive("height")
+            clock_width = self.drive("widgetWidth:bar.clock")
         finally:
             (self.home / "ready").touch()
         self.wait_for(lambda: self.drive("text:Tokyo") == "yes")
         self.assertEqual(self.drive("height"), height)
+        self.assertEqual(self.drive("widgetWidth:bar.clock"), clock_width)
 
     def test_city_search_follows_daylight_saving_with_the_same_query(self):
         self.mock_zones()

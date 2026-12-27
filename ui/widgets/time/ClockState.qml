@@ -23,7 +23,13 @@ WidgetState {
     // Measure two digits without changing the configured clock or its literals.
     readonly property string padded: format.replace(/'(?:[^']|'')*'|h+|H+|m+|s+/g,
         token => token.length === 1 ? token + token : token)
-    labelSample: !calendar && padded !== format ? reading.format(padded).replace(/[0-9]/g, "8") : ""
+    labelSample: {
+        if (calendar || (reading.ready && padded === format)) return ""
+        // Reserve the clock's slot while the named zone loads. Only the
+        // measurement uses local time, never the displayed reading.
+        const sample = reading.ready ? reading.format(padded) : Qt.formatDateTime(clock.date, padded)
+        return sample.replace(/[0-9]/g, "8")
+    }
     data: ({date: reading.ready ? Qt.formatDate(today, dateFormat) : "—", time: calendar ? Qt.formatTime(today, "HH:mm") : suffix})
     compactPanel: panel
     panel: Component {
