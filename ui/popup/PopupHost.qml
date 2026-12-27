@@ -38,7 +38,8 @@ Surface {
     property PopupHost peer: null
     property PopupTravel motion: null
     readonly property bool moving: !!motion?.active
-    readonly property real extent: moving ? 1 : fold
+    readonly property real extent: moving ? 1 : reversal.frame?.fold ?? fold
+    readonly property real dockPosition: moving ? 1 : reversal.frame?.dock ?? dock
     readonly property real pageBlend: !moving ? 1 : islandSurface ? motion.islandBlend : motion.sideBlend
     property bool islandSurface: false
     readonly property PopupPage currentPage: (islandSurface ? owner?.islandPage : owner?.page) ?? null
@@ -76,6 +77,13 @@ Surface {
     property real travel: 1
     property real fold: Style.reduced ? 1 : 0
     property real dock: Style.reduced ? 1 : 0
+    PopupReversal {
+        id: reversal
+        readonly property bool allowed: !root.islandSurface && !root.moving && !root.instant
+            && !Style.reduced && root.speed > 0
+        onAllowedChanged: if (!allowed) clear()
+        onActiveChanged: if (!active) Qt.callLater(root.settle)
+    }
     readonly property real maxWidth: parent.width - 2 * edge
     readonly property real targetWidth: joined ? joinedWidth : Math.min(requestedWidth, maxWidth)
     readonly property real targetHeight: currentPage?.height ?? 0
@@ -167,6 +175,7 @@ Surface {
         anchor = source
         if (!opened) travel = 1 - fold
         if (switching && !instant && !Style.reduced) motion.begin(peer, root)
+        else if (!opened && reversal.allowed) reversal.reverse(true, extent, dockPosition, speed)
         opened = true
         if (moving && instant) motion.finish()
         forceActiveFocus()
@@ -178,12 +187,13 @@ Surface {
         if (!opened) return
         instant = immediate || !widget?.available
         travel = fold
+        if (reversal.allowed) reversal.reverse(false, extent, dockPosition, speed)
         opened = false
         if (moving && !switching) motion.dismiss(instant)
     }
 
     function settle() {
-        if (opened || moving || (Style.reduced ? opacity > 0 : fold > 0 || dock > 0)) return
+        if (opened || moving || reversal.active || (Style.reduced ? opacity > 0 : fold > 0 || dock > 0)) return
         exchange.stop()
         transfer = 1
         switchingPages = false
@@ -214,7 +224,7 @@ Surface {
     readonly property real restingX: joined ? origin - restingWidth / 2
         : interpolate(startX, (origin - triggerWidth / 2) * (1 - extent) + targetX * extent)
     readonly property real restingY: Style.top * barScale + (joined ? triggerSize - headerInset
-        : (triggerSize + 10) * (moving ? 1 : dock))
+        : (triggerSize + 10) * dockPosition)
 
     x: moving ? motion.x : restingX
     y: moving ? motion.y : restingY
@@ -239,7 +249,7 @@ Surface {
     transitions: [
         Transition {
             to: "open"
-            enabled: !root.instant && !root.moving
+            enabled: !root.instant && !root.moving && !reversal.active
             NumberAnimation {
                 property: "fold"; duration: root.openMs
                 easing.type: Easing.BezierSpline
@@ -253,7 +263,7 @@ Surface {
         },
         Transition {
             from: "open"
-            enabled: !root.instant && !root.moving
+            enabled: !root.instant && !root.moving && !reversal.active
             NumberAnimation {
                 property: "fold"; duration: root.closeMs
                 easing.type: Easing.BezierSpline

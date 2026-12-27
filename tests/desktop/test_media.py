@@ -63,11 +63,25 @@ class MediaTest(SwayTest):
                     const frame = host => [host.x, host.y, host.width, host.height]
                     const shared = () => island.visible && side.visible && side.painted && !island.painted
                         && JSON.stringify(frame(side)) === JSON.stringify(frame(island))
-                    if (mode === "early" || mode === "earlySide") {
+                    if (mode === "early" || mode === "earlySide" || mode === "momentum") {
                         const from = mode === "early" ? island : side
                         if (from === island) clock()
                         else button.click("left", true)
-                        for (let i = 0; i < 80 && from.fold < 0.68; ++i) keys.wait(5)
+                        for (let i = 0; i < 120 && from.fold < 0.68; ++i) keys.wait(5)
+                        if (mode === "momentum") {
+                            // Each click must keep the visible frame and carry the old
+                            // direction briefly before the panel turns around.
+                            function reverse(direction) {
+                                const before = frame(side)
+                                button.click("left", true)
+                                if (JSON.stringify(frame(side)) !== JSON.stringify(before)) return false
+                                for (let i = 0; i < 80 && side.width === before[2]; ++i) keys.wait(5)
+                                return direction * (side.width - before[2]) > 0
+                            }
+                            if (!reverse(1)) return "lost opening momentum"
+                            for (let i = 0; i < 120 && side.viewport.opacity > 0.5; ++i) keys.wait(5)
+                            if (!reverse(-1)) return "lost closing momentum"
+                        }
                         function content() {
                             const view = from.viewport
                             const point = view.mapToItem(panel.contentItem, 40, 30)
@@ -1066,12 +1080,14 @@ widgets: {media: {popup: {duration: DURATION}}}
                 self.wait_for(lambda: self.drive("settled") == "true")
 
     def test_switch_during_initial_fold(self):
-        self.dynamic_layout(duration=285)
+        self.dynamic_layout(duration=600)
         self.player("Music", "Playing")
         self.expect(playing=True)
-        for mode in ("early", "earlySide"):
+        for mode in ("early", "earlySide", "momentum"):
             with self.subTest(mode=mode):
-                before, after, shared, initial, current = json.loads(self.drive("interrupt " + mode))
+                result = self.drive("interrupt " + mode)
+                self.assertTrue(result.startswith("["), result)
+                before, after, shared, initial, current = json.loads(result)
                 self.assertTrue(shared)
                 self.assertEqual(before, after)
                 self.wait_for(lambda: self.drive("handoff") == "single")

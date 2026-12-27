@@ -62,6 +62,10 @@ QtObject {
     readonly property var popupDockEase: [0.22, 0.75, 0.26, 1, 1, 1]
     readonly property var popupReturnEase: [0.38, 0.24, 0.72, 1, 1, 1]
     readonly property int popupSwitchMs: 200
+    function popupReversalMs(distance) {
+        return 100 + 120 * Math.sqrt(distance)
+    }
+
     function popupScale(progress) {
         return reduced ? 1 : 0.95 + 0.05 * progress
     }
