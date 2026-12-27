@@ -63,11 +63,24 @@ class MediaTest(SwayTest):
                     const frame = host => [host.x, host.y, host.width, host.height]
                     const shared = () => island.visible && side.visible && side.painted && !island.painted
                         && JSON.stringify(frame(side)) === JSON.stringify(frame(island))
-                    if (mode === "early" || mode === "earlySide" || mode === "momentum") {
-                        const from = mode === "early" ? island : side
+                    if (["early", "earlySide", "momentum", "anchor"].includes(mode)) {
+                        const from = mode === "early" || mode === "anchor" ? island : side
                         if (from === island) clock()
                         else button.click("left", true)
                         for (let i = 0; i < 120 && from.fold < 0.68; ++i) keys.wait(5)
+                        if (mode === "anchor") {
+                            // The body starts closing before the clock gives up its width.
+                            const [,, width, height] = frame(island)
+                            clock()
+                            for (let i = 0; i < 80 && island.height > height * 0.95; ++i) keys.wait(5)
+                            if (island.height >= height || Math.abs(island.width - width) > 0.01)
+                                return "clock moved with closing body"
+                            const partial = frame(island)
+                            clock()
+                            if (JSON.stringify(frame(island)) !== JSON.stringify(partial)) return "reopen jumped"
+                            for (let i = 0; i < 80 && island.height <= partial[3]; ++i) keys.wait(5)
+                            if (island.height <= partial[3]) return "did not reopen"
+                        }
                         if (mode === "momentum") {
                             // Each click must keep the visible frame and carry the old
                             // direction briefly before the panel turns around.
@@ -1088,7 +1101,7 @@ widgets: {media: {popup: {duration: DURATION}}}
         self.dynamic_layout(duration=600)
         self.player("Music", "Playing")
         self.expect(playing=True)
-        for mode in ("early", "earlySide", "momentum"):
+        for mode in ("early", "earlySide", "momentum", "anchor"):
             with self.subTest(mode=mode):
                 result = self.drive("interrupt " + mode)
                 self.assertTrue(result.startswith("["), result)

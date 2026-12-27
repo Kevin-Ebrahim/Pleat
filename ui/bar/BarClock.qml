@@ -92,8 +92,7 @@ Item {
 
     readonly property real closedExtension: compact + (meter.displayExtension - compact) * meter.progress
     readonly property real closedRightExtension: rightCompact + (meter.displayExtension - rightCompact) * meter.progress
-    // Widen the clock before the panel unfolds below it.
-    readonly property real span: 1 - Math.pow(1 - reveal, 3)
+    readonly property real span: panelActive ? host.anchoredSpan ?? Style.islandSpan(reveal) : 0
     function extensionFor(closed) {
         // A reading or meter can outlive the panel that made space for it.
         const resting = Math.min(room, closed)

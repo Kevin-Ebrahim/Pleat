@@ -15,7 +15,8 @@ NumberAnimation {
     property var frame: null
     readonly property bool active: frame !== null
     onProgressChanged: if (segment) {
-        frame = {fold: position(segment.fold), dock: position(segment.dock)}
+        frame = segment.span !== undefined ? islandFrame()
+            : {fold: position(segment.fold), dock: position(segment.dock)}
     }
     onFinished: clear()
 
@@ -23,6 +24,36 @@ NumberAnimation {
         stop()
         frame = null
         segment = null
+    }
+
+    function begin(path, initial, speed) {
+        stop()
+        segment = path
+        frame = initial
+        duration = Math.max(1, Math.round(path.ms * speed))
+        start()
+    }
+
+    // Keep the clock wide through the first part of a cancellation. A quick
+    // reopen can reuse the space before the neighbouring islands slide back.
+    function islandFrame() {
+        const t = progress
+        const {fold, span, opening} = segment
+        if (opening) {
+            return {fold: 1 - (1 - fold) * Math.pow(1 - t, 2),
+                    span: 1 - (1 - span) * Math.pow(1 - t, 6)}
+        }
+        function ease(u) { return u * u * (3 - 2 * u) }
+        return {fold: fold * (1 - ease(Math.min(1, t / 0.84))),
+                span: span * (1 - ease(Math.max(0, (t - 0.28) / 0.72)))}
+    }
+
+    function reverseIsland(opening, fold, speed) {
+        if (!active && (fold === 0 || fold === 1)) return
+        const goal = Number(opening)
+        const span = frame?.span ?? Style.islandSpan(fold)
+        const distance = Math.max(Math.abs(goal - fold), active ? Math.abs(goal - span) : 0)
+        begin({opening, fold, span, ms: Style.islandReversalMs(distance)}, {fold, span}, speed)
     }
 
     // Recover dy/dx at the displayed position on a monotone Qt easing
@@ -70,14 +101,10 @@ NumberAnimation {
                                      Math.min((opening ? 3 : 9) * (1 - start), v * ms))
             return {start, delta: goal - start, tangent}
         }
-        stop()
-        segment = {
+        begin({
             ms,
             fold: axis(fold, segment?.fold, Style.popupFoldEase, Style.popupOpenMs),
             dock: axis(dock, segment?.dock, opening ? Style.popupReturnEase : Style.popupDockEase, Style.popupDockMs)
-        }
-        frame = {fold, dock}
-        duration = Math.max(1, Math.round(ms * speed))
-        start()
+        }, {fold, dock}, speed)
     }
 }

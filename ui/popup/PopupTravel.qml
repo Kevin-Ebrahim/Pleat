@@ -21,6 +21,10 @@ QtObject {
     readonly property real islandBlend: active ? mix(start.island, destination === islandHost ? 1 : 0) : 0
     readonly property real reveal: active ? mix(start.reveal, destination === islandHost ? 1 : 0) : 0
 
+    // A reversal can leave the width ahead of the body at handoff.
+    readonly property var anchoredSpan: active && start.span !== undefined
+        ? mix(start.span, destination === islandHost ? 1 : 0) : undefined
+
     function mix(from, to) {
         return from + (to - from) * progress
     }
@@ -42,7 +46,7 @@ QtObject {
         start = {
             x: from.x, y: from.y - header, width: from.width, height: from.height + header,
             opacity, islandFrame: contentFrame(islandHost, from), sideFrame: contentFrame(sideHost, from),
-            reveal: active ? reveal : islandHost.reveal,
+            reveal: active ? reveal : islandHost.reveal, span: islandHost.anchoredSpan,
             island: from === islandHost || active ? Math.sqrt(islandHost.viewport.opacity) : 0,
             side: from === sideHost || active ? Math.sqrt(sideHost.viewport.opacity) : 0
         }

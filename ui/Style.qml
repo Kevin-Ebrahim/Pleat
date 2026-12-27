@@ -70,6 +70,15 @@ QtObject {
         return 100 + 120 * Math.sqrt(distance)
     }
 
+    function islandReversalMs(distance) {
+        return 94 + 128 * Math.sqrt(distance)
+    }
+
+    // Widen the clock before the panel unfolds below it.
+    function islandSpan(reveal) {
+        return 1 - Math.pow(1 - reveal, 3)
+    }
+
     function popupScale(progress) {
         return reduced ? 1 : 0.95 + 0.05 * progress
     }

@@ -40,6 +40,7 @@ Surface {
     readonly property bool moving: !!motion?.active
     readonly property real extent: moving ? 1 : reversal.frame?.fold ?? fold
     readonly property real dockPosition: moving ? 1 : reversal.frame?.dock ?? dock
+    readonly property var anchoredSpan: moving ? motion.anchoredSpan : reversal.frame?.span
     readonly property real pageBlend: !moving ? 1 : islandSurface ? motion.islandBlend : motion.sideBlend
     property bool islandSurface: false
     readonly property PopupPage currentPage: (islandSurface ? owner?.islandPage : owner?.page) ?? null
@@ -79,8 +80,13 @@ Surface {
     property real dock: Style.reduced ? 1 : 0
     PopupReversal {
         id: reversal
-        readonly property bool allowed: !root.islandSurface && !root.moving && !root.instant
+        readonly property bool allowed: (!root.islandSurface || root.joined) && !root.moving && !root.instant
             && !Style.reduced && root.speed > 0
+        function redirect(opening) {
+            if (!allowed) return
+            if (root.joined) reverseIsland(opening, root.extent, root.speed)
+            else reverse(opening, root.extent, root.dockPosition, root.speed)
+        }
         onAllowedChanged: if (!allowed) clear()
         onActiveChanged: if (!active) Qt.callLater(root.settle)
     }
@@ -175,7 +181,7 @@ Surface {
         anchor = source
         if (!opened) travel = 1 - fold
         if (switching && !instant && !Style.reduced) motion.begin(peer, root)
-        else if (!opened && reversal.allowed) reversal.reverse(true, extent, dockPosition, speed)
+        else if (!opened) reversal.redirect(true)
         opened = true
         if (moving && instant) motion.finish()
         forceActiveFocus()
@@ -187,7 +193,7 @@ Surface {
         if (!opened) return
         instant = immediate || !widget?.available
         travel = fold
-        if (reversal.allowed) reversal.reverse(false, extent, dockPosition, speed)
+        reversal.redirect(false)
         opened = false
         if (moving && !switching) motion.dismiss(instant)
     }
