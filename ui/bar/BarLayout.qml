@@ -155,8 +155,8 @@ Item {
         bar: root
         group: root.plan.dynamic?.surface ?? {}
         visible: !!root.plan.dynamic && root.islandHost.joined && root.islandHost.opacity < 1
-        extension: clock.closedExtension
-        rightExtension: clock.closedRightExtension
+        extension: Math.min(clock.room, clock.closedExtension)
+        rightExtension: Math.min(clock.room, clock.closedRightExtension)
         shoulder: root.shoulder
     }
     readonly property real shoulder: plan.surfaces.length === 1 ? 14 : Math.min(14, plan.gap / 2)

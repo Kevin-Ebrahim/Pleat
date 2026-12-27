@@ -223,6 +223,11 @@ Surface {
     focus: opened
     // Focused editors and menus get first refusal. The header, body and close
     // button then share the selected panel's navigation before dismissal.
+    // Accept navigation while the incoming page is still too faint to click.
+    Keys.onPressed: event => {
+        if (opened && !currentPage?.enabled && currentPage?.panel?.navigateWhileOpening?.(event.key))
+            event.accepted = true
+    }
     Keys.onEscapePressed: if (!currentPage?.panel?.handleEscape?.()) dismiss(true)
 
     // The moving panel includes the clock row. Keep its endpoint independent

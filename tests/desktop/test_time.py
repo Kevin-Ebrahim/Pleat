@@ -147,6 +147,14 @@ defaults: {popup: {duration: 0}}
                     }
                     return side.moving ? "unfinished" : "settled"
                 }
+                if (op === "switchToCalendar") {
+                    widget.click("middle")
+                    widget.click("left", true)
+                    const calendar = panel.popup.currentPage.panel
+                    const day = calendar.day
+                    keys.keyClick(Qt.Key_Right)
+                    return String(calendar.day > day)
+                }
                 if (op === "pointerOpen") {
                     keys.mouseClick(widget)
                     if (arg === "escape") keys.keyClick(Qt.Key_Escape)
@@ -654,6 +662,8 @@ exec /usr/bin/date "$@"
             "widgets: [bar.clock, timer, stopwatch, world-clock]",
             "widgets: [bar.clock]\n    dynamic: {activities: [timer]}").replace("duration: 0", "duration: 285"))
         self.wait_for(lambda: json.loads(self.ipc("status").stdout)["config"]["revision"] == 2)
+        self.assertEqual(self.drive("switchToCalendar:bar.clock"), "true")
+        self.drive("click:bar.clock")
         self.drive("pointerOpen:bar.clock:escape")
         self.assertEqual(self.drive("popup"), "")
         self.drive("click:bar.clock")
@@ -726,6 +736,10 @@ exec /usr/bin/date "$@"
         self.assertEqual(self.drive("openWithGrab:bar.clock"), "on-demand")
 
     def test_calendar_and_timer_share_the_clock_trigger(self):
+        self.layout.write_text(self.layout.read_text().replace("duration: 0", "duration: 285"))
+        self.wait_for(lambda: json.loads(self.ipc("status").stdout)["config"]["revision"] == 2)
+        self.assertEqual(self.drive("switchToCalendar:bar.clock"), "true")
+        self.drive("click:bar.clock")
         self.assertRegex(self.drive("bar:bar.clock"), r"^\d\d:\d\d:\d\d$")
         self.drive("click:bar.clock")
         self.assertEqual(self.drive("popup"), "calendar@bar.clock")

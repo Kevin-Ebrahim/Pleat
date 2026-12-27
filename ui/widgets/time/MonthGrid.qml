@@ -22,6 +22,20 @@ Column {
     function sameDay(a, b) {
         return a.getDate() === b.getDate() && a.getMonth() === b.getMonth() && a.getFullYear() === b.getFullYear()
     }
+    function navigate(key) {
+        switch (key) {
+        case Qt.Key_Left: shift(-1); break
+        case Qt.Key_Right: shift(1); break
+        case Qt.Key_Up: shift(-7); break
+        case Qt.Key_Down: shift(7); break
+        case Qt.Key_PageUp: browse(-1, false); break
+        case Qt.Key_PageDown: browse(1, false); break
+        case Qt.Key_Home: choose(today, false); break
+        default: return false
+        }
+        return true
+    }
+
     function focusDates() { grid.forceActiveFocus() }
     function reset(pointer) {
         choose(today, pointer)
@@ -145,17 +159,7 @@ Column {
             ListHover { id: hover }
             Accessible.role: Accessible.Table
             Accessible.name: Qt.formatDate(root.selected, "dddd, d MMMM yyyy")
-            Keys.onLeftPressed: root.shift(-1)
-            Keys.onRightPressed: root.shift(1)
-            Keys.onUpPressed: root.shift(-7)
-            Keys.onDownPressed: root.shift(7)
-            Keys.onPressed: event => {
-                if (event.key === Qt.Key_PageUp) root.browse(-1, false)
-                else if (event.key === Qt.Key_PageDown) root.browse(1, false)
-                else if (event.key === Qt.Key_Home) root.choose(root.today, false)
-                else return
-                event.accepted = true
-            }
+            Keys.onPressed: event => { event.accepted = root.navigate(event.key) }
             Repeater {
                 model: 7 * root.rows
                 delegate: MouseArea {

@@ -21,6 +21,9 @@ Column {
     spacing: 12
 
     // Leave focus on the host for Escape until the grid can accept keys.
+    function navigateWhileOpening(key) {
+        return !searching && grid?.navigate(key)
+    }
     function focusDates() {
         if (enabled && !searching) grid?.focusDates()
     }
