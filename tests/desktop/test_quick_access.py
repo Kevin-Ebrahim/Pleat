@@ -82,6 +82,7 @@ islands: [{widgets: [quick-access]}]
         (current / "background").symlink_to(walls / "a.webp")
         recording = videos / "Recording #1.mp4"
         recording.symlink_to(ROOT / "docs/images/pleat-demo.mp4")
+        demo_duration = "0:18"
 
         self.env["PLEAT_SNAPSHOT"] = json.dumps(snapshot(layout, self.env))
         ui = shutil.copytree(ROOT / "ui", self.home / "ui")
@@ -242,12 +243,12 @@ islands: [{widgets: [quick-access]}]
         self.assertEqual(drive("focus"), "Screenshot #1")
         click("Back")
         click("Videos")
-        self.wait_for(lambda: drive("poster") == "0:15")
+        self.wait_for(lambda: drive("poster") == demo_duration)
         click("right:Recording")
         self.wait_for(lambda: drive("copied") == str(recording))
         self.assertEqual(paste("text/uri-list").decode().strip(), recording.as_uri())
         click("Recording")
-        self.wait_for(lambda: drive("poster") == "0:15")
+        self.wait_for(lambda: drive("poster") == demo_duration)
         check_folder(videos)
         click("Play")
         click("Pause")
