@@ -19,7 +19,7 @@ changes when you save.
 
 [![Pleat demo showing the Night Light schedule, volume controls, calendar and workspace switching](docs/images/pleat-demo.webp)](docs/images/pleat-demo.mp4 "Watch the 60 fps recording")
 
-[Quick start](#quick-start) · [Using Pleat](#using-pleat) · [Customisation](#customisation) · [Widgets](#building-widgets) · [Documentation](#documentation) · [Development](#development)
+[Quick start](#quick-start) · [Layouts](#layouts) · [Using Pleat](#using-pleat) · [Customisation](#customisation) · [Widgets](#building-widgets) · [Documentation](#documentation) · [Development](#development)
 
 > This README follows `main`. If you downloaded Pleat, see the
 > [v0.3.0 guides](https://github.com/Kevin-Ebrahim/Pleat/tree/v0.3.0#readme)
@@ -48,16 +48,34 @@ changes when you save.
 
 ## Layouts
 
-Choose a layout to see its YAML or [preview it on your desktop](docs/configuration.md#preview-a-layout)
-without changing your personal file.
+Select a layout to open its YAML. You can also
+[preview it on your desktop](docs/configuration.md#preview-a-layout)
+without changing your own layout.
 
-| Layout | What's on the bar |
-| --- | --- |
-| [Default](config/pleat.yaml) | Workspaces on the left, clock in the centre, resource monitors and system controls on the right. |
-| [Dynamic island](config/examples/dynamic-island.yaml) | Playback, timers and volume feedback around the clock. |
-| [Notch](config/examples/notch.yaml) | One island centred against the top edge of the screen. |
-| [Pills](config/examples/pills.yaml) | A separate rounded border around each system widget. |
-| [Split](config/examples/split.yaml) | Two groups on the right, one for controls and one for connection and battery status. |
+<p>
+  <a href="config/pleat.yaml"><picture>
+    <source media="(prefers-color-scheme: light)" srcset="docs/images/layouts/default-light.webp">
+    <img src="docs/images/layouts/default.webp" width="100%" alt="Default — workspaces on the left, clock in the centre, resource monitors and system controls on the right">
+  </picture></a><br>
+  <a href="config/examples/dynamic-island.yaml"><picture>
+    <source media="(prefers-color-scheme: light)" srcset="docs/images/layouts/dynamic-island-light.webp">
+    <img src="docs/images/layouts/dynamic-island.webp" width="100%" alt="Dynamic island — a music waveform and countdown on either side of the clock">
+  </picture></a><br>
+  <a href="config/examples/notch.yaml"><picture>
+    <source media="(prefers-color-scheme: light)" srcset="docs/images/layouts/notch-light.webp">
+    <img src="docs/images/layouts/notch.webp" width="100%" alt="Notch — one island centred against the top edge of the screen">
+  </picture></a><br>
+  <a href="config/examples/pills.yaml"><picture>
+    <source media="(prefers-color-scheme: light)" srcset="docs/images/layouts/pills-light.webp">
+    <img src="docs/images/layouts/pills.webp" width="100%" alt="Pills — a separate rounded border around each system widget">
+  </picture></a><br>
+  <a href="config/examples/split.yaml"><picture>
+    <source media="(prefers-color-scheme: light)" srcset="docs/images/layouts/split-light.webp">
+    <img src="docs/images/layouts/split.webp" width="100%" alt="Split — two groups on the right, one for controls and one for connection and battery status">
+  </picture></a>
+</p>
+
+<sub>Sample readings on <a href="docs/images/layouts/LICENSE">The Journey</a> from Omarchy’s Retro 82 theme.</sub>
 
 ## Quick start
 
