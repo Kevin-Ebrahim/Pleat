@@ -14,18 +14,23 @@ Item {
     property WorkspaceChip anchor: null
     property bool open: false
     readonly property var windows: anchor?.windows ?? []
+    // A changing title should not repeat desktop lookups for the entire workspace.
+    readonly property var applications: windows.map(window => {
+        const app = window?.wayland?.appId || window?.lastIpcObject?.class || ""
+        const desktop = app && DesktopEntries.applications.values.length
+            ? DesktopEntries.heuristicLookup(app) : null
+        return {window, app, icon: desktop?.icon, appName: desktop?.name || app || "Window"}
+    })
     readonly property var entries: {
-        const items = windows.map(window => {
-            const app = window?.wayland?.appId || window?.lastIpcObject?.class || ""
-            const desktop = app && DesktopEntries.applications.values.length
-                ? DesktopEntries.heuristicLookup(app) : null
-            return {window, app, icon: desktop?.icon, appName: desktop?.name || app || "Window",
-                title: window?.title || desktop?.name || app || "Window"}
+        const counts = Object.create(null)
+        const items = applications.map(({window, app, icon, appName}) => {
+            const title = window?.title || appName
+            const ordinal = (counts[title] ?? 0) + 1
+            counts[title] = ordinal
+            return {window, app, icon, appName, title, ordinal}
         })
-        for (const item of items) {
-            const matches = items.filter(other => other.title === item.title)
-            item.detail = matches.length > 1 ? item.appName + " · " + (matches.indexOf(item) + 1) : ""
-        }
+        for (const item of items)
+            item.detail = counts[item.title] > 1 ? item.appName + " · " + item.ordinal : ""
         return items
     }
 

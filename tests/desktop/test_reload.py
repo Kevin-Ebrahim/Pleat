@@ -465,10 +465,16 @@ echo '{"enabled":true}'
         self.wait_for(lambda: self.status()["widgets"][0]["active"] is False)
         self.assertFalse(self.status()["widgets"][0]["failed"])
 
-        manifest.write_text("icon: [")
-        self.expect(3, ["lamp"], False, "widget.yaml")
-        manifest.write_text('icon: B\naction: ["true"]\n')
+        # The watch must follow the replacement and pick up its next in-place edit.
+        helper.write_text(helper.read_text().replace("false", "true"))
         self.expect(4, ["lamp"], False)
+        self.wait_for(lambda: self.status()["widgets"][0]["active"])
+        self.assertEqual((self.home / "calls").read_text().splitlines(), ["true", "false", "true"])
+
+        manifest.write_text("icon: [")
+        self.expect(4, ["lamp"], False, "widget.yaml")
+        manifest.write_text('icon: B\naction: ["true"]\n')
+        self.expect(5, ["lamp"], False)
 
     def test_reordering_and_styling_do_not_restart_a_provider(self):
         widget = self.home / "widgets/reading.yaml"

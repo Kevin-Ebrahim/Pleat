@@ -1,6 +1,7 @@
 """Drive Quick Access on a private desktop with local media and fake Omarchy setters."""
 
 import json
+import os
 import shutil
 import subprocess
 from urllib.parse import unquote, urlsplit
@@ -65,6 +66,17 @@ islands: [{widgets: [quick-access]}]
         for path in (pictures / "Screenshot #1.webp", pictures / "other.webp", nested / "City.webp",
                      walls / "a.webp", walls / "b #2.webp"):
             shutil.copyfile(demo, path)
+        # Put the last capture outside both the grid and the viewer strip.
+        os.utime(nested / "City.webp", (100, 100))
+        old = nested / "Old 0.webp"
+        shutil.copyfile(demo, old)
+        os.utime(old, (1, 1))
+        for index in range(1, 6):
+            (nested / f"Old {index}.webp").symlink_to(old)
+        thin = nested / "Thin.png"
+        subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "color=size=1x2200,format=rgb24",
+                        "-frames:v", "1", "-threads", "1", thin], check=True, timeout=5)
+        os.utime(thin, (2, 2))
         for index in range(5):
             (walls / f"wall-{index}.webp").symlink_to(demo)
         (current / "background").symlink_to(walls / "a.webp")
@@ -105,8 +117,11 @@ islands: [{widgets: [quick-access]}]
                 if (name === "escape") { keys.keyClick(Qt.Key_Escape); return "ok" }
                 function find(item) {
                     if (!item?.visible || !item.enabled) return null
-                    if (name === "select-loaded" && item instanceof QuickPreview && !item.large
-                            && item.entry?.label === "wall-1" && !item.loading) return item
+                    if (name === "thin" && item instanceof QuickImage && item.entry?.label === "Thin"
+                            && item.status === Image.Ready && item.implicitWidth > 0 && item.implicitHeight > 0)
+                        return item
+                    if (item instanceof QuickPreview && !item.large && !item.loading && !item.failed
+                            && name === "select-loaded:" + item.entry?.label) return item
                     if (name === "poster" && item instanceof QuickPreview && item.entry?.video) return item
                     if (item instanceof PanelButton && item.label.startsWith(name)) return item
                     if (item instanceof SwitchMark && name === "awake") return item
@@ -115,16 +130,50 @@ islands: [{widgets: [quick-access]}]
                         if (hit) return hit
                     }
                 }
+                function decodedEdge(item) {
+                    if (item instanceof QuickImage && (item.status === Image.Ready
+                            || (item.status === Image.Loading && item.retainWhileLoading)))
+                        return Math.max(item.implicitWidth, item.implicitHeight)
+                    return Math.max(0, ...item.children.map(decodedEdge))
+                }
+                function viewer() {
+                    return sheet.page.item.children.find(item => item instanceof QuickPreview && item.large)
+                }
+                if (name === "wrap") {
+                    // Check the first frame synchronously, before the decoder can finish.
+                    sheet.page.item.stepBy(-1)
+                    const image = viewer()
+                    return decodedEdge(image) ? image.entry.label : "blank"
+                }
+                if (name === "return") { keys.keyClick(Qt.Key_Right); return "ok" }
+                if (name === "sharp") {
+                    const image = viewer()
+                    const edge = image?.visible && !image.loading && !image.failed && decodedEdge(image)
+                    return edge > 300 && edge <= 640 ? "ready" : "waiting"
+                }
+                if (name === "thin") {
+                    const area = sheet.page.item instanceof QuickViewer ? viewer() : sheet.page.item
+                    if (!area || area.loading) return "waiting"
+                    const image = find(area)
+                    if (!image) return "waiting"
+                    const rect = image.mapToItem(image.parent, 0, 0, image.width, image.height)
+                    return JSON.stringify([Math.min(rect.width, rect.height), image.implicitWidth * image.implicitHeight])
+                }
                 const target = name === "bar" || name === "right" ? slot : find(panel.popup.currentPage?.item)
                 if (!target || (target !== slot && (sheet?.progress !== 1 || panel.popup.fold !== 1))) return "waiting"
+                if (name.startsWith("select-loaded:") && !sheet.page.item.wallpapers && decodedEdge(target) > 300)
+                    return "oversized thumbnail"
                 if (name === "poster") return target.player ? "player" : target.poster?.duration ?? ""
                 if (name === "wall-2") return String(target.mapToItem(sheet, 0, 0).x)
                 keys.mouseClick(target, target.width / 2, target.height / 2,
                                 right ? Qt.RightButton : Qt.LeftButton)
-                if (name === "select-loaded") {
-                    // A decoded thumbnail must be usable immediately without another image load.
+                if (name.startsWith("select-loaded:")) {
+                    // Have pixels ready for the first frame of the transition.
+                    const preview = viewer()
+                    if (!preview || preview.entry.label !== target.entry.label || preview.failed
+                            || !decodedEdge(preview)) return "loading"
                     name = "Set wallpaper"
-                    return find(sheet) ? "ready" : "loading"
+                    return !sheet.page.item.wallpapers || find(sheet) ? "ready" : "loading"
                 }
                 return "ok"
             }
@@ -138,6 +187,15 @@ islands: [{widgets: [quick-access]}]
         def click(name):
             self.wait_for(lambda: drive(name) == "ok")
 
+        def check_thin():
+            short_edge, pixels = self.wait_for(lambda: (size := drive("thin")) != "waiting" and json.loads(size))
+            self.assertGreaterEqual(short_edge, 0.99)
+            self.assertLessEqual(pixels, 300 * 300)
+
+        def select_loaded(label):
+            selected = self.wait_for(lambda: (state := drive("select-loaded:" + label)) != "waiting" and state)
+            self.assertEqual(selected, "ready")
+
         def paste(mime):
             return subprocess.check_output(["wl-paste", "-n", "-t", mime], env=self.env, timeout=3)
 
@@ -150,24 +208,34 @@ islands: [{widgets: [quick-access]}]
 
         click("right")
         click("bar")
-        self.wait_for(lambda: json.loads(drive("state")) == [True, True, 2, "dawn", 0])
+        self.wait_for(lambda: json.loads(drive("state")) == [True, True, 9, "dawn", 0])
         click("awake")
         self.assertFalse(json.loads(drive("state"))[0])
         click("Screenshots")
+        check_thin()
         click("right:Screenshot #1")
         self.wait_for(lambda: drive("copied") == str(pictures / "Screenshot #1.webp"))
         self.assertEqual(paste("image/webp"), demo.read_bytes())
-        click("Screenshot #1")
+        select_loaded("Screenshot #1")
+        self.wait_for(lambda: drive("sharp") == "ready")
+        self.assertEqual(drive("wrap"), "Old 0")
+        self.wait_for(lambda: drive("sharp") == "ready")
+        click("return")
+        self.wait_for(lambda: drive("sharp") == "ready")
         check_folder(pictures)
         click("Next")
         check_folder(nested)
         click("Copy")
         self.wait_for(lambda: drive("copied") == str(nested / "City.webp"))
+        click("Next")
+        check_thin()
+        click("Previous")
+        self.wait_for(lambda: drive("sharp") == "ready")
         click("Previous")
         # A late index refresh must not change the target of Copy or Back.
         shutil.copyfile(demo, nested / "New capture.webp")
         click("refresh")
-        self.wait_for(lambda: json.loads(drive("state"))[2] == 3)
+        self.wait_for(lambda: json.loads(drive("state"))[2] == 10)
         click("shortcut")
         self.wait_for(lambda: drive("copied") == str(pictures / "Screenshot #1.webp"))
         click("escape")
@@ -225,8 +293,7 @@ islands: [{widgets: [quick-access]}]
         self.wait_for(lambda: json.loads(drive("strip-state"))[0] == 0)
         self.assertEqual(json.loads(drive("strip-state"))[2], "wall-4")
         before = self.wait_for(lambda: (x := drive("wall-2")) != "waiting" and x)
-        selected = self.wait_for(lambda: (state := drive("select-loaded")) != "waiting" and state)
-        self.assertEqual(selected, "ready")
+        select_loaded("wall-1")
         self.assertEqual(drive("wall-2"), before)
         click("b #2")
         click("Set wallpaper")
