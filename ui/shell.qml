@@ -82,7 +82,7 @@ ShellRoot {
             maxHeight: Math.max(120, panel.screen.height - Style.top - Style.diameter - 40)
             edge: bar.x
             barScale: bar.scale
-            origin: anchor ? bar.x + (anchor.x + anchor.popupCenter) * bar.scale : 0
+            origin: anchor ? bar.popupOrigin(anchor, moving) : 0
         }
         component Shadow: PopupShadow {
             required property PopupHost surface

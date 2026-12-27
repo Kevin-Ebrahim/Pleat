@@ -318,7 +318,22 @@ panel. The clock stays centred as the island grows or shrinks.
 | Stopwatch | Elapsed time | Pause or resume |
 
 Place the clock alone in the centre lane to leave room for expanded
-readings. Other centre islands stay in place when a panel opens.
+readings. By default, other centre islands stay in place when you open
+a panel (`neighbors: fixed`).
+
+Set `neighbors: push` under `dynamic` to let the clock move nearby
+centre islands aside while a panel is open. They return when it closes.
+Left and right islands stay put. Starting a timer, playing music or
+adjusting the volume leaves the neighbours in place.
+
+```yaml
+    dynamic:
+      activities: [media, timer, stopwatch]
+      neighbors: push
+```
+
+With reduced motion, Pleat keeps the neighbours fixed. If the panel
+cannot fit, it opens below the clock.
 
 When space runs out, the clock shows a small icon for each activity that
 cannot fit beside it. Click an icon to open its controls. If more than two

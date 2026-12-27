@@ -1,0 +1,21 @@
+bar:
+  clock:
+    format: "hh:mm:ss AP"
+    font_size: 22
+    interactions: {left: "popup:calendar", middle: "popup:timer", right: "popup:stopwatch"}
+islands:
+  - {position: left, widgets: [bar.workspaces]}
+  - {position: center, widgets: [timer]}
+  - position: center
+    widgets: [bar.clock]
+    dynamic: {neighbors: push, activities: [timer, stopwatch]}
+  - {position: center, widgets: [world-clock]}
+  - {position: right, widgets: [stopwatch]}
+widgets:
+  calendar:
+    date_format: "dddd, d MMMM yyyy"
+    popup: {width: 240}
+  timer: {popup: {width: 800}}
+  stopwatch: {popup: {width: 240}}
+  world-clock:
+    cities: [America/Argentina/Buenos_Aires, Asia/Kathmandu, Pacific/Chatham, Europe/Madrid]

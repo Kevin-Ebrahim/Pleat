@@ -38,7 +38,9 @@ Surface {
     property PopupHost peer: null
     property PopupTravel motion: null
     readonly property bool moving: !!motion?.active
-    readonly property real extent: moving ? 1 : fold
+    readonly property real extent: moving ? 1 : reversal.frame?.fold ?? fold
+    readonly property real dockPosition: moving ? 1 : reversal.frame?.dock ?? dock
+    readonly property var anchoredSpan: moving ? motion.anchoredSpan : reversal.frame?.span
     readonly property real pageBlend: !moving ? 1 : islandSurface ? motion.islandBlend : motion.sideBlend
     property bool islandSurface: false
     readonly property PopupPage currentPage: (islandSurface ? owner?.islandPage : owner?.page) ?? null
@@ -76,6 +78,18 @@ Surface {
     property real travel: 1
     property real fold: Style.reduced ? 1 : 0
     property real dock: Style.reduced ? 1 : 0
+    PopupReversal {
+        id: reversal
+        readonly property bool allowed: (!root.islandSurface || root.joined) && !root.moving && !root.instant
+            && !Style.reduced && root.speed > 0
+        function redirect(opening) {
+            if (!allowed) return
+            if (root.joined) reverseIsland(opening, root.extent, root.speed)
+            else reverse(opening, root.extent, root.dockPosition, root.speed)
+        }
+        onAllowedChanged: if (!allowed) clear()
+        onActiveChanged: if (!active) Qt.callLater(root.settle)
+    }
     readonly property real maxWidth: parent.width - 2 * edge
     readonly property real targetWidth: joined ? joinedWidth : Math.min(requestedWidth, maxWidth)
     readonly property real targetHeight: currentPage?.height ?? 0
@@ -96,9 +110,8 @@ Surface {
     NumberAnimation {
         id: exchange
         target: root; property: "transfer"; to: 1
-        duration: Style.popupSwitchMs
         easing.type: Easing.BezierSpline
-        easing.bezierCurve: Style.layoutEase
+        easing.bezierCurve: Style.popupSwitchEase
     }
 
     // Drop an island page before changing its anchor or owner. Otherwise
@@ -133,7 +146,6 @@ Surface {
             transfer = 1
         }
         setPage(target, island, switchLayout)
-        if (transfer < 1) exchange.start()
     }
 
     function showing(target, source, island, native = false) {
@@ -160,13 +172,21 @@ Surface {
         // The request survives reloads even when both modes currently use the same panel.
         page.nativeRequested = !!request.native
         if (unchanged) return false
-        const switching = !!peer?.opened || (moving && !opened)
+        // A closing peer still owns the visible surface until the fold ends.
+        const switching = !opened && (moving || (peer?.visible && (peer.opened || peer.extent > 0)))
         instant = !!request.immediate || target.spec.popup.duration === 0
-        if (owner !== target || trigger !== island) select(target, island)
+        const previousOrigin = origin
+        const changingPage = owner !== target || trigger !== island
+        if (changingPage) select(target, island)
         pinned = !!request.pin
         anchor = source
+        if (changingPage && transfer < 1) {
+            exchange.duration = Style.popupSwitchMs(previousOrigin, origin)
+            exchange.start()
+        }
         if (!opened) travel = 1 - fold
         if (switching && !instant && !Style.reduced) motion.begin(peer, root)
+        else if (!opened) reversal.redirect(true)
         opened = true
         if (moving && instant) motion.finish()
         forceActiveFocus()
@@ -178,12 +198,13 @@ Surface {
         if (!opened) return
         instant = immediate || !widget?.available
         travel = fold
+        reversal.redirect(false)
         opened = false
         if (moving && !switching) motion.dismiss(instant)
     }
 
     function settle() {
-        if (opened || moving || (Style.reduced ? opacity > 0 : fold > 0 || dock > 0)) return
+        if (opened || moving || reversal.active || (Style.reduced ? opacity > 0 : fold > 0 || dock > 0)) return
         exchange.stop()
         transfer = 1
         switchingPages = false
@@ -202,6 +223,11 @@ Surface {
     focus: opened
     // Focused editors and menus get first refusal. The header, body and close
     // button then share the selected panel's navigation before dismissal.
+    // Accept navigation while the incoming page is still too faint to click.
+    Keys.onPressed: event => {
+        if (opened && !currentPage?.enabled && currentPage?.panel?.navigateWhileOpening?.(event.key))
+            event.accepted = true
+    }
     Keys.onEscapePressed: if (!currentPage?.panel?.handleEscape?.()) dismiss(true)
 
     // The moving panel includes the clock row. Keep its endpoint independent
@@ -209,12 +235,12 @@ Surface {
     readonly property real headerInset: moving && joined ? triggerSize : 0
     readonly property real restingWidth: joined ? (moving ? fullWidth : clockWidth)
         : triggerWidth + (fullWidth - triggerWidth) * extent
-    readonly property real restingHeight: joined ? (switchingPages ? fullHeight : targetHeight) * reveal + headerInset
+    readonly property real restingHeight: joined ? (switchingPages ? fullHeight : targetHeight) * reveal * reveal + headerInset
         : triggerSize + (fullHeight - triggerSize) * extent
     readonly property real restingX: joined ? origin - restingWidth / 2
         : interpolate(startX, (origin - triggerWidth / 2) * (1 - extent) + targetX * extent)
     readonly property real restingY: Style.top * barScale + (joined ? triggerSize - headerInset
-        : (triggerSize + 10) * (moving ? 1 : dock))
+        : (triggerSize + 10) * dockPosition)
 
     x: moving ? motion.x : restingX
     y: moving ? motion.y : restingY
@@ -229,21 +255,25 @@ Surface {
     }
 
     readonly property real foldTiming: speed * Math.sqrt(travel)
-    readonly property int openMs: Math.round(Style.popupOpenMs * foldTiming)
-    readonly property int closeMs: Math.round(Style.popupCloseMs * foldTiming)
-    states: State {
-        name: "open"
-        when: root.opened && !Style.reduced
-        PropertyChanges { root.fold: 1; root.dock: 1 }
-    }
+    readonly property int openMs: Math.round((joined ? Style.islandOpenMs : Style.popupOpenMs) * foldTiming)
+    readonly property int closeMs: Math.round((joined ? Style.islandCloseMs : Style.popupCloseMs) * foldTiming)
+    states: [
+        State {
+            name: "open"
+            when: root.opened && !Style.reduced
+            PropertyChanges { root.fold: 1; root.dock: 1 }
+        },
+        // Stop an in-flight close once travel has captured its frame.
+        State { name: "handoff"; when: root.moving && !root.opened }
+    ]
     transitions: [
         Transition {
             to: "open"
-            enabled: !root.instant && !root.moving
+            enabled: !root.instant && !root.moving && !reversal.active
             NumberAnimation {
                 property: "fold"; duration: root.openMs
                 easing.type: Easing.BezierSpline
-                easing.bezierCurve: Style.popupFoldEase
+                easing.bezierCurve: root.joined ? Style.islandFoldEase : Style.popupFoldEase
             }
             NumberAnimation {
                 property: "dock"; duration: root.joined ? 0 : Math.round(Style.popupDockMs * root.foldTiming)
@@ -253,16 +283,16 @@ Surface {
         },
         Transition {
             from: "open"
-            enabled: !root.instant && !root.moving
+            enabled: !root.instant && !root.moving && !reversal.active
             NumberAnimation {
                 property: "fold"; duration: root.closeMs
                 easing.type: Easing.BezierSpline
-                easing.bezierCurve: Style.popupFoldEase
+                easing.bezierCurve: root.joined ? Style.islandFoldEase : Style.popupFoldEase
             }
             NumberAnimation {
                 property: "dock"; duration: root.joined ? 0 : root.closeMs
                 easing.type: Easing.BezierSpline
-                easing.bezierCurve: Style.feedbackEase
+                easing.bezierCurve: root.islandSurface ? Style.feedbackEase : Style.popupReturnEase
             }
         }
     ]
@@ -287,15 +317,16 @@ Surface {
             : (parent.width - width) / 2
         y: initial ? root.headerInset + root.motion.mix(initial.y, 0)
             : root.joined ? 0 : (parent.height - height) / 2
-        opacity: root.moving ? root.pageBlend * root.pageBlend
-               : root.joined ? Math.max(0, (root.reveal - 0.62) / 0.38)
-               : Math.max(0, (root.extent - 0.38) / 0.62)
+        opacity: root.moving ? Style.popupSwitchOpacity(root.pageBlend)
+               : root.joined ? Style.popupContentOpacity(root.reveal, true)
+               : root.islandSurface || Style.reduced ? Math.max(0, (root.extent - 0.38) / 0.62)
+               : Style.popupContentOpacity(root.extent)
         transformOrigin: !root.moving ? Item.Center : root.joined ? Item.Top : Item.TopRight
         scale: {
             // Fit both axes during a fold. Internal page resizes keep their own layout.
             if (!initial) return root.joined ? 1 : Math.min(root.width / Math.max(1, root.fullWidth),
                                                           root.height / Math.max(1, root.fullHeight))
-            const target = root.motion.destination === root ? 1 : Math.min(initial.scale, Style.popupScale(0))
+            const target = root.motion.destination === root ? 1 : Math.min(initial.scale, Style.popupTravelScale)
             return root.motion.mix(initial.scale, target)
         }
         visible: opacity > 0

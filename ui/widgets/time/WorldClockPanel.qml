@@ -24,7 +24,9 @@ Item {
     property Item globeOrigin
     property real reveal: 0
     readonly property real globeSize: Math.min(width, 300)
-    implicitHeight: searching ? picker.implicitHeight : !catalog ? loading.height
+    readonly property real pendingHeight: world.pendingRows * rowHeight + list.spacing + addCity.height
+    implicitHeight: searching ? picker.implicitHeight
+        : !catalog ? (TimeZones.loading ? pendingHeight : loading.implicitHeight)
         : list.implicitHeight + (mapView.implicitHeight - list.implicitHeight) * reveal
 
     onAnimateChanged: if (!animate) morph.complete()
@@ -165,9 +167,8 @@ Item {
     Text {
         id: loading
         visible: !root.catalog
-        height: TimeZones.loading ? root.world.pendingRows * root.rowHeight + list.spacing + addCity.height : implicitHeight
+        anchors.verticalCenter: parent.verticalCenter
         width: parent.width
-        verticalAlignment: Text.AlignVCenter
         horizontalAlignment: Text.AlignHCenter
         text: TimeZones.loading ? "Loading cities…" : "Time zones unavailable"
         color: root.tones.muted

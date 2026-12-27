@@ -63,11 +63,44 @@ class MediaTest(SwayTest):
                     const frame = host => [host.x, host.y, host.width, host.height]
                     const shared = () => island.visible && side.visible && side.painted && !island.painted
                         && JSON.stringify(frame(side)) === JSON.stringify(frame(island))
-                    if (mode === "early" || mode === "earlySide") {
-                        const from = mode === "early" ? island : side
+                    if (["early", "earlySide", "momentum", "anchor", "closing", "closingSide"].includes(mode)) {
+                        const from = ["early", "anchor", "closing"].includes(mode) ? island : side
+                        const closing = mode.startsWith("closing")
+                        if (closing) (from === island ? bar.findWidget("bar.clock") : button).click("left")
                         if (from === island) clock()
                         else button.click("left", true)
-                        for (let i = 0; i < 80 && from.fold < 0.68; ++i) keys.wait(5)
+                        if (closing) {
+                            for (let i = 0; i < 100 && from.extent > 0.95; ++i) keys.wait(5)
+                        } else {
+                            for (let i = 0; i < 120 && from.fold < 0.68; ++i) keys.wait(5)
+                        }
+                        if (mode === "anchor") {
+                            // The body starts closing before the clock gives up its width.
+                            const [,, width, height] = frame(island)
+                            clock()
+                            for (let i = 0; i < 80 && island.height > height * 0.95; ++i) keys.wait(5)
+                            if (island.height >= height || Math.abs(island.width - width) > 0.01)
+                                return "clock moved with closing body"
+                            const partial = frame(island)
+                            clock()
+                            if (JSON.stringify(frame(island)) !== JSON.stringify(partial)) return "reopen jumped"
+                            for (let i = 0; i < 80 && island.height <= partial[3]; ++i) keys.wait(5)
+                            if (island.height <= partial[3]) return "did not reopen"
+                        }
+                        if (mode === "momentum") {
+                            // Each click must keep the visible frame and carry the old
+                            // direction briefly before the panel turns around.
+                            function reverse(direction) {
+                                const before = frame(side)
+                                button.click("left", true)
+                                if (JSON.stringify(frame(side)) !== JSON.stringify(before)) return false
+                                for (let i = 0; i < 80 && side.width === before[2]; ++i) keys.wait(5)
+                                return direction * (side.width - before[2]) > 0
+                            }
+                            if (!reverse(1)) return "lost opening momentum"
+                            for (let i = 0; i < 120 && side.viewport.opacity > 0.5; ++i) keys.wait(5)
+                            if (!reverse(-1)) return "lost closing momentum"
+                        }
                         function content() {
                             const view = from.viewport
                             const point = view.mapToItem(panel.contentItem, 40, 30)
@@ -119,7 +152,8 @@ class MediaTest(SwayTest):
                     button.click("left", true)
                     for (let i = 0; i < 30 && side.viewport.opacity < 0.05; ++i) keys.wait(5)
                     function frame() {
-                        return [side.x, side.y, side.width, side.height]
+                        return [side.x, side.y, side.width, side.height,
+                                side.viewport.opacity, island.viewport.opacity]
                     }
                     const before = frame()
                     const aligned = island.x === side.x && island.y === side.y
@@ -221,14 +255,18 @@ class MediaTest(SwayTest):
                     popup.transfer = 0.5
                     const outgoing = button.islandPage.width
                     const narrow = popup.currentPage.width
+                    const pages = [button.islandPage, popup.currentPage]
+                    const steady = pages.every(page => page.scale === 1 && page.opacity > 0 && page.opacity < 0.25)
+                    const interactive = pages.some(page => page.enabled)
                     keys.mouseClick(bar, bar.width / 2, bar.height / 2)
-                    return JSON.stringify([outgoing, narrow, popup.currentPage.width])
+                    return JSON.stringify([outgoing, narrow, popup.currentPage.width, steady, interactive])
                 }
                 if (action === "panelCenter") return String(popup.x + popup.width / 2)
                 if (action === "panelTop") return String(popup.y - bar.height)
                 if (action.startsWith("fold ")) {
                     popup.fold = Number(action.slice(5))
-                    return keys.waitForRendering(popup, 1000) ? String(popup.height) : "missing"
+                    if (!keys.waitForRendering(popup, 1000)) return "missing"
+                    return JSON.stringify([popup.width, popup.height, popup.viewport.opacity])
                 }
                 if (action === "close" || action === "headerEnd") {
                     const edge = popup.width / 2 - 23
@@ -960,16 +998,20 @@ widgets: {media: {popup: {duration: DURATION}}}
         self.assertEqual(self.drive("Previous track"), "disabled")
         self.assertEqual(self.drive("Next track"), "disabled")
 
-    def test_revealing_playback_controls_preserves_fold_height(self):
+    def test_island_widens_before_unfolding_playback_controls(self):
         self.dynamic_layout()
         self.player("Music", "Playing")
         self.expect(canSeek=True)
         self.drive("clock")
-        # Sample either side of the controls fading in without relying on frame timing.
-        half = float(self.drive("fold 0.5"))
-        full = float(self.drive("fold 1"))
-        self.assertGreater(half, 0)
-        self.assertAlmostEqual(half * 2, full)
+        # Sample the reveal independent of frame rate. Fading in controls must
+        # preserve the panel's measured height throughout the unfold.
+        width, height, ink = json.loads(self.drive("fold 0.5"))
+        full_width, full_height, _ = json.loads(self.drive("fold 1"))
+        self.assertGreater(width, 0.87 * full_width)
+        self.assertGreater(height, 0)
+        self.assertAlmostEqual(height * 4, full_height)
+        self.assertGreater(ink, 0)
+        self.assertLess(ink, 0.5)
 
     def test_artwork_follows_title_from_both_slots_and_during_scroll(self):
         path = self.dynamic_layout()
@@ -1066,12 +1108,14 @@ widgets: {media: {popup: {duration: DURATION}}}
                 self.wait_for(lambda: self.drive("settled") == "true")
 
     def test_switch_during_initial_fold(self):
-        self.dynamic_layout(duration=285)
+        self.dynamic_layout(duration=600)
         self.player("Music", "Playing")
         self.expect(playing=True)
-        for mode in ("early", "earlySide"):
+        for mode in ("early", "earlySide", "momentum", "anchor", "closing", "closingSide"):
             with self.subTest(mode=mode):
-                before, after, shared, initial, current = json.loads(self.drive("interrupt " + mode))
+                result = self.drive("interrupt " + mode)
+                self.assertTrue(result.startswith("["), result)
+                before, after, shared, initial, current = json.loads(result)
                 self.assertTrue(shared)
                 self.assertEqual(before, after)
                 self.wait_for(lambda: self.drive("handoff") == "single")
@@ -1119,7 +1163,10 @@ widgets: {media: {popup: {duration: DURATION}}}
         self.drive("clock")
         self.wait_for(lambda: self.drive("unfolded") == "true")
         self.assertEqual(json.loads(self.drive("geometry")), [360, 318])
-        self.assertEqual(json.loads(self.drive("reverse")), [318, 198, 318])
+        outgoing, narrow, restored, steady, interactive = json.loads(self.drive("reverse"))
+        self.assertEqual([outgoing, narrow, restored], [318, 198, 318])
+        self.assertFalse(interactive, "Faint pages must not accept input")
+        self.assertTrue(steady, "Both pages should fade at their natural scale through the midpoint")
         self.wait_for(lambda: self.drive("switched") == "true")
         self.assertEqual(json.loads(self.drive("geometry")), [360, 318])
         self.drive("middleClock")

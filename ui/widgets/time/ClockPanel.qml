@@ -20,11 +20,17 @@ Column {
     readonly property string dateText: ready ? Qt.formatDate(day, source.dateFormat) : "—"
     spacing: 12
 
+    // Leave focus on the host for Escape until the grid can accept keys.
+    function navigateWhileOpening(key) {
+        return !searching && grid?.navigate(key)
+    }
+    function focusDates() {
+        if (enabled && !searching) grid?.focusDates()
+    }
+    onEnabledChanged: focusDates()
     Connections {
         target: root.source
-        function onRefresh() {
-            if (root.grid && !root.searching) root.grid.focusDates()
-        }
+        function onRefresh() { root.focusDates() }
     }
 
     function openSearch() {
@@ -68,9 +74,10 @@ Column {
 
     component Heading: Text {
         property real availableWidth: width
-        text: !root.ready ? (root.display.reading.unavailable ? "Unavailable" : "—") : root.source.calendar
+        readonly property string preferred: !root.ready ? (root.display.reading.unavailable ? "Unavailable" : "—") : root.source.calendar
             ? Qt.formatDate(root.day, root.source.spec.date_format ?? (availableWidth < 220 ? "ddd, d MMM" : "dddd, d MMMM"))
             : root.source.data.time
+        text: preferred
         textFormat: Text.PlainText
         font.family: root.tones.family
         font.bold: true
@@ -101,7 +108,8 @@ Column {
                 id: copyDate
                 x: -7
                 readonly property real available: parent.width - (inlineZone.visible ? inlineZone.width : 0)
-                width: Math.min(dateLabel.implicitWidth + 38, available - x)
+                readonly property real iconSpace: 38
+                width: Math.min(dateLabel.implicitWidth + iconSpace, available - x)
                 height: parent.height
                 tones: root.tones
                 enabled: root.ready
@@ -109,12 +117,27 @@ Column {
                 value: root.dateText
                 revealIcon: true
                 Accessible.description: value
+                TextMetrics {
+                    id: minimumDate
+                    text: dateLabel.preferred
+                    font.family: dateLabel.font.family
+                    font.bold: dateLabel.font.bold
+                    font.pixelSize: dateLabel.minimumPixelSize
+                }
                 Heading {
                     id: dateLabel
                     availableWidth: copyDate.available
+                    // Measure against the space left after the copy and zone controls.
+                    text: root.ready && minimumDate.advanceWidth > availableWidth - copyDate.x - copyDate.iconSpace
+                        ? Qt.formatDate(root.day, "d MMM yyyy") : preferred
                     x: 7
-                    width: parent.width - 38
+                    width: parent.width - copyDate.iconSpace
                     height: parent.height
+                }
+                PanelHint {
+                    tones: root.tones
+                    requested: dateLabel.text !== dateLabel.preferred && (copyDate.hovered || copyDate.activeFocus)
+                    label: root.dateText
                 }
             }
             ZoneButton {
@@ -201,6 +224,8 @@ Column {
         width: parent.width
         active: root.source.calendar && root.ready
         visible: active && !root.searching
+        // A late time-zone lookup can finish after the opening focus request.
+        onLoaded: if (root.islandPage?.host.focus) root.focusDates()
         sourceComponent: MonthGrid {
             tones: root.tones
             today: root.display.today

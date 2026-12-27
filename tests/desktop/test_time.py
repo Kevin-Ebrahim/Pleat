@@ -8,6 +8,7 @@ import subprocess
 import time
 import wave
 from datetime import date, datetime, timedelta, timezone
+from pathlib import Path
 
 from .pleat_cli import ROOT, snapshot
 from .sway import SwayTest
@@ -135,7 +136,30 @@ defaults: {popup: {duration: 0}}
                     widget.click("left")
                     return panel.WlrLayershell.keyboardFocus === WlrKeyboardFocus.OnDemand ? "on-demand" : "other"
                 }
-                if (op === "pointerOpen") { keys.mouseClick(widget); return "ok" }
+                if (op === "switchLeft") {
+                    keys.mouseClick(panel.contentItem, Number(id), Style.top + Style.diameter / 2)
+                    if (!side.moving) return "no switch"
+                    let left = side.x
+                    for (let i = 0; i < 80 && side.moving; ++i) {
+                        keys.wait(5)
+                        if (side.x > left + 0.01) return "overshot"
+                        left = side.x
+                    }
+                    return side.moving ? "unfinished" : "settled"
+                }
+                if (op === "switchToCalendar") {
+                    widget.click("middle")
+                    widget.click("left", true)
+                    const calendar = panel.popup.currentPage.panel
+                    const day = calendar.day
+                    keys.keyClick(Qt.Key_Right)
+                    return String(calendar.day > day)
+                }
+                if (op === "pointerOpen") {
+                    keys.mouseClick(widget)
+                    if (arg === "escape") keys.keyClick(Qt.Key_Escape)
+                    return "ok"
+                }
                 if (op === "click") { widget.click(arg ?? "left"); return "ok" }
                 if (op === "elapsed") {
                     widget.provider.base = Number(arg) * 1000
@@ -521,9 +545,13 @@ exec /usr/bin/date "$@"
         (self.home / "fail-date").touch()
         self.drive(f"minute:bar.clock:{self.jump}")
         self.wait_for(lambda: self.drive("bar:bar.clock") == "—")
+        self.drive("click:bar.clock")
         self.catalog.write_text(self.rules)
         self.drive(f"tick:{self.jump}")
         self.wait_for(lambda: self.drive("bar:bar.clock") == "03:00:00")
+        today = date.fromisoformat(self.drive("day").split(",")[0])
+        tomorrow = date.fromisoformat(self.drive("day:next").split(",")[0])
+        self.assertEqual(tomorrow, today + timedelta(days=1))
         self.drive("click:world-clock")
         self.wait_for(lambda: self.drive("text:Tokyo") == "yes")
         self.catalog.write_text("broken")
@@ -632,8 +660,12 @@ exec /usr/bin/date "$@"
     def test_island_date_reveals_copy_and_opens_time_zones_from_header(self):
         self.layout.write_text(self.layout.read_text().replace(
             "widgets: [bar.clock, timer, stopwatch, world-clock]",
-            "widgets: [bar.clock]\n    dynamic: {activities: [timer]}"))
+            "widgets: [bar.clock]\n    dynamic: {activities: [timer]}").replace("duration: 0", "duration: 285"))
         self.wait_for(lambda: json.loads(self.ipc("status").stdout)["config"]["revision"] == 2)
+        self.assertEqual(self.drive("switchToCalendar:bar.clock"), "true")
+        self.drive("click:bar.clock")
+        self.drive("pointerOpen:bar.clock:escape")
+        self.assertEqual(self.drive("popup"), "")
         self.drive("click:bar.clock")
         day = self.drive("day")
         label, opacity, width = json.loads(self.drive("dateAction"))
@@ -652,6 +684,15 @@ exec /usr/bin/date "$@"
         self.assertEqual(self.drive("text:Time zone"), "yes")
         self.drive("dateAction:escape")
         self.assertEqual(self.drive("dateAction:focused"), "true")
+
+        self.drive("click:bar.clock")
+        self.layout.write_text(Path(__file__).with_name("popup_stress.yaml").read_text())
+        self.wait_for(lambda: json.loads(self.ipc("status").stdout)["config"]["revision"] == 3)
+        self.drive("click:bar.clock")
+        selected = date.fromisoformat(self.drive("day").split(",")[0])
+        self.assertEqual(self.drive("text:" + selected.strftime("%-d %b %Y")), "yes")
+        self.drive("dateAction:click")
+        self.assertEqual(self.drive("clipboard"), selected.strftime("%A, %-d %B %Y"))
 
     def test_standalone_calendar_follows_the_selection(self):
         self.layout.write_text("islands: [{widgets: [calendar]}]\ndefaults: {popup: {duration: 0}}")
@@ -695,6 +736,10 @@ exec /usr/bin/date "$@"
         self.assertEqual(self.drive("openWithGrab:bar.clock"), "on-demand")
 
     def test_calendar_and_timer_share_the_clock_trigger(self):
+        self.layout.write_text(self.layout.read_text().replace("duration: 0", "duration: 285"))
+        self.wait_for(lambda: json.loads(self.ipc("status").stdout)["config"]["revision"] == 2)
+        self.assertEqual(self.drive("switchToCalendar:bar.clock"), "true")
+        self.drive("click:bar.clock")
         self.assertRegex(self.drive("bar:bar.clock"), r"^\d\d:\d\d:\d\d$")
         self.drive("click:bar.clock")
         self.assertEqual(self.drive("popup"), "calendar@bar.clock")
@@ -827,6 +872,61 @@ islands:
         self.assertEqual(self.drive("activity:masked"), "true")
         self.drive("activity:digit:last")
         self.wait_for(lambda: self.drive("popup") == "calendar@bar.clock")
+
+    def test_clock_pushes_only_center_neighbors_for_an_open_panel(self):
+        source = """
+defaults: {popup: {duration: 0}}
+widgets: {timer: {popup: {duration: 285}}}
+bar: {clock: {interactions: {left: "popup:calendar"}}}
+islands:
+  - {position: left, widgets: [bar.workspaces]}
+  - {position: center, widgets: [world-clock]}
+  - {position: center, widgets: [timer]}
+  - position: center
+    widgets: [bar.clock]
+    dynamic: {activities: [stopwatch], neighbors: push}
+  - {position: center, widgets: [calendar]}
+"""
+
+        def layout():
+            return json.loads(self.ipc("status").stdout)["layout"]["islands"]
+
+        self.layout.write_text(source.replace("neighbors: push", "neighbors: fixed"))
+        self.wait_for(lambda: len(layout()) == 5)
+        idle = layout()
+        self.drive("activity:digit")
+        self.assertEqual(self.drive("popup"), "calendar@bar.clock")
+        self.assertEqual(layout(), idle)
+        self.drive("activity:digit")
+
+        self.layout.write_text(source)
+        self.wait_for(lambda: json.loads(self.ipc("status").stdout)["config"]["revision"] == 3)
+        self.drive("elapsed:stopwatch:75")
+        self.wait_for(lambda: self.drive("activity:clear:1") == "true")
+        self.assertEqual(layout(), idle)
+
+        self.drive("activity:digit")
+        opened = layout()
+        self.assertEqual(opened[0], idle[0])
+        growth = (opened[3]["width"] - idle[3]["width"]) / 2
+        self.assertGreater(growth, 0)
+        for i in (1, 2, 3, 4):
+            self.assertAlmostEqual(opened[i]["x"], idle[i]["x"] + (growth if i == 4 else -growth))
+        # Click the painted neighbor. It must travel back with its popup anchor.
+        center = opened[2]["x"] + opened[2]["width"] / 2
+        self.assertEqual(self.drive(f"switchLeft:{center}"), "settled")
+        self.assertEqual(self.drive("popup"), "timer@timer")
+        self.assertEqual(layout(), idle)
+        self.drive("click:timer")
+
+        # The resting bar still fits here, but a joined panel would cover a widget.
+        self.env["SWAYSOCK"] = str(next(self.home.glob("sway-ipc.*.sock")))
+        subprocess.run(["swaymsg", "-q", "output HEADLESS-1 mode 410x720"], env=self.env, check=True)
+        self.wait_for(lambda: layout()[-1]["x"] < 410)
+        narrow = layout()
+        self.drive("activity:digit")
+        self.assertEqual(self.drive("popup"), "calendar@bar.clock")
+        self.assertEqual(layout(), narrow)
 
     def start_pipewire(self):
         self.env["DBUS_SESSION_BUS_ADDRESS"] = "unix:path=" + str(self.home / "bus")
@@ -1597,14 +1697,17 @@ islands:
         slow.chmod(0o755)
         self.env.update(PLEAT_EXECUTABLE=str(slow), REAL_PLEAT=str(ROOT / "pleat"))
         self.restart()
+        self.drive("zone:bar.clock:America/New_York")
         self.drive("click:world-clock")
         try:
             self.wait_for(lambda: (self.home / "loading").exists())
             height = self.drive("height")
+            clock_width = self.drive("widgetWidth:bar.clock")
         finally:
             (self.home / "ready").touch()
         self.wait_for(lambda: self.drive("text:Tokyo") == "yes")
         self.assertEqual(self.drive("height"), height)
+        self.assertEqual(self.drive("widgetWidth:bar.clock"), clock_width)
 
     def test_city_search_follows_daylight_saving_with_the_same_query(self):
         self.mock_zones()

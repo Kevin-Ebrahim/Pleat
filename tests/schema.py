@@ -221,6 +221,13 @@ class Conformance(unittest.TestCase):
             for kind in ("layout", "fragment"):
                 self.check(kind, {"islands": [clock, SYSTEM]}, valid)
 
+    def test_dynamic_neighbors(self):
+        for mode in ("fixed", "push", "slide"):
+            clock = {"position": "center", "widgets": ["bar.clock"],
+                     "dynamic": {"activities": ["timer"], "neighbors": mode}}
+            for kind in ("layout", "fragment"):
+                self.check(kind, {"islands": [clock]}, mode != "slide")
+
     def test_activity_updates(self):
         flat = ["timer"]
         split = {"left": ["timer"], "right": ["stopwatch"]}

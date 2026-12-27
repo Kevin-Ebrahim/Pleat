@@ -37,15 +37,14 @@ Loader {
     readonly property bool presented: selected && host.opened
     active: !host.changingSurface && (selected || blend > 0)
     visible: blend > 0
-    enabled: selected
-    // Joined pages share a text origin. Hand off their ink around the
-    // midpoint while the outer surface keeps moving continuously.
-    opacity: joined ? Math.max(0, (blend - 0.55) / 0.45) : Style.reduced ? blend : blend * blend
+    readonly property real surfaceOpacity: parent === host.viewport ? host.viewport.opacity * host.opacity : 1
+    enabled: selected && opacity * surfaceOpacity >= 0.5
+    // Keep text at its natural size while the shared surface moves and resizes.
+    opacity: !Style.reduced ? Style.popupSwitchOpacity(blend)
+        : joined ? Math.max(0, (blend - 0.55) / 0.45) : blend
     x: joined ? (parent.width - width) / 2
         : Style.reduced && !selected ? startX - host.x + inset
         : parent.width - width - inset
-    transformOrigin: joined ? Item.Top : Item.TopRight
-    scale: Style.popupScale(blend)
 
     property var panel: null
     onPanelChanged: {
