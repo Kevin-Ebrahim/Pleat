@@ -56,13 +56,14 @@ git ls-files -z -- ui config docs README.md PRODUCT.md AGENTS.md LICENSE |
         pleat/pleat check --config pleat/config/examples/profiles.yaml --profile "$profile"
     done
 )
-if [[ ${1:-} == --package-only ]]; then
-    result=Packaged
-else
+if [[ ${1:-} != --package-only ]]; then
     PLEAT_TEST_ROOT="$stage/pleat" python3 -B tests/desktop/run.py
-    result=Verified
 fi
 
 mkdir -p target/dist
 mv "$stage/$archive" "$stage/$archive.sha256" target/dist/
-echo "$result target/dist/$archive"
+if [[ ${1:-} == --package-only ]]; then
+    echo "Packaged target/dist/$archive"
+    exit 0
+fi
+echo "Verified target/dist/$archive"
