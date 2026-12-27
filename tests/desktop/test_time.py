@@ -135,9 +135,16 @@ defaults: {popup: {duration: 0}}
                     widget.click("left")
                     return panel.WlrLayershell.keyboardFocus === WlrKeyboardFocus.OnDemand ? "on-demand" : "other"
                 }
-                if (op === "barAt") {
+                if (op === "switchLeft") {
                     keys.mouseClick(panel.contentItem, Number(id), Style.top + Style.diameter / 2)
-                    return "ok"
+                    if (!side.moving) return "no switch"
+                    let left = side.x
+                    for (let i = 0; i < 80 && side.moving; ++i) {
+                        keys.wait(5)
+                        if (side.x > left + 0.01) return "overshot"
+                        left = side.x
+                    }
+                    return side.moving ? "unfinished" : "settled"
                 }
                 if (op === "pointerOpen") {
                     keys.mouseClick(widget)
@@ -840,6 +847,7 @@ islands:
     def test_clock_pushes_only_center_neighbors_for_an_open_panel(self):
         source = """
 defaults: {popup: {duration: 0}}
+widgets: {timer: {popup: {duration: 285}}}
 bar: {clock: {interactions: {left: "popup:calendar"}}}
 islands:
   - {position: left, widgets: [bar.workspaces]}
@@ -876,7 +884,8 @@ islands:
         for i in (1, 2, 3, 4):
             self.assertAlmostEqual(opened[i]["x"], idle[i]["x"] + (growth if i == 4 else -growth))
         # Click the painted neighbor. It must travel back with its popup anchor.
-        self.drive("barAt:" + str(opened[2]["x"] + opened[2]["width"] / 2))
+        center = opened[2]["x"] + opened[2]["width"] / 2
+        self.assertEqual(self.drive(f"switchLeft:{center}"), "settled")
         self.assertEqual(self.drive("popup"), "timer@timer")
         self.assertEqual(layout(), idle)
         self.drive("click:timer")

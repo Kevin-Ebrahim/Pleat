@@ -52,10 +52,17 @@ Item {
         return Layout.arrange(Style.config.islands ?? [], widths, width, Style.bar.gap ?? 8, minimum)
     }
 
-    // Surfaces, hit regions and popup anchors follow the same visible edge.
+    // Surfaces and hit regions follow the same visible edge.
     function position(entry) {
         if (!entry?.side) return entry?.x ?? 0
         return entry.x + (entry.side < 0 ? -clock.extension : clock.rightExtension)
+    }
+
+    function popupOrigin(anchor, moving) {
+        // A pushed neighbor returns home as the clock folds. Aim there from
+        // the first frame so the popup never has to double back.
+        const left = moving ? plan.items[anchor.spec.id]?.x ?? anchor.x : anchor.x
+        return x + (left + anchor.popupCenter) * scale
     }
 
     function describe() {
