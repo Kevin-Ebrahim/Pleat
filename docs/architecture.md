@@ -175,9 +175,13 @@ types in the same folder. Quickshell can miss these at runtime even when
 
 ## Verify a change
 
-Run `scripts/verify` from the repository root. The script uses Git,
-GNU tar and the pinned Rust toolchain. It needs Qt 6 `qmllint`, Quickshell,
-Python 3.11 or newer, Sway, `swaymsg`, `wtype`, `grim` and the Adwaita fonts.
+Run `scripts/verify` from the repository root. If another worktree of the
+same clone is running verification, the script waits for it to finish.
+You can still run individual tests while you wait.
+
+The script uses Git, `flock`, GNU tar and the pinned Rust toolchain.
+It needs Qt 6 `qmllint`, Quickshell, Python 3.11 or newer, Sway,
+`swaymsg`, `wtype`, `grim` and the Adwaita fonts.
 The schema tests use the Arch package `python-fastjsonschema`.
 Media tests run simulated players on a private session bus. They require
 `dbus-daemon` and PyGObject (Arch packages `dbus` and `python-gobject`).
@@ -193,13 +197,18 @@ GitHub runs verification on pull requests, pushes to main and version tags
 starting with `v`. A new push to a pull request cancels its previous run.
 Only pull requests and main reuse cached Rust dependencies.
 
+The build job runs `scripts/verify --package-only` once. Three parallel
+jobs check the archive checksum and run separate parts of the desktop
+suite against that build, each with four workers. All three must pass
+before GitHub can publish the archive.
+
 ## Publish a release
 
 Set the version in `Cargo.toml` and update `Cargo.lock` before tagging.
 A stable tag such as `v0.1.0` must match the output of `./pleat --version`.
 When you push the tag, GitHub Actions verifies the build and publishes the
 tested archive and checksum to GitHub Releases. Only the release job has
-write access. If verification fails, download the log from the workflow run.
+write access. If verification fails, download the log for the failed job.
 
 After publication, a separate job installs the previous stable release and
 runs `pleat update`. It checks that the new version loads a custom layout

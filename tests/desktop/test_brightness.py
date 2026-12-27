@@ -253,33 +253,23 @@ awk -F, -v OFS=, -v name="$4" -v kind="$2" -v level="$6" '
         self.assertEqual(self.calls.read_text().strip(), "-c backlight -d screen set 4")
         self.assertEqual(self.drive("selected"), "true")
 
-    def test_clicking_selected_preset_restores_level_after_hardware_change(self):
+    def test_preset_and_slider_restore_the_shown_level_after_a_hardware_change(self):
         self.launch("screen,backlight,40,40%,100\n")
         self.expect(40)
         self.set_devices("screen,backlight,50,50%,100\n")
         self.drive("open")
         self.expect(50)
-        self.set_devices("screen,backlight,90,90%,100\n")
-        self.drive("50%")
-        self.wait_for(self.calls.exists)
-        self.expect(50)
-        # A second click confirms the current level without writing it again.
+        for control in ("50%", "midpoint"):
+            with self.subTest(control=control):
+                self.set_devices("screen,backlight,90,90%,100\n")
+                self.drive(control)
+                self.wait_for(lambda: (self.home / "devices").read_text() == "screen,backlight,50,50%,100\n")
+                self.expect(50)
+        # A click at the actual level only refreshes device state.
         self.set_devices("screen,backlight,50,50%,100\nkbd_backlight,leds,1,50%,2\n")
         self.drive("50%")
         self.expect(50, 1)
-        self.assertEqual(self.calls.read_text().splitlines(), ["-c backlight -d screen set 50"])
-
-    def test_slider_midpoint_restores_level_after_hardware_change(self):
-        self.launch("screen,backlight,40,40%,100\n")
-        self.expect(40)
-        self.set_devices("screen,backlight,50,50%,100\n")
-        self.drive("open")
-        self.expect(50)
-        self.set_devices("screen,backlight,75,75%,100\n")
-        self.drive("midpoint")
-        self.wait_for(self.calls.exists)
-        self.expect(50)
-        self.assertEqual(self.calls.read_text().splitlines(), ["-c backlight -d screen set 50"])
+        self.assertEqual(self.calls.read_text().splitlines(), ["-c backlight -d screen set 50"] * 2)
 
     def test_coarse_display_has_one_button_per_level(self):
         self.launch("screen,backlight,2,50%,4\n")
@@ -313,7 +303,7 @@ awk -F, -v OFS=, -v name="$4" -v kind="$2" -v level="$6" '
         self.assertFalse(state["widgets"][0]["visible"])
         self.assertFalse(self.calls.exists())
 
-    def test_read_failure_blocks_adjustment_until_a_fresh_sample(self):
+    def test_read_and_write_failures_recover_from_a_fresh_sample(self):
         self.launch("screen,backlight,40,40%,100\n")
         self.expect(40)
         flag = self.home / "unreadable"
@@ -326,9 +316,6 @@ awk -F, -v OFS=, -v name="$4" -v kind="$2" -v level="$6" '
         self.expect(40)
         self.assertFalse(self.calls.exists())
 
-    def test_failed_and_ignored_adjustments_preserve_confirmed_value(self):
-        self.launch("screen,backlight,40,40%,100\n")
-        self.expect(40)
         for failure in ("reject", "ignore"):
             flag = self.home / failure
             flag.touch()

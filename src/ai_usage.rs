@@ -477,12 +477,16 @@ mod tests {
         let message = json!({"type":"message","text":"x".repeat(20_000)});
         row["payload"]["padding"] = json!("y".repeat(20_000));
         writeln!(f, "bad line\n{message}\n{row}").unwrap();
-        write!(f, "{}", count(at, 50, 5)).unwrap();
+        write!(f, "{}", "x".repeat(20_000)).unwrap();
         let mut sessions = Sessions::new();
         let mut read = |time| sample(home.path(), &mut sessions, time, &TimeZone::UTC, None);
         let initial = read(now);
         assert_eq!(initial["days"][6]["tokens"], 32);
         assert_eq!(initial["limits"][0]["left"], 63.);
+        // The apparent token count is still part of the unfinished, skipped line.
+        writeln!(f, "{}", count(at, 90, 9)).unwrap();
+        write!(f, "{}", count(at, 50, 5)).unwrap();
+        assert_eq!(read(now)["days"][6]["tokens"], 32);
         writeln!(f).unwrap();
         assert_eq!(read(now)["days"][6]["tokens"], 55);
         let archive = home.path().join("archived_sessions");

@@ -421,6 +421,8 @@ class TrayTest(TraySession):
         self.host.terminate()
         self.host.wait(5)
         self.launch()
+        # The pin delegate can appear before the row has reserved its hit area.
+        self.wait_for(lambda: self.status()[1] > width)
         self.click("pin Signal")
         self.action("Signal Activate")
         self.click("pin Signal", "right")
@@ -456,9 +458,11 @@ class TrayRedirectTest(TraySession):
         self.assertLess(origin, tray)
         self.click("Mail", "right")
         self.click("Pin to bar", "probe")
+        self.wait_for(lambda: self.frame()["settled"])
         self.assertAlmostEqual(self.frame()["origin"], origin)
         self.click("tray")
         self.click("Pin to bar", "probe")
+        self.wait_for(lambda: self.frame()["settled"])
         self.assertAlmostEqual(self.frame()["origin"], tray)
         self.click("timer")
         self.click("Pin to bar")
@@ -469,6 +473,7 @@ class TrayRedirectTest(TraySession):
         self.assertAlmostEqual(self.frame()["origin"], origin)
         self.click("pin Mail", "right")
         self.click("Unpin from bar", "probe")
+        self.wait_for(lambda: self.frame()["settled"])
         self.assertAlmostEqual(self.frame()["origin"], float(self.ipc("pin Mail", "center")))
 
 

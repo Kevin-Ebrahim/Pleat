@@ -2,7 +2,23 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
+if (( $# )) && [[ $# != 1 || $1 != --package-only ]]; then
+    echo "Usage: scripts/verify [--package-only]" >&2
+    exit 2
+fi
+
 unset PLEAT_PROFILE
+
+# Linked worktrees share a machine. Keep one build from starving another run's desktop.
+exec 9<"$(git rev-parse --git-common-dir)"
+if ! flock --nonblock 9; then
+    echo "Waiting for another Pleat verification to finish..." >&2
+    flock 9
+fi
+
+# Only the waiting parent should hold the lock. Build helpers can outlive this run.
+(
+exec 9<&-
 python3 scripts/check-color-fades.py
 
 # Test the checkout launcher against the binary this run builds.
@@ -51,8 +67,15 @@ git ls-files -z -- ui config docs README.md PRODUCT.md AGENTS.md LICENSE |
         pleat/pleat check --config pleat/config/examples/profiles.yaml --profile "$profile"
     done
 )
-PLEAT_TEST_ROOT="$stage/pleat" python3 -B tests/desktop/run.py
+if [[ ${1:-} != --package-only ]]; then
+    PLEAT_TEST_ROOT="$stage/pleat" python3 -B tests/desktop/run.py
+fi
 
 mkdir -p target/dist
 mv "$stage/$archive" "$stage/$archive.sha256" target/dist/
+if [[ ${1:-} == --package-only ]]; then
+    echo "Packaged target/dist/$archive"
+    exit 0
+fi
 echo "Verified target/dist/$archive"
+)
