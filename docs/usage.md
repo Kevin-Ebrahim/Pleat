@@ -115,6 +115,12 @@ arrives the next time Pleat loads that timer.
 
 ## World clock
 
+[Add `world-clock` to your layout](configuration.md#clock-and-time-tools)
+or [preview the clock and time tools](configuration.md#preview-a-layout).
+Click the globe in the bar to open the city list.
+
+![The same moment in the city list and on the globe. It's 18:42 in Johannesburg and already tomorrow in Tokyo.](images/world-clock.webp)
+
 Choose **Add city** and search by city, country, time zone or UTC offset
 such as `UTC+05:45`. Press Enter when only one result matches. World clock
 uses the bar clock's 12-hour or 24-hour format.

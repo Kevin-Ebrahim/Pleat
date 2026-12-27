@@ -55,6 +55,8 @@ is `command`. Choose another with `--template`.
 | `popup` | A note and a QML panel that uses Pleat's copy button. |
 | `activity` | A counter on the dynamic island. Middle-click to add or click to open its controls. |
 
+![The command starter adds a book icon. The popup shows a note with a copy button. The activity shows a counter with Reset and Add buttons.](images/starters.webp)
+
 The last part of the directory path becomes the widget ID. Pleat creates
 the folder and leaves your layout alone. Choose a fresh name. An existing
 folder or a neighbouring YAML file with the same ID blocks creation.

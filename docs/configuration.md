@@ -322,6 +322,12 @@ The first activity appears to the left of the clock. Click it to open
 its panel. If the activity has a shortcut, it appears on the right.
 The clock stays centred as the island grows or shrinks.
 
+Start a timer while music plays. The countdown takes the place of the
+pause button. Start the stopwatch too, then use the [stack button](#switch-activities)
+to choose which reading stays beside the clock.
+
+![The clock with a waveform and pause button, then a countdown, then a stack button for the waiting stopwatch](images/island-activities.webp)
+
 Run `pleat widgets` to see which indicators your copy includes. The
 [full example](../config/examples/dynamic-island.yaml) also shows how
 to add `recording`, `microphone` and `camera` to the list.

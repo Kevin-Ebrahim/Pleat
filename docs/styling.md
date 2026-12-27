@@ -4,7 +4,12 @@ The [pills layout](../config/examples/pills.yaml) separates the status widgets b
 making the island transparent and giving each widget its own surface.
 The [default layout](../config/pleat.yaml) keeps them together.
 
-Here is a smaller layout that shares one style across Audio and Battery.
+Both layouts follow your Omarchy theme. Switch themes to change the
+colours while keeping the widgets in place.
+
+![The pills layout in Retro 82, Catppuccin Latte and Tokyo Night, with the same workspace selected and Night Light on](images/themes.webp)
+
+This smaller layout shares one style across Audio and Battery.
 Battery gets a warning colour below 21% while discharging.
 
 ```yaml
