@@ -26,11 +26,9 @@ changes when you save.
 
 [Quick start](#quick-start) · [Layouts](#layouts) · [Using Pleat](#using-pleat) · [Customisation](#customisation) · [Widgets](#building-widgets) · [Documentation](#documentation) · [Development](#development)
 
-> This README follows `main`. If you downloaded Pleat, see the
-> [v0.3.0 guides](https://github.com/Kevin-Ebrahim/Pleat/tree/v0.3.0#readme)
-> or the README in your archive. Quick Access, Codex usage, the widget
-> skill and the new dynamic island options (`recording`, `microphone`,
-> `camera`, `neighbors: push`) require a [source build](docs/installation.md#build-from-source).
+> This README follows `main`. See [what's new in v0.4.0](docs/releases/v0.4.0.md)
+> or read the [v0.4.0 guides](https://github.com/Kevin-Ebrahim/Pleat/tree/v0.4.0#readme).
+> Each download includes the guides for that version.
 
 ## Features
 
@@ -188,10 +186,9 @@ They run with your permissions.
 
 ### With Codex
 
-If `pleat --help` doesn't list `skill`, [build and install the development
-version](docs/installation.md#build-from-source) first.
-Run `pleat skill install`, start a new Codex session in your widget
-folder and try this prompt.
+Once you've [installed Pleat](#install-for-your-account), run
+`pleat skill install`. Start a new Codex session in your widget folder
+and try this prompt.
 
 > $pleat-widget Build a GitHub widget that shows the number of pull requests waiting for my review. Let me open each one from the panel.
 

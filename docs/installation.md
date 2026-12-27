@@ -61,7 +61,7 @@ Run `pleat --help` to see the commands and `pleat widgets` to list widgets.
 
 ## Widget authoring skill
 
-If `pleat --help` lists `skill`, run `pleat skill install` to link
+After installing Pleat, run `pleat skill install` to link
 [`pleat-widget`](../config/skills/pleat-widget/SKILL.md) into
 `~/.agents/skills/pleat-widget`. Pleat leaves any existing file or
 unrelated link there alone. Start a new Codex session to use the skill.
@@ -69,7 +69,7 @@ unrelated link there alone. Start a new Codex session to use the skill.
 The link follows Pleat updates. Both `pleat skill remove` and
 `pleat uninstall` remove the link and leave your widget sources in place.
 
-For a portable copy or checkout that includes the skill, point your agent at
+For a portable copy or checkout, point your agent at
 `config/skills/pleat-widget/SKILL.md` and tell it which `./pleat` to run.
 
 ## Updates and removal
