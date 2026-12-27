@@ -242,7 +242,8 @@ class MediaTest(SwayTest):
                 if (action === "panelTop") return String(popup.y - bar.height)
                 if (action.startsWith("fold ")) {
                     popup.fold = Number(action.slice(5))
-                    return keys.waitForRendering(popup, 1000) ? String(popup.height) : "missing"
+                    if (!keys.waitForRendering(popup, 1000)) return "missing"
+                    return JSON.stringify([popup.width, popup.height, popup.viewport.opacity])
                 }
                 if (action === "close" || action === "headerEnd") {
                     const edge = popup.width / 2 - 23
@@ -974,16 +975,20 @@ widgets: {media: {popup: {duration: DURATION}}}
         self.assertEqual(self.drive("Previous track"), "disabled")
         self.assertEqual(self.drive("Next track"), "disabled")
 
-    def test_revealing_playback_controls_preserves_fold_height(self):
+    def test_island_widens_before_unfolding_playback_controls(self):
         self.dynamic_layout()
         self.player("Music", "Playing")
         self.expect(canSeek=True)
         self.drive("clock")
-        # Sample either side of the controls fading in without relying on frame timing.
-        half = float(self.drive("fold 0.5"))
-        full = float(self.drive("fold 1"))
-        self.assertGreater(half, 0)
-        self.assertAlmostEqual(half * 2, full)
+        # Sample the reveal independent of frame rate. Fading in controls must
+        # preserve the panel's measured height throughout the unfold.
+        width, height, ink = json.loads(self.drive("fold 0.5"))
+        full_width, full_height, _ = json.loads(self.drive("fold 1"))
+        self.assertGreater(width, 0.87 * full_width)
+        self.assertGreater(height, 0)
+        self.assertAlmostEqual(height * 4, full_height)
+        self.assertGreater(ink, 0)
+        self.assertLess(ink, 0.5)
 
     def test_artwork_follows_title_from_both_slots_and_during_scroll(self):
         path = self.dynamic_layout()

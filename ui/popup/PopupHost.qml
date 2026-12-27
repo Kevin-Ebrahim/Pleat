@@ -219,7 +219,7 @@ Surface {
     readonly property real headerInset: moving && joined ? triggerSize : 0
     readonly property real restingWidth: joined ? (moving ? fullWidth : clockWidth)
         : triggerWidth + (fullWidth - triggerWidth) * extent
-    readonly property real restingHeight: joined ? (switchingPages ? fullHeight : targetHeight) * reveal + headerInset
+    readonly property real restingHeight: joined ? (switchingPages ? fullHeight : targetHeight) * reveal * reveal + headerInset
         : triggerSize + (fullHeight - triggerSize) * extent
     readonly property real restingX: joined ? origin - restingWidth / 2
         : interpolate(startX, (origin - triggerWidth / 2) * (1 - extent) + targetX * extent)
@@ -239,8 +239,8 @@ Surface {
     }
 
     readonly property real foldTiming: speed * Math.sqrt(travel)
-    readonly property int openMs: Math.round(Style.popupOpenMs * foldTiming)
-    readonly property int closeMs: Math.round(Style.popupCloseMs * foldTiming)
+    readonly property int openMs: Math.round((joined ? Style.islandOpenMs : Style.popupOpenMs) * foldTiming)
+    readonly property int closeMs: Math.round((joined ? Style.islandCloseMs : Style.popupCloseMs) * foldTiming)
     states: State {
         name: "open"
         when: root.opened && !Style.reduced
@@ -253,7 +253,7 @@ Surface {
             NumberAnimation {
                 property: "fold"; duration: root.openMs
                 easing.type: Easing.BezierSpline
-                easing.bezierCurve: Style.popupFoldEase
+                easing.bezierCurve: root.joined ? Style.islandFoldEase : Style.popupFoldEase
             }
             NumberAnimation {
                 property: "dock"; duration: root.joined ? 0 : Math.round(Style.popupDockMs * root.foldTiming)
@@ -267,7 +267,7 @@ Surface {
             NumberAnimation {
                 property: "fold"; duration: root.closeMs
                 easing.type: Easing.BezierSpline
-                easing.bezierCurve: Style.popupFoldEase
+                easing.bezierCurve: root.joined ? Style.islandFoldEase : Style.popupFoldEase
             }
             NumberAnimation {
                 property: "dock"; duration: root.joined ? 0 : root.closeMs
@@ -298,7 +298,7 @@ Surface {
         y: initial ? root.headerInset + root.motion.mix(initial.y, 0)
             : root.joined ? 0 : (parent.height - height) / 2
         opacity: root.moving ? root.pageBlend * root.pageBlend
-               : root.joined ? Math.max(0, (root.reveal - 0.62) / 0.38)
+               : root.joined ? Style.popupContentOpacity(root.reveal, true)
                : root.islandSurface || Style.reduced ? Math.max(0, (root.extent - 0.38) / 0.62)
                : Style.popupContentOpacity(root.extent)
         transformOrigin: !root.moving ? Item.Center : root.joined ? Item.Top : Item.TopRight

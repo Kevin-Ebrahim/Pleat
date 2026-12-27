@@ -91,8 +91,10 @@ Item {
 
     readonly property real closedExtension: compact + (meter.displayExtension - compact) * meter.progress
     readonly property real closedRightExtension: rightCompact + (meter.displayExtension - rightCompact) * meter.progress
+    // Widen the clock before the panel unfolds below it.
+    readonly property real span: 1 - Math.pow(1 - reveal, 3)
     function extensionFor(closed) {
-        return Math.min(room, Math.max(0, closed + (openExtension - closed) * reveal))
+        return Math.min(room, Math.max(0, closed + (openExtension - closed) * span))
     }
     readonly property real extension: extensionFor(closedExtension)
     readonly property real rightExtension: extensionFor(closedRightExtension)

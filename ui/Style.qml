@@ -62,6 +62,10 @@ QtObject {
     readonly property var popupDockEase: [0.22, 0.75, 0.26, 1, 1, 1]
     readonly property var popupReturnEase: [0.38, 0.24, 0.72, 1, 1, 1]
     readonly property int popupSwitchMs: 200
+    readonly property int islandOpenMs: 290
+    readonly property int islandCloseMs: 220
+    readonly property var islandFoldEase: [0.26, 0.5, 0.26, 1, 1, 1]
+
     function popupReversalMs(distance) {
         return 100 + 120 * Math.sqrt(distance)
     }
@@ -71,8 +75,10 @@ QtObject {
     }
 
     // Tie the fade to the visible fold so it reverses with the panel.
-    function popupContentOpacity(fold) {
-        const t = Math.max(0, Math.min(1, (fold - 0.17) / (0.83 - 0.17)))
+    function popupContentOpacity(fold, joined = false) {
+        const start = joined ? 0.44 : 0.17
+        const end = joined ? 0.81 : 0.83
+        const t = Math.max(0, Math.min(1, (fold - start) / (end - start)))
         return t * t * (3 - 2 * t)
     }
 
@@ -93,7 +99,6 @@ QtObject {
     readonly property int pillLabelPadding: 9
 
     readonly property int islandFadeMs: 90
-    readonly property int islandCloseMs: 220
 
     readonly property int navigationMs: 150
     readonly property int dismissMs: 125
