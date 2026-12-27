@@ -262,7 +262,7 @@ Surface {
             NumberAnimation {
                 property: "dock"; duration: root.joined ? 0 : root.closeMs
                 easing.type: Easing.BezierSpline
-                easing.bezierCurve: Style.feedbackEase
+                easing.bezierCurve: root.islandSurface ? Style.feedbackEase : Style.popupReturnEase
             }
         }
     ]
