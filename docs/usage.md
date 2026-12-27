@@ -78,13 +78,14 @@ Escape goes back one level or closes the grid.
 Hover over the time to see the date. Right-click the time in the bar
 or in the Clock panel to switch between 12-hour and 24-hour time.
 
-In the default layout, click the clock to open Calendar. The globe
-beside **Copy date** opens the clock's time zone picker. In the Clock
-panel, choose **Time zone**. Search for a city or select **Automatic**
-to follow the system time zone. Pleat saves these choices per clock.
+In the default layout, click the clock to open Calendar. Click the globe
+to change that clock's time zone. In the Clock panel, choose **Time zone**.
+Search for a city or select **Automatic** to follow the system time zone.
+Pleat saves these choices per clock.
 
-Scroll over the dates or click the arrows to change months. The heading
-shows the selected date. **Copy date** includes the year by default.
+Scroll over the dates or click the arrows to change months. Click the
+selected date above the month to copy it, including the year by default.
+Hover over the date or tab to it to reveal the copy icon.
 When you select another day, a dot marks today's date and **Today**
 appears to take you back.
 The date grid has focus when Calendar opens. Use Left and Right to move
@@ -338,6 +339,7 @@ For a portable copy or checkout, run `./pleat` from its directory.
 | `pleat start` | Start the bar in the background. |
 | `pleat` | Run in the foreground to see logs. Press Ctrl+C to quit. |
 | `pleat status` | Show the active file, accepted revision and last error. |
+| `pleat status --json` | Inspect individual widgets, failed activities and the open panel. |
 | `pleat reload` | Check the active file again. |
 | `pleat stop` | Stop this copy of the bar. |
 

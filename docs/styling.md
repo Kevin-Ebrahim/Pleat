@@ -155,8 +155,9 @@ leave widgets without a panel alone. To give a widget a panel, put
 | Dimensions | `width` (240 to 800, default 322), `height` (120 to 900, fits content by default) |
 | Motion | `duration` (0 to 1000 ms, default 285 ms). Use 0 for an instant transition. |
 
-Switching panels blends the controls over 200 ms. Set the destination
-panel's `duration` to 0 to switch instantly.
+Switching between nearby panels takes less time than moving across the
+bar. With `reduced_motion: true`, panels fade in place over 200 ms when
+you switch. Set the destination panel's `duration` to 0 to switch instantly.
 
 The standard controls share the panel palette. A [custom panel](widgets.md#custom-panels)
 can read `widget.tones.paper`, `ink`, `accent`, `muted`, `line` and `family`.

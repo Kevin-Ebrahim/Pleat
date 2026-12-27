@@ -103,13 +103,18 @@ from HTTPS repositories. Local packages work without Git.
 | Audio, Camera and Microphone | PipeWire and WirePlumber |
 | Bluetooth | BlueZ and `gdbus` (part of `glib2` on Arch). For headset profiles, add `pactl` and use PulseAudio or PipeWire with `pipewire-pulse`. |
 | Brightness | `brightnessctl` |
+| [Codex usage](usage.md#codex-usage) | Local Codex session logs in `$CODEX_HOME` (usually `~/.codex`) |
 | Timer | `notify-send` from `libnotify` and a desktop notification service for alerts |
 | Clock (manual time zones) and World Clock | `tzdata` and GNU `date` from `coreutils` |
-| Media | An MPRIS-compatible player |
+| Media | An MPRIS-compatible player. The [queue controls](configuration.md#control-playback) need Sonora. |
 | Notifications | Omarchy Shell with its notification service running |
 | Network | NetworkManager and `nmcli`. Install `iw` for Wi-Fi frequency and link speed. The settings button opens `nm-connection-editor` or runs `nmtui` via `xdg-terminal-exec`. |
 | Battery | UPower for readings, `notify-send` and a desktop notification service for alerts, `powerprofilesctl` for profile switching |
 | Night Light | Omarchy's Night Light commands and Hyprsunset |
+| [Quick Access](usage.md#quick-access) | `wl-clipboard` to copy captures, FFmpeg for video thumbnails and Qt Multimedia with a video backend for playback. Theme and wallpaper controls use Omarchy. |
+| [Resource monitors](configuration.md#resource-monitors) | `nvidia-smi` for NVIDIA readings. To open btop, install `btop` and either `omarchy-launch-tui` on Omarchy or `xdg-terminal-exec` elsewhere. |
+| [Screen recording](configuration.md#screen-recording) | Omarchy's screen recorder. Pleat follows recordings started by Omarchy and uses `omarchy-capture-screenrecording` to stop them. |
+| [Weather](configuration.md#weather) | Internet access for Open-Meteo city searches and forecasts |
 
 ### Outside Omarchy
 

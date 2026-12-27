@@ -179,14 +179,21 @@ Run `scripts/verify` from the repository root. If another worktree of the
 same clone is running verification, the script waits for it to finish.
 You can still run individual tests while you wait.
 
-The script uses Git, `flock`, GNU tar and the pinned Rust toolchain.
-It needs Qt 6 `qmllint`, Quickshell, Python 3.11 or newer, Sway,
-`swaymsg`, `wtype`, `grim` and the Adwaita fonts.
-The schema tests use the Arch package `python-fastjsonschema`.
-Media tests run simulated players on a private session bus. They require
-`dbus-daemon` and PyGObject (Arch packages `dbus` and `python-gobject`).
-Run it as a regular user. It packs tracked files from the working tree,
-so stage new resources before running the check.
+Run the script as a regular user. It packs tracked files from the working
+tree, so stage new resources before running the check.
+
+In addition to the [build tools](installation.md#build-from-source), install
+`flock`, GNU tar, Qt 6 `qmllint`, Quickshell, Python 3.11 or newer and
+`fastjsonschema` (`python-fastjsonschema` on Arch).
+
+The desktop tests use the following tools.
+
+| Tests | Requirements |
+| --- | --- |
+| Headless desktop | Sway, `swaymsg`, `wtype`, `grim`, Adwaita and DejaVu fonts |
+| Media players | `dbus-daemon` and PyGObject for a private session bus and simulated players |
+| Microphone and camera | PipeWire with audio tools, WirePlumber and GStreamer with the PipeWire plugin and `videotestsrc` |
+| Quick Access | FFmpeg, `wl-clipboard`, Qt image formats and Qt Multimedia with its FFmpeg backend |
 
 The script extracts the archive in a temporary directory and runs the
 headless desktop tests against that copy with four workers by default.
