@@ -139,7 +139,11 @@ defaults: {popup: {duration: 0}}
                     keys.mouseClick(panel.contentItem, Number(id), Style.top + Style.diameter / 2)
                     return "ok"
                 }
-                if (op === "pointerOpen") { keys.mouseClick(widget); return "ok" }
+                if (op === "pointerOpen") {
+                    keys.mouseClick(widget)
+                    if (arg === "escape") keys.keyClick(Qt.Key_Escape)
+                    return "ok"
+                }
                 if (op === "click") { widget.click(arg ?? "left"); return "ok" }
                 if (op === "elapsed") {
                     widget.provider.base = Number(arg) * 1000
@@ -634,8 +638,10 @@ exec /usr/bin/date "$@"
     def test_island_date_reveals_copy_and_opens_time_zones_from_header(self):
         self.layout.write_text(self.layout.read_text().replace(
             "widgets: [bar.clock, timer, stopwatch, world-clock]",
-            "widgets: [bar.clock]\n    dynamic: {activities: [timer]}"))
+            "widgets: [bar.clock]\n    dynamic: {activities: [timer]}").replace("duration: 0", "duration: 285"))
         self.wait_for(lambda: json.loads(self.ipc("status").stdout)["config"]["revision"] == 2)
+        self.drive("pointerOpen:bar.clock:escape")
+        self.assertEqual(self.drive("popup"), "")
         self.drive("click:bar.clock")
         day = self.drive("day")
         label, opacity, width = json.loads(self.drive("dateAction"))

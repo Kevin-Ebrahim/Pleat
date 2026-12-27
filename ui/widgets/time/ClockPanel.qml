@@ -20,11 +20,14 @@ Column {
     readonly property string dateText: ready ? Qt.formatDate(day, source.dateFormat) : "—"
     spacing: 12
 
+    // Leave focus on the host for Escape until the grid can accept keys.
+    function focusDates() {
+        if (enabled && !searching) grid?.focusDates()
+    }
+    onEnabledChanged: focusDates()
     Connections {
         target: root.source
-        function onRefresh() {
-            if (root.grid && !root.searching) root.grid.focusDates()
-        }
+        function onRefresh() { root.focusDates() }
     }
 
     function openSearch() {
