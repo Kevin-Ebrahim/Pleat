@@ -8,6 +8,7 @@ import subprocess
 import time
 import wave
 from datetime import date, datetime, timedelta, timezone
+from pathlib import Path
 
 from .pleat_cli import ROOT, snapshot
 from .sway import SwayTest
@@ -667,6 +668,15 @@ exec /usr/bin/date "$@"
         self.assertEqual(self.drive("text:Time zone"), "yes")
         self.drive("dateAction:escape")
         self.assertEqual(self.drive("dateAction:focused"), "true")
+
+        self.drive("click:bar.clock")
+        self.layout.write_text(Path(__file__).with_name("popup_stress.yaml").read_text())
+        self.wait_for(lambda: json.loads(self.ipc("status").stdout)["config"]["revision"] == 3)
+        self.drive("click:bar.clock")
+        selected = date.fromisoformat(self.drive("day").split(",")[0])
+        self.assertEqual(self.drive("text:" + selected.strftime("%-d %b %Y")), "yes")
+        self.drive("dateAction:click")
+        self.assertEqual(self.drive("clipboard"), selected.strftime("%A, %-d %B %Y"))
 
     def test_standalone_calendar_follows_the_selection(self):
         self.layout.write_text("islands: [{widgets: [calendar]}]\ndefaults: {popup: {duration: 0}}")
