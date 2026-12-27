@@ -8,6 +8,17 @@ if (( $# )) && [[ $# != 1 || $1 != --package-only ]]; then
 fi
 
 unset PLEAT_PROFILE
+
+# Linked worktrees share a machine. Keep one build from starving another run's desktop.
+exec 9<"$(git rev-parse --git-common-dir)"
+if ! flock --nonblock 9; then
+    echo "Waiting for another Pleat verification to finish..." >&2
+    flock 9
+fi
+
+# Only the waiting parent should hold the lock. Build helpers can outlive this run.
+(
+exec 9<&-
 python3 scripts/check-color-fades.py
 
 # Test the checkout launcher against the binary this run builds.
@@ -67,3 +78,4 @@ if [[ ${1:-} == --package-only ]]; then
     exit 0
 fi
 echo "Verified target/dist/$archive"
+)
